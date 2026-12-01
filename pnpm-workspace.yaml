@@ -7,13 +7,8 @@ allowBuilds:
   "@swc/core": true
   esbuild: true
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.5.0
-  vite-plus: 1.5.1
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
+  vite-plus: 1.7.0
 overrides:
-  vite@*: "catalog:"
+  vite@*: 'catalog:'
   "@vercel/oidc": "4.0.7"
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"

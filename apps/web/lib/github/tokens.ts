@@ -6,5 +6,5 @@ function resolveFirstDefinedToken(
 }
 
 export function resolveGithubToken(fallbackToken?: string | null): string | undefined {
-  return resolveFirstDefinedToken([process.env.GITHUB_TOKEN, fallbackToken])
+  return resolveFirstDefinedToken([process.env.GITHUB_PUBLIC_REPO_PAT, fallbackToken])
 }

@@ -53,7 +53,7 @@ export async function submitDraftAction(revisionId: string, etag: string) {
   }
   const token = resolveGithubToken()
   if (!token) {
-    throw new Error("GitHub write access is not configured (GITHUB_TOKEN)")
+    throw new Error("GitHub write access is not configured (GITHUB_PUBLIC_REPO_PAT)")
   }
   const identity = await getAuthorIdentity(session)
   const prefix = draftAssetPrefix(session.user.id, revisionId)

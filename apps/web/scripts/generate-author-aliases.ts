@@ -17,7 +17,7 @@ const OVERRIDES_PATH = join(CONFIG_DIR, "author-alias-overrides.yml")
 
 const ARTICLES_PATH = process.env.ARTICLES_PATH ?? workspacePath("content", "articles")
 
-const GITHUB_TOKEN = resolveGithubToken()
+const GITHUB_PUBLIC_REPO_PAT = resolveGithubToken()
 
 // Unauthenticated commit lookups work but consume GitHub's lower rate limit.
 const GITHUB_API_BASE = "https://api.github.com"
@@ -108,7 +108,7 @@ async function getGithubUsernameForEmail(email: string): Promise<string | undefi
     Accept: "application/vnd.github.v3+json",
     "User-Agent": "gtmc-alias-script",
   }
-  if (GITHUB_TOKEN) headers.Authorization = `Bearer ${GITHUB_TOKEN}`
+  if (GITHUB_PUBLIC_REPO_PAT) headers.Authorization = `Bearer ${GITHUB_PUBLIC_REPO_PAT}`
   return fetchGithubLoginFromEmail(email, headers)
 }
 

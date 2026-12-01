@@ -111,7 +111,7 @@ jobs:
 
       # Dependency installation only. The postinstall pipeline regenerates the same
       # data/ artifacts as build:content, but it runs inside the install lifecycle,
-      # where there is no GITHUB_TOKEN for the contributor-stats stage.
+      # where there is no GITHUB_PUBLIC_REPO_PAT for the contributor-stats stage.
       - name: Set up pnpm
         if: steps.change-check.outputs.should-build == 'true'
         uses: pnpm/setup@v3
@@ -177,7 +177,7 @@ jobs:
         if: steps.change-check.outputs.should-build == 'true'
         run: pnpm build:content
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_PUBLIC_REPO_PAT: ${{ github.token }}
 
       - name: Build PDFs
         if: steps.change-check.outputs.should-build == 'true'

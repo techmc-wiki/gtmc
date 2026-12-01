@@ -99,7 +99,7 @@ export async function openGlossaryPullRequest(input: GlossaryPrInput): Promise<G
         `GitHub rejected pull request creation with 403. ` +
           `Fine-grained PATs cannot act across two organizations, so ` +
           `${GLOSSARY_REPO.owner}/${GLOSSARY_REPO.name} cannot be added to ` +
-          `their repository access. Set GITHUB_TOKEN to a classic PAT with the public_repo ` +
+          `their repository access. Set GITHUB_PUBLIC_REPO_PAT to a classic PAT with the public_repo ` +
           `scope.`,
         { cause: error },
       )

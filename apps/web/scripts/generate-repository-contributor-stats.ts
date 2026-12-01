@@ -342,7 +342,7 @@ async function main(): Promise<void> {
 
   const token = getGitHubToken()
   if (!token && (process.env.CI === "true" || process.env.VERCEL === "1")) {
-    throw new Error("GitHub authentication is required; set GITHUB_TOKEN")
+    throw new Error("GitHub authentication is required; set GITHUB_PUBLIC_REPO_PAT")
   }
 
   if (!token) {

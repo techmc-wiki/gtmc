@@ -15,6 +15,16 @@ interface ArticleImageProps {
 /** Tallest a frame may grow so a single image cannot swallow the reader viewport. */
 const MAX_FRAME_HEIGHT = "70dvh"
 
+/**
+ * Content-addressed article assets and draft assets are already final, and a
+ * relative source that has no artifact entry (a broken or unpublished image)
+ * cannot be resolved by the optimizer either — pass both through untouched.
+ */
+function isUnoptimizedSource(src: string): boolean {
+  if (src.startsWith("/article-assets/") || src.startsWith("/api/draft-assets/")) return true
+  return !src.startsWith("/") && !/^[a-z][a-z\d+.-]*:/i.test(src)
+}
+
 export function ArticleImage({ src, alt }: ArticleImageProps) {
   const t = useTranslations("CommonA11y")
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading")
@@ -82,7 +92,7 @@ export function ArticleImage({ src, alt }: ArticleImageProps) {
               onLoad={handleLoad}
               onError={handleError}
               className="border-tech-main/30 bg-tech-main/5 border object-contain p-1 shadow-sm"
-              unoptimized={src.includes("/api/assets") || src.startsWith("/api/draft-assets/")}
+              unoptimized={isUnoptimizedSource(src)}
             />
           </button>
         }>
@@ -93,7 +103,7 @@ export function ArticleImage({ src, alt }: ArticleImageProps) {
             fill
             sizes="96vw"
             className="object-contain"
-            unoptimized={src.includes("/api/assets") || src.startsWith("/api/draft-assets/")}
+            unoptimized={isUnoptimizedSource(src)}
           />
         </div>
       </MediaViewer>

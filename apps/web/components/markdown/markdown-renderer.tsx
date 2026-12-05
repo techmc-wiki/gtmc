@@ -11,6 +11,7 @@ interface MarkdownRendererProps {
   content: string
   locale?: string
   rawPath?: string
+  assetUrls?: Record<string, string>
   shikiPlugin?: RehypeShikiPlugin
   codeReferences?: readonly CodeReference[]
   headingAction?: ReactNode
@@ -20,6 +21,7 @@ export function MarkdownRenderer({
   content,
   locale,
   rawPath = "",
+  assetUrls,
   shikiPlugin,
   codeReferences,
   headingAction,
@@ -35,7 +37,7 @@ export function MarkdownRenderer({
     <ReactMarkdown
       remarkPlugins={remarkPlugins}
       rehypePlugins={rehypePlugins}
-      components={getMarkdownComponents(rawPath, content, locale, headingAction)}>
+      components={getMarkdownComponents(rawPath, content, locale, headingAction, assetUrls)}>
       {content}
     </ReactMarkdown>
   )

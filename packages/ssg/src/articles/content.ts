@@ -5,6 +5,11 @@ export interface ArticleContentArtifact {
   content: string
   frontmatter: Record<string, unknown>
   codeReferences: CodeReference[]
+  /**
+   * Article-root-relative asset path to its content-addressed public URL.
+   * Absent on artifacts generated before article assets moved to `public/`.
+   */
+  assets?: Record<string, string>
   translationStatus?: TranslationStatusDetail
 }
 

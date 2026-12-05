@@ -1,6 +1,7 @@
+import { resolveArticleAssetKey } from "@gtmc/ssg/articles/article-asset-path"
+
 import { ArticleImage } from "@/components/markdown/article-image"
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
-import { hasExplicitUrlScheme, resolveRelativeArticlePath } from "@/lib/markdown/url-utils"
 
 function decodeImageSource(src: string): string {
   try {
@@ -34,18 +35,12 @@ function getFallbackImageAlt(alt: unknown, src: string, rawPath: string): string
   return "Article illustration"
 }
 
-export function createImageComponent(rawPath: string) {
+export function createImageComponent(rawPath: string, assetUrls?: Record<string, string>) {
   function ImageComponent({ src: initialSrc, alt }: MarkdownComponentProps) {
-    let src = (initialSrc as string) || ""
-    if (
-      !hasExplicitUrlScheme(src) &&
-      (src.startsWith("./") ||
-        src.startsWith("../") ||
-        (!src.startsWith("http") && !src.startsWith("/")))
-    ) {
-      const resolved = resolveRelativeArticlePath(rawPath, decodeImageSource(src))
-      src = `/api/assets?path=${encodeURIComponent(resolved)}`
-    }
+    const originalSrc = (initialSrc as string) || ""
+    const assetKey = resolveArticleAssetKey(decodeImageSource(originalSrc), rawPath)
+    const src = (assetKey ? assetUrls?.[assetKey] : undefined) ?? originalSrc
+
     return <ArticleImage src={src} alt={getFallbackImageAlt(alt, src, rawPath)} />
   }
 

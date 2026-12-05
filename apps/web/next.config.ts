@@ -125,6 +125,18 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Content-addressed article assets: the build only emits
+        // `public/article-assets/<content-hash>/<path>`, so a URL can never
+        // change bytes.
+        source: "/article-assets/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
         source: "/:path*",
         headers: [
           {

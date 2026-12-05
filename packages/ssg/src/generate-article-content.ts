@@ -1,7 +1,16 @@
+import { createHash } from "crypto"
 import fs from "fs"
 import path from "path"
 
-import { isLocalArticleAssetPath, resolveArticleAssetPath } from "./articles/article-asset-path"
+import type { Root } from "hast"
+import rehypeRaw from "rehype-raw"
+import remarkGfm from "remark-gfm"
+import remarkParse from "remark-parse"
+import remarkRehype from "remark-rehype"
+import { unified } from "unified"
+import { visit } from "unist-util-visit"
+
+import { resolveArticleAssetKey } from "./articles/article-asset-path"
 import { artifactFilename } from "./articles/content"
 import type { ArticleContentArtifact } from "./articles/content"
 import {
@@ -28,6 +37,34 @@ export interface ArticleContentOptions {
   logger: BuildLogger
 }
 
+const IMAGE_SOURCE_PROCESSOR = unified()
+  .use(remarkParse)
+  .use(remarkGfm)
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(rehypeRaw)
+
+/** Image sources in rendered order, covering Markdown and raw `<img>` HTML. */
+function collectImageSources(markdown: string): string[] {
+  const tree = IMAGE_SOURCE_PROCESSOR.runSync(IMAGE_SOURCE_PROCESSOR.parse(markdown)) as Root
+  const sources: string[] = []
+
+  visit(tree, "element", (node) => {
+    if (node.tagName !== "img") return
+    const src = node.properties?.src
+    if (typeof src === "string") sources.push(src)
+  })
+
+  return sources
+}
+
+function decodeAssetSource(src: string): string {
+  try {
+    return decodeURI(src)
+  } catch {
+    return src
+  }
+}
+
 export async function generateArticleContent({
   articlesPath,
   dataDir,
@@ -41,16 +78,27 @@ export async function generateArticleContent({
   const ARTICLES_PATH = articlesPath
   const IS_PRODUCTION = production
 
-  function copyBannerAssetToPublic(
-    banner: { src: string } | undefined,
-    articleFilePath: string,
-  ): void {
-    const resolvedBannerPath = resolveArticleAssetPath(banner?.src, articleFilePath)
-    if (!resolvedBannerPath) return
-    if (!isLocalArticleAssetPath(resolvedBannerPath)) return
+  const ARTICLE_ASSET_URL_PREFIX = "/article-assets"
+  const assetUrlsByKey = new Map<string, string>()
 
-    const sourcePath = path.join(ARTICLES_PATH, resolvedBannerPath)
-    const targetPath = path.join(PUBLIC_ARTICLE_ASSET_DIR, resolvedBannerPath)
+  /**
+   * Copies a local article asset to `public/article-assets/<hash>/<key>` and
+   * returns its immutable public URL. The hash is derived from the bytes, so a
+   * changed file always gets a new URL and the URL can be cached forever.
+   */
+  function publishArticleAsset(key: string): string | null {
+    const cachedUrl = assetUrlsByKey.get(key)
+    if (cachedUrl) return cachedUrl
+
+    let bytes: Buffer
+    try {
+      bytes = fs.readFileSync(path.join(ARTICLES_PATH, key))
+    } catch {
+      return null
+    }
+
+    const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 8)
+    const targetPath = path.join(PUBLIC_ARTICLE_ASSET_DIR, hash, key)
 
     const relativeTargetPath = path.relative(PUBLIC_ARTICLE_ASSET_DIR, targetPath)
     if (
@@ -58,15 +106,45 @@ export async function generateArticleContent({
       relativeTargetPath.startsWith(`..${path.sep}`) ||
       path.isAbsolute(relativeTargetPath)
     ) {
-      return
+      return null
     }
 
-    try {
-      fs.mkdirSync(path.dirname(targetPath), { recursive: true })
-      fs.copyFileSync(sourcePath, targetPath)
-    } catch {
-      // Runtime routes can use the repository URL when a local banner is unavailable.
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true })
+    if (!fs.existsSync(targetPath)) {
+      fs.writeFileSync(targetPath, bytes)
     }
+
+    const url = `${ARTICLE_ASSET_URL_PREFIX}/${hash}/${key
+      .split("/")
+      .map((segment) => encodeURIComponent(segment))
+      .join("/")}`
+    assetUrlsByKey.set(key, url)
+    return url
+  }
+
+  function collectArticleAssets(
+    content: string,
+    articleFilePath: string,
+    bannerSrc: string | undefined,
+  ): Record<string, string> {
+    const assets: Record<string, string> = {}
+    const sources = bannerSrc
+      ? [...collectImageSources(content), bannerSrc]
+      : collectImageSources(content)
+
+    for (const src of sources) {
+      const key = resolveArticleAssetKey(decodeAssetSource(src), articleFilePath)
+      if (!key || assets[key]) continue
+
+      const url = publishArticleAsset(key)
+      if (url) {
+        assets[key] = url
+      } else {
+        logger.error("article-content.asset.missing", { article: articleFilePath, asset: src }, key)
+      }
+    }
+
+    return assets
   }
 
   let generatedCount = 0
@@ -124,7 +202,6 @@ export async function generateArticleContent({
       renderJobs.push(async () => {
         const rendered = await renderArtifact(entry, locale, fileContent, tempOutputPath)
         if (rendered) {
-          copyBannerAssetToPublic(rendered.banner as { src: string } | undefined, localizedPath)
           generatedCount++
         } else {
           errorCount++
@@ -257,6 +334,11 @@ export async function generateArticleContent({
       content: artifactContent,
       frontmatter,
       codeReferences,
+      assets: collectArticleAssets(
+        artifactContent,
+        entry.localizedFilePaths[locale] ?? "",
+        (frontmatter.banner as { src?: string } | undefined)?.src,
+      ),
       ...(locale === "en" && entry.translationStatusByLocale?.en
         ? { translationStatus: entry.translationStatusByLocale.en }
         : {}),

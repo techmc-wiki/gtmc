@@ -7,7 +7,11 @@ export function articleUrl(slug: string): string {
 }
 
 export function getArticleAssetPublicUrl(assetPath: string): string {
-  if (assetPath.startsWith("https://") || assetPath.startsWith("http://")) {
+  if (
+    assetPath.startsWith("/") ||
+    assetPath.startsWith("https://") ||
+    assetPath.startsWith("http://")
+  ) {
     return assetPath
   }
 
@@ -15,4 +19,15 @@ export function getArticleAssetPublicUrl(assetPath: string): string {
     .split("/")
     .map((segment) => encodeURIComponent(segment))
     .join("/")}`
+}
+
+/**
+ * Content-addressed URL for an article asset, falling back to the prefix-shaped
+ * URL when the artifact carries no entry for it.
+ */
+export function getArticleAssetUrl(
+  assets: Record<string, string> | undefined,
+  assetPath: string,
+): string {
+  return assets?.[assetPath] ?? getArticleAssetPublicUrl(assetPath)
 }

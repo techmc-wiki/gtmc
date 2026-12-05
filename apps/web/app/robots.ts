@@ -11,7 +11,7 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: "*",
-      allow: ["/", "/api/assets", "/api/og/", "/api/litematica-assets/"],
+      allow: ["/", "/api/og/", "/api/litematica-assets/"],
       disallow: [
         ...routing.locales.flatMap((locale) =>
           PRIVATE_SEGMENTS.map((segment) => `/${locale}${segment}`),

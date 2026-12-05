@@ -55,9 +55,10 @@ export function getMarkdownComponents(
   content = "",
   locale?: string,
   headingAction?: ReactNode,
+  assetUrls?: Record<string, string>,
 ): Record<string, MarkdownComponent> {
   const aComponent = createAComponent(rawPath, locale)
-  const imageComponent = createImageComponent(rawPath)
+  const imageComponent = createImageComponent(rawPath, assetUrls)
   const hasLitematicaViewer = LITEMATICA_VIEWER_CONTENT_RE.test(content)
   const ansiColorComponents = Object.fromEntries(
     ANSI_COLOR_NAMES.map((color) => [

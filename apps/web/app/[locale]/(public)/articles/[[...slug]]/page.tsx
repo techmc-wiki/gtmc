@@ -49,7 +49,7 @@ import {
 import { resolveAuthorPerson, resolveProfileHandle } from "@/lib/articles/person-resolver"
 import { getPublicChapterNav } from "@/lib/articles/public-tree"
 import { decodeSlugPath, encodeSlug } from "@/lib/articles/slug-resolver"
-import { articleUrl, getArticleAssetPublicUrl } from "@/lib/articles/url"
+import { articleUrl, getArticleAssetUrl } from "@/lib/articles/url"
 import {
   calculateReadingMetrics,
   ensureMetaDescriptionLength,
@@ -239,6 +239,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     content: renderedContent,
     codeReferences,
     frontmatter: data,
+    assets: articleAssetUrls,
     translationStatus,
   } = artifact
   const [articleTitle, tree] = await Promise.all([
@@ -306,11 +307,12 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     translationStatus !== undefined
 
   const bannerSrc = (data.banner as { src?: string } | undefined)?.src
-  const bannerUrl = resolveBannerUrl(bannerSrc, target.filePath, siteUrl)
   const bannerPath = resolveBannerPath(bannerSrc, target.filePath)
+  const bannerAssetUrl = bannerPath ? getArticleAssetUrl(articleAssetUrls, bannerPath) : null
+  const bannerUrl = bannerAssetUrl ? toAbsoluteAssetUrl(bannerAssetUrl, siteUrl) : null
   const bannerAlt = (data.banner as { alt?: string } | undefined)?.alt || articleTitle
 
-  const bannerPreloadHref = bannerPath ? getArticleAssetPublicUrl(bannerPath) : null
+  const bannerPreloadHref = bannerAssetUrl
 
   const { breadcrumbJsonLd, techArticleJsonLd } = buildArticleStructuredData({
     articleTitle,
@@ -349,6 +351,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     contentProps: {
       articleTitle,
       bannerPreloadHref,
+      articleAssetUrls,
       breadcrumbJsonLd,
       contentLocale,
       codeReferences,
@@ -373,7 +376,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     headerProps: {
       articleTitle,
       bannerAlt,
-      bannerPath,
+      bannerPath: bannerAssetUrl,
       canonicalUrl,
       createdAt,
       filePath: target.filePath,
@@ -459,6 +462,7 @@ function ArticlePageHeader({
 
 interface ArticlePageContentProps {
   articleTitle: string
+  articleAssetUrls?: Record<string, string>
   bannerPreloadHref: string | null
   breadcrumbJsonLd: object
   contentLocale: ArticleLocale
@@ -487,6 +491,7 @@ interface ArticlePageContentProps {
 
 function ArticlePageContent({
   articleTitle,
+  articleAssetUrls,
   bannerPreloadHref,
   breadcrumbJsonLd,
   contentLocale,
@@ -545,6 +550,7 @@ function ArticlePageContent({
           content={embeddedArticleContent}
           codeReferences={codeReferences}
           locale={locale}
+          assetUrls={articleAssetUrls}
           rawPath={targetFilePath}
           shikiPlugin={shikiPlugin}
           headingAction={<ArticleHeadingActions editPath={editPath} />}
@@ -651,20 +657,12 @@ function normalizeDraftTargetPath(filePath: string) {
   return filePath.replace(/\.md$/, "")
 }
 
-function resolveBannerUrl(
-  bannerSrc: string | undefined,
-  filePath: string,
-  siteUrl: string,
-): string | null {
-  const resolved = resolveArticleAssetPath(bannerSrc, filePath)
-  if (!resolved) return null
-
-  const publicUrl = getArticleAssetPublicUrl(resolved)
-  if (publicUrl.startsWith("https://") || publicUrl.startsWith("http://")) {
-    return publicUrl
+function toAbsoluteAssetUrl(assetUrl: string, siteUrl: string): string {
+  if (assetUrl.startsWith("https://") || assetUrl.startsWith("http://")) {
+    return assetUrl
   }
 
-  return `${siteUrl}${publicUrl}`
+  return `${siteUrl}${assetUrl}`
 }
 
 function resolveBannerPath(bannerSrc: string | undefined, filePath: string): string | null {

@@ -21,5 +21,6 @@ function LitematicaViewerFallback() {
 }
 
 export function LitematicaViewerDynamic(props: LitematicaViewerProps) {
-  return <LitematicaViewer {...props} />
+  // Keyed by url so switching articles starts a fresh viewer instead of resetting state in place.
+  return <LitematicaViewer key={props.url} {...props} />
 }

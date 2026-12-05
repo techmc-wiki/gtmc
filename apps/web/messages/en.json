@@ -5,11 +5,14 @@
     "resetLayers": "Show all layers",
     "singleLayer": "Show selected layer only",
     "layersBelow": "Show selected layer and below",
-    "applyLayer": "Apply layer selection",
+    "resetView": "Reset view",
     "signOut": "Sign out",
     "profile": "Profile",
     "login": "Log in",
     "layerFilter": "Layer filter"
+  },
+  "LitematicaViewer": {
+    "wheelHint": "Click the viewer to zoom with the mouse wheel"
   },
   "About": {
     "metaDescription": "Graduate Texts in Minecraft (GTMC) is a community-written open textbook on technical Minecraft: redstone, game mechanics, chunk systems, and engine internals.",

@@ -1,852 +1,694 @@
 "use client"
 
-import { ScanEye, LogOut, RotateCcw, Layers, Square, Check } from "lucide-react"
+import { Focus, Layers, Layers2, LogOut, RotateCcw, ScanEye, Square } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type * as Nucleation from "nucleation"
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 import * as THREE from "three"
-import { OrbitControls } from "three/addons/controls/OrbitControls.js"
-import { PointerLockControls } from "three/addons/controls/PointerLockControls.js"
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/shadcn/kbd"
 import { Separator } from "@/components/ui/shadcn/separator"
+import { cn } from "@/lib/cn"
 import { resolveSchematicAsset } from "@/lib/schematic/assets"
 import { loadSchematicByFileName } from "@/lib/schematic/formats"
 import { getSharedResourcePack } from "@/lib/schematic/pack"
+import { ViewControls } from "@/lib/schematic/viewer-controls"
+import {
+  clampLayer,
+  frameBox,
+  gridSegments,
+  type BlockBox,
+  type LayerFilter,
+} from "@/lib/schematic/viewer-geometry"
+import {
+  MESH_BLOCK_OFFSET,
+  SchematicMesher,
+  disposeObject,
+  parseGlb,
+  schematicBox,
+} from "@/lib/schematic/viewer-mesh"
 import { useTheme } from "@/lib/theme"
 
 type NucleationModule = typeof Nucleation
-type Schematic = InstanceType<NucleationModule["Schematic"]>
-type ResourcePack = InstanceType<NucleationModule["ResourcePack"]>
 
-const MOVE_SPEED = 16
-const SPRINT_MULTIPLIER = 2.4
-const POINTER_LOCK_COOLDOWN_MS = 350
+const FOV = 50
+const GRID_MARGIN = 2
+/** Grid sits just under the bottom block faces so lines never z-fight with them. */
+const GRID_DEPTH_OFFSET = 0.002
+/** Slices that meshed faster than this follow the slider live; slower ones apply on release. */
+const LIVE_REMESH_BUDGET_MS = 40
+const WHEEL_HINT_MS = 1600
 
-interface Bounds {
-  minX: number
-  minY: number
-  minZ: number
-  maxX: number
-  maxY: number
-  maxZ: number
-}
+type LoadState =
+  | { status: "loading" }
+  | { status: "ready" }
+  | { status: "error"; reason: "FAILED" | "EMPTY" | "TOO_DETAILED" }
 
-type LayerRange = { mode: "all" } | { mode: "below"; y: number } | { mode: "single"; y: number }
-
-type LoadError = "TOO_DETAILED" | "FAILED"
+type LayerMode = "single" | "below"
 
 export interface LitematicaViewerProps {
   url: string
   height?: string | number
 }
 
-function b64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64)
-  const bytes = new Uint8Array(bin.length)
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
-  return bytes
+interface Stage {
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  controls: ViewControls
+  meshRoot: THREE.Group
+  invalidate: () => void
 }
 
-function parseGlb(bytes: Uint8Array): Promise<THREE.Group> {
-  const { promise, resolve, reject } = Promise.withResolvers<THREE.Group>()
-  // GLTFLoader.parse wants a standalone ArrayBuffer; copy so the loader
-  // never reads outside the byte range it owns.
-  const buffer = new ArrayBuffer(bytes.byteLength)
-  new Uint8Array(buffer).set(bytes)
-  new GLTFLoader().parse(
-    buffer,
-    "",
-    (gltf) => resolve(gltf.scene),
-    (err) => reject(err instanceof Error ? err : new Error(String(err))),
-  )
-  return promise
-}
-
-/**
- * Mesh a schematic, optionally bounded to a layer range. `all` meshes the
- * source directly; ranges copy a bounded region into a fresh schematic and
- * mesh that, so the source stays cached for later layer changes.
- *
- * Meshing is synchronous; mesher exhaustion (very complex schematics)
- * surfaces as a WASM trap, not a regular Error — callers must catch
- * everything and treat it as "too detailed". See the LitematicaQL findings.
- */
-function meshSchematic(
-  nuc: NucleationModule,
-  source: Schematic,
-  pack: ResourcePack,
-  range: LayerRange,
-  tight: { x: number; y: number; z: number },
-): { glb: Uint8Array; bounds: Bounds; triangles: number } {
-  let target = source
-  if (range.mode !== "all") {
-    target = nuc.Schematic.create("slice")
-    const minY = range.mode === "single" ? range.y : 0
-    const maxY = range.y
-    target.copyRegion(source, 0, minY, 0, tight.x - 1, maxY, tight.z - 1, 0, 0, 0, "[]")
-  }
-  const result = nuc.MeshResult.create(target, pack, nuc.MeshConfig.create())
-  const b = result.bounds()
-  return {
-    glb: b64ToBytes(result.glbDataB64()),
-    bounds: { minX: b.minX, minY: b.minY, minZ: b.minZ, maxX: b.maxX, maxY: b.maxY, maxZ: b.maxZ },
-    triangles: result.triangleCount(),
-  }
-}
-
-function disposeGroup(group: THREE.Object3D) {
-  group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh) {
-      obj.geometry.dispose()
-      const materials = Array.isArray(obj.material) ? obj.material : [obj.material]
-      for (const material of materials) {
-        material.map?.dispose()
-        material.dispose()
-      }
-    }
-  })
-}
-
-function swapMeshGroup(scene: THREE.Scene, next: THREE.Group) {
-  // Iterate backwards: children are removed while traversing.
-  for (let i = scene.children.length - 1; i >= 0; i--) {
-    const child = scene.children[i]
-    if (child?.userData.meshGroup) {
-      scene.remove(child)
-      disposeGroup(child)
-    }
-  }
-  next.userData.meshGroup = true
-  scene.add(next)
-}
-
-const layerSliderStyleHtml = {
-  __html: `
-  .style-litematica-layer-slider {
-    -webkit-appearance: none;
-    appearance: none;
-    height: 2px;
-    background: rgba(71, 85, 105, 0.28);
-    outline: none;
-  }
-  .style-litematica-layer-slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 8px;
-    height: 16px;
-    background: var(--color-tech-main);
-    cursor: ew-resize;
-    border-radius: 0;
-  }
-  .style-litematica-layer-slider::-moz-range-thumb {
-    width: 8px;
-    height: 16px;
-    background: var(--color-tech-main);
-    cursor: ew-resize;
-    border-radius: 0;
-    border: none;
-  }
-  `,
-}
-
-function useLitematicaViewer({ url, height = 400 }: LitematicaViewerProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null)
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
-  const sceneRef = useRef<THREE.Scene | null>(null)
-  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
-  const orbitRef = useRef<OrbitControls | null>(null)
-  const flyRef = useRef<PointerLockControls | null>(null)
-  const nucRef = useRef<NucleationModule | null>(null)
-  const schematicRef = useRef<Schematic | null>(null)
-  const packRef = useRef<ResourcePack | null>(null)
-  const tightRef = useRef({ x: 1, y: 1, z: 1 })
-  const loadTokenRef = useRef(0)
-  const remeshTokenRef = useRef(0)
-  const needsRenderRef = useRef(true)
-  const lastUnlockAtRef = useRef(Number.NEGATIVE_INFINITY)
-  const isFlyEnabledRef = useRef(false)
-  const lastFrameTimeRef = useRef(0)
-
-  const { resolvedTheme } = useTheme()
-  const backgroundColor = resolvedTheme === "dark" ? 0x101826 : 0xf5f4ef
-  const backgroundColorRef = useRef(backgroundColor)
-  useEffect(() => {
-    backgroundColorRef.current = backgroundColor
-  }, [backgroundColor])
-
-  const [maxLayer, setMaxLayer] = useState(0)
-  const [sliderLayer, setSliderLayer] = useState(0)
-  const [targetLayer, setTargetLayer] = useState<number | "all">("all")
-  const [layerMode, setLayerMode] = useState<"single" | "below">("below")
-  const [schematicReady, setSchematicReady] = useState(false)
-  const [loadError, setLoadError] = useState<LoadError | null>(null)
-  const [isFlyMode, setIsFlyMode] = useState(false)
-  const [isFlyEnabled, setIsFlyEnabled] = useState(false)
-  const [prevUrl, setPrevUrl] = useState(url)
-
-  // Reset viewer state inline when `url` changes so users do not briefly
-  // see stale UI between commits. See:
-  // https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
-  if (url !== prevUrl) {
-    setPrevUrl(url)
-    setSchematicReady(false)
-    setTargetLayer("all")
-    setLoadError(null)
-    setIsFlyMode(false)
-    setIsFlyEnabled(false)
-  }
-
-  const toggleFlyMode = useCallback((event: MouseEvent<HTMLButtonElement>) => {
-    event.stopPropagation()
-
-    const canvas = canvasRef.current
-    if (!canvas) return
-
-    if (isFlyEnabledRef.current) {
-      isFlyEnabledRef.current = false
-      setIsFlyEnabled(false)
-      if (document.pointerLockElement === canvas) document.exitPointerLock()
-      lastUnlockAtRef.current = performance.now()
-      return
-    }
-
-    isFlyEnabledRef.current = true
-    setIsFlyEnabled(true)
-
-    const elapsedSinceUnlock = performance.now() - lastUnlockAtRef.current
-    if (elapsedSinceUnlock < POINTER_LOCK_COOLDOWN_MS) return
-
-    const lockResult = canvas.requestPointerLock()
-    if (lockResult && typeof lockResult.catch === "function") {
-      lockResult.catch(() => {
-        // Swallow rejected pointer lock promises; state is handled by events.
-      })
-    }
-  }, [])
+function useStage(
+  canvasRef: RefObject<HTMLCanvasElement | null>,
+  backgroundColor: number,
+  onLockChange: (locked: boolean) => void,
+) {
+  const stageRef = useRef<Stage | null>(null)
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    // three's OrbitControls calls setPointerCapture unguarded (r184,
-    // OrbitControls.js:1550); a pointercancel race makes the pointerId
-    // inactive and the throw would abort its own drag setup mid-handler.
-    const originalSetPointerCapture = canvas.setPointerCapture.bind(canvas)
+    // three's OrbitControls calls setPointerCapture unguarded (OrbitControls.js
+    // onPointerDown); a pointercancel race makes the pointerId inactive and the
+    // throw would abort its own drag setup mid-handler.
+    const setPointerCapture = canvas.setPointerCapture.bind(canvas)
     canvas.setPointerCapture = (pointerId: number) => {
       try {
-        originalSetPointerCapture(pointerId)
+        setPointerCapture(pointerId)
       } catch {}
     }
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-    const flyKeys = new Set<string>()
-    renderer.setSize(canvas.clientWidth || 300, canvas.clientHeight || 400, false)
 
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
+    renderer.setPixelRatio(window.devicePixelRatio)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(backgroundColorRef.current)
     scene.add(new THREE.HemisphereLight(0xffffff, 0x22262e, 1.1))
     const sun = new THREE.DirectionalLight(0xffffff, 1.4)
     sun.position.set(1, 1.6, 0.8)
     scene.add(sun)
+    const meshRoot = new THREE.Group()
+    meshRoot.position.setScalar(MESH_BLOCK_OFFSET)
+    scene.add(meshRoot)
 
-    const camera = new THREE.PerspectiveCamera(
-      50,
-      (canvas.clientWidth || 300) / (canvas.clientHeight || 400),
-      0.1,
-      10000,
-    )
-    camera.position.set(10, 10, 10)
-
-    const orbit = new OrbitControls(camera, canvas)
-    orbit.enableDamping = true
-
-    const fly = new PointerLockControls(camera, canvas)
-    fly.addEventListener("lock", () => setIsFlyMode(true))
-    fly.addEventListener("unlock", () => {
-      lastUnlockAtRef.current = performance.now()
-      setIsFlyMode(false)
+    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 2000)
+    let dirty = true
+    const invalidate = () => {
+      dirty = true
+    }
+    const controls = new ViewControls(camera, canvas, {
+      onChange: invalidate,
+      onLockChange,
     })
 
-    rendererRef.current = renderer
-    sceneRef.current = scene
-    cameraRef.current = camera
-    orbitRef.current = orbit
-    flyRef.current = fly
-    needsRenderRef.current = true
-
-    const resizeObserver = new ResizeObserver(() => {
+    const resize = () => {
       const width = canvas.clientWidth
-      const heightPx = canvas.clientHeight
-      if (width === 0 || heightPx === 0) return
-      renderer.setSize(width, heightPx, false)
-      camera.aspect = width / heightPx
+      const height = canvas.clientHeight
+      if (width === 0 || height === 0) return
+      renderer.setSize(width, height, false)
+      camera.aspect = width / height
       camera.updateProjectionMatrix()
-      needsRenderRef.current = true
-    })
+      invalidate()
+    }
+    resize()
+    const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(canvas)
 
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!isFlyEnabledRef.current) return
-      if (event.code === "Space") event.preventDefault()
-      flyKeys.add(event.code)
-    }
-    const onKeyUp = (event: KeyboardEvent) => {
-      flyKeys.delete(event.code)
-    }
-    const onClick = () => {
-      if (!isFlyEnabledRef.current) return
-      if (document.pointerLockElement === canvas) return
-      const elapsedSinceUnlock = performance.now() - lastUnlockAtRef.current
-      if (elapsedSinceUnlock < POINTER_LOCK_COOLDOWN_MS) return
-      const lockResult = canvas.requestPointerLock()
-      if (lockResult && typeof lockResult.catch === "function") {
-        lockResult.catch(() => {})
-      }
-    }
-    document.addEventListener("keydown", onKeyDown)
-    document.addEventListener("keyup", onKeyUp)
-    canvas.addEventListener("click", onClick)
+    let lastFrame = performance.now()
+    renderer.setAnimationLoop((now: number) => {
+      const delta = Math.min((now - lastFrame) / 1000, 0.1)
+      lastFrame = now
+      controls.update(delta)
+      if (!dirty) return
+      dirty = false
+      renderer.render(scene, camera)
+    })
 
-    const loop = (timeMs: number) => {
-      const dt = Math.min((timeMs - lastFrameTimeRef.current) / 1000, 0.1)
-      lastFrameTimeRef.current = timeMs
-
-      let dirty = needsRenderRef.current
-
-      if (isFlyEnabledRef.current && fly.isLocked && dt > 0) {
-        const sprint = flyKeys.has("ShiftLeft") ? SPRINT_MULTIPLIER : 1
-        const distance = MOVE_SPEED * sprint * dt
-        const forward = flyKeys.has("KeyW") ? 1 : flyKeys.has("KeyS") ? -1 : 0
-        const right = flyKeys.has("KeyD") ? 1 : flyKeys.has("KeyA") ? -1 : 0
-        const up = flyKeys.has("Space") ? 1 : flyKeys.has("KeyC") ? -1 : 0
-        if (forward !== 0) fly.moveForward(forward * distance)
-        if (right !== 0) fly.moveRight(right * distance)
-        if (up !== 0) {
-          camera.position.y += up * distance
-          dirty = true
-        }
-        if (forward !== 0 || right !== 0) dirty = true
-      }
-
-      const orbitMoved = orbit.update()
-      if (orbitMoved || dirty) {
-        renderer.render(scene, camera)
-        needsRenderRef.current = false
-      }
-    }
-    lastFrameTimeRef.current = performance.now()
-    renderer.setAnimationLoop(loop)
+    stageRef.current = { scene, camera, controls, meshRoot, invalidate }
     return () => {
+      stageRef.current = null
       renderer.setAnimationLoop(null)
       resizeObserver.disconnect()
-      document.removeEventListener("keydown", onKeyDown)
-      document.removeEventListener("keyup", onKeyUp)
-      canvas.removeEventListener("click", onClick)
-      flyKeys.clear()
-      fly.dispose()
-      orbit.dispose()
-      disposeGroup(scene)
+      controls.dispose()
+      disposeObject(scene)
       renderer.dispose()
-      rendererRef.current = null
-      sceneRef.current = null
-      cameraRef.current = null
-      orbitRef.current = null
-      flyRef.current = null
     }
-  }, [])
+  }, [canvasRef, onLockChange])
 
   useEffect(() => {
-    const scene = sceneRef.current
-    if (!scene) return
-    scene.background = new THREE.Color(backgroundColor)
-    needsRenderRef.current = true
+    const stage = stageRef.current
+    if (!stage) return
+    stage.scene.background = new THREE.Color(backgroundColor)
+    stage.invalidate()
   }, [backgroundColor])
 
-  // Switching articles must drop pointer lock and fly mode; the inline reset
-  // above only clears React state.
-  const lastUrlRef = useRef(url)
-  useEffect(() => {
-    if (lastUrlRef.current === url) return
-    lastUrlRef.current = url
-    if (isFlyEnabledRef.current) {
-      isFlyEnabledRef.current = false
-      if (document.pointerLockElement === canvasRef.current) document.exitPointerLock()
-    }
-    lastUnlockAtRef.current = Number.NEGATIVE_INFINITY
-  }, [url])
+  return stageRef
+}
 
-  // Keep the 16.9 MB WASM engine in a lazy chunk; this is its only entry point.
+function replaceMesh(stage: Stage, next: THREE.Object3D | null) {
+  for (const child of stage.meshRoot.children) disposeObject(child)
+  stage.meshRoot.clear()
+  if (next) stage.meshRoot.add(next)
+  stage.invalidate()
+}
+
+function setGrid(stage: Stage, box: BlockBox, color: number) {
+  const previous = stage.scene.getObjectByName("schematic-grid")
+  if (previous) {
+    stage.scene.remove(previous)
+    disposeObject(previous)
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute("position", new THREE.BufferAttribute(gridSegments(box, GRID_MARGIN), 3))
+  const grid = new THREE.LineSegments(
+    geometry,
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }),
+  )
+  grid.name = "schematic-grid"
+  grid.position.y = -GRID_DEPTH_OFFSET
+  stage.scene.add(grid)
+}
+
+function frameStage(stage: Stage, box: BlockBox) {
+  const { target, position, distance } = frameBox(box, FOV)
+  stage.camera.far = Math.max(2000, distance * 20)
+  stage.camera.updateProjectionMatrix()
+  stage.controls.look(target, position, distance * 6)
+}
+
+function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const mesherRef = useRef<SchematicMesher | null>(null)
+
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
+  const backgroundColor = isDark ? 0x101826 : 0xf5f4ef
+  const gridColor = isDark ? 0x475569 : 0x94a3b8
+
+  const [load, setLoad] = useState<LoadState>({ status: "loading" })
+  const [box, setBox] = useState<BlockBox | null>(null)
+  const [filter, setFilter] = useState<LayerFilter>(null)
+  const [mode, setMode] = useState<LayerMode>("below")
+  const [draftY, setDraftY] = useState(0)
+  const [panelOpen, setPanelOpen] = useState(false)
+  const [active, setActive] = useState(false)
+  const [flyEnabled, setFlyEnabled] = useState(false)
+  const [locked, setLocked] = useState(false)
+  const [wheelHint, setWheelHint] = useState(false)
+
+  const stageRef = useStage(canvasRef, backgroundColor, setLocked)
+
+  // Load, mesh the full schematic, and frame it.
   useEffect(() => {
     let cancelled = false
-    const loadToken = ++loadTokenRef.current
     const controller = new AbortController()
     const asset = resolveSchematicAsset(url)
 
-    const run = async () => {
-      setSchematicReady(false)
-      setLoadError(null)
-
-      if (!asset) {
-        setLoadError("FAILED")
-        return
+    void (async () => {
+      const fail = (reason: "FAILED" | "EMPTY" | "TOO_DETAILED", error?: unknown) => {
+        if (cancelled) return
+        if (error) console.error("Litematica viewer:", error)
+        setLoad({ status: "error", reason })
       }
+      if (!asset) return fail("FAILED")
 
       let nuc: NucleationModule
+      let bytes: Uint8Array
       try {
-        nuc = await import("nucleation")
+        // Keep the 16.9 MB WASM engine in a lazy chunk; this is its only entry point.
+        const [module, response] = await Promise.all([
+          import("nucleation"),
+          fetch(asset.url, { signal: controller.signal }),
+        ])
+        if (!response.ok) throw new Error(`Failed to fetch schematic: ${response.status}`)
+        nuc = module
+        bytes = new Uint8Array(await response.arrayBuffer())
       } catch (error) {
-        if (cancelled) return
-        console.error("Error importing nucleation:", error)
-        setLoadError("FAILED")
-        return
-      }
-      if (cancelled) return
-      if (loadToken !== loadTokenRef.current) return
-      nucRef.current = nuc
-      let arrayBuffer: ArrayBuffer
-      try {
-        const response = await fetch(asset.url, {
-          signal: controller.signal,
-        })
-        if (!response.ok) {
-          throw new Error(`Failed to fetch schematic: ${response.status}`)
-        }
-        arrayBuffer = await response.arrayBuffer()
-      } catch (error) {
-        if (cancelled) return
         if (error instanceof DOMException && error.name === "AbortError") return
-        console.error("Error fetching schematic:", error)
-        setLoadError("FAILED")
-        return
+        return fail("FAILED", error)
       }
       if (cancelled) return
-      if (loadToken !== loadTokenRef.current) return
-      const fileName = asset.repoPath.split("/").pop() || "schematic.litematic"
-      const bytes = new Uint8Array(arrayBuffer)
 
-      let schematic: Schematic
-      let pack: ResourcePack
+      let mesher: SchematicMesher
       try {
-        schematic = loadSchematicByFileName(nuc, fileName, [...bytes])
-        pack = await getSharedResourcePack(nuc)
+        const fileName = asset.repoPath.split("/").pop() ?? asset.repoPath
+        const schematic = loadSchematicByFileName(nuc, fileName, [...bytes])
+        const pack = await getSharedResourcePack(nuc)
+        const schematicBounds = schematicBox(schematic)
+        if (!schematicBounds) return fail("EMPTY")
+        mesher = new SchematicMesher(nuc, schematic, pack, schematicBounds)
       } catch (error) {
-        if (cancelled) return
-        console.error("Error parsing schematic:", error)
-        setLoadError("FAILED")
-        return
+        return fail("FAILED", error)
       }
       if (cancelled) return
-      if (loadToken !== loadTokenRef.current) return
 
-      const tight = schematic.tightDimensions()
-      tightRef.current = {
-        x: Math.max(1, tight.x),
-        y: Math.max(1, tight.y),
-        z: Math.max(1, tight.z),
-      }
-      let glb: Uint8Array
-      let bounds: Bounds
+      let group: THREE.Group
       try {
-        const meshed = meshSchematic(nuc, schematic, pack, { mode: "all" }, tightRef.current)
-        glb = meshed.glb
-        bounds = meshed.bounds
+        const glb = mesher.mesh(null)
+        if (!glb) return fail("EMPTY")
+        group = await parseGlb(glb)
       } catch (error) {
-        if (cancelled) return
-        console.error("Error meshing schematic:", error)
-        setLoadError("TOO_DETAILED")
+        return fail("TOO_DETAILED", error)
+      }
+      const stage = stageRef.current
+      if (cancelled || !stage) {
+        disposeObject(group)
         return
       }
-      if (cancelled) return
-      if (loadToken !== loadTokenRef.current) return
 
-      schematicRef.current = schematic
-      packRef.current = pack
-      const scene = sceneRef.current
-      if (!scene) return
-
-      try {
-        const group = await parseGlb(glb)
-        if (cancelled || loadToken !== loadTokenRef.current) {
-          disposeGroup(group)
-          return
-        }
-        swapMeshGroup(scene, group)
-      } catch (error) {
-        if (cancelled) return
-        console.error("Error loading mesh:", error)
-        setLoadError("TOO_DETAILED")
-        return
-      }
-      if (cancelled) return
-      const widthX = bounds.maxX - bounds.minX
-      const widthZ = bounds.maxZ - bounds.minZ
-      const grid = new THREE.GridHelper(
-        Math.max(widthX, widthZ),
-        Math.max(Math.round(Math.max(widthX, widthZ)), 10),
-        0x475569,
-        0x334155,
-      )
-      grid.position.set(
-        (bounds.minX + bounds.maxX) / 2,
-        bounds.minY - 0.5,
-        (bounds.minZ + bounds.maxZ) / 2,
-      )
-      grid.name = "litematica-grid"
-      const previousGrid = scene.getObjectByName("litematica-grid")
-      if (previousGrid) scene.remove(previousGrid)
-      scene.add(grid)
-
-      const camera = cameraRef.current
-      const orbit = orbitRef.current
-      if (camera && orbit) {
-        const centerX = (bounds.minX + bounds.maxX) / 2
-        const centerY = (bounds.minY + bounds.maxY) / 2
-        const centerZ = (bounds.minZ + bounds.maxZ) / 2
-        const extent = Math.max(widthX, bounds.maxY - bounds.minY, widthZ, 1)
-        camera.position.set(centerX + extent, centerY + extent * 0.8, centerZ + extent)
-        orbit.target.set(centerX, centerY, centerZ)
-        orbit.update()
-      }
-      const topLayer = Math.max(0, tightRef.current.y - 1)
-      setMaxLayer(topLayer)
-      setSliderLayer(topLayer)
-      setTargetLayer("all")
-      setSchematicReady(true)
-    }
-
-    void run()
-
-    return () => {
-      cancelled = true
-      controller.abort()
-      setSchematicReady(false)
-      schematicRef.current = null
-      packRef.current = null
-    }
-  }, [url])
-
-  useEffect(() => {
-    if (!schematicReady) return
-    const nuc = nucRef.current
-    const schematic = schematicRef.current
-    const pack = packRef.current
-    const scene = sceneRef.current
-    if (!nuc || !schematic || !pack || !scene) return
-    let cancelled = false
-    const token = ++remeshTokenRef.current
-    const range: LayerRange =
-      targetLayer === "all"
-        ? { mode: "all" }
-        : layerMode === "single"
-          ? {
-              mode: "single",
-              y: Math.max(0, Math.min(targetLayer, tightRef.current.y - 1)),
-            }
-          : {
-              mode: "below",
-              y: Math.max(0, Math.min(targetLayer, tightRef.current.y - 1)),
-            }
-
-    void (async () => {
-      try {
-        const { glb } = meshSchematic(nuc, schematic, pack, range, tightRef.current)
-        if (cancelled || token !== remeshTokenRef.current) return
-        const group = await parseGlb(glb)
-        if (cancelled || token !== remeshTokenRef.current) {
-          disposeGroup(group)
-          return
-        }
-        swapMeshGroup(scene, group)
-        needsRenderRef.current = true
-        setLoadError(null)
-      } catch (error) {
-        if (cancelled) return
-        // Keep the last good mesh visible; meshing failures are wasm traps.
-        console.error("Failed to re-mesh layer range:", error)
-        setLoadError("TOO_DETAILED")
-      }
+      mesherRef.current = mesher
+      replaceMesh(stage, group)
+      frameStage(stage, mesher.box)
+      setBox(mesher.box)
+      setDraftY(mesher.box.maxY)
+      setLoad({ status: "ready" })
     })()
 
     return () => {
       cancelled = true
+      controller.abort()
+      mesherRef.current = null
     }
-  }, [schematicReady, targetLayer, layerMode])
+  }, [url, stageRef])
 
-  const commitLayerSelection = useCallback(() => {
-    if (!schematicReady) return
-    setTargetLayer(sliderLayer)
-  }, [schematicReady, sliderLayer])
+  useEffect(() => {
+    const stage = stageRef.current
+    if (!stage || !box) return
+    setGrid(stage, box, gridColor)
+    stage.invalidate()
+  }, [box, gridColor, stageRef])
 
-  const canvasStyle = useMemo(
-    (): React.CSSProperties => ({
-      cursor: isFlyMode ? "crosshair" : "pointer",
-      height: typeof height === "number" ? height + "px" : height,
-    }),
-    [isFlyMode, height],
+  // Re-mesh on layer changes, at most once per frame; the latest selection wins.
+  const meshedFilterRef = useRef<LayerFilter>(null)
+  useEffect(() => {
+    const mesher = mesherRef.current
+    if (!mesher || load.status === "loading") return
+    if (meshedFilterRef.current === filter) return
+
+    let cancelled = false
+    const frame = requestAnimationFrame(() => {
+      void (async () => {
+        let group: THREE.Group | null = null
+        try {
+          const glb = mesher.mesh(filter)
+          group = glb ? await parseGlb(glb) : null
+        } catch (error) {
+          // Keep the last good mesh visible; meshing failures are WASM traps.
+          console.error("Litematica viewer: failed to mesh layer range:", error)
+          if (!cancelled) setLoad({ status: "error", reason: "TOO_DETAILED" })
+          return
+        }
+        const stage = stageRef.current
+        if (cancelled || !stage) {
+          if (group) disposeObject(group)
+          return
+        }
+        meshedFilterRef.current = filter
+        replaceMesh(stage, group)
+        setLoad({ status: "ready" })
+      })()
+    })
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
+  }, [filter, load.status, stageRef])
+
+  // Wheel zoom only while the viewer is active, so article scrolling passes through.
+  useEffect(() => {
+    stageRef.current?.controls.setWheelZoom(active)
+  }, [active, stageRef])
+
+  useEffect(() => {
+    stageRef.current?.controls.setFlyEnabled(flyEnabled)
+  }, [flyEnabled, stageRef])
+
+  useEffect(() => {
+    if (!active && !panelOpen) return
+    const container = containerRef.current
+    const onPointerDown = (event: PointerEvent) => {
+      if (container && event.target instanceof Node && container.contains(event.target)) return
+      setActive(false)
+      setPanelOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      // While locked, Escape belongs to the browser's pointer-lock exit.
+      if (event.key !== "Escape" || document.pointerLockElement) return
+      if (panelOpen) setPanelOpen(false)
+      else setActive(false)
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [active, panelOpen])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || active) return
+    let timer: number | undefined
+    const onWheel = () => {
+      setWheelHint(true)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setWheelHint(false), WHEEL_HINT_MS)
+    }
+    canvas.addEventListener("wheel", onWheel, { passive: true })
+    return () => {
+      canvas.removeEventListener("wheel", onWheel)
+      window.clearTimeout(timer)
+      setWheelHint(false)
+    }
+  }, [active])
+
+  const activate = useCallback(() => setActive(true), [])
+
+  const onCanvasClick = useCallback(() => {
+    if (flyEnabled) stageRef.current?.controls.requestLock()
+  }, [flyEnabled, stageRef])
+
+  const toggleFly = useCallback(() => {
+    const next = !flyEnabled
+    setFlyEnabled(next)
+    if (!next) return
+    setActive(true)
+    setPanelOpen(false)
+    // Enable flight synchronously so the lock request stays inside this click's gesture.
+    const controls = stageRef.current?.controls
+    controls?.setFlyEnabled(true)
+    controls?.requestLock()
+  }, [flyEnabled, stageRef])
+
+  const resetView = useCallback(() => {
+    const stage = stageRef.current
+    if (!stage || !box) return
+    setFlyEnabled(false)
+    stage.controls.setFlyEnabled(false)
+    frameStage(stage, box)
+  }, [box, stageRef])
+
+  const changeDraftLayer = useCallback(
+    (y: number) => {
+      const mesher = mesherRef.current
+      if (!box || !mesher) return
+      const layer = clampLayer(box, y)
+      setDraftY(layer)
+      const next = { mode, y: layer }
+      if (mesher.has(next) || mesher.lastMeshMs <= LIVE_REMESH_BUDGET_MS) setFilter(next)
+    },
+    [box, mode],
   )
 
+  const commitDraftLayer = useCallback(() => {
+    if (!box) return
+    setFilter((current) =>
+      current?.y === draftY && current.mode === mode ? current : { mode, y: draftY },
+    )
+  }, [box, draftY, mode])
+
+  const changeMode = useCallback((next: LayerMode) => {
+    setMode(next)
+    setFilter((current) => (current ? { mode: next, y: current.y } : current))
+  }, [])
+
+  const showAllLayers = useCallback(() => {
+    setFilter(null)
+    if (box) setDraftY(box.maxY)
+  }, [box])
+
+  const canvasStyle: CSSProperties = {
+    height: typeof height === "number" ? `${height}px` : height,
+  }
+
   return {
+    active,
+    activate,
+    box,
     canvasRef,
     canvasStyle,
-    commitLayerSelection,
-    isFlyEnabled,
-    isFlyMode,
-    layerMode,
-    loadError,
-    maxLayer,
-    setLayerMode,
-    setSliderLayer,
-    setTargetLayer,
-    sliderLayer,
-    targetLayer,
-    toggleFlyMode,
+    changeDraftLayer,
+    changeMode,
+    commitDraftLayer,
+    containerRef,
+    draftY,
+    filter,
+    flyEnabled,
+    load,
+    locked,
+    mode,
+    onCanvasClick,
+    panelOpen,
+    resetView,
+    setPanelOpen,
+    showAllLayers,
+    toggleFly,
+    wheelHint,
   }
 }
 
 export default function LitematicaViewer(props: LitematicaViewerProps) {
   const {
+    active,
+    activate,
+    box,
     canvasRef,
     canvasStyle,
-    commitLayerSelection,
-    isFlyEnabled,
-    isFlyMode,
-    layerMode,
-    loadError,
-    maxLayer,
-    setLayerMode,
-    setSliderLayer,
-    setTargetLayer,
-    sliderLayer,
-    targetLayer,
-    toggleFlyMode,
-  } = useLitematicaViewer(props)
-
-  return (
-    <LitematicaViewerSurface
-      canvasRef={canvasRef}
-      canvasStyle={canvasStyle}
-      commitLayerSelection={commitLayerSelection}
-      isFlyEnabled={isFlyEnabled}
-      isFlyMode={isFlyMode}
-      layerMode={layerMode}
-      loadError={loadError}
-      maxLayer={maxLayer}
-      onLayerModeChange={setLayerMode}
-      onSliderLayerChange={setSliderLayer}
-      onTargetLayerChange={setTargetLayer}
-      sliderLayer={sliderLayer}
-      targetLayer={targetLayer}
-      toggleFlyMode={toggleFlyMode}
-    />
-  )
-}
-
-interface LitematicaViewerSurfaceProps {
-  canvasRef: React.RefObject<HTMLCanvasElement | null>
-  canvasStyle: React.CSSProperties
-  commitLayerSelection: () => void
-  isFlyEnabled: boolean
-  isFlyMode: boolean
-  layerMode: "single" | "below"
-  loadError: LoadError | null
-  maxLayer: number
-  onLayerModeChange: (mode: "single" | "below") => void
-  onSliderLayerChange: (layer: number) => void
-  onTargetLayerChange: (layer: number | "all") => void
-  sliderLayer: number
-  targetLayer: number | "all"
-  toggleFlyMode: (event: MouseEvent<HTMLButtonElement>) => void
-}
-
-function LitematicaViewerSurface({
-  canvasRef,
-  canvasStyle,
-  commitLayerSelection,
-  isFlyEnabled,
-  isFlyMode,
-  layerMode,
-  loadError,
-  maxLayer,
-  onLayerModeChange,
-  onSliderLayerChange,
-  onTargetLayerChange,
-  sliderLayer,
-  targetLayer,
-  toggleFlyMode,
-}: LitematicaViewerSurfaceProps) {
+    changeDraftLayer,
+    changeMode,
+    commitDraftLayer,
+    containerRef,
+    draftY,
+    filter,
+    flyEnabled,
+    load,
+    locked,
+    mode,
+    onCanvasClick,
+    panelOpen,
+    resetView,
+    setPanelOpen,
+    showAllLayers,
+    toggleFly,
+    wheelHint,
+  } = useSchematicViewer(props)
   const t = useTranslations("IconActions")
+  const hints = useTranslations("LitematicaViewer")
+  const layerCount = box ? box.maxY - box.minY + 1 : 0
 
   return (
-    <div className="group guide-line bg-tech-bg relative my-8 w-full rounded-sm border-2 font-mono">
+    <div
+      ref={containerRef}
+      data-active={active || undefined}
+      className="group guide-line bg-tech-bg data-[active]:border-tech-main/70 relative my-8 w-full rounded-sm border-2 font-mono transition-colors">
       <canvas
         ref={canvasRef}
         aria-label="Litematica schematic 3D viewer"
-        className="block w-full outline-none"
+        className={cn(
+          "block w-full outline-none",
+          flyEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
+        )}
         style={canvasStyle}
+        onPointerDown={activate}
+        onClick={onCanvasClick}
+        onContextMenu={(event) => event.preventDefault()}
       />
-      <IconButton
-        label={isFlyEnabled ? t("exitFly") : t("enterFly")}
-        aria-pressed={isFlyEnabled}
-        onClick={toggleFlyMode}
-        variant="outline"
-        className="bg-surface-overlay absolute top-4 right-4 z-20">
-        {isFlyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
-      </IconButton>
+
       <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-3">
         <span className="border-tech-main/40 bg-surface-overlay/70 text-tech-main shrink-0 border px-2 py-0.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-sm">
           [LITEMATICA]
         </span>
-        <span className="text-tech-main/80 hidden text-[10px] tracking-widest uppercase md:inline-block">
-          INTERACTIVE BLUEPRINT
-        </span>
+        {box ? (
+          <span className="text-tech-main/80 hidden text-[10px] tracking-widest uppercase md:inline-block">
+            {box.maxX - box.minX + 1}×{layerCount}×{box.maxZ - box.minZ + 1}
+          </span>
+        ) : null}
       </div>
-      {loadError ? (
+
+      <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
+        <div className="border-tech-main/40 bg-surface-overlay/80 flex items-center border backdrop-blur-md">
+          <IconButton label={t("resetView")} onClick={resetView} disabled={!box}>
+            <Focus aria-hidden />
+          </IconButton>
+          {layerCount > 1 ? (
+            <IconButton
+              label={t("layerFilter")}
+              aria-expanded={panelOpen}
+              aria-pressed={filter !== null}
+              onClick={() => setPanelOpen(!panelOpen)}
+              disabled={flyEnabled}
+              className="relative">
+              <Layers aria-hidden />
+              {filter ? (
+                <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
+              ) : null}
+            </IconButton>
+          ) : null}
+          <IconButton
+            label={flyEnabled ? t("exitFly") : t("enterFly")}
+            aria-pressed={flyEnabled}
+            onClick={toggleFly}
+            disabled={!box}>
+            {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
+          </IconButton>
+        </div>
+        {panelOpen && box && !flyEnabled ? (
+          <LayerPanel
+            box={box}
+            draftY={draftY}
+            filter={filter}
+            mode={mode}
+            onCommit={commitDraftLayer}
+            onDraftChange={changeDraftLayer}
+            onModeChange={changeMode}
+            onShowAll={showAllLayers}
+          />
+        ) : null}
+      </div>
+
+      {load.status !== "ready" ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="border-tech-main/40 bg-surface-overlay/90 text-tech-main absolute border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md">
-            {loadError === "TOO_DETAILED"
-              ? "SCHEMATIC TOO DETAILED — MESH LIMIT REACHED"
-              : "SCHEMATIC LOAD FAILED"}
+          <div className="border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md">
+            {load.status === "loading"
+              ? "LOADING_SCHEMATIC_"
+              : load.reason === "TOO_DETAILED"
+                ? "SCHEMATIC TOO DETAILED — MESH LIMIT REACHED"
+                : load.reason === "EMPTY"
+                  ? "SCHEMATIC IS EMPTY"
+                  : "SCHEMATIC LOAD FAILED"}
           </div>
         </div>
       ) : null}
-      {maxLayer > 0 && (
-        <LitematicaLayerControls
-          commitLayerSelection={commitLayerSelection}
-          isFlyEnabled={isFlyEnabled}
-          layerMode={layerMode}
-          maxLayer={maxLayer}
-          onLayerModeChange={onLayerModeChange}
-          onSliderLayerChange={onSliderLayerChange}
-          onTargetLayerChange={onTargetLayerChange}
-          sliderLayer={sliderLayer}
-          targetLayer={targetLayer}
-        />
-      )}
-      <LitematicaControlsHint isFlyEnabled={isFlyEnabled} isFlyMode={isFlyMode} />
+
+      {wheelHint ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 text-xs shadow-sm backdrop-blur-md">
+            {hints("wheelHint")}
+          </div>
+        </div>
+      ) : null}
+
+      <ControlsHint active={active} flyEnabled={flyEnabled} locked={locked} />
     </div>
   )
 }
 
-interface LitematicaLayerControlsProps {
-  commitLayerSelection: () => void
-  isFlyEnabled: boolean
-  layerMode: "single" | "below"
-  maxLayer: number
-  onLayerModeChange: (mode: "single" | "below") => void
-  onSliderLayerChange: (layer: number) => void
-  onTargetLayerChange: (layer: number | "all") => void
-  sliderLayer: number
-  targetLayer: number | "all"
+interface LayerPanelProps {
+  box: BlockBox
+  draftY: number
+  filter: LayerFilter
+  mode: LayerMode
+  onCommit: () => void
+  onDraftChange: (y: number) => void
+  onModeChange: (mode: LayerMode) => void
+  onShowAll: () => void
 }
 
-function LitematicaLayerControls({
-  commitLayerSelection,
-  isFlyEnabled,
-  layerMode,
-  maxLayer,
-  onLayerModeChange,
-  onSliderLayerChange,
-  onTargetLayerChange,
-  sliderLayer,
-  targetLayer,
-}: LitematicaLayerControlsProps) {
+function LayerPanel({
+  box,
+  draftY,
+  filter,
+  mode,
+  onCommit,
+  onDraftChange,
+  onModeChange,
+  onShowAll,
+}: LayerPanelProps) {
   const t = useTranslations("IconActions")
+  const layerCount = box.maxY - box.minY + 1
+  const pending = filter?.y !== draftY && (filter !== null || draftY !== box.maxY)
+
   return (
-    <div
-      className={`border-tech-main/60 bg-surface-overlay/90 text-tech-main absolute right-4 bottom-16 z-10 w-[250px] border p-3 shadow-sm backdrop-blur-md transition-[opacity,transform,translate] motion-reduce:transition-none ${
-        isFlyEnabled ? "pointer-events-none translate-x-2 opacity-0" : "opacity-100"
-      }`}>
-      <div className="guide-line mb-2 flex items-center justify-between border-b pb-1">
-        <span className="text-[10px] font-bold tracking-widest uppercase">{t("layerFilter")}</span>
-        <IconButton
-          label={t("resetLayers")}
-          onClick={() => {
-            onTargetLayerChange("all")
-            onSliderLayerChange(maxLayer)
-          }}>
+    <div className="border-tech-main/60 bg-surface-overlay/90 text-tech-main w-[240px] border p-3 shadow-sm backdrop-blur-md">
+      <div className="mb-3 flex items-center justify-between text-xs font-bold">
+        <span>
+          {filter ? `LAYER ${filter.y - box.minY + 1} / ${layerCount}` : `ALL ${layerCount} LAYERS`}
+          {pending ? (
+            <span className="ml-2 text-[10px] opacity-70">→ {draftY - box.minY + 1}</span>
+          ) : null}
+        </span>
+        <IconButton label={t("resetLayers")} onClick={onShowAll} disabled={filter === null}>
           <RotateCcw aria-hidden />
         </IconButton>
       </div>
-      <div className="mb-2 flex items-center justify-between text-xs font-bold">
-        <span>LAYER {targetLayer === "all" ? "ALL" : targetLayer}</span>
-        {targetLayer !== "all" && targetLayer !== sliderLayer && (
-          <span className="text-[10px] opacity-70">PENDING {sliderLayer}</span>
-        )}
-      </div>
-      <div className="border-tech-main/40 mb-3 flex border text-[10px] font-bold uppercase">
+      <div className="border-tech-main/40 mb-3 flex border">
         <IconButton
           label={t("singleLayer")}
-          aria-pressed={layerMode === "single"}
-          onClick={() => onLayerModeChange("single")}
+          aria-pressed={mode === "single"}
+          onClick={() => onModeChange("single")}
           className="flex-1">
           <Square aria-hidden />
         </IconButton>
         <IconButton
           label={t("layersBelow")}
-          aria-pressed={layerMode === "below"}
-          onClick={() => onLayerModeChange("below")}
+          aria-pressed={mode === "below"}
+          onClick={() => onModeChange("below")}
           className="flex-1">
-          <Layers aria-hidden />
+          <Layers2 aria-hidden />
         </IconButton>
       </div>
       <input
         type="range"
-        min={0}
-        max={maxLayer}
-        value={sliderLayer}
-        aria-label="Layer selection"
-        onChange={(event) => onSliderLayerChange(Number(event.target.value))}
-        onPointerUp={commitLayerSelection}
-        onMouseUp={commitLayerSelection}
-        onTouchEnd={commitLayerSelection}
-        onKeyUp={commitLayerSelection}
+        min={box.minY}
+        max={box.maxY}
+        step={1}
+        value={draftY}
+        aria-label={t("layerFilter")}
+        aria-valuetext={`${draftY - box.minY + 1} / ${layerCount}`}
+        onChange={(event) => onDraftChange(Number(event.target.value))}
+        onPointerUp={onCommit}
+        onKeyUp={onCommit}
+        onBlur={onCommit}
         data-litematica-layer-slider
         className="w-full cursor-ew-resize"
       />
-      <div className="mt-2 flex justify-end">
-        <IconButton label={t("applyLayer")} onClick={commitLayerSelection}>
-          <Check aria-hidden />
-        </IconButton>
-      </div>
-      <style dangerouslySetInnerHTML={layerSliderStyleHtml} />
     </div>
   )
 }
 
-function LitematicaControlsHint({
-  isFlyEnabled,
-  isFlyMode,
+function ControlsHint({
+  active,
+  flyEnabled,
+  locked,
 }: {
-  isFlyEnabled: boolean
-  isFlyMode: boolean
+  active: boolean
+  flyEnabled: boolean
+  locked: boolean
 }) {
   return (
-    <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 opacity-80 transition-opacity duration-300 group-hover:opacity-100">
+    <div
+      className={cn(
+        "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 transition-opacity duration-300",
+        active || flyEnabled ? "opacity-90" : "opacity-60 group-hover:opacity-90",
+      )}>
       <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-sm border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
-        {isFlyEnabled ? (
-          <>
-            <LitematicaControlKey label="WASD" instruction="Move" />
-            <LitematicaControlDivider />
-            <LitematicaControlKey label="SPACE" instruction="Up" />
-            <LitematicaControlDivider />
-            <LitematicaControlKey label="C" instruction="Down" />
-            <LitematicaControlDivider />
-            <LitematicaControlKey label="ESC" instruction="Unlock" />
-            {!isFlyMode && (
-              <>
-                <LitematicaControlDivider />
-                <LitematicaControlKey label="Click" instruction="Lock" />
-              </>
-            )}
-          </>
+        {flyEnabled ? (
+          locked ? (
+            <>
+              <ControlKey label="WASD" instruction="Move" />
+              <ControlDivider />
+              <ControlKey label="SPACE" instruction="Up" />
+              <ControlDivider />
+              <ControlKey label="C" instruction="Down" />
+              <ControlDivider />
+              <ControlKey label="ESC" instruction="Unlock" />
+            </>
+          ) : (
+            <ControlKey label="Click" instruction="Lock mouse" />
+          )
         ) : (
           <>
-            <LitematicaControlKey label="Left" instruction="Rotate" />
-            <LitematicaControlDivider />
-            <LitematicaControlKey label="Right" instruction="Pan" />
-            <LitematicaControlDivider />
-            <LitematicaControlKey label="Wheel" instruction="Zoom" />
+            <ControlKey label="Left" instruction="Rotate" />
+            <ControlDivider />
+            <ControlKey label="Right" instruction="Pan" />
+            <ControlDivider />
+            {active ? (
+              <ControlKey label="Wheel" instruction="Zoom" />
+            ) : (
+              <ControlKey label="Click" instruction="Enable zoom" />
+            )}
           </>
         )}
       </div>
@@ -854,11 +696,11 @@ function LitematicaControlsHint({
   )
 }
 
-function LitematicaControlDivider() {
+function ControlDivider() {
   return <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
 }
 
-function LitematicaControlKey({ instruction, label }: { instruction: string; label: string }) {
+function ControlKey({ instruction, label }: { instruction: string; label: string }) {
   return (
     <span className="flex items-center gap-1.5">
       <Kbd>{label}</Kbd> {instruction}

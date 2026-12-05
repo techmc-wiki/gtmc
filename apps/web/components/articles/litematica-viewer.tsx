@@ -12,6 +12,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/shadcn/kbd"
 import { Separator } from "@/components/ui/shadcn/separator"
+import { resolveSchematicAsset } from "@/lib/schematic/assets"
 import { loadSchematicByFileName } from "@/lib/schematic/formats"
 import { getSharedResourcePack } from "@/lib/schematic/pack"
 import { useTheme } from "@/lib/theme"
@@ -120,25 +121,6 @@ function swapMeshGroup(scene: THREE.Scene, next: THREE.Group) {
   }
   next.userData.meshGroup = true
   scene.add(next)
-}
-
-function normalizeUrlInput(input: string) {
-  let value = input
-    .replaceAll(/\r?\n/g, "")
-    .trim()
-    .replaceAll(/^['"]|['"]$/g, "")
-
-  for (let i = 0; i < 2; i++) {
-    try {
-      const decoded = decodeURIComponent(value)
-      if (decoded === value) break
-      value = decoded
-    } catch {
-      break
-    }
-  }
-
-  return value
 }
 
 const layerSliderStyleHtml = {
@@ -399,15 +381,16 @@ function useLitematicaViewer({ url, height = 400 }: LitematicaViewerProps) {
     let cancelled = false
     const loadToken = ++loadTokenRef.current
     const controller = new AbortController()
-    const cleanUrl = normalizeUrlInput(url)
-    const proxyUrl = `/api/litematica-download?${new URLSearchParams({
-      url: cleanUrl,
-      ts: String(Date.now()),
-    }).toString()}`
+    const asset = resolveSchematicAsset(url)
 
     const run = async () => {
       setSchematicReady(false)
       setLoadError(null)
+
+      if (!asset) {
+        setLoadError("FAILED")
+        return
+      }
 
       let nuc: NucleationModule
       try {
@@ -423,8 +406,7 @@ function useLitematicaViewer({ url, height = 400 }: LitematicaViewerProps) {
       nucRef.current = nuc
       let arrayBuffer: ArrayBuffer
       try {
-        const response = await fetch(proxyUrl, {
-          cache: "no-store",
+        const response = await fetch(asset.url, {
           signal: controller.signal,
         })
         if (!response.ok) {
@@ -440,7 +422,7 @@ function useLitematicaViewer({ url, height = 400 }: LitematicaViewerProps) {
       }
       if (cancelled) return
       if (loadToken !== loadTokenRef.current) return
-      const fileName = cleanUrl.split("/").pop() || "schematic.litematic"
+      const fileName = asset.repoPath.split("/").pop() || "schematic.litematic"
       const bytes = new Uint8Array(arrayBuffer)
 
       let schematic: Schematic

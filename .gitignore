@@ -48,6 +48,7 @@ next-env.d.ts
 # generated files (all produced by the apps/web content pipeline)
 apps/web/data
 apps/web/public/article-assets
+apps/web/public/schematics
 
 # generated PDF artifacts (tools/pdf Typst pipeline)
 /tools/pdf/fonts

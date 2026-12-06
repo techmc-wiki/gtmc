@@ -15,6 +15,7 @@ import {
 import * as THREE from "three"
 
 import { IconButton } from "@/components/ui/icon-button"
+import { Badge } from "@/components/ui/shadcn/badge"
 import { Kbd } from "@/components/ui/shadcn/kbd"
 import { Separator } from "@/components/ui/shadcn/separator"
 import { cn } from "@/lib/cn"
@@ -661,112 +662,127 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
       ref={containerRef}
       data-active={active || undefined}
       className="group guide-line bg-tech-bg data-[active]:border-tech-main/70 relative my-8 w-full rounded-sm border-2 font-mono transition-colors">
-      <canvas
-        ref={canvasRef}
-        aria-label="Litematica schematic 3D viewer"
-        className={cn(
-          "block w-full outline-none",
-          flyEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
-        )}
-        style={canvasStyle}
-        onClick={onCanvasClick}
-        onContextMenu={(event) => event.preventDefault()}
-      />
-
-      <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-3">
-        <span className="border-tech-main/40 bg-surface-overlay/70 text-tech-main shrink-0 border px-2 py-0.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-sm">
-          [LITEMATICA]
-        </span>
-        {box ? (
-          <span className="text-tech-main/80 hidden text-[10px] tracking-widest uppercase md:inline-block">
-            {box.maxX - box.minX + 1}×{layerCount}×{box.maxZ - box.minZ + 1}
-          </span>
-        ) : null}
-      </div>
-
-      <div className="absolute top-4 right-4 z-20 flex flex-col items-end gap-2">
-        <div className="border-tech-main/40 bg-surface-overlay/80 flex items-center border backdrop-blur-md">
-          <IconButton label={t("resetView")} onClick={resetView} disabled={!box}>
-            <Focus aria-hidden />
-          </IconButton>
-          {layerCount > 1 ? (
+      {/* Same caption bar a code block carries: language chip, quiet provenance, ghost actions. */}
+      <div className="guide-line bg-tech-main/5 @container border-b">
+        {/* One line, always: the size drops out instead of pushing the actions onto a second row. */}
+        <div className="flex items-center justify-between gap-x-2 px-3 py-1">
+          <div className="flex min-w-0 items-center gap-x-2.5">
+            <Badge
+              variant="outline"
+              className="text-tech-main border-tech-main/25 bg-tech-main/5 rounded-none px-1.5 font-mono text-[0.625rem] font-medium tracking-wide uppercase">
+              LITEMATICA
+            </Badge>
+            {box ? (
+              <span className="text-tech-main/65 hidden font-mono text-[0.625rem] tracking-wide uppercase @min-[17rem]:inline">
+                {box.maxX - box.minX + 1}×{layerCount}×{box.maxZ - box.minZ + 1}
+              </span>
+            ) : null}
+          </div>
+          <div className="-mr-1.5 flex shrink-0 items-center gap-0 md:gap-0.5">
             <IconButton
-              label={t("layerFilter")}
-              aria-expanded={panelOpen}
-              aria-pressed={filter !== null}
-              onClick={() => setPanelOpen(!panelOpen)}
-              disabled={flyEnabled}
-              className="relative">
-              <Layers aria-hidden />
-              {filter ? (
-                <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
-              ) : null}
-            </IconButton>
-          ) : null}
-          {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
-          {isTouch ? null : (
-            <IconButton
-              label={flyEnabled ? t("exitFly") : t("enterFly")}
-              aria-pressed={flyEnabled}
-              onClick={toggleFly}
+              className="size-9 md:size-7"
+              label={t("resetView")}
+              onClick={resetView}
               disabled={!box}>
-              {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
+              <Focus aria-hidden />
             </IconButton>
-          )}
-          {isTouch && active ? (
-            <IconButton label={t("done")} onClick={deactivate}>
-              <X aria-hidden />
-            </IconButton>
-          ) : null}
+            {layerCount > 1 ? (
+              <IconButton
+                className="relative size-9 md:size-7"
+                label={t("layerFilter")}
+                aria-expanded={panelOpen}
+                aria-pressed={filter !== null}
+                onClick={() => setPanelOpen(!panelOpen)}
+                disabled={flyEnabled}>
+                <Layers aria-hidden />
+                {filter ? (
+                  <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
+                ) : null}
+              </IconButton>
+            ) : null}
+            {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
+            {isTouch ? null : (
+              <IconButton
+                className="size-9 md:size-7"
+                label={flyEnabled ? t("exitFly") : t("enterFly")}
+                aria-pressed={flyEnabled}
+                onClick={toggleFly}
+                disabled={!box}>
+                {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
+              </IconButton>
+            )}
+            {isTouch && active ? (
+              <IconButton className="size-9 md:size-7" label={t("done")} onClick={deactivate}>
+                <X aria-hidden />
+              </IconButton>
+            ) : null}
+          </div>
         </div>
-        {panelOpen && box && !flyEnabled ? (
-          <LayerPanel
-            box={box}
-            draftY={draftY}
-            filter={filter}
-            isTouch={isTouch}
-            mode={mode}
-            onCommit={commitDraftLayer}
-            onDraftChange={changeDraftLayer}
-            onModeChange={changeMode}
-            onShowAll={showAllLayers}
-          />
-        ) : null}
       </div>
 
-      {load.status !== "ready" ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div
-            className={cn(
-              "border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
-              load.status === "loading" && "animate-pulse",
-            )}>
-            {load.status === "loading"
-              ? "LOADING_SCHEMATIC_"
-              : load.reason === "TOO_DETAILED"
-                ? "SCHEMATIC TOO DETAILED — MESH LIMIT REACHED"
-                : load.reason === "EMPTY"
-                  ? "SCHEMATIC IS EMPTY"
-                  : "SCHEMATIC LOAD FAILED"}
-          </div>
-        </div>
-      ) : null}
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          aria-label="Litematica schematic 3D viewer"
+          className={cn(
+            "block w-full outline-none",
+            flyEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
+          )}
+          style={canvasStyle}
+          onClick={onCanvasClick}
+          onContextMenu={(event) => event.preventDefault()}
+        />
 
-      {wheelHint ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 text-xs shadow-sm backdrop-blur-md">
-            {hints("wheelHint")}
+        {panelOpen && box && !flyEnabled ? (
+          <div className="absolute top-4 right-4 z-20">
+            <LayerPanel
+              box={box}
+              draftY={draftY}
+              filter={filter}
+              isTouch={isTouch}
+              mode={mode}
+              onCommit={commitDraftLayer}
+              onDraftChange={changeDraftLayer}
+              onModeChange={changeMode}
+              onShowAll={showAllLayers}
+            />
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      <ControlsHint
-        active={active}
-        flyEnabled={flyEnabled}
-        isTouch={isTouch}
-        locked={locked}
-        notice={swipeHint}
-      />
+        {load.status !== "ready" ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div
+              className={cn(
+                "border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
+                load.status === "loading" && "animate-pulse",
+              )}>
+              {load.status === "loading"
+                ? "LOADING_SCHEMATIC_"
+                : load.reason === "TOO_DETAILED"
+                  ? "SCHEMATIC TOO DETAILED — MESH LIMIT REACHED"
+                  : load.reason === "EMPTY"
+                    ? "SCHEMATIC IS EMPTY"
+                    : "SCHEMATIC LOAD FAILED"}
+            </div>
+          </div>
+        ) : null}
+
+        {wheelHint ? (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 text-xs shadow-sm backdrop-blur-md">
+              {hints("wheelHint")}
+            </div>
+          </div>
+        ) : null}
+
+        <ControlsHint
+          active={active}
+          flyEnabled={flyEnabled}
+          isTouch={isTouch}
+          locked={locked}
+          notice={swipeHint}
+        />
+      </div>
     </div>
   )
 }

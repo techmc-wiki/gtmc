@@ -566,6 +566,11 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     stageRef.current?.controls.setFlyEnabled(false)
   }, [stageRef])
 
+  const exitInteraction = useCallback(() => {
+    setActive(false)
+    setPanelOpen(false)
+  }, [])
+
   const resetView = useCallback(() => {
     const stage = stageRef.current
     if (!stage || !box) return
@@ -617,6 +622,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     containerRef,
     draftY,
     exitFly,
+    exitInteraction,
     filter,
     flyEnabled,
     isTouch,
@@ -646,6 +652,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     containerRef,
     draftY,
     exitFly,
+    exitInteraction,
     filter,
     flyEnabled,
     isTouch,
@@ -807,6 +814,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           isTouch={isTouch}
           locked={locked}
           notice={swipeHint}
+          onExit={exitInteraction}
         />
       </div>
     </div>
@@ -897,6 +905,7 @@ function ControlsHint({
   isTouch,
   locked,
   notice,
+  onExit,
 }: {
   active: boolean
   flyEnabled: boolean
@@ -904,11 +913,17 @@ function ControlsHint({
   locked: boolean
   /** Something moved nothing, so the legend steps forward instead of a second message. */
   notice: boolean
+  onExit: () => void
 }) {
   const hints = useTranslations("LitematicaViewer")
 
   // Mouse and keyboard legends mean nothing under a finger; name the gestures instead.
   if (isTouch) {
+    const boxed = cn(
+      "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
+      // Same box, same copy: only colour changes, and it fades both ways.
+      notice && HINT_NOTICE_CLASS,
+    )
     return (
       <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center">
         <div

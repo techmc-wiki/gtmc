@@ -18,7 +18,8 @@
   "LitematicaViewer": {
     "wheelHint": "Click the viewer to zoom with the mouse wheel",
     "touchHint": "Tap to interact",
-    "touchActiveHint": "One finger rotates · two fingers zoom or pan"
+    "touchActiveHint": "One finger rotates · two fingers zoom or pan",
+    "touchExitHint": "Tap to exit"
   },
   "About": {
     "metaDescription": "Graduate Texts in Minecraft (GTMC) is a community-written open textbook on technical Minecraft: redstone, game mechanics, chunk systems, and engine internals.",

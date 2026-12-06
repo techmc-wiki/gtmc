@@ -926,14 +926,19 @@ function ControlsHint({
     )
     return (
       <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center">
-        <div
-          className={cn(
-            "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
-            // Same box, same copy: only colour changes, and it fades both ways.
-            notice && HINT_NOTICE_CLASS,
-          )}>
-          {active ? hints("touchActiveHint") : hints("touchHint")}
-        </div>
+        {active ? (
+          // A canvas that fills the screen leaves no outside to tap, so the hint is the exit.
+          <button
+            type="button"
+            className={cn(boxed, "pointer-events-auto cursor-pointer")}
+            onClick={onExit}>
+            {hints("touchActiveHint")}
+            <span className="text-tech-main/50"> · </span>
+            {hints("touchExitHint")}
+          </button>
+        ) : (
+          <div className={boxed}>{hints("touchHint")}</div>
+        )}
       </div>
     )
   }

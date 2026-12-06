@@ -1,9 +1,17 @@
 "use client"
 
-import { Focus, Layers, Layers2, LogOut, RotateCcw, ScanEye, Square } from "lucide-react"
+import { Focus, Layers, Layers2, LogOut, RotateCcw, ScanEye, Square, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type * as Nucleation from "nucleation"
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type RefObject,
+} from "react"
 import * as THREE from "three"
 
 import { IconButton } from "@/components/ui/icon-button"
@@ -39,6 +47,22 @@ const GRID_DEPTH_OFFSET = 0.002
 /** Slices that meshed faster than this follow the slider live; slower ones apply on release. */
 const LIVE_REMESH_BUDGET_MS = 40
 const WHEEL_HINT_MS = 1600
+/** Sideways travel that reads as an attempt to turn the model rather than scroll past it. */
+const SWIPE_HINT_PX = 24
+/** A touch counts as a tap, not a drag, within this distance and duration. */
+const TAP_SLOP_PX = 10
+const TAP_MAX_MS = 400
+/** Phones ship 3× panels; rendering at full ratio triples fill cost for no visible gain here. */
+const MAX_PIXEL_RATIO = 2
+const COARSE_POINTER_QUERY = "(pointer: coarse)"
+/**
+ * Hint bar when a gesture moved nothing: the border takes the colour the
+ * viewer's own border turns when active (`data-[active]:border-tech-main/70`),
+ * with a 1px halo and a soft outer bloom in the same colour. Text stays
+ * `tech-main` at full strength.
+ */
+const HINT_NOTICE_CLASS =
+  "border-tech-main/70 bg-surface-overlay text-tech-main shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-tech-main)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--color-tech-main)_50%,transparent)]"
 
 type LoadState =
   | { status: "loading" }
@@ -58,31 +82,43 @@ interface Stage {
   controls: ViewControls
   meshRoot: THREE.Group
   invalidate: () => void
+  setPaused: (paused: boolean) => void
 }
 
 function useStage(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   backgroundColor: number,
   onLockChange: (locked: boolean) => void,
+  onResize: (stage: Stage) => void,
 ) {
   const stageRef = useRef<Stage | null>(null)
+  const onResizeRef = useRef(onResize)
+  useEffect(() => {
+    onResizeRef.current = onResize
+  }, [onResize])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    // three's OrbitControls calls setPointerCapture unguarded (OrbitControls.js
-    // onPointerDown); a pointercancel race makes the pointerId inactive and the
-    // throw would abort its own drag setup mid-handler.
+    // three's OrbitControls calls setPointerCapture/releasePointerCapture unguarded
+    // (OrbitControls.js onPointerDown/onPointerUp); a pointercancel race makes the
+    // pointerId inactive and the throw would abort its own drag setup mid-handler.
     const setPointerCapture = canvas.setPointerCapture.bind(canvas)
     canvas.setPointerCapture = (pointerId: number) => {
       try {
         setPointerCapture(pointerId)
       } catch {}
     }
+    const releasePointerCapture = canvas.releasePointerCapture.bind(canvas)
+    canvas.releasePointerCapture = (pointerId: number) => {
+      try {
+        releasePointerCapture(pointerId)
+      } catch {}
+    }
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-    renderer.setPixelRatio(window.devicePixelRatio)
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO))
     const scene = new THREE.Scene()
     scene.add(new THREE.HemisphereLight(0xffffff, 0x22262e, 1.1))
     const sun = new THREE.DirectionalLight(0xffffff, 1.4)
@@ -102,6 +138,23 @@ function useStage(
       onLockChange,
     })
 
+    let lastFrame = performance.now()
+    const loop = (now: number) => {
+      const delta = Math.min((now - lastFrame) / 1000, 0.1)
+      lastFrame = now
+      controls.update(delta)
+      if (!dirty) return
+      dirty = false
+      renderer.render(scene, camera)
+    }
+    // An off-screen viewer stops waking the browser every frame, which phones feel in battery life.
+    const setPaused = (paused: boolean) => {
+      lastFrame = performance.now()
+      renderer.setAnimationLoop(paused ? null : loop)
+    }
+    renderer.setAnimationLoop(loop)
+    const stage: Stage = { scene, camera, controls, meshRoot, invalidate, setPaused }
+
     const resize = () => {
       const width = canvas.clientWidth
       const height = canvas.clientHeight
@@ -110,22 +163,13 @@ function useStage(
       camera.aspect = width / height
       camera.updateProjectionMatrix()
       invalidate()
+      onResizeRef.current(stage)
     }
     resize()
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(canvas)
 
-    let lastFrame = performance.now()
-    renderer.setAnimationLoop((now: number) => {
-      const delta = Math.min((now - lastFrame) / 1000, 0.1)
-      lastFrame = now
-      controls.update(delta)
-      if (!dirty) return
-      dirty = false
-      renderer.render(scene, camera)
-    })
-
-    stageRef.current = { scene, camera, controls, meshRoot, invalidate }
+    stageRef.current = stage
     return () => {
       stageRef.current = null
       renderer.setAnimationLoop(null)
@@ -144,6 +188,18 @@ function useStage(
   }, [backgroundColor])
 
   return stageRef
+}
+
+function useTouchPrimary() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = window.matchMedia(COARSE_POINTER_QUERY)
+      query.addEventListener("change", onChange)
+      return () => query.removeEventListener("change", onChange)
+    },
+    () => window.matchMedia(COARSE_POINTER_QUERY).matches,
+    () => false,
+  )
 }
 
 function replaceMesh(stage: Stage, next: THREE.Object3D | null) {
@@ -171,7 +227,7 @@ function setGrid(stage: Stage, box: BlockBox, color: number) {
 }
 
 function frameStage(stage: Stage, box: BlockBox) {
-  const { target, position, distance } = frameBox(box, FOV)
+  const { target, position, distance } = frameBox(box, FOV, stage.camera.aspect)
   stage.camera.far = Math.max(2000, distance * 20)
   stage.camera.updateProjectionMatrix()
   stage.controls.look(target, position, distance * 6)
@@ -181,6 +237,18 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const mesherRef = useRef<SchematicMesher | null>(null)
+  const boxRef = useRef<BlockBox | null>(null)
+  /** Set once the reader moves the camera; until then a resize re-frames the schematic. */
+  const movedRef = useRef(false)
+
+  const reframe = useCallback((stage: Stage, box: BlockBox) => {
+    movedRef.current = false
+    frameStage(stage, box)
+  }, [])
+
+  const onResize = useCallback((stage: Stage) => {
+    if (boxRef.current && !movedRef.current) frameStage(stage, boxRef.current)
+  }, [])
 
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme === "dark"
@@ -197,8 +265,11 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
   const [flyEnabled, setFlyEnabled] = useState(false)
   const [locked, setLocked] = useState(false)
   const [wheelHint, setWheelHint] = useState(false)
+  /** A sideways swipe over an inactive viewer moved nothing; the legend says how to take control. */
+  const [swipeHint, setSwipeHint] = useState(false)
 
-  const stageRef = useStage(canvasRef, backgroundColor, setLocked)
+  const isTouch = useTouchPrimary()
+  const stageRef = useStage(canvasRef, backgroundColor, setLocked, onResize)
 
   // Load, mesh the full schematic, and frame it.
   useEffect(() => {
@@ -259,8 +330,9 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       }
 
       mesherRef.current = mesher
+      boxRef.current = mesher.box
       replaceMesh(stage, group)
-      frameStage(stage, mesher.box)
+      reframe(stage, mesher.box)
       setBox(mesher.box)
       setDraftY(mesher.box.maxY)
       setLoad({ status: "ready" })
@@ -270,8 +342,9 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       cancelled = true
       controller.abort()
       mesherRef.current = null
+      boxRef.current = null
     }
-  }, [url, stageRef])
+  }, [url, stageRef, reframe])
 
   useEffect(() => {
     const stage = stageRef.current
@@ -316,10 +389,108 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     }
   }, [filter, load.status, stageRef])
 
-  // Wheel zoom only while the viewer is active, so article scrolling passes through.
+  // Any camera drag or zoom marks the view as the reader's own.
   useEffect(() => {
+    const stage = stageRef.current
+    if (!stage) return
+    const onStart = () => {
+      movedRef.current = true
+    }
+    stage.controls.orbit.addEventListener("start", onStart)
+    return () => stage.controls.orbit.removeEventListener("start", onStart)
+  }, [stageRef])
+
+  // Wheel zoom only while the viewer is active, so article scrolling passes through.
+  // OrbitControls hard-codes `touch-action: none`; relaxing it lets a finger scroll
+  // the page over the canvas until the viewer is active.
+  useEffect(() => {
+    const canvas = canvasRef.current
     stageRef.current?.controls.setWheelZoom(active)
+    if (canvas) canvas.style.touchAction = active ? "none" : "manipulation"
   }, [active, stageRef])
+
+  // A finger only reaches the camera while the viewer is active, and only a tap
+  // activates it. The capture-phase listener runs before OrbitControls' own
+  // pointerdown listener on the canvas, which is too late to withhold a drag.
+  const activeRef = useRef(active)
+  useEffect(() => {
+    activeRef.current = active
+  }, [active])
+
+  useEffect(() => {
+    const container = containerRef.current
+    const canvas = canvasRef.current
+    if (!container || !canvas) return
+    const fingers = new Set<number>()
+    let tap: { id: number; x: number; y: number; time: number } | null = null
+    let hintTimer: number | undefined
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target !== canvas) return
+      const controls = stageRef.current?.controls
+      if (event.pointerType !== "touch") {
+        controls?.beginGesture(event.pointerType, true)
+        setActive(true)
+        return
+      }
+      controls?.beginGesture("touch", activeRef.current)
+      fingers.add(event.pointerId)
+      tap =
+        fingers.size === 1 && !activeRef.current
+          ? { id: event.pointerId, x: event.clientX, y: event.clientY, time: event.timeStamp }
+          : null
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      if (event.pointerType !== "touch" || tap?.id !== event.pointerId) return
+      const dx = Math.abs(event.clientX - tap.x)
+      const dy = Math.abs(event.clientY - tap.y)
+      // Sideways over an inactive viewer moves nothing: the page has no sideways
+      // scroll and the camera is withheld. Say how to take control instead.
+      if (dx < SWIPE_HINT_PX || dx <= dy) return
+      setSwipeHint(true)
+      window.clearTimeout(hintTimer)
+      hintTimer = window.setTimeout(() => setSwipeHint(false), WHEEL_HINT_MS)
+    }
+    const onPointerEnd = (event: PointerEvent) => {
+      if (event.pointerType !== "touch") return
+      const wasTap =
+        tap?.id === event.pointerId &&
+        event.type === "pointerup" &&
+        Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_SLOP_PX &&
+        event.timeStamp - tap.time <= TAP_MAX_MS
+      fingers.delete(event.pointerId)
+      tap = null
+      if (!wasTap) return
+      setActive(true)
+      setSwipeHint(false)
+    }
+
+    container.addEventListener("pointerdown", onPointerDown, { capture: true })
+    container.addEventListener("pointermove", onPointerMove)
+    container.addEventListener("pointerup", onPointerEnd)
+    container.addEventListener("pointercancel", onPointerEnd)
+    return () => {
+      container.removeEventListener("pointerdown", onPointerDown, { capture: true })
+      container.removeEventListener("pointermove", onPointerMove)
+      container.removeEventListener("pointerup", onPointerEnd)
+      container.removeEventListener("pointercancel", onPointerEnd)
+      window.clearTimeout(hintTimer)
+    }
+  }, [stageRef])
+
+  // Scrolling the viewer out of sight ends the interaction, handing gestures back to the page.
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const observer = new IntersectionObserver(([entry]) => {
+      stageRef.current?.setPaused(!entry.isIntersecting)
+      if (entry.isIntersecting) return
+      setActive(false)
+      setPanelOpen(false)
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [stageRef])
 
   useEffect(() => {
     stageRef.current?.controls.setFlyEnabled(flyEnabled)
@@ -349,7 +520,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || active) return
+    if (!canvas || active || isTouch) return
     let timer: number | undefined
     const onWheel = () => {
       setWheelHint(true)
@@ -362,9 +533,12 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       window.clearTimeout(timer)
       setWheelHint(false)
     }
-  }, [active])
+  }, [active, isTouch])
 
-  const activate = useCallback(() => setActive(true), [])
+  const deactivate = useCallback(() => {
+    setActive(false)
+    setPanelOpen(false)
+  }, [])
 
   const onCanvasClick = useCallback(() => {
     if (flyEnabled) stageRef.current?.controls.requestLock()
@@ -387,8 +561,8 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     if (!stage || !box) return
     setFlyEnabled(false)
     stage.controls.setFlyEnabled(false)
-    frameStage(stage, box)
-  }, [box, stageRef])
+    reframe(stage, box)
+  }, [box, stageRef, reframe])
 
   const changeDraftLayer = useCallback(
     (y: number) => {
@@ -425,7 +599,6 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
 
   return {
     active,
-    activate,
     box,
     canvasRef,
     canvasStyle,
@@ -433,9 +606,11 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     changeMode,
     commitDraftLayer,
     containerRef,
+    deactivate,
     draftY,
     filter,
     flyEnabled,
+    isTouch,
     load,
     locked,
     mode,
@@ -445,6 +620,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     setPanelOpen,
     showAllLayers,
     toggleFly,
+    swipeHint,
     wheelHint,
   }
 }
@@ -452,7 +628,6 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
 export default function LitematicaViewer(props: LitematicaViewerProps) {
   const {
     active,
-    activate,
     box,
     canvasRef,
     canvasStyle,
@@ -460,9 +635,11 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     changeMode,
     commitDraftLayer,
     containerRef,
+    deactivate,
     draftY,
     filter,
     flyEnabled,
+    isTouch,
     load,
     locked,
     mode,
@@ -472,6 +649,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     setPanelOpen,
     showAllLayers,
     toggleFly,
+    swipeHint,
     wheelHint,
   } = useSchematicViewer(props)
   const t = useTranslations("IconActions")
@@ -491,7 +669,6 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           flyEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
         )}
         style={canvasStyle}
-        onPointerDown={activate}
         onClick={onCanvasClick}
         onContextMenu={(event) => event.preventDefault()}
       />
@@ -526,19 +703,28 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
               ) : null}
             </IconButton>
           ) : null}
-          <IconButton
-            label={flyEnabled ? t("exitFly") : t("enterFly")}
-            aria-pressed={flyEnabled}
-            onClick={toggleFly}
-            disabled={!box}>
-            {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
-          </IconButton>
+          {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
+          {isTouch ? null : (
+            <IconButton
+              label={flyEnabled ? t("exitFly") : t("enterFly")}
+              aria-pressed={flyEnabled}
+              onClick={toggleFly}
+              disabled={!box}>
+              {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
+            </IconButton>
+          )}
+          {isTouch && active ? (
+            <IconButton label={t("done")} onClick={deactivate}>
+              <X aria-hidden />
+            </IconButton>
+          ) : null}
         </div>
         {panelOpen && box && !flyEnabled ? (
           <LayerPanel
             box={box}
             draftY={draftY}
             filter={filter}
+            isTouch={isTouch}
             mode={mode}
             onCommit={commitDraftLayer}
             onDraftChange={changeDraftLayer}
@@ -550,7 +736,11 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
 
       {load.status !== "ready" ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md">
+          <div
+            className={cn(
+              "border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
+              load.status === "loading" && "animate-pulse",
+            )}>
             {load.status === "loading"
               ? "LOADING_SCHEMATIC_"
               : load.reason === "TOO_DETAILED"
@@ -570,7 +760,13 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
         </div>
       ) : null}
 
-      <ControlsHint active={active} flyEnabled={flyEnabled} locked={locked} />
+      <ControlsHint
+        active={active}
+        flyEnabled={flyEnabled}
+        isTouch={isTouch}
+        locked={locked}
+        notice={swipeHint}
+      />
     </div>
   )
 }
@@ -579,6 +775,7 @@ interface LayerPanelProps {
   box: BlockBox
   draftY: number
   filter: LayerFilter
+  isTouch: boolean
   mode: LayerMode
   onCommit: () => void
   onDraftChange: (y: number) => void
@@ -590,6 +787,7 @@ function LayerPanel({
   box,
   draftY,
   filter,
+  isTouch,
   mode,
   onCommit,
   onDraftChange,
@@ -613,20 +811,23 @@ function LayerPanel({
           <RotateCcw aria-hidden />
         </IconButton>
       </div>
+      {/* Tooltips never show under a finger, so touch gets the mode names spelled out. */}
       <div className="border-tech-main/40 mb-3 flex border">
         <IconButton
           label={t("singleLayer")}
           aria-pressed={mode === "single"}
           onClick={() => onModeChange("single")}
-          className="flex-1">
+          className="flex-1 gap-1.5">
           <Square aria-hidden />
+          {isTouch ? <span className="text-xs">{t("singleLayerShort")}</span> : null}
         </IconButton>
         <IconButton
           label={t("layersBelow")}
           aria-pressed={mode === "below"}
           onClick={() => onModeChange("below")}
-          className="flex-1">
+          className="flex-1 gap-1.5">
           <Layers2 aria-hidden />
+          {isTouch ? <span className="text-xs">{t("layersBelowShort")}</span> : null}
         </IconButton>
       </div>
       <input
@@ -651,12 +852,35 @@ function LayerPanel({
 function ControlsHint({
   active,
   flyEnabled,
+  isTouch,
   locked,
+  notice,
 }: {
   active: boolean
   flyEnabled: boolean
+  isTouch: boolean
   locked: boolean
+  /** Something moved nothing, so the legend steps forward instead of a second message. */
+  notice: boolean
 }) {
+  const hints = useTranslations("LitematicaViewer")
+
+  // Mouse and keyboard legends mean nothing under a finger; name the gestures instead.
+  if (isTouch) {
+    return (
+      <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center">
+        <div
+          className={cn(
+            "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
+            // Same box, same copy: only colour changes, and it fades both ways.
+            notice && HINT_NOTICE_CLASS,
+          )}>
+          {active ? hints("touchActiveHint") : hints("touchHint")}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       className={cn(

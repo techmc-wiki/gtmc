@@ -6,6 +6,8 @@ import type { Vec3 } from "./viewer-geometry"
 
 const FLY_SPEED = 16
 const SPRINT_MULTIPLIER = 2.4
+/** A finger sweeps a phone canvas in far fewer pixels than a mouse; the stock speed overshoots. */
+const TOUCH_ROTATE_SPEED = 0.4
 
 export interface ViewControlsEvents {
   /** The camera moved; the next frame must render. */
@@ -27,6 +29,7 @@ export class ViewControls {
   private readonly fly: PointerLockControls
   private readonly keys = new Set<string>()
   private flyEnabled = false
+  private interactionEnabled = true
   private readonly forward = new THREE.Vector3()
 
   constructor(
@@ -57,12 +60,22 @@ export class ViewControls {
     this.orbit.enableZoom = enabled
   }
 
+  /**
+   * Call from a capture-phase pointerdown listener, before OrbitControls sees the event.
+   * Touch rotates slower, and `enabled: false` leaves the whole gesture to the page.
+   */
+  beginGesture(pointerType: string, enabled: boolean) {
+    this.orbit.rotateSpeed = pointerType === "touch" ? TOUCH_ROTATE_SPEED : 1
+    this.interactionEnabled = enabled
+    this.orbit.enabled = enabled && !this.flyEnabled
+  }
+
   /** Switch between orbiting and first-person flight. Leaving flight re-anchors the orbit pivot ahead of the camera. */
   setFlyEnabled(enabled: boolean) {
     if (this.flyEnabled === enabled) return
     this.flyEnabled = enabled
     this.keys.clear()
-    this.orbit.enabled = !enabled
+    this.orbit.enabled = this.interactionEnabled && !enabled
     if (enabled) return
 
     if (this.fly.isLocked) this.fly.unlock()

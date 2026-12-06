@@ -58,17 +58,24 @@ export function gridSegments(box: BlockBox, margin: number): Float32Array {
   return positions
 }
 
-/** Camera placement that fits the whole box in a perspective view of `fovDeg`. */
+/**
+ * Camera placement that fits the whole box in a perspective view with vertical
+ * field of view `fovDeg` and width / height `aspect`. The narrower axis decides
+ * the distance, so a portrait canvas does not crop the model sideways.
+ */
 export function frameBox(
   box: BlockBox,
   fovDeg: number,
+  aspect = 1,
 ): { target: Vec3; position: Vec3; distance: number } {
   const sizeX = box.maxX - box.minX + 1
   const sizeY = box.maxY - box.minY + 1
   const sizeZ = box.maxZ - box.minZ + 1
   const target: Vec3 = [box.minX + sizeX / 2, box.minY + sizeY / 2, box.minZ + sizeZ / 2]
   const radius = Math.hypot(sizeX, sizeY, sizeZ) / 2
-  const distance = (radius / Math.sin((fovDeg * Math.PI) / 360)) * 1.05
+  const halfVertical = (fovDeg * Math.PI) / 360
+  const halfHorizontal = Math.atan(Math.tan(halfVertical) * aspect)
+  const distance = (radius / Math.sin(Math.min(halfVertical, halfHorizontal))) * 1.05
   // Isometric-ish view from the south-east, looking slightly down.
   const direction = Math.hypot(1, 0.8, 1)
   const position: Vec3 = [

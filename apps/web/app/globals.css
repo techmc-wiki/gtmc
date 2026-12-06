@@ -532,6 +532,30 @@ code .line {
   border: none;
 }
 
+/* A 2px track is impossible to grab with a finger: give it a thumb-sized hit area. */
+@media (pointer: coarse) {
+  [data-litematica-layer-slider] {
+    height: 32px;
+    background: linear-gradient(
+      to bottom,
+      transparent 15px,
+      color-mix(in oklab, var(--color-tech-main) 28%, transparent) 15px,
+      color-mix(in oklab, var(--color-tech-main) 28%, transparent) 17px,
+      transparent 17px
+    );
+  }
+
+  [data-litematica-layer-slider]::-webkit-slider-thumb {
+    width: 20px;
+    height: 28px;
+  }
+
+  [data-litematica-layer-slider]::-moz-range-thumb {
+    width: 20px;
+    height: 28px;
+  }
+}
+
 .code-block-pre .line {
   display: block;
   position: relative;

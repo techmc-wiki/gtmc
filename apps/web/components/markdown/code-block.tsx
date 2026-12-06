@@ -169,9 +169,10 @@ function CodeBlockHeader({
   ].filter((item): item is string => Boolean(item))
 
   return (
-    <div className="guide-line bg-tech-main/5 border-b">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-1">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+    <div className="guide-line bg-tech-main/5 @container border-b">
+      {/* One line, always: provenance drops out on a narrow bar and truncates rather than wrap. */}
+      <div className="flex items-center justify-between gap-x-2 px-3 py-1">
+        <div className="flex min-w-0 items-center gap-x-2.5">
           {lang ? (
             <Badge
               variant="outline"
@@ -180,20 +181,20 @@ function CodeBlockHeader({
             </Badge>
           ) : null}
           {provenance.length > 0 ? (
-            <div className="text-tech-main/65 flex items-center gap-x-2 font-mono text-[0.625rem] tracking-wide uppercase">
+            <div className="text-tech-main/65 hidden min-w-0 items-center gap-x-2 font-mono text-[0.625rem] tracking-wide uppercase @min-[21rem]:flex">
               {provenance.map((item, index) => (
                 <React.Fragment key={item}>
                   {index > 0 ? <Separator orientation="vertical" className="h-3" /> : null}
-                  <span>{item}</span>
+                  <span className="min-w-0 truncate">{item}</span>
                 </React.Fragment>
               ))}
             </div>
           ) : null}
         </div>
-        <div className="-mr-1.5 flex shrink-0 items-center gap-0.5">
+        <div className="-mr-1.5 flex shrink-0 items-center gap-0 md:gap-0.5">
           {id && (
             <CopyButton
-              className="md:size-7"
+              className="size-9 md:size-7"
               getValue={() =>
                 `${window.location.origin}${window.location.pathname}${window.location.search}#${id}`
               }
@@ -204,14 +205,14 @@ function CodeBlockHeader({
             />
           )}
           <IconButton
-            className="md:size-7"
+            className="size-9 md:size-7"
             label={toggleLineWrapLabel}
             onClick={onToggleWrap}
             aria-pressed={isWrapped}>
             <WrapText aria-hidden />
           </IconButton>
           <CopyButton
-            className="md:size-7"
+            className="size-9 md:size-7"
             getValue={() => rawCode}
             label={copyCodeLabel}
             copiedLabel={copiedLabel}

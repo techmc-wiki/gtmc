@@ -561,13 +561,17 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     controls?.requestLock()
   }, [flyEnabled, stageRef])
 
+  const exitFly = useCallback(() => {
+    setFlyEnabled(false)
+    stageRef.current?.controls.setFlyEnabled(false)
+  }, [stageRef])
+
   const resetView = useCallback(() => {
     const stage = stageRef.current
     if (!stage || !box) return
-    setFlyEnabled(false)
-    stage.controls.setFlyEnabled(false)
+    exitFly()
     reframe(stage, box)
-  }, [box, stageRef, reframe])
+  }, [box, stageRef, reframe, exitFly])
 
   const changeDraftLayer = useCallback(
     (y: number) => {
@@ -612,6 +616,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     commitDraftLayer,
     containerRef,
     draftY,
+    exitFly,
     filter,
     flyEnabled,
     isTouch,
@@ -640,6 +645,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     commitDraftLayer,
     containerRef,
     draftY,
+    exitFly,
     filter,
     flyEnabled,
     isTouch,
@@ -663,13 +669,18 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-    const onFullscreenChange = () => setFullscreen(document.fullscreenElement === container)
+    const onFullscreenChange = () => {
+      const isFullscreen = document.fullscreenElement === container
+      setFullscreen(isFullscreen)
+      // Leaving fullscreen must not strand the pointer in first-person flight.
+      if (!isFullscreen) exitFly()
+    }
     document.addEventListener("fullscreenchange", onFullscreenChange)
     return () => {
       document.removeEventListener("fullscreenchange", onFullscreenChange)
       if (document.fullscreenElement === container) void document.exitFullscreen()
     }
-  }, [containerRef])
+  }, [containerRef, exitFly])
 
   const toggleFullscreen = useCallback(() => {
     const container = containerRef.current

@@ -6,7 +6,8 @@
     "singleLayer": "Show selected layer only",
     "layersBelow": "Show selected layer and below",
     "resetView": "Reset view",
-    "done": "Done",
+    "enterFullscreen": "Enter fullscreen",
+    "exitFullscreen": "Exit fullscreen",
     "singleLayerShort": "Only this",
     "layersBelowShort": "This and below",
     "signOut": "Sign out",
@@ -16,7 +17,7 @@
   },
   "LitematicaViewer": {
     "wheelHint": "Click the viewer to zoom with the mouse wheel",
-    "touchHint": "Tap the viewer to interact",
+    "touchHint": "Tap to interact",
     "touchActiveHint": "One finger rotates · two fingers zoom or pan"
   },
   "About": {

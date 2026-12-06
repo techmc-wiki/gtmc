@@ -6,7 +6,8 @@
     "singleLayer": "仅显示选中层",
     "layersBelow": "显示选中层及下方",
     "resetView": "重置视角",
-    "done": "完成操作",
+    "enterFullscreen": "进入全屏",
+    "exitFullscreen": "退出全屏",
     "singleLayerShort": "仅此层",
     "layersBelowShort": "此层及以下",
     "signOut": "退出登录",
@@ -16,7 +17,7 @@
   },
   "LitematicaViewer": {
     "wheelHint": "点击查看器后即可用滚轮缩放",
-    "touchHint": "轻点查看器以操作",
+    "touchHint": "轻点以操作",
     "touchActiveHint": "单指旋转 · 双指缩放或平移"
   },
   "About": {

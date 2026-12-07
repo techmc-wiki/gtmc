@@ -439,6 +439,7 @@ class WorldInstructionsImpl implements WorldInstructions {
         (_state, pos) => this.scene.level.templateBlock(pos)?.state ?? null,
         true,
         false,
+        (pos) => this.scene.level.templateBlock(pos)?.nbt,
       ),
     )
   }

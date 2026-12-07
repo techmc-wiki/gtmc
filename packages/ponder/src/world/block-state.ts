@@ -88,7 +88,10 @@ export function parseBlockState(
   registry: BlockRegistry,
   options: ParseBlockStateOptions = {},
 ): PonderBlockState {
-  if (input instanceof PonderBlockState) return input
+  if (input instanceof PonderBlockState) {
+    validateBlockState(input, registry, options)
+    return input
+  }
 
   const source = input.trim()
   const bracket = source.indexOf("[")
@@ -130,6 +133,28 @@ export function parseBlockState(
   }
 
   return new PonderBlockState(id, properties)
+}
+
+function validateBlockState(
+  state: PonderBlockState,
+  registry: BlockRegistry,
+  options: ParseBlockStateOptions,
+): void {
+  const info = registry.getBlock(state.name)
+  if (info === null) {
+    if (!options.allowUnknown) throw new PonderError(`Unknown block '${state.name}'`)
+    return
+  }
+
+  for (const [key, value] of Object.entries(state.properties)) {
+    const allowed = info.properties[key]
+    if (allowed === undefined) {
+      throw new PonderError(`Unknown property '${key}' for block '${state.name}'`)
+    }
+    if (!allowed.includes(value)) {
+      throw new PonderError(`Invalid value '${value}' for property '${key}' of '${state.name}'`)
+    }
+  }
 }
 
 function parseProperties(source: string | null, input: string): [string, string][] {

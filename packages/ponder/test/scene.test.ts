@@ -9,7 +9,6 @@ import {
   createPonderResources,
   createScene,
   parseBlockState,
-  PonderBlockState,
   PonderError,
   type PonderResourcesJson,
   type PonderScene,
@@ -228,17 +227,15 @@ describe("scene runtime", () => {
 
   test("modifyBlock keeps block entity data when only the state changes", () => {
     const nbt = new NbtCompound()
-      .set("id", new NbtString("minecraft:chest"))
+      .set("id", new NbtString("minecraft:barrel"))
       .set("CustomName", new NbtString("storage"))
     const scene = createScene(
       storyBoard((builder) => {
-        builder.world().modifyBlock([1, 1, 1], (state) => state.with("facing", "north"), false)
+        builder.world().modifyBlock([1, 1, 1], (state) => state.with("open", "true"), false)
       }),
       {
         size: new BlockPos(3, 3, 3),
-        blocks: [
-          { pos: new BlockPos(1, 1, 1), state: new PonderBlockState("minecraft:chest"), nbt },
-        ],
+        blocks: [{ pos: new BlockPos(1, 1, 1), state: parseBlockState("barrel", resources), nbt }],
         unknownBlocks: [],
         ignoredEntityCount: 0,
       },
@@ -248,7 +245,32 @@ describe("scene runtime", () => {
     scene.tick()
 
     const block = scene.level.getBlock([1, 1, 1])
-    expect(block?.state.get("facing")).toBe("north")
+    expect(block?.state.get("open")).toBe("true")
+    expect(block?.nbt?.getString("CustomName")).toBe("storage")
+  })
+
+  test("restoreBlocks brings back template block entity data", () => {
+    const nbt = new NbtCompound()
+      .set("id", new NbtString("minecraft:barrel"))
+      .set("CustomName", new NbtString("storage"))
+    const scene = createScene(
+      storyBoard((builder, util) => {
+        builder.world().setBlock([1, 1, 1], "stone", false)
+        builder.world().restoreBlocks(util.select().position(1, 1, 1))
+      }),
+      {
+        size: new BlockPos(3, 3, 3),
+        blocks: [{ pos: new BlockPos(1, 1, 1), state: parseBlockState("barrel", resources), nbt }],
+        unknownBlocks: [],
+        ignoredEntityCount: 0,
+      },
+      resources,
+    )
+    scene.begin()
+    scene.tick()
+
+    const block = scene.level.getBlock([1, 1, 1])
+    expect(block?.state.name).toBe("minecraft:barrel")
     expect(block?.nbt?.getString("CustomName")).toBe("storage")
   })
 
@@ -371,6 +393,34 @@ describe("scene runtime", () => {
     const section = scene.resolve(link)
     if (!(section instanceof WorldSectionElement)) throw new Error("Expected a world section")
     expect(section.centerOfRotation.toArray()).toEqual([2, 1.5, 2])
+  })
+
+  test("modifyBlock validates properties on returned states", () => {
+    const invalidValue = createScene(
+      storyBoard((builder) => {
+        builder.world().modifyBlock([2, 1, 1], (state) => state.with("lit", "maybe"), false)
+      }),
+      template(REDSTONE_ENTRIES),
+      resources,
+    )
+
+    expect(() => {
+      invalidValue.begin()
+      invalidValue.tick()
+    }).toThrow("Invalid value 'maybe' for property 'lit' of 'minecraft:redstone_lamp'")
+
+    const unknownProperty = createScene(
+      storyBoard((builder) => {
+        builder.world().modifyBlock([2, 1, 1], (state) => state.with("powered", "true"), false)
+      }),
+      template(REDSTONE_ENTRIES),
+      resources,
+    )
+
+    expect(() => {
+      unknownProperty.begin()
+      unknownProperty.tick()
+    }).toThrow("Unknown property 'powered' for block 'minecraft:redstone_lamp'")
   })
 
   test("invalid block states fail while the program is running", () => {

@@ -1,3 +1,5 @@
+import type { NbtCompound } from "deepslate/nbt"
+
 import { type BlockPos, toBlockPos } from "../../math"
 import {
   parseBlockState,
@@ -15,12 +17,17 @@ export type ReplaceBlockFunction = (
   pos: BlockPos,
 ) => BlockStateLike | null
 
+/** Supplies the block entity data for a replacement position. */
+export type ReplaceBlockNbtFunction = (pos: BlockPos) => NbtCompound | undefined
+
 /**
  * One-shot block replacement over a selection.
  *
  * The callback receives the current state (or `null` for air) and returns the
  * replacement, `null` meaning air. Changed positions redraw every section that
- * contains them.
+ * contains them. When `nbt` is omitted, state-only changes keep the existing
+ * block entity data; otherwise its result is used verbatim (so template
+ * restores can clear or replace it).
  */
 export class ReplaceBlocksInstruction extends PonderInstruction {
   private done = false
@@ -30,6 +37,7 @@ export class ReplaceBlocksInstruction extends PonderInstruction {
     private readonly replace: ReplaceBlockFunction,
     private readonly replaceAir: boolean,
     private readonly spawnParticles: boolean,
+    private readonly nbt?: ReplaceBlockNbtFunction,
   ) {
     super()
   }
@@ -56,8 +64,11 @@ export class ReplaceBlocksInstruction extends PonderInstruction {
           ? parseBlockState(result, scene.resources, { allowUnknown: false })
           : result
       // State-only edits keep the block entity data, like a vanilla state update.
-      const keepNbt =
-        oldBlock && oldState && next && next.name === oldState.name ? oldBlock.nbt : undefined
+      const keepNbt = this.nbt
+        ? this.nbt(pos)
+        : oldBlock && oldState && next && next.name === oldState.name
+          ? oldBlock.nbt
+          : undefined
       scene.level.setBlock(pos, next, keepNbt)
       if (this.spawnParticles && oldState) scene.particles.spawnDestroyEffect(pos, oldState)
       changed.push(pos)

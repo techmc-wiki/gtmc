@@ -557,6 +557,22 @@
       },
       "particleTexture": "minecraft:block/white_stained_glass"
     },
+    "minecraft:barrel": {
+      "properties": {
+        "facing": ["north", "east", "south", "west", "up", "down"],
+        "open": ["true", "false"]
+      },
+      "defaults": {
+        "facing": "north",
+        "open": "false"
+      },
+      "flags": {
+        "opaque": true,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": null
+    },
     "minecraft:lime_stained_glass": {
       "properties": {},
       "defaults": {},

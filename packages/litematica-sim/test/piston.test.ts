@@ -527,6 +527,26 @@ it("restores live piston tickers in registration order after a fixed cut", () =>
   ])
 })
 
+it("keeps the real pitch when restoring a moving note block without hashing it", () => {
+  const results = [7, 12].map((pitch) => {
+    const note = `minecraft:note_block[instrument=harp,note=${pitch},powered=false]`
+    const pub = compileWith(
+      fixtures(PISTON, [[FRONT, note]]),
+      toggle({ ticks: 1 }, { next: { ticks: 2, to: "settled" } }, { settled: { stop: true } }),
+    )
+    const moving = branchFor(pub, pub.manifest.defaultRootNodeId, "flip").targetNodeId
+    expect(snapshot(pub, moving)).toContainEqual({
+      pos: FAR,
+      state: MOVING,
+      renderData: { ...pistonRender(note, true, false), progress: 0.5, lastProgress: 0 },
+    })
+    const resume = Object.values(pub.manifest.branches).find((b) => b.sourceNodeId === moving)!
+    expect(trackOf(pub, resume).core.frames[1]!.delta).toContainEqual({ pos: FAR, state: note })
+    return moving
+  })
+  expect(results[0]).toBe(results[1])
+})
+
 it("rejects a moving piston imported without its motion data", () => {
   const error = expectCode(
     () => compileWith(fixtures(PISTON, [[FRONT, MOVING]]), toggle({}, { stop: true })),

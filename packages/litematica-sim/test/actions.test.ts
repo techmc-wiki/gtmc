@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import type { Pos } from "../src/wire"
-import { branchFor, compileWith, expectCode, readTrack, runs, steps, trackOf } from "./helpers"
+import { decodeSnapshot, type Pos } from "../src/wire"
+import {
+  branchFor,
+  compileWith,
+  expectCode,
+  load,
+  readTrack,
+  runs,
+  steps,
+  trackOf,
+} from "./helpers"
 
 const STONE = "minecraft:stone"
 const lever = (face: string, facing: string, powered = false) =>
@@ -71,8 +80,7 @@ describe("note block (USE-03)", () => {
       defaultRoot: "idle",
       actions: { tune: { type: "note_block", at: N }, flip: { type: "lever", at: L } },
       nodes: {
-        idle: { on: { tune: { to: "tuned" }, flip: { to: "played" } } },
-        tuned: { stop: true },
+        idle: { on: { tune: { to: "idle" }, flip: { to: "played" } } },
         played: { stop: true },
       },
     },
@@ -106,6 +114,77 @@ describe("note block (USE-03)", () => {
       "W 5,65,5 3",
     ])
     expect(flip.core.frames[0]!.effects.map((e) => e.note)).toEqual([24])
+  })
+})
+
+const note = (pitch: number) => `minecraft:note_block[instrument=harp,note=${pitch},powered=false]`
+const observer = (powered: boolean) => `minecraft:observer[facing=west,powered=${powered}]`
+const lampState = (lit: boolean) => `minecraft:redstone_lamp[lit=${lit}]`
+
+describe("note block graph identity", () => {
+  const N: Pos = [5, 65, 5]
+  const O: Pos = [6, 65, 5]
+  const L: Pos = [8, 65, 5]
+  const lamp: Pos = [8, 65, 6]
+
+  function build(tuneTarget = "off", pitch = 7) {
+    const on = { on: { tune: { to: "still-on" }, flip: { to: "off" } } }
+    return compileWith(
+      [
+        [N, note(pitch)],
+        [O, observer(false)],
+        [L, lever("floor", "north")],
+        [[8, 64, 5], STONE],
+        [lamp, lampState(false)],
+      ],
+      {
+        defaultRoot: "off",
+        actions: { tune: { type: "note_block", at: N }, flip: { type: "lever", at: L } },
+        nodes: {
+          off: { on: { tune: { to: tuneTarget }, flip: { to: "on" } } },
+          on,
+          "still-on": on,
+        },
+      },
+    )
+  }
+
+  it("keeps two lamp states while repeated tuning pulses the observer and loops to the same node", () => {
+    const pub = build()
+    const off = pub.manifest.defaultRootNodeId
+    const on = branchFor(pub, off, "flip").targetNodeId
+    expect(Object.keys(pub.manifest.nodes)).toHaveLength(2)
+    expect(on).not.toBe(off)
+    expect(branchFor(pub, on, "flip").targetNodeId).toBe(off)
+    for (const root of [off, on]) {
+      const tune = branchFor(pub, root, "tune")
+      expect(tune.targetNodeId).toBe(root)
+      const { core } = trackOf(pub, tune)
+      expect(core.entryFrame.delta).toEqual([{ pos: N, state: note(8) }])
+      const finalNote = [core.entryFrame, ...core.frames]
+        .flatMap(({ delta }) => delta)
+        .findLast(({ pos }) => pos.join() === N.join())
+      expect(finalNote?.state).toBe(note(8))
+      expect(core.frames[0]!.effects.map((e) => e.note)).toEqual([8])
+      expect(core.frames[1]!.delta).toContainEqual({ pos: O, state: observer(true) })
+      expect(core.frames[3]!.delta).toContainEqual({ pos: O, state: observer(false) })
+    }
+    const snapshot = pub.manifest.nodes[on]!.snapshot
+    if (snapshot.kind !== "snapshot") throw new Error("expected a snapshot of the lit lamp")
+    expect(decodeSnapshot(load(pub, snapshot.object)).cells).toEqual(
+      expect.arrayContaining([
+        { pos: N, state: note(7) },
+        { pos: lamp, state: lampState(true) },
+      ]),
+    )
+    const otherPitch = build("off", 12)
+    expect(otherPitch.manifest.defaultRootNodeId).toBe(off)
+    expect(branchFor(otherPitch, off, "flip").targetNodeId).toBe(on)
+  })
+
+  it("rejects a bound target when the pitch and a simulation state differ", () => {
+    const error = expectCode(() => build("on"), "E_TARGET_STATE_MISMATCH")
+    expect(error.details.firstDifference).toMatch(/minecraft:lever.*powered=false/)
   })
 })
 

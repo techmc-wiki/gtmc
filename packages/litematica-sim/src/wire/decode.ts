@@ -20,6 +20,7 @@ import {
   ACTION_TYPES,
   type Action,
   type Branch,
+  CANONICALIZATION_VERSION,
   type Cell,
   type Change,
   type Core,
@@ -370,7 +371,7 @@ const node = (v: unknown, p: string) => {
 }
 const manifestShape = obj({
   version: lit(1),
-  canonicalizationVersion: lit(1),
+  canonicalizationVersion: lit(CANONICALIZATION_VERSION),
   clockProfile: lit("relative-v1"),
   minecraft: lit("1.20.1"),
   ruleset: str,

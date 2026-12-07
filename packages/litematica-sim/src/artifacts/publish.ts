@@ -1,13 +1,14 @@
 import { SimError } from "../errors"
 import { type Graph, sha256, type TrackResult } from "../graph/build"
+import { sameDisplayIdentity } from "../graph/identity"
 import type { Sidecar } from "../import/sidecar"
 import {
   type Branch,
+  CANONICALIZATION_VERSION,
   canonicalBytes,
   canonicalJson,
   type Change,
   checkTrackPair,
-  comparePos,
   decodeCore,
   decodeEvents,
   decodeManifest,
@@ -119,7 +120,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   const { sidecar } = meta
   const manifest: InteractionManifestV1 = {
     version: 1,
-    canonicalizationVersion: 1,
+    canonicalizationVersion: CANONICALIZATION_VERSION,
     clockProfile: "relative-v1",
     minecraft: "1.20.1",
     ruleset: meta.ruleset,
@@ -147,7 +148,8 @@ const decoder = new TextDecoder()
 
 /**
  * Re-reads everything through the shared decoder, then replays each track's deltas from the
- * source snapshot and requires the target snapshot. One pass per track; cycles are not unrolled.
+ * source snapshot. The last frame keeps its real pitch, which can differ from the target's
+ * first-arrival snapshot. One pass per track; cycles are not unrolled.
  */
 export function verify(publication: Publication, coldCells: Change[]) {
   const load = (ref: Ref, kind: ObjectKind): unknown => {
@@ -182,8 +184,14 @@ export function verify(publication: Publication, coldCells: Change[]) {
             else cells.set(c.pos.join(), c)
           }
         }
-        const replayed = [...cells.values()].toSorted((x, y) => comparePos(x.pos, y.pos))
-        if (canonicalJson(replayed) !== canonicalJson(snapshot(b.targetNodeId))) {
+        const target = snapshot(b.targetNodeId)
+        if (
+          cells.size !== target.length ||
+          !target.every((c) => {
+            const replayed = cells.get(c.pos.join())
+            return replayed !== undefined && sameDisplayIdentity(replayed, c)
+          })
+        ) {
           throw new SimError(
             "E_ARTIFACT_INVALID",
             `branch ${branchId} does not end on its target snapshot`,

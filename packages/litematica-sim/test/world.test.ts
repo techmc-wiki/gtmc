@@ -5,7 +5,7 @@ import { decodeLitematic } from "../src/import/litematic"
 import { createRuleset, StateTable } from "../src/rules"
 import { emittedPower } from "../src/rules/redstone"
 import { type BlockTypeDef, Ruleset } from "../src/rules/registry"
-import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
+import { CANONICALIZATION_VERSION, canonicalJson, type Pos, type TraceEvent } from "../src/wire"
 import { type CheckpointRecord, type SimContext, World } from "../src/world/world"
 import { blueprintOf, expectCode } from "./helpers"
 
@@ -175,7 +175,7 @@ describe("checkpoint canonicalization", () => {
   const ctx = context(createRuleset(), [4, 65, 5], [5, 65, 5])
   const vector = (shift: number, subTickOrder: number): CheckpointRecord => ({
     domainTag: "litematica-state-v1",
-    canonicalizationVersion: 1,
+    canonicalizationVersion: CANONICALIZATION_VERSION,
     clockProfile: "relative-v1",
     ruleset: ctx.ruleset.fingerprint,
     bounds: { min: [4, 65, 5], max: [5, 65, 5] },
@@ -196,7 +196,7 @@ describe("checkpoint canonicalization", () => {
   it("encodes the fixed vector byte for byte", () => {
     const text = canonicalJson(World.restore(ctx, vector(0, 42)).record())
     expect(text).toBe(
-      '{"blockEvents":[],"blockTicks":[[[4,65,5],"minecraft:stone_button",-1,0,0]],"bounds":{"max":[5,65,5],"min":[4,65,5]},"burnout":[],"canonicalizationVersion":1,"cells":[],"clockProfile":"relative-v1","domainTag":"litematica-state-v1","gameTime":0,"nextSubTickOrder":1,"placementOffset":[0,0,0],"ruleset":"vector","tickerActive":[],"tickerPending":[]}\n'.replace(
+      '{"blockEvents":[],"blockTicks":[[[4,65,5],"minecraft:stone_button",-1,0,0]],"bounds":{"max":[5,65,5],"min":[4,65,5]},"burnout":[],"canonicalizationVersion":2,"cells":[],"clockProfile":"relative-v1","domainTag":"litematica-state-v1","gameTime":0,"nextSubTickOrder":1,"placementOffset":[0,0,0],"ruleset":"vector","tickerActive":[],"tickerPending":[]}\n'.replace(
         '"vector"',
         JSON.stringify(ctx.ruleset.fingerprint),
       ),

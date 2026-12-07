@@ -39,7 +39,7 @@ export type NodePolicy = { on: Record<string, Sha> } | { next: Sha } | { stop: t
 export type ManifestNode = { snapshot: SnapshotRef } & NodePolicy
 export type InteractionManifestV1 = {
   version: 1
-  canonicalizationVersion: 1
+  canonicalizationVersion: typeof CANONICALIZATION_VERSION
   clockProfile: "relative-v1"
   minecraft: "1.20.1"
   ruleset: string
@@ -191,3 +191,4 @@ export const ACTION_TYPES: readonly ActionType[] = [
   "fence_gate",
 ]
 export const MAX_EDGE_GT = 1200
+export const CANONICALIZATION_VERSION = 2

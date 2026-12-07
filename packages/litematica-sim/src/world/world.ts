@@ -15,6 +15,7 @@ import {
 import {
   type ActionType,
   type BlockEventKey,
+  CANONICALIZATION_VERSION,
   type Cell,
   type Change,
   comparePos,
@@ -155,10 +156,10 @@ interface TickerSlot {
 const MOVING_PISTON = "minecraft:moving_piston"
 const PISTON_PROGRESS = [0, 0.5, 1] as const
 
-/** Canonical state record (§9 of the engine spec); the single source for hashing and restore. */
+/** Restorable state at a tick boundary, with relative clocks and all block properties. */
 export interface CheckpointRecord {
   domainTag: "litematica-state-v1"
-  canonicalizationVersion: 1
+  canonicalizationVersion: typeof CANONICALIZATION_VERSION
   clockProfile: "relative-v1"
   ruleset: string
   bounds: { min: Pos; max: Pos }
@@ -1264,7 +1265,7 @@ export class World implements RuleWorld {
     cells.sort(([a], [b]) => comparePos(a, b))
     return {
       domainTag: "litematica-state-v1",
-      canonicalizationVersion: 1,
+      canonicalizationVersion: CANONICALIZATION_VERSION,
       clockProfile: "relative-v1",
       ruleset: this.ctx.ruleset.fingerprint,
       bounds: { min: this.ctx.bounds.min, max: this.ctx.bounds.max },

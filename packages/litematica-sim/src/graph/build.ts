@@ -12,6 +12,7 @@ import {
   type Sha,
 } from "../wire"
 import { type ActionInput, type CheckpointRecord, type SimContext, World } from "../world/world"
+import { checkpointIdentity } from "./identity"
 
 export const GRAPH_LIMITS = { nodes: 64, edges: 128, edgeGt: 1200, graphGt: 8192 } as const
 const DEFAULT_MAX_LAPS = 8
@@ -24,7 +25,9 @@ export interface TrackResult {
 
 export interface GraphNode {
   id: Sha
+  /** First arrival, including its real pitches, supplies the snapshot and all outgoing tracks. */
   record: CheckpointRecord
+  /** Canonical identity bytes, not the checkpoint used to resume simulation. */
   text: string
   /** Every declared label bound to this state, in binding order; the first one owns the policy. */
   labels: string[]
@@ -56,11 +59,6 @@ export function sha256(text: string | Uint8Array): Sha {
 
 export function edgeId(source: Sha, actionId: string | null): Sha {
   return sha256(canonicalJson(["edge-v1", source, actionId]))
-}
-
-function encode(record: CheckpointRecord) {
-  const text = canonicalJson(record)
-  return { text, id: sha256(text) }
 }
 
 /** The first differing field of two canonical records, e.g. `blockTicks[0][2]: 1 ≠ 2`. */
@@ -113,12 +111,17 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   const edges: GraphEdge[] = []
   let graphGt = 0
 
-  const bind = (label: string, record: CheckpointRecord, pointer: string) => {
-    const { text, id } = encode(record)
+  const bind = (
+    label: string,
+    record: CheckpointRecord,
+    pointer: string,
+    text = canonicalJson(checkpointIdentity(record)),
+  ) => {
     const bound = labelToNode.get(label)
     if (bound !== undefined) {
       const existing = nodes.get(bound)!
       if (existing.text === text) return bound
+      const id = sha256(text)
       if (bound === id) {
         throw new SimError("E_STATE_HASH_COLLISION", "equal hashes, different states", { pointer })
       }
@@ -126,9 +129,10 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         pointer,
         expected: bound,
         actual: id,
-        firstDifference: firstDifference(existing.record, record),
+        firstDifference: firstDifference(JSON.parse(existing.text), JSON.parse(text)),
       })
     }
+    const id = sha256(text)
     const decl = sidecar.nodes.get(label)!
     const merged = nodes.get(id)
     if (merged) {
@@ -216,7 +220,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     }
     const end = world.record()
     const track = { durationGt: core.frames.length, core, events }
-    return { track, end, endText: canonicalJson(end) }
+    return { track, end }
   }
 
   /** The concrete inputs of a declared action at this root: one per clickable door half. */
@@ -295,13 +299,15 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         actionId === null ? [null] : inputsFor(World.restore(ctx, node.record), actionId)
       const runs = inputs.map((input) => runTrack(node, input, e.ticks, pointer, identity))
       const [first, second] = runs
-      if (second && first!.endText !== second.endText) {
+      const endText = canonicalJson(checkpointIdentity(first!.end))
+      const otherEndText = second && canonicalJson(checkpointIdentity(second.end))
+      if (otherEndText !== undefined && endText !== otherEndText) {
         throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
           pointer,
-          firstDifference: firstDifference(first!.end, second.end),
+          firstDifference: firstDifference(JSON.parse(endText), JSON.parse(otherEndText)),
         })
       }
-      const target = bind(e.to, first!.end, `${pointer}/to`)
+      const target = bind(e.to, first!.end, `${pointer}/to`, endText)
       edges.push({
         id: identity,
         source: node.id,

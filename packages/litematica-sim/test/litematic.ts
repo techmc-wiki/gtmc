@@ -10,6 +10,8 @@ export interface FixtureRegion {
   /** Palette index at region-local `(x, y, z)` of the normalized (positive) box. */
   block(x: number, y: number, z: number): number
   pendingTicks?: number
+  /** Block entities at region-local positions; numbers are written as NBT ints. */
+  tileEntities?: { pos: Pos; data: Record<string, number | string> }[]
 }
 
 class NbtWriter {
@@ -122,7 +124,16 @@ export function litematic(
             }
           }
           w.longArray("BlockStates", words)
-          w.compoundList("TileEntities", [])
+          w.compoundList(
+            "TileEntities",
+            (r.tileEntities ?? []).map((te) => () => {
+              ;["x", "y", "z"].forEach((k, a) => w.int(k, te.pos[a]!))
+              for (const [k, v] of Object.entries(te.data)) {
+                if (typeof v === "number") w.int(k, v)
+                else w.string(k, v)
+              }
+            }),
+          )
           w.compoundList(
             "PendingBlockTicks",
             Array.from({ length: r.pendingTicks ?? 0 }, () => () => w.int("Time", 1)),

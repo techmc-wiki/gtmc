@@ -7,8 +7,14 @@ import { json, litematic } from "./litematic"
 /** The verification corpus domain: one logical chunk around `(5, 65, 5)`. */
 export const BOUNDS = { min: [2, 63, 2], max: [13, 69, 13] }
 
-/** A one-region blueprint holding exactly the listed cells (everything else air). */
-export function blueprintOf(cells: [Pos, string][]): Uint8Array {
+/**
+ * A one-region blueprint holding exactly the listed cells (everything else air), plus block
+ * entities at absolute positions.
+ */
+export function blueprintOf(
+  cells: [Pos, string][],
+  blockEntities: [Pos, Record<string, number | string>][] = [],
+): Uint8Array {
   const min = [0, 1, 2].map((a) => Math.min(...cells.map(([p]) => p[a]!))) as Pos
   const max = [0, 1, 2].map((a) => Math.max(...cells.map(([p]) => p[a]!))) as Pos
   const palette = ["minecraft:air", ...new Set(cells.map(([, s]) => s))]
@@ -19,13 +25,21 @@ export function blueprintOf(cells: [Pos, string][]): Uint8Array {
       size: max.map((c, a) => c - min[a]! + 1) as Pos,
       palette,
       block: (x, y, z) => at.get([x + min[0], y + min[1], z + min[2]].join()) ?? 0,
+      tileEntities: blockEntities.map(([p, data]) => ({
+        pos: p.map((c, a) => c - min[a]!) as Pos,
+        data,
+      })),
     },
   ])
 }
 
-export function compileWith(cells: [Pos, string][], sidecar: object): Publication {
+export function compileWith(
+  cells: [Pos, string][],
+  sidecar: object,
+  blockEntities: [Pos, Record<string, number | string>][] = [],
+): Publication {
   return compile({
-    blueprint: blueprintOf(cells),
+    blueprint: blueprintOf(cells, blockEntities),
     sidecar: json({ version: 1, bounds: BOUNDS, ...sidecar }),
   })
 }

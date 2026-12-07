@@ -653,5 +653,18 @@
     "labelCount": "{count} 个标签",
     "valueCount": "{count} 个值",
     "moreStates": "显示另外 {count} 个状态"
+  },
+  "PonderViewer": {
+    "play": "播放",
+    "pause": "暂停",
+    "replay": "重新播放",
+    "previousScene": "上一个场景",
+    "nextScene": "下一个场景",
+    "timeline": "场景时间轴",
+    "leftClick": "左键单击",
+    "rightClick": "右键单击",
+    "scroll": "滚动滚轮",
+    "webgpuUnavailable": "此浏览器无法显示动画场景，以下为场景步骤。",
+    "loadFailed": "Ponder 场景加载失败"
   }
 }

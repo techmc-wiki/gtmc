@@ -653,5 +653,18 @@
     "labelCount": "{count, plural, one {# label} other {# labels}}",
     "valueCount": "{count, plural, one {# value} other {# values}}",
     "moreStates": "{count, plural, one {Show # more state} other {Show # more states}}"
+  },
+  "PonderViewer": {
+    "play": "Play",
+    "pause": "Pause",
+    "replay": "Replay",
+    "previousScene": "Previous scene",
+    "nextScene": "Next scene",
+    "timeline": "Scene timeline",
+    "leftClick": "Left click",
+    "rightClick": "Right click",
+    "scroll": "Scroll",
+    "webgpuUnavailable": "This browser cannot display the animated scene. Its steps are listed below.",
+    "loadFailed": "The Ponder scene failed to load"
   }
 }

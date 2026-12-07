@@ -4,6 +4,7 @@ import path from "node:path"
 
 import withBundleAnalyzer from "@next/bundle-analyzer"
 import createMDX from "@next/mdx"
+import { wgslTurbopackRule } from "@vgpu/wgsl/next"
 import type { NextConfig } from "next"
 import createNextIntlPlugin from "next-intl/plugin"
 
@@ -111,6 +112,9 @@ const nextConfig: NextConfig = {
     // Align with outputFileTracingRoot above; the workspace lockfile and any
     // linked packages live above apps/web.
     root: path.join(__dirname, "..", ".."),
+    rules: {
+      "*.wgsl": wgslTurbopackRule({ minify: true }),
+    },
     resolveAlias: {
       // Nucleation's Node <22 fallback imports `fs`, so browser bundles use
       // a stub while server bundles retain the real module.

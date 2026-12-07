@@ -28,6 +28,7 @@
     view-original: "View original",
     online: (
       litematica: "Interactive Litematica viewer",
+      ponder: "Interactive Ponder scene",
       iframe: "Embedded content",
     ),
     online-hint: "Available online at",
@@ -68,6 +69,7 @@
     view-original: "查看原图",
     online: (
       litematica: "交互式 Litematica 查看器",
+      ponder: "交互式 Ponder 场景",
       iframe: "嵌入内容",
     ),
     online-hint: "请在线查看：",

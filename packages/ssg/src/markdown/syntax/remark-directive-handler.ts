@@ -52,6 +52,15 @@ function handleLitematicaDirective(node: LeafDirective): boolean {
   return true
 }
 
+function handlePonderDirective(node: LeafDirective): boolean {
+  if (node.name !== "ponder") return false
+
+  node.data = node.data ?? {}
+  node.data.hName = "ponderviewer"
+  node.data.hProperties = { ...node.attributes }
+  return true
+}
+
 export function remarkDirectiveHandler() {
   return (tree: Root, file: RawFile): void => {
     const source = String(file.value)
@@ -64,7 +73,7 @@ export function remarkDirectiveHandler() {
       if (node.type === "textDirective") {
         const result = handleTextDirective(node, index, parent)
         if (result !== false) return result
-      } else if (handleLitematicaDirective(node)) {
+      } else if (handleLitematicaDirective(node) || handlePonderDirective(node)) {
         return
       }
 

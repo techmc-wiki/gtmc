@@ -149,15 +149,15 @@ export type TraceEventBody =
       half?: DoorHalf
     }
   | { kind: "action.end"; actionId: string; result: "CONSUME" }
-  | { kind: "scheduled.query"; key: ScheduledKey; query: "isQueued" | "isTicking"; result: boolean }
-  | { kind: "scheduled.enqueue" | "scheduled.duplicate"; item: Scheduled; delay: number }
-  | { kind: "scheduled.reject"; item: Scheduled; delay: number; reason: Reject }
-  | { kind: "scheduled.dequeue"; item: Scheduled }
-  | { kind: "scheduled.limit"; completed: number; limit: number }
+  | { kind: "tileTick.query"; key: ScheduledKey; query: "isQueued" | "isTicking"; result: boolean }
+  | { kind: "tileTick.enqueue" | "tileTick.duplicate"; item: Scheduled; delay: number }
+  | { kind: "tileTick.reject"; item: Scheduled; delay: number; reason: Reject }
+  | { kind: "tileTick.dequeue"; item: Scheduled }
+  | { kind: "tileTick.limit"; completed: number; limit: number }
   | ({ kind: "update.enqueue" } & UpdateRegistration)
-  | { kind: "tile.execute.begin"; item: Scheduled; state: State }
-  | { kind: "tile.execute.end"; item: Scheduled }
-  | { kind: "tile.skip"; item: Scheduled; reason: Skip; state: State }
+  | { kind: "tileTick.execute.begin"; item: Scheduled; state: State }
+  | { kind: "tileTick.execute.end"; item: Scheduled }
+  | { kind: "tileTick.skip"; item: Scheduled; reason: Skip; state: State }
   | {
       kind: "blockEvent.enqueue" | "blockEvent.duplicate" | "blockEvent.dequeue"
       key: BlockEventKey

@@ -285,7 +285,7 @@ it("schedules via quasi-connectivity before the flag-4 latch write; PP wakes the
   expect(isReceivingPower(world, support)).toBe(true)
   const callback = on.events.find((e) => e.kind === "nc.respond.begin" && e.state === DISPENSER)!
   const children = childrenOf(on.events, callback)
-  expect(children.map((e) => e.kind).slice(0, 2)).toEqual(["scheduled.enqueue", "world.write"])
+  expect(children.map((e) => e.kind).slice(0, 2)).toEqual(["tileTick.enqueue", "world.write"])
   expect(children[0]).toMatchObject({ item: { pos: SOURCE, triggerTick: 4, priority: 0 } })
   expect(children[1]).toMatchObject({
     flags: 4,
@@ -293,7 +293,7 @@ it("schedules via quasi-connectivity before the flag-4 latch write; PP wakes the
   })
   expect(children.filter((e) => e.kind === "nc.call")).toEqual([])
   expect(
-    on.events.find((e) => e.kind === "scheduled.enqueue" && e.item.block === "minecraft:observer"),
+    on.events.find((e) => e.kind === "tileTick.enqueue" && e.item.block === "minecraft:observer"),
   ).toMatchObject({ item: { pos: observe, triggerTick: 2 } })
   const restored = World.restore(world.ctx, world.record())
   expect(restored.entry(toggle).core.delta).toContainEqual({
@@ -378,10 +378,10 @@ it("records empty dispenser firing without inventory writes or comparator notifi
   )
   const { events } = pressed(pub)
   expect(events.frames[3]!.map((e) => e.kind)).toEqual([
-    "scheduled.dequeue",
-    "tile.execute.begin",
+    "tileTick.dequeue",
+    "tileTick.execute.begin",
     "dispense",
-    "tile.execute.end",
+    "tileTick.execute.end",
   ])
   expect(events.frames[3]![2]).toMatchObject({ slot: -1, targetPos: SOURCE })
 })

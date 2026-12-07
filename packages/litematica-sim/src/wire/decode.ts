@@ -165,12 +165,12 @@ type Spec = [Record<string, Check<unknown>>, Record<string, Check<unknown>>?]
 const bodies: Record<string, Spec> = {
   "action.begin": [{ actionId: id, actionType, block: str }, { half }],
   "action.end": [{ actionId: id, result: lit("CONSUME") }],
-  "scheduled.query": [{ key: scheduledKey, query: lit("isQueued", "isTicking"), result: bool }],
-  "scheduled.enqueue": [{ item: scheduled, delay: int() }],
-  "scheduled.duplicate": [{ item: scheduled, delay: int() }],
-  "scheduled.reject": [{ item: scheduled, delay: int(), reason: reject }],
-  "scheduled.dequeue": [{ item: scheduled }],
-  "scheduled.limit": [{ completed: nonNegative, limit: nonNegative }],
+  "tileTick.query": [{ key: scheduledKey, query: lit("isQueued", "isTicking"), result: bool }],
+  "tileTick.enqueue": [{ item: scheduled, delay: int() }],
+  "tileTick.duplicate": [{ item: scheduled, delay: int() }],
+  "tileTick.reject": [{ item: scheduled, delay: int(), reason: reject }],
+  "tileTick.dequeue": [{ item: scheduled }],
+  "tileTick.limit": [{ completed: nonNegative, limit: nonNegative }],
   "update.enqueue": [
     {
       entryKind: lit("SixWayEntry", "SimpleEntry", "StatefulEntry", "StateReplacementEntry"),
@@ -181,9 +181,9 @@ const bodies: Record<string, Spec> = {
     },
     { neighborState: state, capturedTargetState: state },
   ],
-  "tile.execute.begin": [{ item: scheduled, state }],
-  "tile.execute.end": [{ item: scheduled }],
-  "tile.skip": [{ item: scheduled, reason: skip, state }],
+  "tileTick.execute.begin": [{ item: scheduled, state }],
+  "tileTick.execute.end": [{ item: scheduled }],
+  "tileTick.skip": [{ item: scheduled, reason: skip, state }],
   "blockEvent.enqueue": [{ key: blockEventKey }],
   "blockEvent.duplicate": [{ key: blockEventKey }],
   "blockEvent.dequeue": [{ key: blockEventKey }],
@@ -262,10 +262,10 @@ const OWNED_BY: Record<string, string> = {
 }
 /** Deferred top-level work and the registration kind its `fromEventId` may point to. */
 const DEFERRED_FROM: Record<string, string> = {
-  "scheduled.dequeue": "scheduled.enqueue",
-  "tile.execute.begin": "scheduled.enqueue",
-  "tile.execute.end": "scheduled.enqueue",
-  "tile.skip": "scheduled.enqueue",
+  "tileTick.dequeue": "tileTick.enqueue",
+  "tileTick.execute.begin": "tileTick.enqueue",
+  "tileTick.execute.end": "tileTick.enqueue",
+  "tileTick.skip": "tileTick.enqueue",
   "blockEvent.dequeue": "blockEvent.enqueue",
   "blockEvent.execute.begin": "blockEvent.enqueue",
   "blockEvent.execute.end": "blockEvent.enqueue",
@@ -275,7 +275,7 @@ const DEFERRED_FROM: Record<string, string> = {
   "ticker.skip": "ticker.register",
 }
 const DUPLICATE_OF: Record<string, string> = {
-  "scheduled.duplicate": "scheduled.enqueue",
+  "tileTick.duplicate": "tileTick.enqueue",
   "blockEvent.duplicate": "blockEvent.enqueue",
 }
 

@@ -75,7 +75,7 @@ function dryUpdater(registerWhileDraining: boolean) {
 }
 
 const label = (e: TraceEvent) =>
-  e.kind === "scheduled.enqueue"
+  e.kind === "tileTick.enqueue"
     ? `TT+ ${e.item.block}`
     : e.kind === "nc.respond.begin" || e.kind === "nc.respond.end"
       ? `${e.kind} ${e.targetPos}`
@@ -107,7 +107,7 @@ describe("chained neighbor updater", () => {
     expect(nested.kind === "update.enqueue" && nested.directionFrame).toBe("west")
     const westBegin = events.find((e) => e.kind === "nc.respond.begin")!
     const a = events.find(
-      (e) => e.kind === "scheduled.enqueue" && e.item.block === "minecraft:granite",
+      (e) => e.kind === "tileTick.enqueue" && e.item.block === "minecraft:granite",
     )!
     expect(a.parent).toEqual([westBegin.tick, westBegin.seq])
   })

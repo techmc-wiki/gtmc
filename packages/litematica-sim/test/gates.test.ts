@@ -17,12 +17,10 @@ const observer = (facing: string) => `minecraft:observer[facing=${facing},powere
 const toggle = { on: { flip: { to: "on" } } }
 
 const executions = (frame: TraceEvent[]) =>
-  frame.filter((e) => e.kind === "tile.execute.begin").map((e) => e.targetPos?.join())
+  frame.filter((e) => e.kind === "tileTick.execute.begin").map((e) => e.targetPos?.join())
 const enqueued = (frame: TraceEvent[]) =>
   frame.flatMap((e) =>
-    e.kind === "scheduled.enqueue"
-      ? [[e.item.pos.join(), e.item.triggerTick, e.item.priority]]
-      : [],
+    e.kind === "tileTick.enqueue" ? [[e.item.pos.join(), e.item.triggerTick, e.item.priority]] : [],
   )
 
 /** Follows `flip` from the default root `count` times and returns each branch's track. */
@@ -68,7 +66,7 @@ describe("repeater (TT-01)", () => {
       nodes: { off: toggle, on: { on: { flip: { to: "off" } } } },
     })
     const frame = walk(pub, 1)[0]!.events.frames[3]!
-    const tick = frame.find((e) => e.kind === "tile.execute.begin")!
+    const tick = frame.find((e) => e.kind === "tileTick.execute.begin")!
     expect(runs(steps(frame, tick))).toEqual(["W 5,65,5 2", "NC 6,65,5 ×2", "PP 5,65,5 ×6"])
   })
 
@@ -114,7 +112,7 @@ describe("comparator", () => {
     expect(enqueued(rise!.events.entryFrame)).toEqual([["5,65,8", 2, 0]])
     expect(rise!.durationGt).toBe(2)
     const frame = rise!.events.frames[1]!
-    const tick = frame.find((e) => e.kind === "tile.execute.begin")!
+    const tick = frame.find((e) => e.kind === "tileTick.execute.begin")!
     // `onBlockAdded` updates the output, the write's PP follows, then `update` notifies again.
     expect(runs(steps(frame, tick))).toEqual([
       "world.comparatorOutput",

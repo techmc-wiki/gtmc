@@ -886,7 +886,7 @@ export class World implements RuleWorld {
     const cell = this.cellOf(p)
     if (cell < 0) {
       this.rec.emit(
-        { kind: "scheduled.reject", item, delay, reason: "outside_simulation" },
+        { kind: "tileTick.reject", item, delay, reason: "outside_simulation" },
         { targetPos: p },
       )
       return
@@ -894,7 +894,7 @@ export class World implements RuleWorld {
     const existing = this.ticks.waitingItem(cell, type.index)
     if (existing) {
       this.rec.emit(
-        { kind: "scheduled.duplicate", item, delay },
+        { kind: "tileTick.duplicate", item, delay },
         { targetPos: p, fromEventId: existing.origin },
       )
       return
@@ -908,7 +908,7 @@ export class World implements RuleWorld {
       subTickOrder: item.subTickOrder,
       origin,
     })
-    this.rec.emit({ kind: "scheduled.enqueue", item, delay }, { targetPos: p })
+    this.rec.emit({ kind: "tileTick.enqueue", item, delay }, { targetPos: p })
   }
 
   isQueued(p: Pos, type: BlockType): boolean {
@@ -939,7 +939,7 @@ export class World implements RuleWorld {
   ): boolean {
     this.spend()
     this.rec.emit(
-      { kind: "scheduled.query", key: { pos: p, block: type.id }, query, result },
+      { kind: "tileTick.query", key: { pos: p, block: type.id }, query, result },
       { targetPos: p },
     )
     return result
@@ -1035,7 +1035,7 @@ export class World implements RuleWorld {
       const item = this.ticks.pop()
       this.ready.push(item)
       this.rec.emit(
-        { kind: "scheduled.dequeue", item: this.scheduled(item) },
+        { kind: "tileTick.dequeue", item: this.scheduled(item) },
         {
           parent: null,
           sourcePos: null,
@@ -1046,7 +1046,7 @@ export class World implements RuleWorld {
     }
     if (this.ready.length === TICK_BATCH && (this.ticks.peek()?.triggerTick ?? Infinity) <= now) {
       this.rec.emit(
-        { kind: "scheduled.limit", completed: TICK_BATCH, limit: TICK_BATCH },
+        { kind: "tileTick.limit", completed: TICK_BATCH, limit: TICK_BATCH },
         { parent: null, sourcePos: null },
       )
     }
@@ -1061,7 +1061,7 @@ export class World implements RuleWorld {
       if (type.index !== item.type) {
         this.rec.emit(
           {
-            kind: "tile.skip",
+            kind: "tileTick.skip",
             item: wire,
             reason: "type_mismatch",
             state: this.states.get(state).name,
@@ -1071,11 +1071,11 @@ export class World implements RuleWorld {
         continue
       }
       this.rec.begin(
-        { kind: "tile.execute.begin", item: wire, state: this.states.get(state).name },
+        { kind: "tileTick.execute.begin", item: wire, state: this.states.get(state).name },
         links,
       )
       type.behavior.scheduledTick?.(this, p, state)
-      this.rec.end({ kind: "tile.execute.end", item: wire })
+      this.rec.end({ kind: "tileTick.execute.end", item: wire })
     }
     this.ready = []
   }

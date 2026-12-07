@@ -93,7 +93,7 @@ export function steps(frame: TraceEvent[], parent: TraceEvent): string[] {
         return `NC ${e.updateCore ?? e.targetPos}`
       case "pp.call":
         return `PP ${e.updateCore ?? e.targetPos}`
-      case "scheduled.enqueue":
+      case "tileTick.enqueue":
         return `TT+ ${e.item.pos} ${e.item.triggerTick}`
       case "blockEvent.enqueue":
         return `BE+ ${e.key.pos}`

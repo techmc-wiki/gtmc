@@ -120,16 +120,16 @@ describe("interaction trace", () => {
 
   it("retains duplicate requests and no-op scheduled callbacks without making them effective", () => {
     const start = log()
-    start.add({ kind: "scheduled.enqueue", item, delay: 1 })
+    start.add({ kind: "tileTick.enqueue", item, delay: 1 })
     start.add(
-      { kind: "scheduled.duplicate", item: { ...item, triggerTick: 5 }, delay: 5 },
+      { kind: "tileTick.duplicate", item: { ...item, triggerTick: 5 }, delay: 5 },
       { fromEventId: [0, 0] },
     )
     const tick = log(1)
     const origin = { fromEventId: [0, 0] } satisfies Partial<EventBase>
-    tick.add({ kind: "scheduled.dequeue", item }, origin)
-    tick.add({ kind: "tile.execute.begin", item, state: comparator }, origin)
-    tick.add({ kind: "tile.execute.end", item }, origin)
+    tick.add({ kind: "tileTick.dequeue", item }, origin)
+    tick.add({ kind: "tileTick.execute.begin", item, state: comparator }, origin)
+    tick.add({ kind: "tileTick.execute.end", item }, origin)
     const frames = trace(start.rows, tick.rows)
     const jsonl = formatTraceJsonl(frames)
       .trimEnd()
@@ -201,7 +201,7 @@ describe("interaction trace", () => {
     add({ kind: "update.enqueue", entryKind: "SimpleEntry", ...entry }, links)
     add({ kind: "nc.dispatch", ...ncDelivery }, links)
     add({ kind: "nc.respond.begin", ...ncDelivery, state: comparator }, links)
-    add({ kind: "scheduled.enqueue", item, delay: 1 }, { parent: [0, 3] })
+    add({ kind: "tileTick.enqueue", item, delay: 1 }, { parent: [0, 3] })
     add({ kind: "nc.respond.end", ...ncDelivery }, links)
     expect(trace(rows)[0]!.rows.map((row) => [row.depth, row.effective])).toEqual([
       [0, true],
@@ -238,7 +238,7 @@ describe("interaction trace", () => {
     add({ kind: "nc.respond.end", ...west }, groupLinks)
     add({ kind: "nc.dispatch", ...ncDelivery }, deferredLinks)
     add({ kind: "nc.respond.begin", ...ncDelivery, state: comparator }, deferredLinks)
-    add({ kind: "scheduled.enqueue", item, delay: 1 }, { parent: [0, 8] })
+    add({ kind: "tileTick.enqueue", item, delay: 1 }, { parent: [0, 8] })
     add({ kind: "nc.respond.end", ...ncDelivery }, deferredLinks)
     add({ kind: "nc.dispatch", ...east }, groupLinks)
     add({ kind: "nc.respond.begin", ...east, state: comparator }, groupLinks)
@@ -303,8 +303,8 @@ describe("interaction trace", () => {
     const tick = log(1)
     const key = { pos, block: "minecraft:piston", eventType: 0, data: 5 }
     const origin = { fromEventId: { origin: "checkpoint" } } as const
-    tick.add({ kind: "scheduled.dequeue", item }, origin)
-    tick.add({ kind: "tile.skip", item, reason: "type_mismatch", state: null }, origin)
+    tick.add({ kind: "tileTick.dequeue", item }, origin)
+    tick.add({ kind: "tileTick.skip", item, reason: "type_mismatch", state: null }, origin)
     tick.add({ kind: "blockEvent.enqueue", key })
     tick.add({ kind: "blockEvent.duplicate", key }, { fromEventId: [1, 2] })
     tick.add({ kind: "blockEvent.skip", key, reason: "type_mismatch", state: null }, origin)
@@ -412,7 +412,7 @@ describe("interaction trace", () => {
     const parent = { parent: [1, 0] } satisfies Partial<EventBase>
     const off = `${comparator}[powered=false]`
     const on = `${comparator}[powered=true]`
-    tick.add({ kind: "tile.execute.begin", item, state: off }, links)
+    tick.add({ kind: "tileTick.execute.begin", item, state: off }, links)
     tick.add(
       { kind: "world.write", before: { state: off }, after: { state: on }, flags: 2 },
       parent,
@@ -440,7 +440,7 @@ describe("interaction trace", () => {
     )
     tick.add(
       {
-        kind: "scheduled.enqueue",
+        kind: "tileTick.enqueue",
         item: { ...item, triggerTick: 2, pos: observerPos, block: "minecraft:observer" },
         delay: 1,
       },
@@ -449,14 +449,14 @@ describe("interaction trace", () => {
     tick.add({ kind: "nc.respond.end", ...east }, { ...delivery, targetPos: observerPos })
     tick.add(
       {
-        kind: "scheduled.query",
+        kind: "tileTick.query",
         key: { pos, block: comparator },
         query: "isQueued",
         result: false,
       },
       parent,
     )
-    tick.add({ kind: "tile.execute.end", item }, links)
+    tick.add({ kind: "tileTick.execute.end", item }, links)
     const frames = trace([], tick.rows)
     expect(fullText(frames)).toBe(
       "[游戏刻 1]\n" +

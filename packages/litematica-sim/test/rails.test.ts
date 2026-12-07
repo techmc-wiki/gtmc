@@ -202,7 +202,7 @@ it("deactivates the chain when its source breaks, with observers queued by PP af
   // The far end is reached by nested NC before the slope's own PP reaches its observer.
   // ObserverBlock.java:53–65 schedules from PP, with a two-tick delay.
   const observerTicks = events.flatMap((e) => {
-    if (e.kind !== "scheduled.enqueue") return []
+    if (e.kind !== "tileTick.enqueue") return []
     const parent = events[e.parent![1]]!
     return [
       [

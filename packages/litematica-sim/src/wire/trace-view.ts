@@ -94,34 +94,34 @@ function describe(e: TraceRow["event"], options: TraceViewOptions, compact: bool
       return `玩家操作开始：${e.actionId}${e.half ? ` (${e.half})` : ""}`
     case "action.end":
       return "玩家操作结束"
-    case "scheduled.query":
+    case "tileTick.query":
       return `查询计划刻事件：${e.query}=${e.result}`
-    case "scheduled.enqueue":
-    case "scheduled.duplicate":
-    case "scheduled.reject": {
+    case "tileTick.enqueue":
+    case "tileTick.duplicate":
+    case "tileTick.reject": {
       const due = e.item.triggerTick + (options.baseTick ?? 0)
       if (compact) {
-        return e.kind === "scheduled.duplicate"
+        return e.kind === "tileTick.duplicate"
           ? `添加计划刻事件失败：已在队列（请求到期刻 ${due}）`
           : `添加计划刻事件（到期刻 ${due}，+${e.delay}）`
       }
       const verb =
-        e.kind === "scheduled.enqueue"
+        e.kind === "tileTick.enqueue"
           ? "添加"
-          : e.kind === "scheduled.duplicate"
+          : e.kind === "tileTick.duplicate"
             ? "重复添加"
             : "拒绝添加"
-      return `${verb}计划刻事件（${e.kind === "scheduled.duplicate" ? "请求" : ""}到期刻 ${due}，延迟 ${e.delay}，优先级 ${e.item.priority}）${e.kind === "scheduled.reject" ? "：仿真域外" : ""}`
+      return `${verb}计划刻事件（${e.kind === "tileTick.duplicate" ? "请求" : ""}到期刻 ${due}，延迟 ${e.delay}，优先级 ${e.item.priority}）${e.kind === "tileTick.reject" ? "：仿真域外" : ""}`
     }
-    case "scheduled.dequeue":
+    case "tileTick.dequeue":
       return "计划刻事件出队"
-    case "scheduled.limit":
+    case "tileTick.limit":
       return `达到计划刻执行上限（${e.completed}/${e.limit}）`
-    case "tile.execute.begin":
+    case "tileTick.execute.begin":
       return "执行计划刻事件 @计划刻"
-    case "tile.execute.end":
+    case "tileTick.execute.end":
       return "执行计划刻事件结束"
-    case "tile.skip":
+    case "tileTick.skip":
       return compact ? "执行计划刻事件失败：方块类型不符" : "跳过计划刻事件：方块类型不符"
     case "blockEvent.enqueue":
     case "blockEvent.duplicate":
@@ -455,9 +455,9 @@ export function buildTraceView(
       }
       if (compact) {
         if (
-          e.kind === "scheduled.duplicate" ||
+          e.kind === "tileTick.duplicate" ||
           e.kind === "blockEvent.duplicate" ||
-          e.kind === "tile.skip" ||
+          e.kind === "tileTick.skip" ||
           e.kind === "blockEvent.skip"
         ) {
           node.failure = true
@@ -468,10 +468,10 @@ export function buildTraceView(
           node.closing = { text: `执行失败：${FAILURE_TEXT[end.reason]}` }
         }
         switch (e.kind) {
-          case "scheduled.query":
-          case "scheduled.dequeue":
-          case "scheduled.reject":
-          case "scheduled.limit":
+          case "tileTick.query":
+          case "tileTick.dequeue":
+          case "tileTick.reject":
+          case "tileTick.limit":
           case "blockEvent.dequeue":
           case "blockEvent.reject":
           case "ticker.skip":

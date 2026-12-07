@@ -63,7 +63,7 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
         return event.updateCore?.join() === target.join()
       case "pp.respond.begin":
         return atWatcher && event.callbackDirection === "north"
-      case "scheduled.enqueue":
+      case "tileTick.enqueue":
         return atWatcher
       default:
         return false
@@ -95,7 +95,7 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
       callbackDirection: "north",
     },
     {
-      kind: "scheduled.enqueue",
+      kind: "tileTick.enqueue",
       targetPos: watcher,
       item: { block: "minecraft:observer", priority: 0 },
       delay: 2,
@@ -342,7 +342,7 @@ it("skips a distance-1 leaf tick only for PP from a log", () => {
     512,
   )
   const fromLog = world.entry(null)
-  expect(fromLog.events.some((event) => event.kind === "scheduled.enqueue")).toBe(false)
+  expect(fromLog.events.some((event) => event.kind === "tileTick.enqueue")).toBe(false)
 
   world.replaceWithStateForNeighborUpdate(
     "west",
@@ -354,7 +354,7 @@ it("skips a distance-1 leaf tick only for PP from a log", () => {
   )
   expect(world.entry(null).events).toContainEqual(
     expect.objectContaining({
-      kind: "scheduled.enqueue",
+      kind: "tileTick.enqueue",
       targetPos: BASE,
       delay: 1,
       item: expect.objectContaining({ block: "minecraft:oak_leaves", priority: 0 }),
@@ -362,7 +362,7 @@ it("skips a distance-1 leaf tick only for PP from a log", () => {
   )
   const tick = world.step()
   expect(tick.events).toContainEqual(
-    expect.objectContaining({ kind: "tile.execute.begin", targetPos: BASE, state: leaf(1) }),
+    expect.objectContaining({ kind: "tileTick.execute.begin", targetPos: BASE, state: leaf(1) }),
   )
   expect(tick.events.some((event) => event.kind === "world.write")).toBe(false)
   expect(world.states.get(world.getState(BASE)).name).toBe(leaf(1))

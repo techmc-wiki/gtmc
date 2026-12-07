@@ -48,7 +48,7 @@ describe("lever and lamp (USE-02)", () => {
       "NC 5,65,5",
       "NC 4,65,5",
     ])
-    expect(turnOn.events.entryFrame.some((e) => e.kind === "scheduled.enqueue")).toBe(false)
+    expect(turnOn.events.entryFrame.some((e) => e.kind === "tileTick.enqueue")).toBe(false)
   })
 
   it("lights the lamp at once and darkens it four ticks after power is gone", () => {

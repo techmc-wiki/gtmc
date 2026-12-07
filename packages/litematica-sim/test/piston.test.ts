@@ -372,9 +372,11 @@ it("cancels an extension when its one-tick power window closes before block even
   })
   const tick = world.step()
   expect(
-    tick.events.filter((e) => e.kind === "tile.execute.end" || e.kind === "blockEvent.execute.end"),
+    tick.events.filter(
+      (e) => e.kind === "tileTick.execute.end" || e.kind === "blockEvent.execute.end",
+    ),
   ).toMatchObject([
-    { kind: "tile.execute.end", phase: "blockTicks.run" },
+    { kind: "tileTick.execute.end", phase: "blockTicks.run" },
     {
       kind: "blockEvent.execute.end",
       phase: "blockEvents",

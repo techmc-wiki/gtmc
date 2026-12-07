@@ -71,10 +71,10 @@ describe("button press cycle (USE-01)", () => {
       "pp up",
       "nc 5,65,5 other minecraft:stone_button",
       "nc 5,64,5 other minecraft:stone_button",
-      "scheduled.enqueue",
+      "tileTick.enqueue",
     ])
-    const enqueue = events.entryFrame.find((e) => e.kind === "scheduled.enqueue")!
-    expect(enqueue.kind === "scheduled.enqueue" && enqueue.item).toEqual({
+    const enqueue = events.entryFrame.find((e) => e.kind === "tileTick.enqueue")!
+    expect(enqueue.kind === "tileTick.enqueue" && enqueue.item).toEqual({
       pos: B,
       block: "minecraft:stone_button",
       triggerTick: 20,
@@ -83,11 +83,11 @@ describe("button press cycle (USE-01)", () => {
     })
     const release = events.frames[19]!
     expect(release.map((e) => e.kind).slice(0, 2)).toEqual([
-      "scheduled.dequeue",
-      "tile.execute.begin",
+      "tileTick.dequeue",
+      "tileTick.execute.begin",
     ])
     expect(release[0]!.fromEventId).toEqual([0, enqueue.seq])
-    expect(release.some((e) => e.kind === "scheduled.enqueue")).toBe(false)
+    expect(release.some((e) => e.kind === "tileTick.enqueue")).toBe(false)
   })
 
   it("delivers the six-way NC responses in west, east, down, up, north, south order", () => {
@@ -137,9 +137,9 @@ describe("a fixed cut that carries the pending release", () => {
     expect(events.entryFrame).toEqual([])
     expect(core.frames[18]!.delta).toEqual([{ pos: B, state: BUTTON }])
     const dequeue = events.frames[18]![0]!
-    expect(dequeue.kind).toBe("scheduled.dequeue")
+    expect(dequeue.kind).toBe("tileTick.dequeue")
     expect(dequeue.fromEventId).toEqual({ origin: "checkpoint" })
-    expect(dequeue.kind === "scheduled.dequeue" && dequeue.item.triggerTick).toBe(19)
+    expect(dequeue.kind === "tileTick.dequeue" && dequeue.item.triggerTick).toBe(19)
   })
 
   it("publishes the pressed state as its own snapshot", () => {

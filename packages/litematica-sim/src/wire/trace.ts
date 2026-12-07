@@ -75,8 +75,8 @@ function observedState(e: TraceEvent): State | undefined {
     case "world.write":
       return e.before.state
     case "nc.respond.begin":
-    case "tile.execute.begin":
-    case "tile.skip":
+    case "tileTick.execute.begin":
+    case "tileTick.skip":
     case "blockEvent.execute.begin":
     case "blockEvent.skip":
       return e.state
@@ -109,7 +109,7 @@ function blockAt(e: TraceEvent): [Pos, State | undefined] | undefined {
 function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): boolean {
   switch (e.kind) {
     case "world.write":
-    case "scheduled.enqueue":
+    case "tileTick.enqueue":
     case "blockEvent.enqueue":
     case "ticker.register":
     case "ticker.remove":

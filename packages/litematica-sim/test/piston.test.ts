@@ -375,12 +375,53 @@ it("cancels an extension when its one-tick power window closes before block even
     tick.events.filter((e) => e.kind === "tile.execute.end" || e.kind === "blockEvent.execute.end"),
   ).toMatchObject([
     { kind: "tile.execute.end", phase: "blockTicks.run" },
-    { kind: "blockEvent.execute.end", phase: "blockEvents", handled: false },
+    {
+      kind: "blockEvent.execute.end",
+      phase: "blockEvents",
+      handled: false,
+      reason: "extend_unpowered",
+    },
   ])
   expect(tick.core.delta).toEqual([
     { pos: SWITCH, state: `${OBSERVER}[facing=west,powered=false]` },
   ])
   expect(world.isQuiet()).toBe(true)
+})
+
+it.each([1, 2])("cancels retract event %i when the piston is powered again", (eventType) => {
+  const world = placedWorld([
+    [BASE, EXTENDED],
+    [FRONT, HEAD],
+    [SWITCH, LEVER.replace("false", "true")],
+    [SUPPORT, STONE],
+  ])
+  world.addBlockEvent(BASE, world.states.ruleset.type("minecraft:piston")!, eventType, 5)
+  world.entry(null)
+  const frame = world.step()
+  expect(frame.events.find((e) => e.kind === "blockEvent.execute.end")).toMatchObject({
+    handled: false,
+    reason: "retract_powered",
+  })
+  expect(frame.core.delta).toEqual([])
+})
+
+it.each([
+  [
+    "minecraft:note_block[instrument=custom_head,note=0,powered=false]",
+    "minecraft:note_block",
+    "missing_custom_sound",
+  ],
+  [STONE, STONE, "no_handler"],
+])("reports why the queued event for %s is unhandled", (state, block, reason) => {
+  const world = placedWorld([[BASE, state]])
+  world.addBlockEvent(BASE, world.states.ruleset.type(block)!, 0, 0)
+  world.entry(null)
+  const frame = world.step()
+  expect(frame.events.find((e) => e.kind === "blockEvent.execute.end")).toMatchObject({
+    handled: false,
+    reason,
+  })
+  expect(frame.core.effects).toEqual([])
 })
 
 it("drops a sticky payload on a fast retract while lastProgress is zero", () => {
@@ -582,7 +623,7 @@ it.each([false, true])(
     ])
     expect(events.filter((e) => e.kind === "blockEvent.execute.end")).toMatchObject([
       { key: { pos: winner, eventType: 0 }, handled: true },
-      { key: { pos: loser, eventType: 0 }, handled: false },
+      { key: { pos: loser, eventType: 0 }, handled: false, reason: "push_failed" },
     ])
     const failed = events.filter((e) => e.kind === "blockEvent.execute.begin")[1]!
     expect(childrenOf(events, failed)).toEqual([])

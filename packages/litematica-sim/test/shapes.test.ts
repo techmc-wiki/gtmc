@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test"
 import { coldWorld } from "../src/import/cold"
 import { decodeLitematic } from "../src/import/litematic"
 import { createRuleset, StateTable } from "../src/rules"
-import { buildTrace, formatTraceText, type Pos } from "../src/wire"
+import { buildTrace, buildTraceView, formatTraceText, type Pos } from "../src/wire"
 import { NOTIFY_ALL } from "../src/world/world"
 import { BOUNDS, blueprintOf, expectCode } from "./helpers"
 
@@ -111,28 +111,37 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
       frames: preceding.map((f) => f.events),
     },
   )
+  const full = buildTraceView(trace.slice(3), { mode: "full" })
   for (const style of ["indent", "tree"] as const) {
-    const rows = formatTraceText(trace.slice(3), { style }).split("\n")
+    const rows = formatTraceText(full, { style }).split("\n")
     const result = rows.findIndex((line) => line.includes(`返回 ${corner}`))
     const replacement = rows.findIndex((line) => line.includes("状态改变：shape=outer_left"))
     const group = rows.findIndex((line) => line.includes("发出 PP 更新：更新核 (7,65,6)"))
     expect(result).toBeGreaterThanOrEqual(0)
     expect(replacement).toBeGreaterThan(result)
     expect(group).toBeGreaterThan(replacement)
+    const directionLine = /\* [西东北南下上] →/g
     expect(
       rows
         .slice(group + 1)
-        .flatMap(
-          (line) => line.match(/\b(?:west|east|north|south|down|up)(?=：发出 PP 更新)/g) ?? [],
-        )
+        .flatMap((line) => line.match(directionLine) ?? [])
         .slice(0, 6),
-    ).toEqual(["west", "east", "north", "south", "down", "up"])
-    expect(rows[group + 1]).toMatch(/\[[^\]]+ \(6,65,6\)\] west：发出 PP 更新/)
+    ).toEqual(["* 西 →", "* 东 →", "* 北 →", "* 南 →", "* 下 →", "* 上 →"])
+    expect(rows[group + 1]).toMatch(/\* 西 → \w+ \(6,65,6\)/)
   }
-  const filtered = formatTraceText(trace.slice(3), { effectiveOnly: true })
+  const filtered = formatTraceText(
+    buildTraceView(trace.slice(3), { mode: "full", effectiveOnly: true }),
+    { style: "indent" },
+  )
   expect(filtered).toContain("发出 PP 更新：更新核 (7,65,6)")
-  expect(filtered).toContain("[Observer (7,65,7)] south：发出 PP 更新")
-  expect(filtered).not.toContain("(6,65,6)] west：发出 PP 更新")
+  expect(filtered).toContain("* 南 → Observer (7,65,7)")
+  expect(filtered).not.toMatch(/\* 西 → \w+ \(6,65,6\)/)
+  const compact = formatTraceText(buildTraceView(trace))
+  expect(compact).toContain("活塞运动开始")
+  expect(compact).not.toContain("[游戏刻 2]")
+  expect(compact).toContain("活塞到位")
+  expect(compact).toContain("状态改变：shape=outer_left")
+  expect(compact).toContain("→ 改为 shape=outer_left")
   expect(world.step().core.delta).toEqual([])
   expect(world.step().core.delta).toContainEqual({
     pos: watcher,

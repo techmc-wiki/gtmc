@@ -86,7 +86,7 @@ export const noteBlock: BlockTypeDef = {
       const instrument = w.states.prop(state, "instrument")
       if (!isNotBaseBlock(instrument)) w.emitNoteParticle(pos, Number(w.states.prop(state, "note")))
       // Custom heads need a skull block entity above, which this engine never has.
-      return instrument !== "custom_head"
+      return instrument === "custom_head" ? "missing_custom_sound" : true
     },
   },
 }

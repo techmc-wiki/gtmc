@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test"
 
-import { buildTrace, decodeManifest, formatTraceText } from "../src/wire"
+import { buildTrace, buildTraceView, decodeManifest, formatTraceText } from "../src/wire"
 import { branchFor, compileWith, load, trackOf } from "./helpers"
 
 // The reference log names Observer2/3/4 at y=3/4/5; the fixture uses blueprint coordinates.
@@ -53,7 +53,10 @@ it("matches the RS latch set log in order and nesting, including effective detai
   const { core, events } = trackOf(fixture, branchFor(fixture, manifest.defaultRootNodeId, "set"))
   const options = { placementOffset: manifest.placementOffset, style: "indent" } as const
   const frames = buildTrace(core, events, options)
-  const text = formatTraceText(frames, { ...options, effectiveOnly: true })
+  const text = formatTraceText(
+    buildTraceView(frames, { ...options, mode: "full", effectiveOnly: true }),
+    options,
+  )
   // Keep every line: the golden expands the reference's collapsed action and NC/PP scopes.
   // A no-op comparator callback, an empty dropper callback and a duplicate request appear only in the unfiltered log.
   expect(text).toMatchInlineSnapshot(`
@@ -61,7 +64,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
       [NoteBlock (0,2,1)] 玩家操作开始：set
         [NoteBlock (0,2,1)] 状态改变：note=4 @玩家操作
         发出 PP 更新：更新核 (0,2,1)
-          [Observer (0,3,1)] up：发出 PP 更新
+          * 上 → Observer (0,3,1)
             [Observer (0,3,1)] 登记更新器条目：StateReplacementEntry
               [Observer (0,3,1)] 响应 PP 更新开始：down
                 [Observer (0,3,1)] 添加计划刻事件（到期刻 2，延迟 2，优先级 0）
@@ -72,7 +75,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
       [Observer (0,3,1)] 执行计划刻事件 @计划刻（来自刻 0 的登记）
         [Observer (0,3,1)] 状态改变：powered=true
         发出 PP 更新：更新核 (0,3,1)
-          [Observer (0,4,1)] up：发出 PP 更新
+          * 上 → Observer (0,4,1)
             [Observer (0,4,1)] 登记更新器条目：StateReplacementEntry
               [Observer (0,4,1)] 响应 PP 更新开始：down
                 [Observer (0,4,1)] 添加计划刻事件（到期刻 4，延迟 2，优先级 0）
@@ -84,7 +87,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
       [Observer (0,4,1)] 执行计划刻事件 @计划刻（来自刻 2 的登记）
         [Observer (0,4,1)] 状态改变：powered=true
         发出 PP 更新：更新核 (0,4,1)
-          [Observer (0,5,1)] up：发出 PP 更新
+          * 上 → Observer (0,5,1)
             [Observer (0,5,1)] 登记更新器条目：StateReplacementEntry
               [Observer (0,5,1)] 响应 PP 更新开始：down
                 [Observer (0,5,1)] 添加计划刻事件（到期刻 6，延迟 2，优先级 0）
@@ -101,12 +104,12 @@ it("matches the RS latch set log in order and nesting, including effective detai
         [Observer (0,5,1)] 添加计划刻事件（到期刻 8，延迟 2，优先级 0）
         [WhiteConcrete (0,6,1)] 发出 NC 更新：更新核 (0,6,1)，来自 Observer
           [WhiteConcrete (0,6,1)] 登记更新器条目：SixWayEntry
-            [Dropper (0,6,0)] 派发 NC 更新：north
+            * 北 → Dropper (0,6,0)
               [Dropper (0,6,0)] 响应 NC 更新开始
                 [Dropper (0,6,0)] 添加计划刻事件（到期刻 10，延迟 4，优先级 0）
                 [Dropper (0,6,0)] 状态改变：triggered=true
               [Dropper (0,6,0)] 响应 NC 更新结束
-            [Comparator (0,6,2)] 派发 NC 更新：south
+            * 南 → Comparator (0,6,2)
               [Comparator (0,6,2)] 响应 NC 更新开始
                 [Comparator (0,6,2)] 添加计划刻事件（到期刻 8，延迟 2，优先级 0）
               [Comparator (0,6,2)] 响应 NC 更新结束
@@ -116,7 +119,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
         [Observer (0,4,1)] 状态改变：powered=false
         [Observer (0,5,1)] 发出 NC 更新：更新核 (0,5,1)，来自 Observer
           [Observer (0,5,1)] 登记更新器条目：SixWayEntry
-            [Dropper (0,5,0)] 派发 NC 更新：north
+            * 北 → Dropper (0,5,0)
               [Dropper (0,5,0)] 响应 NC 更新开始
                 [Dropper (0,5,0)] 添加计划刻事件（到期刻 10，延迟 4，优先级 0）
                 [Dropper (0,5,0)] 状态改变：triggered=true
@@ -128,7 +131,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
         [Observer (0,5,1)] 状态改变：powered=false
         [WhiteConcrete (0,6,1)] 发出 NC 更新：更新核 (0,6,1)，来自 Observer
           [WhiteConcrete (0,6,1)] 登记更新器条目：SixWayEntry
-            [Dropper (0,6,0)] 派发 NC 更新：north
+            * 北 → Dropper (0,6,0)
               [Dropper (0,6,0)] 响应 NC 更新开始
                 [Dropper (0,6,0)] 状态改变：triggered=false
               [Dropper (0,6,0)] 响应 NC 更新结束
@@ -153,7 +156,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
     "
   `)
 
-  const full = formatTraceText(frames, options)
+  const full = formatTraceText(buildTraceView(frames, { ...options, mode: "full" }), options)
   expect(
     full.match(/\[Dropper \(0,6,0\)\] 发出 NC 更新：目标 \(0,6,2\)，来自 Dropper[^\n]*/g),
   ).toEqual([
@@ -163,8 +166,92 @@ it("matches the RS latch set log in order and nesting, including effective detai
   expect(full).toContain("[Comparator (0,6,2)] 执行计划刻事件 @计划刻（来自刻 6 的登记） [无效]")
   expect(full).toContain("[Dropper (0,6,0)] 执行计划刻事件 @计划刻（来自刻 6 的登记） [无效]")
   expect(full).toContain(
-    "[Comparator (0,6,2)] 重复添加计划刻事件（到期刻 12，延迟 2，优先级 0）（来自刻 10 的登记） [无效]",
+    "[Comparator (0,6,2)] 重复添加计划刻事件（请求到期刻 12，延迟 2，优先级 0）（来自刻 10 的登记） [无效]",
   )
+})
+
+it("renders the compact RS latch set trace with runs and failures", () => {
+  const { manifest } = fixture
+  const { core, events } = trackOf(fixture, branchFor(fixture, manifest.defaultRootNodeId, "set"))
+  const view = buildTraceView(buildTrace(core, events, manifest), manifest)
+  expect(formatTraceText(view)).toMatchInlineSnapshot(`
+    "[游戏刻 0] 玩家操作：set @ NoteBlock (0,2,1)
+    [NoteBlock (0,2,1)] 状态改变：note=4
+    发出 PP 更新：更新核 (0,2,1)：
+    * [西, 东, 北, 南, 下] [无效]
+    * 上 → Observer (0,3,1)
+      └── 添加计划刻事件（到期刻 2，+2）
+    * PP 更新完成 *
+    [游戏刻 2]
+    [Observer (0,3,1)] 执行计划刻事件 @计划刻：
+    ├── 状态改变：powered=true
+    ├── 发出 PP 更新：更新核 (0,3,1)
+    │   * [西, 东, 北, 南, 下] [无效]
+    │   * 上 → Observer (0,4,1)
+    │     └── 添加计划刻事件（到期刻 4，+2）
+    │   * PP 更新完成 *
+    └── 添加计划刻事件（到期刻 4，+2）
+    [游戏刻 4]
+    [Observer (0,4,1)] 执行计划刻事件 @计划刻：
+    ├── 状态改变：powered=true
+    ├── 发出 PP 更新：更新核 (0,4,1)
+    │   * [西, 东, 北, 南, 下] [无效]
+    │   * 上 → Observer (0,5,1)
+    │     └── 添加计划刻事件（到期刻 6，+2）
+    │   * PP 更新完成 *
+    └── 添加计划刻事件（到期刻 6，+2）
+    [Observer (0,3,1)] 执行计划刻事件 @计划刻：
+    └── 状态改变：powered=false
+    [游戏刻 6]
+    [Observer (0,5,1)] 执行计划刻事件 @计划刻：
+    ├── 状态改变：powered=true
+    ├── 添加计划刻事件（到期刻 8，+2）
+    └── 发出 NC 更新：更新核 (0,6,1)
+        * [西, 东, 上] [无效]
+        * 北 → Dropper (0,6,0)
+          ├── 添加计划刻事件（到期刻 10，+4）
+          └── 状态改变：triggered=true
+        * 南 → Comparator (0,6,2)
+          └── 添加计划刻事件（到期刻 8，+2）
+        * NC 更新完成 *
+    [Observer (0,4,1)] 执行计划刻事件 @计划刻：
+    ├── 状态改变：powered=false
+    └── 发出 NC 更新：更新核 (0,5,1)
+        * [西, 东, 上] [无效]
+        * 北 → Dropper (0,5,0)
+          ├── 添加计划刻事件（到期刻 10，+4）
+          └── 状态改变：triggered=true
+        * [南] [无效]
+        * NC 更新完成 *
+    [游戏刻 8]
+    [Observer (0,5,1)] 执行计划刻事件 @计划刻：
+    ├── 状态改变：powered=false
+    └── 发出 NC 更新：更新核 (0,6,1)
+        * [西, 东, 上] [无效]
+        * 北 → Dropper (0,6,0)
+          └── 状态改变：triggered=false
+        * [南] [无效]
+        * NC 更新完成 *
+    [游戏刻 10]
+    [Dropper (0,5,0)] 执行计划刻事件 @计划刻：
+    ├── [Dropper (0,6,0)] 库存 槽0：空 → minecraft:white_stained_glass×1
+    ├── [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper
+    │   └── [Comparator (0,6,2)] 添加计划刻事件（到期刻 12，+2）
+    ├── [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper [无效]
+    │   └── [Comparator (0,6,2)] 添加计划刻事件失败：已在队列（请求到期刻 12） [无效]
+    └── 库存 槽0：minecraft:white_stained_glass×1 → 空
+    [游戏刻 12]
+    [Comparator (0,6,2)] 执行计划刻事件 @计划刻：
+    ├── 比较器输出 0 → 1
+    └── 状态改变：powered=true
+    "
+  `)
+  const nc = view.find((frame) => frame.tick === 6)?.roots[0]?.children.at(-1)
+  expect(nc?.children[1]).toMatchObject({
+    kind: "update.direction",
+    block: { type: "minecraft:dropper", index: 2 },
+    eventIds: expect.arrayContaining([[6, expect.any(Number)]]),
+  })
 })
 
 it("publishes per-type indexes in first-appearance order and uses them only for indexed text", () => {
@@ -182,14 +269,9 @@ it("publishes per-type indexes in first-appearance order and uses them only for 
   expect(manifest.blockIndexes["minecraft:comparator"]).toEqual([[0, 6, 2]])
   const { core, events } = trackOf(fixture, branchFor(fixture, manifest.defaultRootNodeId, "set"))
   const frames = buildTrace(core, events, manifest)
-  expect(formatTraceText(frames, { indexedLabels: true, effectiveOnly: true })).toContain(
+  const view = buildTraceView(frames, { ...manifest, mode: "full", effectiveOnly: true })
+  expect(formatTraceText(view, { indexedLabels: true })).toContain(
     "[NoteBlock#2] 玩家操作开始：set：\n├── 状态改变：note=4 @玩家操作\n",
   )
-  expect(
-    formatTraceText(frames, {
-      style: "indent",
-      placementOffset: manifest.placementOffset,
-      effectiveOnly: true,
-    }),
-  ).toContain("[Observer (0,3,1)] 添加计划刻事件")
+  expect(formatTraceText(view, { style: "indent" })).toContain("[Observer (0,3,1)] 添加计划刻事件")
 })

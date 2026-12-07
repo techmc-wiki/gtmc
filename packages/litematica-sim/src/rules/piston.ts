@@ -305,12 +305,13 @@ const baseBehavior: BlockBehavior = {
     const sticky = type.id === STICKY_PISTON
     const pistonType = sticky ? "sticky" : "normal"
     if (event === 0) {
-      if (!powered || !move(w, pos, facing, true, pistonType)) return false
+      if (!powered) return "extend_unpowered"
+      if (!move(w, pos, facing, true, pistonType)) return "push_failed"
       w.setBlockState(pos, states.with(state, "extended", "true"), NOTIFY_ALL | MOVED)
     } else if (event === 1 || event === 2) {
       if (powered) {
         w.setBlockState(pos, states.with(state, "extended", "true"), NOTIFY_LISTENERS)
-        return false
+        return "retract_powered"
       }
       const front = offset(pos, facing)
       w.finishPiston(front)

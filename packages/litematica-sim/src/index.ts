@@ -7,7 +7,7 @@ import { createRuleset, StateTable } from "./rules"
 import type { SimContext } from "./world/world"
 
 /** Identifies this compiler build in manifests; bump with any engine change. */
-export const ENGINE_VERSION = "0.1.3"
+export const ENGINE_VERSION = "0.1.4"
 
 export interface CompileInput {
   /** Raw `.litematic` bytes, published unchanged. */

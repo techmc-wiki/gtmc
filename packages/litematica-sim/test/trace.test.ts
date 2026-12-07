@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
   blockLabel,
   buildTrace,
+  buildTraceView,
   decodeEvents,
   formatTraceJsonl,
   formatTraceText,
@@ -11,7 +12,17 @@ import {
   type Pos,
   type TraceEvent,
   type TraceEventBody,
+  type TraceFrame,
+  type TraceTextOptions,
+  type TraceViewOptions,
 } from "../src/wire"
+
+function fullText(
+  frames: readonly TraceFrame[],
+  options: TraceTextOptions & TraceViewOptions = {},
+) {
+  return formatTraceText(buildTraceView(frames, { ...options, mode: "full" }), options)
+}
 
 const pos: Pos = [2, 3, 4]
 const comparator = "minecraft:comparator"
@@ -91,7 +102,7 @@ describe("interaction trace", () => {
       },
       { sourcePos: pos, targetPos: null },
     )
-    expect(formatTraceText(trace(rows))).toContain(
+    expect(fullText(trace(rows))).toContain(
       "[方块 (2,4,4)] 发出 NC 更新：更新核 (2,4,4)，来自 PistonHead [无效]\n",
     )
   })
@@ -110,7 +121,10 @@ describe("interaction trace", () => {
   it("retains duplicate requests and no-op scheduled callbacks without making them effective", () => {
     const start = log()
     start.add({ kind: "scheduled.enqueue", item, delay: 1 })
-    start.add({ kind: "scheduled.duplicate", item, delay: 1 }, { fromEventId: [0, 0] })
+    start.add(
+      { kind: "scheduled.duplicate", item: { ...item, triggerTick: 5 }, delay: 5 },
+      { fromEventId: [0, 0] },
+    )
     const tick = log(1)
     const origin = { fromEventId: [0, 0] } satisfies Partial<EventBase>
     tick.add({ kind: "scheduled.dequeue", item }, origin)
@@ -132,12 +146,15 @@ describe("interaction trace", () => {
       ...start.rows,
       ...tick.rows,
     ])
-    const all = formatTraceText(frames, { baseTick: 100, style: "indent" })
+    const all = fullText(frames, { baseTick: 100, style: "indent" })
     expect(all).toContain("[游戏刻 101]\n")
     expect(all).toContain(
-      "重复添加计划刻事件（到期刻 101，延迟 1，优先级 0）（来自刻 100 的登记） [无效]",
+      "重复添加计划刻事件（请求到期刻 105，延迟 5，优先级 0）（来自刻 100 的登记） [无效]",
     )
-    expect(formatTraceText(frames, { baseTick: 100, effectiveOnly: true, style: "indent" })).toBe(
+    expect(formatTraceText(buildTraceView(frames, { baseTick: 100 }))).toContain(
+      "添加计划刻事件失败：已在队列（请求到期刻 105） [无效]",
+    )
+    expect(fullText(frames, { baseTick: 100, effectiveOnly: true, style: "indent" })).toBe(
       "[游戏刻 100]\n  [Comparator (2,3,4)] 添加计划刻事件（到期刻 101，延迟 1，优先级 0）\n",
     )
   })
@@ -156,7 +173,7 @@ describe("interaction trace", () => {
       [2, false],
       [2, false],
     ])
-    expect(formatTraceText(frames, { effectiveOnly: true })).toBe("")
+    expect(fullText(frames, { effectiveOnly: true })).toBe("")
   })
 
   it("keeps the queued PP replacement under the call that owns the write", () => {
@@ -170,7 +187,7 @@ describe("interaction trace", () => {
       { kind: "world.write", before: { state: comparator }, after: { state: null }, flags: 2 },
       { parent: [0, 0] },
     )
-    expect(formatTraceText(trace(rows), { effectiveOnly: true, style: "indent" })).toBe(
+    expect(fullText(trace(rows), { effectiveOnly: true, style: "indent" })).toBe(
       "[游戏刻 0]\n" +
         "  [Comparator (2,3,4)] 发出 PP 更新：来自 Air (2,3,4)\n" +
         "    [Comparator (2,3,4)] 状态改变：minecraft:comparator → minecraft:air @玩家操作\n",
@@ -235,16 +252,16 @@ describe("interaction trace", () => {
     ])
     expect(directions[0]!.children[0]!.children[0]!.event.seq).toBe(4)
     expect(
-      formatTraceText(frames, { style: "indent" }).match(
-        /派发 NC 更新[^\n]*|响应 NC 更新结束[^\n]*|添加计划刻事件[^\n]*/g,
+      fullText(frames, { style: "indent" }).match(
+        /\* [西东] → [^\n]*|派发 NC 更新[^\n]*|响应 NC 更新结束[^\n]*|添加计划刻事件[^\n]*/g,
       ),
     ).toEqual([
-      "派发 NC 更新：west",
+      "* 西 → Comparator (2,3,4)",
       "派发 NC 更新",
       "添加计划刻事件（到期刻 1，延迟 1，优先级 0）",
       "响应 NC 更新结束",
       "响应 NC 更新结束",
-      "派发 NC 更新：east [无效]",
+      "* 东 → Comparator (2,3,4) [无效]",
       "响应 NC 更新结束 [无效]",
     ])
   })
@@ -274,12 +291,119 @@ describe("interaction trace", () => {
       ["blockEvent.execute.end", true],
       ["noteParticle", true],
     ])
-    expect(formatTraceText(frames, { effectiveOnly: true, style: "indent" })).toBe(
+    expect(fullText(frames, { effectiveOnly: true, style: "indent" })).toBe(
       "[游戏刻 1]\n" +
         "  [NoteBlock (2,3,4)] 执行方块事件（类型 0，数据 0） @方块事件（入口已有）\n" +
         "    [NoteBlock (2,3,4)] 发出音符粒子：note=4\n" +
         "  [NoteBlock (2,3,4)] 执行方块事件结束（入口已有）\n",
     )
+  })
+
+  it("keeps failed work visible without treating it or its tick as a mutation", () => {
+    const tick = log(1)
+    const key = { pos, block: "minecraft:piston", eventType: 0, data: 5 }
+    const origin = { fromEventId: { origin: "checkpoint" } } as const
+    tick.add({ kind: "scheduled.dequeue", item }, origin)
+    tick.add({ kind: "tile.skip", item, reason: "type_mismatch", state: null }, origin)
+    tick.add({ kind: "blockEvent.enqueue", key })
+    tick.add({ kind: "blockEvent.duplicate", key }, { fromEventId: [1, 2] })
+    tick.add({ kind: "blockEvent.skip", key, reason: "type_mismatch", state: null }, origin)
+    const failure = log(2)
+    failure.add({ kind: "blockEvent.dequeue", key }, origin)
+    failure.add({ kind: "blockEvent.execute.begin", key, state: key.block }, origin)
+    failure.add(
+      { kind: "blockEvent.execute.end", key, handled: false, reason: "push_failed" },
+      origin,
+    )
+    const rejected = log(3)
+    rejected.add({ kind: "blockEvent.reject", key, reason: "outside_simulation" })
+    const view = buildTraceView(trace([], tick.rows, failure.rows, rejected.rows), {
+      effectiveOnly: true,
+    })
+    expect(formatTraceText(view)).toBe(
+      "[游戏刻 1]\n" +
+        "[Comparator (2,3,4)] 执行计划刻事件失败：方块类型不符 [无效]\n" +
+        "[Piston (2,3,4)] 添加方块事件（类型 0，数据 5）\n" +
+        "[Piston (2,3,4)] 添加方块事件（类型 0，数据 5）失败：已在队列 [无效]\n" +
+        "[Piston (2,3,4)] 执行方块事件（类型 0，数据 5）失败：方块类型不符 [无效]\n" +
+        "[游戏刻 2]\n" +
+        "[Piston (2,3,4)] 执行方块事件（类型 0，数据 5） @方块事件 [无效]\n" +
+        "* 执行失败：推动受阻或超出推动上限 * [无效]\n",
+    )
+  })
+
+  it("folds an out-of-range direction into an adjacent inert run and shows the effective PP state diff", () => {
+    const { rows, add } = log()
+    const directions = ["west", "east", "north", "south", "down", "up"] as const
+    const off = `${comparator}[powered=false]`
+    const on = `${comparator}[powered=true]`
+    const positions: Pos[] = [
+      [1, 3, 4],
+      [3, 3, 4],
+      [2, 3, 3],
+      [2, 3, 5],
+      [2, 2, 4],
+      [2, 4, 4],
+    ]
+    for (const [i, dir] of directions.entries()) {
+      const targetPos = positions[i]!
+      const fields = { ...pp, directionFromCore: dir, updateCore: pos }
+      const seq = rows.length
+      add({ kind: "pp.call", ...fields }, { targetPos })
+      const links = {
+        parent: [0, seq],
+        updateEntryId: [0, seq + 1],
+        targetPos,
+      } satisfies Partial<EventBase>
+      add(
+        {
+          ...entry,
+          kind: "update.enqueue",
+          entryKind: "StateReplacementEntry",
+          updateCore: pos,
+          targets: [targetPos],
+        },
+        links,
+      )
+      if (i === 0) add({ kind: "pp.drop", ...fields, reason: "outside_simulation" }, links)
+      else {
+        add({ kind: "pp.respond.begin", ...fields, state: i === 2 ? off : null }, links)
+        add({ kind: "pp.respond.end", ...fields, returned: i === 2 ? on : null }, links)
+      }
+      if (i === 2) {
+        add(
+          { kind: "world.write", before: { state: off }, after: { state: on }, flags: 2 },
+          { parent: [0, seq], targetPos },
+        )
+      }
+    }
+    const view = buildTraceView(trace(rows))
+    expect(view[0]?.roots[0]?.children.map((child) => child.directions ?? child.direction)).toEqual(
+      [["west", "east"], "north", ["south", "down", "up"]],
+    )
+    expect(formatTraceText(view)).toBe(
+      "[游戏刻 0]\n" +
+        "发出 PP 更新：更新核 (2,3,4)：\n" +
+        "* [西, 东] [无效]\n" +
+        "* 北 → Comparator (2,3,3) → 改为 powered=true\n" +
+        "  └── 状态改变：powered=true\n" +
+        "* [南, 下, 上] [无效]\n" +
+        "* PP 更新完成 *\n",
+    )
+    expect(formatTraceText(view, { style: "indent" })).toContain(
+      "    * 北 → Comparator (2,3,3) → 改为 powered=true\n",
+    )
+  })
+
+  it("does not display a prospective direct PP return as an effective change", () => {
+    const { rows, add } = log()
+    const fields = { ...pp, mode: "direct", flags: null, updateDepth: null } as const
+    const links = { parent: [0, 0] } satisfies Partial<EventBase>
+    const off = `${comparator}[powered=false]`
+    add({ kind: "pp.call", ...fields })
+    add({ kind: "pp.respond.begin", ...fields, state: off }, links)
+    add({ kind: "pp.respond.end", ...fields, returned: `${comparator}[powered=true]` }, links)
+    expect(buildTraceView(trace(rows))).toEqual([])
   })
 
   it("draws causal branches, prunes ineffective nodes, and closes pairs below their children", () => {
@@ -334,30 +458,30 @@ describe("interaction trace", () => {
     )
     tick.add({ kind: "tile.execute.end", item }, links)
     const frames = trace([], tick.rows)
-    expect(formatTraceText(frames)).toBe(
+    expect(fullText(frames)).toBe(
       "[游戏刻 1]\n" +
         "[Comparator (2,3,4)] 执行计划刻事件 @计划刻（入口已有）：\n" +
         "├── 状态改变：powered=true\n" +
         "├── 发出 NC 更新：更新核 (2,3,4)，来自 Comparator\n" +
-        "│   └── 登记更新器条目：SixWayEntry\n" +
-        "│       └── [Observer (3,3,4)] 派发 NC 更新：east\n" +
-        "│           └── 响应 NC 更新\n" +
-        "│               └── 添加计划刻事件（到期刻 2，延迟 1，优先级 0）\n" +
-        "│               * 响应 NC 更新完成 *\n" +
+        "│   ├── 登记更新器条目：SixWayEntry\n" +
+        "│   * 东 → Observer (3,3,4)\n" +
+        "│     └── 响应 NC 更新\n" +
+        "│         └── 添加计划刻事件（到期刻 2，延迟 1，优先级 0）\n" +
+        "│         * 响应 NC 更新完成 *\n" +
         "│   * NC 更新完成 *\n" +
         "└── 查询计划刻事件：isQueued=false [无效]\n" +
         "* 执行计划刻事件完成 *\n",
     )
-    expect(formatTraceText(frames, { effectiveOnly: true })).toBe(
+    expect(fullText(frames, { effectiveOnly: true })).toBe(
       "[游戏刻 1]\n" +
         "[Comparator (2,3,4)] 执行计划刻事件 @计划刻（入口已有）：\n" +
         "├── 状态改变：powered=true\n" +
         "└── 发出 NC 更新：更新核 (2,3,4)，来自 Comparator\n" +
-        "    └── 登记更新器条目：SixWayEntry\n" +
-        "        └── [Observer (3,3,4)] 派发 NC 更新：east\n" +
-        "            └── 响应 NC 更新\n" +
-        "                └── 添加计划刻事件（到期刻 2，延迟 1，优先级 0）\n" +
-        "                * 响应 NC 更新完成 *\n" +
+        "    ├── 登记更新器条目：SixWayEntry\n" +
+        "    * 东 → Observer (3,3,4)\n" +
+        "      └── 响应 NC 更新\n" +
+        "          └── 添加计划刻事件（到期刻 2，延迟 1，优先级 0）\n" +
+        "          * 响应 NC 更新完成 *\n" +
         "    * NC 更新完成 *\n" +
         "* 执行计划刻事件完成 *\n",
     )

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { SimError } from "../errors"
 import {
   type ActionType,
+  type BlockEventFailure,
   canonicalJson,
   type Dir,
   type ItemStack,
@@ -127,7 +128,7 @@ export interface BlockBehavior {
     state: StateId,
     eventType: number,
     data: number,
-  ): boolean
+  ): true | BlockEventFailure
   onStateReplaced?(w: RuleWorld, pos: Pos, state: StateId, newState: StateId, moved: boolean): void
   onBlockAdded?(w: RuleWorld, pos: Pos, state: StateId, oldState: StateId, moved: boolean): void
   prepare?(w: RuleWorld, pos: Pos, state: StateId, flags: number, maxUpdateDepth: number): void

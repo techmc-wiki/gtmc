@@ -5,6 +5,7 @@ import { parseArgs } from "node:util"
 import { compile, objectPath, SimError } from "./index"
 import {
   buildTrace,
+  buildTraceView,
   decodeCore,
   decodeEvents,
   formatTraceJsonl,
@@ -22,23 +23,30 @@ const { values } = parseArgs({
     "trace-effective-only": { type: "boolean" },
     "trace-indexed-labels": { type: "boolean" },
     "trace-style": { type: "string" },
+    "trace-mode": { type: "string" },
   },
 })
 const style = values["trace-style"]
+const mode = values["trace-mode"]
 if (
   !values.blueprint ||
   !values.interaction ||
   !values.out ||
-  ((values["trace-effective-only"] || values["trace-indexed-labels"] || style !== undefined) &&
+  ((values["trace-effective-only"] ||
+    values["trace-indexed-labels"] ||
+    style !== undefined ||
+    mode !== undefined) &&
     !values.trace) ||
-  (style !== undefined && style !== "tree" && style !== "indent")
+  (style !== undefined && style !== "tree" && style !== "indent") ||
+  (mode !== undefined && mode !== "compact" && mode !== "full")
 ) {
   console.error(
-    "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--trace <dir> [--trace-style tree|indent] [--trace-effective-only] [--trace-indexed-labels]]",
+    "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--trace <dir> [--trace-style tree|indent] [--trace-mode compact|full] [--trace-effective-only] [--trace-indexed-labels]]",
   )
   process.exit(2)
 }
 const traceStyle = style
+const traceMode = mode
 
 try {
   const publication = compile({
@@ -79,12 +87,14 @@ try {
       })
       writeFileSync(
         path.join(dir, `${name}.txt`),
-        formatTraceText(frames, {
-          ...coordinates,
-          style: traceStyle,
-          indexedLabels,
-          effectiveOnly: values["trace-effective-only"],
-        }),
+        formatTraceText(
+          buildTraceView(frames, {
+            ...coordinates,
+            mode: traceMode,
+            effectiveOnly: values["trace-effective-only"],
+          }),
+          { style: traceStyle, indexedLabels },
+        ),
       )
       writeFileSync(path.join(dir, `${name}.jsonl`), formatTraceJsonl(frames))
     }

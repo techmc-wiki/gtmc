@@ -93,6 +93,14 @@ export type Scheduled = ScheduledKey & {
   subTickOrder: number
 }
 export type BlockEventKey = { pos: Pos; block: string; eventType: number; data: number }
+export const BLOCK_EVENT_FAILURES = [
+  "extend_unpowered",
+  "retract_powered",
+  "push_failed",
+  "missing_custom_sound",
+  "no_handler",
+] as const
+export type BlockEventFailure = (typeof BLOCK_EVENT_FAILURES)[number]
 export type Reject = "outside_simulation"
 export type Skip = "type_mismatch"
 export type NcCallSite =
@@ -157,7 +165,10 @@ export type TraceEventBody =
   | { kind: "blockEvent.reject"; key: BlockEventKey; reason: Reject }
   | { kind: "blockEvent.skip"; key: BlockEventKey; reason: Skip; state: State }
   | { kind: "blockEvent.execute.begin"; key: BlockEventKey; state: State }
-  | { kind: "blockEvent.execute.end"; key: BlockEventKey; handled: boolean }
+  | ({ kind: "blockEvent.execute.end"; key: BlockEventKey } & (
+      | { handled: true }
+      | { handled: false; reason: BlockEventFailure }
+    ))
   | ({ kind: "nc.call"; except: Dir | null } & Nc)
   | ({ kind: "nc.dispatch" } & NcTarget)
   | ({ kind: "nc.respond.begin"; state: State } & NcTarget)

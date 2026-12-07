@@ -39,6 +39,26 @@ describe("artifact decoder", () => {
   })
 
   it.each([
+    { handled: false },
+    { handled: false, reason: "other" },
+    { handled: true, reason: "missing_custom_sound" },
+  ])("rejects inconsistent block callback result %j", (result) => {
+    const links = { fromEventId: { origin: "checkpoint" }, key }
+    const events = {
+      version: 1,
+      kind: "events",
+      entryFrame: [],
+      frames: [
+        [
+          event(0, { kind: "blockEvent.execute.begin", ...links, state: key.block }),
+          event(1, { kind: "blockEvent.execute.end", ...links, ...result }),
+        ],
+      ],
+    }
+    expect(() => decodeEvents(events, 1)).toThrow(/\/reason:/)
+  })
+
+  it.each([
     [
       "an unknown field",
       () =>

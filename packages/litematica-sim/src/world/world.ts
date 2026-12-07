@@ -1105,9 +1105,14 @@ export class World implements RuleWorld {
         continue
       }
       this.rec.begin({ kind: "blockEvent.execute.begin", key, state: name }, links)
-      const handled =
-        type.behavior.onSyncedBlockEvent?.(this, p, state, event.eventType, event.data) ?? false
-      this.rec.end({ kind: "blockEvent.execute.end", key, handled })
+      const result =
+        type.behavior.onSyncedBlockEvent?.(this, p, state, event.eventType, event.data) ??
+        "no_handler"
+      this.rec.end({
+        kind: "blockEvent.execute.end",
+        key,
+        ...(result === true ? { handled: true } : { handled: false, reason: result }),
+      })
     }
     this.blockEvents = []
   }

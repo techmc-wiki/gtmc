@@ -18,6 +18,7 @@ import {
 } from "./check"
 import {
   ACTION_TYPES,
+  BLOCK_EVENT_FAILURES,
   type Action,
   type Branch,
   CANONICALIZATION_VERSION,
@@ -189,7 +190,10 @@ const bodies: Record<string, Spec> = {
   "blockEvent.reject": [{ key: blockEventKey, reason: reject }],
   "blockEvent.skip": [{ key: blockEventKey, reason: skip, state }],
   "blockEvent.execute.begin": [{ key: blockEventKey, state }],
-  "blockEvent.execute.end": [{ key: blockEventKey, handled: bool }],
+  "blockEvent.execute.end": [
+    { key: blockEventKey, handled: bool },
+    { reason: lit(...BLOCK_EVENT_FAILURES) },
+  ],
   "nc.call": [{ ...ncFields, except: nullable(dir) }],
   "nc.dispatch": [ncTarget],
   "nc.respond.begin": [{ ...ncTarget, state }],
@@ -222,6 +226,9 @@ const traceEvent: Check<TraceEvent> = (v, p) => {
   const check = typeof kind === "string" ? eventChecks.get(kind) : undefined
   if (!check) fail(`${p}/kind`, "unknown event kind")
   const event = check(v, p) as TraceEvent
+  if (event.kind === "blockEvent.execute.end" && event.handled === "reason" in event) {
+    fail(`${p}/reason`, "required only for an unhandled block event")
+  }
   if (
     event.kind === "world.write" &&
     event.before.state === event.after.state &&

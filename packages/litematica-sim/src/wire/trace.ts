@@ -23,11 +23,13 @@ export type TraceBuildOptions = TraceCoordinates & {
 }
 
 export type TraceParticle = Effect & { kind: "noteParticle"; tick: number; seq: number }
+export type TraceBlock = { pos: Pos; type: string | null; index?: number }
 export type TraceRow = {
   event: TraceEvent | TraceParticle
   label: string
   effective: boolean
   indexedLabel?: string
+  block: TraceBlock | null
   depth: number
   closing?: TraceRow
   children: TraceRow[]
@@ -144,13 +146,12 @@ export function buildTrace(
   const states = new Map<string, State>()
   const [x, y, z] = coordinates.placementOffset ?? [0, 0, 0]
   const indexedLabels = blockIndexes
-    ? new Map<string, { type: string; label: string }>()
+    ? new Map<string, { type: string; index: number }>()
     : undefined
   if (blockIndexes && indexedLabels) {
     for (const [type, positions] of Object.entries(blockIndexes)) {
-      const name = traceBlockName(type)
       for (const [i, pos] of positions.entries()) {
-        indexedLabels.set(pos.join(), { type, label: `${name}#${i + 1}` })
+        indexedLabels.set(pos.join(), { type, index: i + 1 })
       }
     }
   }
@@ -184,6 +185,7 @@ export function buildTrace(
       const row: TraceRow = {
         event,
         label,
+        block: null,
         effective: directlyEffective(event, undefined),
         depth: owner ? owner.depth + 1 : 0,
         children: [],
@@ -205,6 +207,7 @@ export function buildTrace(
         const row: TraceRow = {
           event: e,
           label: begin.label,
+          block: begin.block,
           indexedLabel: begin.indexedLabel,
           depth: begin.depth,
           effective: directlyEffective(e, begin),
@@ -218,6 +221,7 @@ export function buildTrace(
       const block = blockAt(e)
       let eventLabel = "计划刻队列"
       let indexedLabel: string | undefined
+      let displayBlock: TraceBlock | null = null
       if (block) {
         const [pos, state] = block
         const known = state === undefined ? states.get(pos.join()) : state
@@ -226,9 +230,10 @@ export function buildTrace(
           known === undefined
             ? `方块 ${formatTracePosition(pos, coordinates)}`
             : blockLabel(known, pos, coordinates)
-        if (indexed && (known === undefined || indexed.type === registryId(known))) {
-          indexedLabel = indexed.label
-        }
+        const type = known === undefined ? null : registryId(known)
+        const match = indexed && (type === null || indexed.type === type) ? indexed : undefined
+        displayBlock = { pos, type, index: match?.index }
+        if (match) indexedLabel = `${traceBlockName(match.type)}#${match.index}`
         if (e.kind === "world.write") states.set(pos.join(), e.after.state)
       }
 
@@ -252,6 +257,7 @@ export function buildTrace(
             e.kind === "nc.respond.begin" ? (directions.get(e.directionFromCore) ?? entry) : entry
           const row = append(e, owner, eventLabel)
           row.indexedLabel = indexedLabel
+          row.block = displayBlock
           directions.set(e.directionFromCore, row)
           if (e.kind === "nc.respond.begin") stack.push(row)
           continue
@@ -267,6 +273,10 @@ export function buildTrace(
         e.kind === "update.enqueue" && e.entryKind === "SixWayEntry" && parent
           ? parent.indexedLabel
           : indexedLabel
+      row.block =
+        e.kind === "update.enqueue" && e.entryKind === "SixWayEntry" && parent
+          ? parent.block
+          : displayBlock
       if (e.kind.endsWith(".begin")) stack.push(row)
     }
 
@@ -280,6 +290,7 @@ export function buildTrace(
         blockLabel("minecraft:note_block", pos, coordinates),
       )
       row.indexedLabel = callback?.indexedLabel
+      row.block = callback?.block ?? { pos, type: "minecraft:note_block" }
     }
     // Effective means a world change beyond consuming one queue entry, or any such causal descendant.
     for (let i = rows.length - 1; i >= 0; i--) {

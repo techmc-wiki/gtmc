@@ -1,0 +1,111 @@
+import type { Dir, Pos } from "../wire"
+import { offset, OPPOSITE } from "../world/geometry"
+import { NOTIFY_ALL } from "../world/world"
+import { isReceivingPower } from "./redstone"
+import type { BlockBehavior, BlockType, BlockTypeDef, RuleWorld, StateId } from "./registry"
+
+interface RailShape {
+  /** Direction searched first by `PoweredRailBlock#updateBlockState`. */
+  readonly first: "west" | "south"
+  readonly rise?: Dir
+}
+
+const SHAPES: Record<string, RailShape> = {
+  east_west: { first: "west" },
+  north_south: { first: "south" },
+  ascending_east: { first: "west", rise: "east" },
+  ascending_west: { first: "west", rise: "west" },
+  ascending_north: { first: "south", rise: "north" },
+  ascending_south: { first: "south", rise: "south" },
+}
+
+const shapeOf = (w: RuleWorld, state: StateId) => SHAPES[w.states.prop(state, "shape")]!
+const powered = (w: RuleWorld, state: StateId) => w.states.prop(state, "powered") === "true"
+
+function hasSupport(w: RuleWorld, pos: Pos, shape: RailShape): boolean {
+  return w.hasTopRim(offset(pos, "down")) && (!shape.rise || w.hasTopRim(offset(pos, shape.rise)))
+}
+
+/** `PoweredRailBlock#isPoweredByOtherRails`: try the next cell, then below it unless climbing. */
+function search(
+  w: RuleWorld,
+  pos: Pos,
+  type: BlockType,
+  shape: RailShape,
+  dir: Dir,
+  distance: number,
+): boolean {
+  if (distance >= 8) return false
+
+  const next = offset(pos, dir)
+  const climbing = dir === shape.rise
+  if (climbing) next[1]++
+  return (
+    poweredRailAt(w, next, type, shape.first, dir, distance) ||
+    (!climbing && poweredRailAt(w, offset(next, "down"), type, shape.first, dir, distance))
+  )
+}
+
+function poweredRailAt(
+  w: RuleWorld,
+  pos: Pos,
+  type: BlockType,
+  axis: RailShape["first"],
+  dir: Dir,
+  distance: number,
+): boolean {
+  const state = w.getState(pos)
+  if (w.states.typeOf(state) !== type) return false
+  const shape = shapeOf(w, state)
+  return (
+    shape.first === axis &&
+    powered(w, state) &&
+    (isReceivingPower(w, pos) || search(w, pos, type, shape, dir, distance + 1))
+  )
+}
+
+function shouldPower(w: RuleWorld, pos: Pos, state: StateId, shape: RailShape): boolean {
+  if (isReceivingPower(w, pos)) return true
+  const type = w.states.typeOf(state)
+  return (
+    search(w, pos, type, shape, shape.first, 0) ||
+    search(w, pos, type, shape, OPPOSITE[shape.first], 0)
+  )
+}
+
+const behavior: BlockBehavior = {
+  checkCold(w, pos, state) {
+    const shape = shapeOf(w, state)
+    if (!hasSupport(w, pos, shape)) return "rail has no support"
+    return powered(w, state) === shouldPower(w, pos, state, shape)
+      ? null
+      : "rail power is not settled"
+  },
+  neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
+    const shape = shapeOf(w, state)
+    if (!hasSupport(w, pos, shape)) {
+      w.removeBlock(pos, notify)
+      return
+    }
+    const next = shouldPower(w, pos, state, shape)
+    if (next === powered(w, state)) return
+
+    w.setBlockState(pos, w.states.with(state, "powered", next ? "true" : "false"), NOTIFY_ALL)
+    const type = w.states.typeOf(state)
+    w.updateNeighborsAlways(offset(pos, "down"), type, "rail_power_changed")
+    if (shape.rise) w.updateNeighborsAlways(offset(pos, "up"), type, "rail_power_changed")
+  },
+  // `AbstractRailBlock#onStateReplaced` also runs on a same-block POWERED change.
+  onStateReplaced(w, pos, state, _newState, moved) {
+    if (moved) return
+    const type = w.states.typeOf(state)
+    if (shapeOf(w, state).rise) w.updateNeighborsAlways(offset(pos, "up"), type, "state_replaced")
+    w.updateNeighborsAlways(pos, type, "state_replaced")
+    w.updateNeighborsAlways(offset(pos, "down"), type, "state_replaced")
+  },
+}
+
+export const poweredRails: BlockTypeDef[] = [
+  "minecraft:powered_rail",
+  "minecraft:activator_rail",
+].map((id) => ({ id, behavior }))

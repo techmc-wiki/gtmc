@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto"
 
 import { SimError } from "../errors"
-import { type ActionType, canonicalJson, type Dir, type Pos, type Priority } from "../wire"
+import {
+  type ActionType,
+  canonicalJson,
+  type Dir,
+  type NcCallSite,
+  type Pos,
+  type Priority,
+} from "../wire"
 import { type Material, type MaterialBlock, materialBlocks, materialHash } from "./materials"
 
 export type StateId = number
@@ -46,7 +53,7 @@ export interface RuleWorld {
   setBlockState(pos: Pos, state: StateId, flags: number, maxUpdateDepth?: number): boolean
   breakBlock(pos: Pos, maxUpdateDepth: number): boolean
   removeBlock(pos: Pos, moved: boolean): boolean
-  updateNeighborsAlways(core: Pos, sourceType: BlockType): void
+  updateNeighborsAlways(core: Pos, sourceType: BlockType, callSite?: NcCallSite): void
   updateNeighborsExcept(core: Pos, sourceType: BlockType, except: Dir): void
   updateNeighbor(target: Pos, sourceType: BlockType, sourcePos: Pos): void
   /** One queued PP to `target`; `direction` points from `target` toward `neighborPos`. */

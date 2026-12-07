@@ -1,3 +1,4 @@
+import { SimError } from "../errors"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE, samePos } from "../world/geometry"
 import { hashIterationOrder } from "../world/java"
@@ -238,7 +239,14 @@ function move(
   const movingType = states.ruleset.type(MOVING)!
   const payloadMotion =
     moved.length > 0 ? states.intern(movingType, { facing, type: "normal" }) : AIR
-  const pushed = moved.map((p) => ({ pos: p, state: w.getState(p), occupied: false }))
+  const pushed = moved.map((p) => {
+    const state = w.getState(p)
+    const { id } = states.typeOf(state)
+    if (id === "minecraft:powered_rail" || id === "minecraft:activator_rail") {
+      throw new SimError("E_UNSUPPORTED_MECHANISM", "rail moved by piston is v2", { pos: p })
+    }
+    return { pos: p, state, occupied: false }
+  })
   const updates: [Pos, StateId][] = []
 
   for (let i = broken.length - 1; i >= 0; i--) {

@@ -454,8 +454,8 @@ export class World implements RuleWorld {
 
   // ---- RuleWorld: neighbor updates ----
 
-  updateNeighborsAlways(core: Pos, sourceType: BlockType) {
-    this.ncSixWay(core, sourceType, null, "other")
+  updateNeighborsAlways(core: Pos, sourceType: BlockType, callSite: NcCallSite = "other") {
+    this.ncSixWay(core, sourceType, null, callSite)
   }
 
   updateNeighborsExcept(core: Pos, sourceType: BlockType, except: Dir) {

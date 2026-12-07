@@ -3,6 +3,7 @@ import { staticBlockIds } from "./materials"
 import { noteBlock } from "./note-block"
 import { doors, fenceGates } from "./openable"
 import { pistons } from "./piston"
+import { poweredRails } from "./rails"
 import { redstoneWire } from "./redstone-wire"
 import { type BlockTypeDef, Ruleset } from "./registry"
 import { shapeBlocks } from "./shapes"
@@ -24,6 +25,7 @@ const explicitRules: BlockTypeDef[] = [
   redstoneWire,
   ...pistons,
   ...shapeBlocks,
+  ...poweredRails,
 ]
 const staticBlocks = staticBlockIds
   .filter((id) => id !== "minecraft:air" && !explicitRules.some((rule) => rule.id === id))

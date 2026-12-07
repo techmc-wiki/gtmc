@@ -1,0 +1,185 @@
+// Published artifact schema (v1). Shared by the build-time engine and the browser player;
+// keep this module free of Node APIs and engine imports.
+
+export type Pos = [number, number, number]
+export type Dir = "west" | "east" | "down" | "up" | "north" | "south"
+export type Sha = string
+export type Ref = { sha256: Sha; bytes: number }
+export type ActionType = "button" | "lever" | "note_block" | "door" | "fence_gate"
+export type DoorHalf = "lower" | "upper"
+/** Registry ID plus sorted full properties, e.g. `minecraft:lever[face=floor,...]`; `null` is air. */
+export type State = string | null
+export type Progress = 0 | 0.5 | 1
+export type PistonRender = {
+  kind: "moving_piston"
+  pushedState: string
+  facing: Dir
+  extending: boolean
+  source: boolean
+  progress: Progress
+  lastProgress: Progress
+}
+export type Cell = { state: State; renderData?: PistonRender }
+export type Change = Cell & { pos: Pos }
+export type Snapshot = { version: 1; kind: "snapshot"; cells: Change[] }
+export type SnapshotRef = { kind: "snapshot"; object: Ref } | { kind: "litematic" }
+export type Track = { durationGt: number; core: Ref; events: Ref }
+export type Branch = {
+  sourceNodeId: Sha
+  targetNodeId: Sha
+  end: "quiet" | "fixed"
+  maxLaps?: number
+} & ({ track: Track } | { doorTracks: { lower: Track; upper: Track } })
+export type Action = { at: Pos } & (
+  | { type: Exclude<ActionType, "door"> }
+  | { type: "door"; half?: DoorHalf }
+)
+export type NodePolicy = { on: Record<string, Sha> } | { next: Sha } | { stop: true }
+export type ManifestNode = { snapshot: SnapshotRef } & NodePolicy
+export type InteractionManifestV1 = {
+  version: 1
+  canonicalizationVersion: 1
+  clockProfile: "relative-v1"
+  minecraft: "1.20.1"
+  ruleset: string
+  engineVersion: string
+  blueprint: Ref & { format: "litematic" }
+  placementOffset: Pos
+  bounds: { min: Pos; max: Pos }
+  defaultRootNodeId: Sha
+  actions: Record<string, Action>
+  nodes: Record<Sha, ManifestNode>
+  branches: Record<Sha, Branch>
+}
+
+export type EventId = [tick: number, seq: number]
+export type CheckpointOrigin = { origin: "checkpoint" }
+export type LocalOrigin = EventId | CheckpointOrigin
+export type Effect = { type: "noteParticle"; pos: Pos; note: number; sourceEventId: EventId }
+export type CoreFrame = { delta: Change[]; effects: Effect[] }
+export type Core = { version: 1; kind: "core"; entryFrame: CoreFrame; frames: CoreFrame[] }
+export type Events = {
+  version: 1
+  kind: "events"
+  entryFrame: TraceEvent[]
+  frames: TraceEvent[][]
+}
+
+export type Phase =
+  | "between_ticks"
+  | "blockTicks.collect"
+  | "blockTicks.run"
+  | "blockEvents"
+  | "blockEntities"
+export type Priority = -3 | -2 | -1 | 0 | 1 | 2 | 3
+export type EventBase = {
+  tick: number
+  seq: number
+  phase: Phase
+  parent: EventId | null
+  updateEntryId: EventId | null
+  fromEventId: LocalOrigin | null
+  sourcePos: Pos | null
+  targetPos: Pos | null
+}
+export type ScheduledKey = { pos: Pos; block: string }
+export type Scheduled = ScheduledKey & {
+  triggerTick: number
+  priority: Priority
+  subTickOrder: number
+}
+export type BlockEventKey = { pos: Pos; block: string; eventType: number; data: number }
+export type Reject = "outside_simulation"
+export type Skip = "type_mismatch"
+export type NcCallSite = "state_replaced" | "set_block_state" | "rail_power_changed" | "other"
+export type Nc = {
+  sourceBlock: string
+  updateCore: Pos | null
+  neighborPos: Pos
+  callSite: NcCallSite
+}
+export type NcTarget = Nc & { directionFromCore: Dir | null }
+export type Pp = {
+  mode: "queued" | "direct"
+  updateCore: Pos | null
+  neighborPos: Pos
+  neighborState: State
+  directionFromCore: Dir | null
+  callbackDirection: Dir
+  flags: number | null
+  updateDepth: number | null
+}
+export type UpdateEntryKind =
+  | "SixWayEntry"
+  | "SimpleEntry"
+  | "StatefulEntry"
+  | "StateReplacementEntry"
+export type UpdateRegistration = {
+  entryKind: UpdateEntryKind
+  parentEntryId: EventId | null
+  directionFrame: Dir | null
+  updateCore: Pos | null
+  targets: Pos[]
+  neighborState?: State
+  capturedTargetState?: State
+}
+export type TraceEventBody =
+  | {
+      kind: "action.begin"
+      actionId: string
+      actionType: ActionType
+      block: string
+      half?: DoorHalf
+    }
+  | { kind: "action.end"; actionId: string; result: "CONSUME" }
+  | { kind: "scheduled.query"; key: ScheduledKey; query: "isQueued" | "isTicking"; result: boolean }
+  | { kind: "scheduled.enqueue" | "scheduled.duplicate"; item: Scheduled; delay: number }
+  | { kind: "scheduled.reject"; item: Scheduled; delay: number; reason: Reject }
+  | { kind: "scheduled.dequeue"; item: Scheduled }
+  | { kind: "scheduled.limit"; completed: number; limit: number }
+  | ({ kind: "update.enqueue" } & UpdateRegistration)
+  | { kind: "tile.execute.begin"; item: Scheduled; state: State }
+  | { kind: "tile.execute.end"; item: Scheduled }
+  | { kind: "tile.skip"; item: Scheduled; reason: Skip; state: State }
+  | {
+      kind: "blockEvent.enqueue" | "blockEvent.duplicate" | "blockEvent.dequeue"
+      key: BlockEventKey
+    }
+  | { kind: "blockEvent.reject"; key: BlockEventKey; reason: Reject }
+  | { kind: "blockEvent.skip"; key: BlockEventKey; reason: Skip; state: State }
+  | { kind: "blockEvent.execute.begin"; key: BlockEventKey; state: State }
+  | { kind: "blockEvent.execute.end"; key: BlockEventKey; handled: boolean }
+  | ({ kind: "nc.call"; except: Dir | null } & Nc)
+  | ({ kind: "nc.dispatch" } & NcTarget)
+  | ({ kind: "nc.respond.begin"; state: State } & NcTarget)
+  | ({ kind: "nc.respond.end" } & NcTarget)
+  | ({ kind: "nc.drop"; reason: Reject } & NcTarget)
+  | ({ kind: "pp.call" } & Pp)
+  | ({ kind: "pp.respond.begin"; state: State } & Pp)
+  | ({ kind: "pp.respond.end"; returned: State } & Pp)
+  | ({ kind: "pp.drop"; reason: Reject } & Pp)
+  | { kind: "world.write"; before: Cell; after: Cell; flags: number }
+  | { kind: "world.comparatorOutput"; before: number; after: number }
+  | {
+      kind: "ticker.register"
+      list: "active" | "pending"
+      replaced: boolean
+      motion: PistonRender
+    }
+  | { kind: "ticker.remove"; reason: "replaced" | "finish" | "landed" }
+  | { kind: "ticker.skip"; reason: "invalid_state" }
+  | { kind: "ticker.execute.begin"; motion: PistonRender }
+  | { kind: "ticker.execute.end"; motion: PistonRender | null }
+  | { kind: "torch.burnout" }
+export type TraceEvent = EventBase & TraceEventBody
+export type TraceEventKind = TraceEvent["kind"]
+
+export const DIRS: readonly Dir[] = ["west", "east", "down", "up", "north", "south"]
+export const ACTION_TYPES: readonly ActionType[] = [
+  "button",
+  "lever",
+  "note_block",
+  "door",
+  "fence_gate",
+]
+export const MAX_EDGE_GT = 1200

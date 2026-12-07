@@ -5,7 +5,7 @@ import { type BlockTypeDef, Ruleset } from "../src/rules/registry"
 import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
 import { type CheckpointRecord, type SimContext, World } from "../src/world/world"
 
-const SOLID = { isAir: false, fullSquare: true, solidBlock: true }
+const SOLID = { isAir: false, fullSquare: true, solidBlock: true, instrument: "harp" }
 
 function context(ruleset: Ruleset, min: Pos, max: Pos): SimContext {
   return {

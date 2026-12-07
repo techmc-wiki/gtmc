@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { compile, type Publication, SimError } from "../src/index"
-import type { Branch, Core, Events, Ref, TraceEvent } from "../src/wire"
+import { compile, type Publication } from "../src/index"
+import { childrenOf, expectCode, trackOf } from "./helpers"
 import { json, litematic } from "./litematic"
 
 const B: [number, number, number] = [5, 65, 5]
@@ -25,34 +25,6 @@ function build(sidecar: object, bp = blueprint): Publication {
     blueprint: bp,
     sidecar: json({ version: 1, bounds, actions: press, ...sidecar }),
   })
-}
-
-function load<T>(pub: Publication, ref: Ref): T {
-  return JSON.parse(new TextDecoder().decode(pub.objects.get(ref.sha256)!.bytes)) as T
-}
-
-function trackOf(pub: Publication, branch: Branch) {
-  if (!("track" in branch)) throw new Error("expected a single track")
-  return {
-    core: load<Core>(pub, branch.track.core),
-    events: load<Events>(pub, branch.track.events),
-    durationGt: branch.track.durationGt,
-  }
-}
-
-function childrenOf(frame: TraceEvent[], parent: TraceEvent) {
-  return frame.filter((e) => e.parent?.[0] === parent.tick && e.parent[1] === parent.seq)
-}
-
-function expectCode(fn: () => unknown, code: string) {
-  try {
-    fn()
-  } catch (error) {
-    expect(error).toBeInstanceOf(SimError)
-    expect((error as SimError).code).toBe(code)
-    return error as SimError
-  }
-  throw new Error(`expected ${code}`)
 }
 
 describe("button press cycle (USE-01)", () => {

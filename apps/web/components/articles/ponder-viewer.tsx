@@ -29,7 +29,6 @@ import { getAtlasTexture, getSharedGpu } from "@/lib/ponder/render/gpu"
 import { loadPonderModule, loadPonderResources } from "@/lib/ponder/render/loader"
 import { PonderPlayer } from "@/lib/ponder/render/player"
 import type { PonderPlayerSnapshot } from "@/lib/ponder/render/player"
-import { useTheme } from "@/lib/theme"
 
 export interface PonderViewerProps {
   src: string
@@ -62,10 +61,8 @@ function firstTranscript(scene: LoadedScene, locale: string): SceneTranscript {
 export default function PonderViewer({ src }: PonderViewerProps) {
   const t = useTranslations("PonderViewer")
   const locale = useLocale()
-  const { resolvedTheme } = useTheme()
   const scene = usePonderSceneLoad(src, locale)
   usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
-  usePonderBackground(scene.player, resolvedTheme)
   const snapshot = usePlayerSnapshot(scene.player)
   const actions = usePlayerActions(scene.player, snapshot)
 
@@ -207,13 +204,6 @@ function usePonderVisibility(
   }, [autoPlayedRef, containerRef, player])
 }
 
-function usePonderBackground(player: PonderPlayer | null, theme: string): void {
-  useEffect(() => {
-    if (!player) return
-    player.setBackground(theme === "dark" ? 0x101826 : 0xf5f4ef)
-  }, [player, theme])
-}
-
 function usePlayerSnapshot(player: PonderPlayer | null): PonderPlayerSnapshot | null {
   return useSyncExternalStore(
     player ? player.subscribe : EMPTY_SUBSCRIBE,
@@ -333,7 +323,7 @@ function PonderReadyView({
       ) : null}
 
       <div ref={containerRef} className="relative aspect-video w-full">
-        <canvas ref={canvasRef} aria-hidden className="block size-full" />
+        <canvas ref={canvasRef} aria-hidden className="bg-tech-bg block size-full" />
         <span className="sr-only">{title}</span>
         <div className="pointer-events-none absolute inset-0">
           {ready ? <PonderOverlay snapshot={snapshot?.overlay ?? EMPTY_OVERLAY} /> : null}

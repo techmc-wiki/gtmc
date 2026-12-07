@@ -191,11 +191,6 @@ export class PonderPlayer {
     }
   }
 
-  setBackground(rgb: number): void {
-    this.renderer.setBackground(rgb)
-    this.#dirty = true
-  }
-
   dispose(): void {
     if (this.#disposed) return
     this.#disposed = true

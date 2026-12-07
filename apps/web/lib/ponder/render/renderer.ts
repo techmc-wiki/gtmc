@@ -218,7 +218,12 @@ export class PonderRenderer {
     this.#atlasBindings = { atlas: atlasTexture, atlas_sampler: atlasSampler }
     this.#texelWidth = 1 / resources.atlasSize.width
     this.#texelHeight = 1 / resources.atlasSize.height
-    this.#surface = surface(gpu, canvas, { depth: true, msaa: true, dpr: [1, 2] })
+    this.#surface = surface(gpu, canvas, {
+      clearColor: [0, 0, 0, 0],
+      depth: true,
+      msaa: true,
+      dpr: [1, 2],
+    })
     this.#frameUniforms = uniforms(gpu, {
       view_proj: IDENTITY as ModelMatrix,
       cam_right: [1, 0, 0, 0],
@@ -232,15 +237,6 @@ export class PonderRenderer {
       depth: TRANSLUCENT_DEPTH,
       set: { frame: this.#frameUniforms },
     })
-  }
-
-  setBackground(rgb: number): void {
-    this.#surface.clearColor = [
-      ((rgb >> 16) & 255) / 255,
-      ((rgb >> 8) & 255) / 255,
-      (rgb & 255) / 255,
-      1,
-    ]
   }
 
   encode(frame: Frame, scene: PonderScene, camera: SceneCamera, pt: number): void {

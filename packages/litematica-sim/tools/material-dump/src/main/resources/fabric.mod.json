@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "gtmc_material_dump",
+  "version": "1.0.0",
+  "environment": "server",
+  "entrypoints": {
+    "server": ["wiki.techmc.materialdump.MaterialDump"]
+  },
+  "depends": {
+    "fabricloader": ">=0.15.11",
+    "minecraft": "1.20.1",
+    "java": ">=17"
+  }
+}

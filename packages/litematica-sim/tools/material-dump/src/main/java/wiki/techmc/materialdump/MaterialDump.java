@@ -1,0 +1,241 @@
+package wiki.techmc.materialdump;
+
+import com.google.gson.Gson;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import net.fabricmc.api.DedicatedServerModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.SharedConstants;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockEntityProvider;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.FallingBlock;
+import net.minecraft.block.SideShapeType;
+import net.minecraft.block.Waterloggable;
+import net.minecraft.block.entity.BlockEntityType;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.registry.Registries;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.Properties;
+import net.minecraft.state.property.Property;
+import net.minecraft.util.Hand;
+import net.minecraft.util.function.BooleanBiFunction;
+import net.minecraft.util.hit.BlockHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.random.Random;
+import net.minecraft.util.shape.VoxelShape;
+import net.minecraft.util.shape.VoxelShapes;
+import net.minecraft.world.EmptyBlockView;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldAccess;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class MaterialDump implements DedicatedServerModInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger(MaterialDump.class);
+    private static final Gson GSON = new Gson();
+    private static final Direction[] DIRECTIONS = {
+        Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST
+    };
+    private static final List<String> PALETTE_FIELDS = List.of(
+        "flags", "fullFaces", "centerFaces", "rigidFaces", "pistonBehavior", "hardness", "instrument",
+        "collisionFullFaces", "collisionCenterFaces", "collisionRigidFaces"
+    );
+    // The same target shapes SideShapeType.CENTER and RIGID use for standing faces.
+    private static final VoxelShape CENTER = Block.createCuboidShape(7, 0, 7, 9, 10, 9);
+    private static final VoxelShape RIGID = VoxelShapes.combineAndSimplify(
+        VoxelShapes.fullCube(), Block.createCuboidShape(2, 0, 2, 14, 16, 14), BooleanBiFunction.ONLY_FIRST
+    );
+
+    private enum Flag {
+        isSolidBlock,
+        hasBlockEntity,
+        isAir,
+        emitsRedstonePower,
+        hasComparatorOutput,
+        hasRandomTicks,
+        isFallingBlock,
+        isWaterloggable,
+        isWaterlogged;
+
+        int bitIf(boolean value) {
+            return value ? 1 << ordinal() : 0;
+        }
+    }
+
+    @Override
+    public void onInitializeServer() {
+        try {
+            if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
+                throw new IllegalStateException("Run the extractor using Loom's runServer task (named Minecraft)");
+            }
+            dump(Path.of(System.getProperty("gtmc.materialDump.output")).toAbsolutePath());
+        } catch (IOException | ReflectiveOperationException | RuntimeException e) {
+            LOGGER.error("Material dump failed", e);
+            System.exit(1);
+        }
+        // This entrypoint runs after vanilla bootstrap, before loading a world or accepting connections.
+        System.exit(0);
+    }
+
+    private static void dump(Path output) throws IOException, ReflectiveOperationException {
+        List<Method> hooks = baseHooks();
+        var overridesByClass = new HashMap<Class<?>, Map<String, String>>();
+        var blocks = new TreeMap<String, Block>();
+        Registries.BLOCK.forEach(block -> blocks.put(Registries.BLOCK.getId(block).toString(), block));
+
+        Files.createDirectories(output.getParent());
+        Path temp = Files.createTempFile(output.getParent(), "materials-", ".tmp");
+        int stateCount = 0;
+        try {
+            try (BufferedWriter writer = Files.newBufferedWriter(temp)) {
+                writer.write("{\n");
+                writer.write("  \"minecraftVersion\": " + GSON.toJson(SharedConstants.getGameVersion().getName()) + ",\n");
+                writer.write("  \"directions\": " + GSON.toJson(Arrays.stream(DIRECTIONS).map(Direction::asString).toList()) + ",\n");
+                writer.write("  \"flags\": " + GSON.toJson(Arrays.stream(Flag.values()).map(Flag::name).toList()) + ",\n");
+                writer.write("  \"paletteFields\": " + GSON.toJson(PALETTE_FIELDS) + ",\n");
+                writer.write("  \"blocks\": {\n");
+                for (var entry : blocks.entrySet()) {
+                    Block block = entry.getValue();
+                    Class<?> type = block.getClass();
+                    Map<String, String> overrides = overridesByClass.get(type);
+                    if (overrides == null) {
+                        overrides = overrides(type, hooks);
+                        overridesByClass.put(type, overrides);
+                    }
+                    BlockData data = collect(block, overrides);
+                    if (stateCount != 0) {
+                        writer.write(",\n");
+                    }
+                    writer.write("    " + GSON.toJson(entry.getKey()) + ": ");
+                    GSON.toJson(data, writer);
+                    stateCount += data.states().length;
+                }
+                writer.write("\n  }\n}\n");
+            }
+            Files.move(temp, output, StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+        LOGGER.info("Wrote {} blocks and {} states to {}", blocks.size(), stateCount, output);
+    }
+
+    private static BlockData collect(Block block, Map<String, String> overrides) {
+        var manager = block.getStateManager();
+        var properties = new LinkedHashMap<String, List<String>>();
+        for (Property<?> property : manager.getProperties()) {
+            properties.put(property.getName(), values(property));
+        }
+
+        // Vanilla assigns IDs by walking each block's state manager in its existing order.
+        var states = manager.getStates();
+        int firstStateId = Block.STATE_IDS.getRawId(states.get(0));
+        int defaultState = Block.STATE_IDS.getRawId(block.getDefaultState()) - firstStateId;
+        var paletteIndex = new HashMap<List<Object>, Integer>();
+        var palette = new ArrayList<List<Object>>();
+        int[] indices = new int[states.size()];
+        for (int i = 0; i < indices.length; i++) {
+            var state = states.get(i);
+            List<Object> row = predicates(state);
+            Integer index = paletteIndex.get(row);
+            if (index == null) {
+                index = palette.size();
+                palette.add(row);
+                paletteIndex.put(row, index);
+            }
+            indices[i] = index;
+        }
+        return new BlockData(firstStateId, defaultState, properties, palette, indices, overrides);
+    }
+
+    private static <T extends Comparable<T>> List<String> values(Property<T> property) {
+        return property.getValues().stream().map(property::name).toList();
+    }
+
+    private static List<Object> predicates(BlockState state) {
+        var view = EmptyBlockView.INSTANCE;
+        var pos = BlockPos.ORIGIN;
+        Block block = state.getBlock();
+        int flags = Flag.isSolidBlock.bitIf(state.isSolidBlock(view, pos))
+            | Flag.hasBlockEntity.bitIf(state.hasBlockEntity())
+            | Flag.isAir.bitIf(state.isAir())
+            | Flag.emitsRedstonePower.bitIf(state.emitsRedstonePower())
+            | Flag.hasComparatorOutput.bitIf(state.hasComparatorOutput())
+            | Flag.hasRandomTicks.bitIf(block.hasRandomTicks(state))
+            | Flag.isFallingBlock.bitIf(block instanceof FallingBlock)
+            | Flag.isWaterloggable.bitIf(block instanceof Waterloggable)
+            | Flag.isWaterlogged.bitIf(state.contains(Properties.WATERLOGGED) && state.get(Properties.WATERLOGGED));
+
+        int full = 0;
+        int center = 0;
+        int rigid = 0;
+        int collisionFull = 0;
+        int collisionCenter = 0;
+        int collisionRigid = 0;
+        VoxelShape collision = state.getCollisionShape(view, pos);
+        for (int i = 0; i < DIRECTIONS.length; i++) {
+            Direction direction = DIRECTIONS[i];
+            int bit = 1 << i;
+            if (state.isSideSolidFullSquare(view, pos, direction)) full |= bit;
+            if (state.isSideSolid(view, pos, direction, SideShapeType.CENTER)) center |= bit;
+            if (state.isSideSolid(view, pos, direction, SideShapeType.RIGID)) rigid |= bit;
+            VoxelShape face = collision.getFace(direction);
+            if (Block.isShapeFullCube(face)) collisionFull |= bit;
+            if (!VoxelShapes.matchesAnywhere(face, CENTER, BooleanBiFunction.ONLY_SECOND)) collisionCenter |= bit;
+            if (!VoxelShapes.matchesAnywhere(face, RIGID, BooleanBiFunction.ONLY_SECOND)) collisionRigid |= bit;
+        }
+        return List.of(
+            flags, full, center, rigid, state.getPistonBehavior().name(), state.getHardness(view, pos),
+            state.getInstrument().asString(), collisionFull, collisionCenter, collisionRigid
+        );
+    }
+
+    private static List<Method> baseHooks() throws NoSuchMethodException {
+        return List.of(
+            Block.class.getMethod("getStateForNeighborUpdate", BlockState.class, Direction.class, BlockState.class, WorldAccess.class, BlockPos.class, BlockPos.class),
+            Block.class.getMethod("neighborUpdate", BlockState.class, World.class, BlockPos.class, Block.class, BlockPos.class, boolean.class),
+            Block.class.getMethod("scheduledTick", BlockState.class, ServerWorld.class, BlockPos.class, Random.class),
+            Block.class.getMethod("randomTick", BlockState.class, ServerWorld.class, BlockPos.class, Random.class),
+            Block.class.getMethod("onSyncedBlockEvent", BlockState.class, World.class, BlockPos.class, int.class, int.class),
+            Block.class.getMethod("onBlockAdded", BlockState.class, World.class, BlockPos.class, BlockState.class, boolean.class),
+            Block.class.getMethod("onStateReplaced", BlockState.class, World.class, BlockPos.class, BlockState.class, boolean.class),
+            Block.class.getMethod("prepare", BlockState.class, WorldAccess.class, BlockPos.class, int.class, int.class),
+            Block.class.getMethod("onUse", BlockState.class, World.class, BlockPos.class, PlayerEntity.class, Hand.class, BlockHitResult.class),
+            BlockEntityProvider.class.getMethod("getTicker", World.class, BlockState.class, BlockEntityType.class)
+        );
+    }
+
+    private static Map<String, String> overrides(Class<?> type, List<Method> hooks) throws NoSuchMethodException {
+        var overrides = new LinkedHashMap<String, String>();
+        for (Method hook : hooks) {
+            Class<?> base = hook.getDeclaringClass();
+            if (!base.isAssignableFrom(type)) continue;
+            Class<?> owner = type.getMethod(hook.getName(), hook.getParameterTypes()).getDeclaringClass();
+            if (owner != base) {
+                overrides.put(hook.getName(), owner.getName());
+            }
+        }
+        return overrides;
+    }
+
+    private record BlockData(
+        int firstStateId,
+        int defaultState,
+        Map<String, List<String>> properties,
+        List<List<Object>> palette,
+        int[] states,
+        Map<String, String> overrides
+    ) {}
+}

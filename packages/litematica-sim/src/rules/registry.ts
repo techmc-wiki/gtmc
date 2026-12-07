@@ -33,6 +33,15 @@ export interface RuleWorld {
   updateNeighborsAlways(core: Pos, sourceType: BlockType): void
   updateNeighborsExcept(core: Pos, sourceType: BlockType, except: Dir): void
   updateNeighbor(target: Pos, sourceType: BlockType, sourcePos: Pos): void
+  /** One queued PP to `target`; `direction` points from `target` toward `neighborPos`. */
+  replaceWithStateForNeighborUpdate(
+    direction: Dir,
+    neighborState: StateId,
+    target: Pos,
+    neighborPos: Pos,
+    flags: number,
+    maxUpdateDepth: number,
+  ): void
   scheduleBlockTick(pos: Pos, type: BlockType, delay: number, priority?: Priority): void
   isQueued(pos: Pos, type: BlockType): boolean
   isTicking(pos: Pos, type: BlockType): boolean

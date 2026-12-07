@@ -99,9 +99,12 @@ type Entry = EntryMeta &
     | {
         kind: "replace"
         target: Pos
-        core: Pos
+        /** Set for the six-way `updateNeighbors` group, `null` for a single request. */
+        core: Pos | null
+        neighbor: Pos
         neighborState: StateId
-        fromCore: Dir
+        fromCore: Dir | null
+        callback: Dir
         flags: number
         depth: number
       }
@@ -373,39 +376,70 @@ export class World implements RuleWorld {
 
   /** `AbstractBlockState#updateNeighbors`: six queued `replaceWithStateForNeighborUpdate` calls. */
   private ppQueued(core: Pos, sourceState: StateId, flags: number, depth: number) {
-    const neighborState = this.states.get(sourceState).name
     for (const dir of PP_ORDER) {
-      const target = offset(core, dir)
-      this.spend()
-      const call = this.rec.emit(
-        {
-          kind: "pp.call",
-          mode: "queued",
-          updateCore: core,
-          neighborPos: core,
-          neighborState,
-          directionFromCore: dir,
-          callbackDirection: OPPOSITE[dir],
-          flags,
-          updateDepth: depth,
-        },
-        { targetPos: target },
-      )
-      this.enqueue(
-        call,
-        { entryKind: "StateReplacementEntry", updateCore: core, targets: [target], neighborState },
-        (meta) => ({
-          ...meta,
-          kind: "replace",
-          target,
-          core,
-          neighborState: sourceState,
-          fromCore: dir,
-          flags,
-          depth,
-        }),
-      )
+      this.ppEnqueue(offset(core, dir), core, core, sourceState, dir, OPPOSITE[dir], flags, depth)
     }
+  }
+
+  /** `World#replaceWithStateForNeighborUpdate`: one queued PP to `target`, from `neighborPos`. */
+  replaceWithStateForNeighborUpdate(
+    direction: Dir,
+    neighborState: StateId,
+    target: Pos,
+    neighborPos: Pos,
+    flags: number,
+    depth: number,
+  ) {
+    this.ppEnqueue(target, null, neighborPos, neighborState, null, direction, flags, depth)
+  }
+
+  private ppEnqueue(
+    target: Pos,
+    core: Pos | null,
+    neighbor: Pos,
+    neighborState: StateId,
+    fromCore: Dir | null,
+    callback: Dir,
+    flags: number,
+    depth: number,
+  ) {
+    const stateName = this.states.get(neighborState).name
+    this.spend()
+    const call = this.rec.emit(
+      {
+        kind: "pp.call",
+        mode: "queued",
+        updateCore: core,
+        neighborPos: neighbor,
+        neighborState: stateName,
+        directionFromCore: fromCore,
+        callbackDirection: callback,
+        flags,
+        updateDepth: depth,
+      },
+      { targetPos: target },
+    )
+    this.enqueue(
+      call,
+      {
+        entryKind: "StateReplacementEntry",
+        updateCore: core,
+        targets: [target],
+        neighborState: stateName,
+      },
+      (meta) => ({
+        ...meta,
+        kind: "replace",
+        target,
+        core,
+        neighbor,
+        neighborState,
+        fromCore,
+        callback,
+        flags,
+        depth,
+      }),
+    )
   }
 
   /** `ChainRestrictedNeighborUpdater#enqueue`: nested requests wait in `pending` until the callback returns. */
@@ -543,10 +577,10 @@ export class World implements RuleWorld {
     const fields = {
       mode: "queued" as const,
       updateCore: entry.core,
-      neighborPos: entry.core,
+      neighborPos: entry.neighbor,
       neighborState: this.states.get(entry.neighborState).name,
       directionFromCore: entry.fromCore,
-      callbackDirection: OPPOSITE[entry.fromCore],
+      callbackDirection: entry.callback,
       flags: entry.flags,
       updateDepth: entry.depth,
     }
@@ -564,9 +598,9 @@ export class World implements RuleWorld {
           this,
           entry.target,
           state,
-          fields.callbackDirection,
+          entry.callback,
           entry.neighborState,
-          entry.core,
+          entry.neighbor,
         ) ?? state
     this.rec.end({ kind: "pp.respond.end", ...fields, returned: this.states.get(next).name })
     // `Block.replace`: the resulting write belongs to the PP call.

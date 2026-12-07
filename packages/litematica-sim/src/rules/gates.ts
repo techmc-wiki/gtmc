@@ -24,7 +24,12 @@ const VERY_HIGH: Priority = -2
 const HIGH: Priority = -1
 const NORMAL: Priority = 0
 
-const THIN: Material = { isAir: false, fullSquare: false, solidBlock: false, instrument: "harp" }
+export const THIN: Material = {
+  isAir: false,
+  fullSquare: false,
+  solidBlock: false,
+  instrument: "harp",
+}
 const HORIZONTAL_FACING = ["north", "south", "west", "east"]
 const BOOL = ["true", "false"]
 const CLOCKWISE: Record<string, Dir> = {
@@ -40,7 +45,8 @@ const COUNTER_CLOCKWISE: Record<string, Dir> = {
   east: "north",
 }
 
-const REPEATER = "minecraft:repeater"
+export const REPEATER = "minecraft:repeater"
+export const OBSERVER = "minecraft:observer"
 const COMPARATOR = "minecraft:comparator"
 
 const is = (w: RuleWorld, state: StateId, prop: string) => w.states.prop(state, prop) === "true"
@@ -427,7 +433,7 @@ export const gates: BlockTypeDef[] = [
     blockEntity: "comparator",
   },
   {
-    id: "minecraft:observer",
+    id: OBSERVER,
     properties: { facing: [...HORIZONTAL_FACING, "up", "down"], powered: BOOL },
     material: { isAir: false, fullSquare: true, solidBlock: false, instrument: "basedrum" },
     behavior: observerBehavior,

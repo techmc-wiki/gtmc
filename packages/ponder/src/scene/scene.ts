@@ -148,6 +148,12 @@ export class PonderScene {
     this.begin()
     this.skipping = true
     for (let i = 0; i < ticks; i += 1) this.tick()
+    // Instructions after the last blocking one run on the tick that follows its
+    // completion, which is outside the counted duration. Flush them so the
+    // slider's endpoint matches the state reached by playing to the end.
+    if (this.totalTime > 0 && ticks >= this.totalTime) {
+      while (!this.finished) this.tick()
+    }
     this.skipping = false
   }
 

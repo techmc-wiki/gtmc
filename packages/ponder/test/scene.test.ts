@@ -158,6 +158,27 @@ describe("scene runtime", () => {
     expect(serializeScene(sought)).toEqual(serializeScene(played))
   })
 
+  test("seeking to the timeline end reaches the state after playback", () => {
+    const entry = storyBoard((builder) => {
+      builder.idle(20)
+      builder.world().setBlock([1, 1, 1], "red_stained_glass", false)
+      builder.markAsFinished()
+    })
+
+    const played = createScene(entry, template(), resources)
+    played.begin()
+    while (!played.finished) played.tick()
+
+    const sought = createScene(entry, template(), resources)
+    sought.begin()
+    sought.seekToTime(sought.totalTime)
+
+    expect(sought.totalTime).toBe(20)
+    expect(sought.finished).toBe(true)
+    expect(sought.level.getBlock([1, 1, 1])?.state.name).toBe("minecraft:red_stained_glass")
+    expect(serializeScene(sought)).toEqual(serializeScene(played))
+  })
+
   test("setBlocks fills air while replaceBlocks leaves it alone", () => {
     const filling = createScene(
       storyBoard((builder, util) => {

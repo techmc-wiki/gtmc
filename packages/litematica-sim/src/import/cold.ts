@@ -1,9 +1,18 @@
 import { SimError } from "../errors"
 import { AIR, type StateId } from "../rules"
-import { MaterialField, MaterialFlag, NON_STATIC_FLAGS } from "../rules/materials"
-import type { Pos } from "../wire"
+import { checkHopperTransfer } from "../rules/containers"
+import {
+  blockTags,
+  itemMaxCounts,
+  MaterialField,
+  MaterialFlag,
+  NON_STATIC_FLAGS,
+} from "../rules/materials"
+import type { Inventory } from "../rules/registry"
+import type { ItemStack, Pos } from "../wire"
 import { type SimContext, World } from "../world/world"
 import type { Blueprint, PaletteEntry } from "./litematic"
+import { canonicalItemTag, type NbtCompound, nbtNumber } from "./nbt"
 
 /**
  * Builds the cold world for the default root: only cells inside the simulation domain are
@@ -51,28 +60,50 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
       const p = te.pos.map((c, a) => c + offset[a]!) as Pos
       if (world.cellOf(p) < 0) continue
       const type = ctx.states.typeOf(world.getState(p))
-      const output = te.nbt.get("OutputSignal")
-      if (type.blockEntity !== "comparator") {
+      if (type.blockEntity === null) {
         throw new SimError("E_UNSUPPORTED_MECHANISM", "block entity inside the simulation domain", {
           pos: p,
           nbtPath: te.nbtPath,
         })
       }
-      if (typeof output !== "number" || !Number.isInteger(output) || output < 0 || output > 15) {
-        throw new SimError(
-          "E_INITIAL_STATE_INCOMPLETE",
-          "comparator without a valid OutputSignal",
-          {
-            pos: p,
-            nbtPath: te.nbtPath,
-          },
+      if (type.blockEntity === "comparator") {
+        const output = nbtNumber(te.nbt.get("OutputSignal"))
+        if (output === undefined || !Number.isInteger(output) || output < 0) {
+          throw new SimError(
+            "E_INITIAL_STATE_INCOMPLETE",
+            "comparator without a valid OutputSignal",
+            {
+              pos: p,
+              nbtPath: te.nbtPath,
+            },
+          )
+        }
+        world.placeComparatorOutput(p, output)
+      } else {
+        const expectedId = blockTags.shulkerBoxes.has(type.id) ? "minecraft:shulker_box" : type.id
+        const id = te.nbt.get("id")
+        const qualified = typeof id === "string" && !id.includes(":") ? `minecraft:${id}` : id
+        if (qualified !== expectedId) {
+          throw new SimError(
+            "E_INITIAL_STATE_INCOMPLETE",
+            `container requires block entity ${expectedId}`,
+            {
+              pos: p,
+              nbtPath: `${te.nbtPath}.id`,
+            },
+          )
+        }
+        world.placeInventory(
+          p,
+          readInventory(te.nbt, p, te.nbtPath, type.blockEntity.inventorySize),
         )
       }
-      world.placeComparatorOutput(p, output)
     }
     for (const p of placed.slice(cellsBefore)) {
-      if (ctx.states.typeOf(world.getState(p)).blockEntity && !world.hasPlacedData(p)) {
-        throw new SimError("E_INITIAL_STATE_INCOMPLETE", "comparator without block entity data", {
+      const { blockEntity } = ctx.states.typeOf(world.getState(p))
+      if (blockEntity && !world.hasPlacedData(p)) {
+        const block = blockEntity === "comparator" ? "comparator" : "container"
+        throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${block} without block entity data`, {
           pos: p,
         })
       }
@@ -80,6 +111,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
   }
   for (const p of placed) {
     const state = world.getState(p)
+    if (ctx.states.typeOf(state).id === "minecraft:hopper") checkHopperTransfer(world, p, state)
     const reason = ctx.states.typeOf(state).behavior.checkCold?.(world, p, state)
     if (reason) {
       throw new SimError("E_INITIAL_STATE_INCOMPLETE", reason, {
@@ -89,6 +121,49 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
     }
   }
   return world
+}
+
+function readInventory(nbt: NbtCompound, pos: Pos, nbtPath: string, size: number): Inventory {
+  if (nbt.has("LootTable")) {
+    throw new SimError("E_INITIAL_STATE_INCOMPLETE", "container has an unresolved LootTable", {
+      pos,
+      nbtPath: `${nbtPath}.LootTable`,
+    })
+  }
+  const slots = Array<ItemStack | null>(size).fill(null)
+  const list = nbt.get("Items")
+  if (list === undefined) return slots
+  const path = `${nbtPath}.Items`
+  if (!Array.isArray(list)) {
+    throw new SimError("E_IMPORT_FORMAT", "Items is not a list", { pos, nbtPath: path })
+  }
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i]
+    const entryPath = `${path}[${i}]`
+    if (!(entry instanceof Map)) {
+      throw new SimError("E_IMPORT_FORMAT", "item stack is not a compound", {
+        pos,
+        nbtPath: entryPath,
+      })
+    }
+    const slot = (nbtNumber(entry.get("Slot")) ?? 0) & 255
+    if (slot >= size) continue
+    const rawId = entry.get("id")
+    const id = typeof rawId === "string" && !rawId.includes(":") ? `minecraft:${rawId}` : rawId
+    if (typeof id !== "string" || !Object.hasOwn(itemMaxCounts, id)) {
+      throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(rawId)}`, {
+        pos,
+        nbtPath: `${entryPath}.id`,
+      })
+    }
+    const count = ((nbtNumber(entry.get("Count")) ?? 0) << 24) >> 24
+    const tag = entry.get("tag")
+    slots[slot] =
+      count <= 0 || id === "minecraft:air"
+        ? null
+        : { id, count, tag: tag instanceof Map ? canonicalItemTag(tag) : null }
+  }
+  return slots
 }
 
 function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string): StateId {

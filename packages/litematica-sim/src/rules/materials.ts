@@ -56,6 +56,8 @@ const table = JSON.parse(source) as {
     `minecraft:${"fences" | "wooden_fences" | "walls" | "wall_post_override" | "logs" | "shulker_boxes"}`,
     string[]
   >
+  itemMaxCounts: Record<string, number>
+  specialDispenseItems: string[]
   blocks: Record<string, MaterialBlock>
 }
 
@@ -64,6 +66,8 @@ export const materialHash = createHash("sha256")
   .update(source.replaceAll("\r\n", "\n"))
   .digest("hex")
 export const materialBlocks = table.blocks
+export const itemMaxCounts = table.itemMaxCounts
+export const specialDispenseItems = new Set(table.specialDispenseItems)
 
 export const blockTags = {
   fences: new Set(table.blockTags["minecraft:fences"]),

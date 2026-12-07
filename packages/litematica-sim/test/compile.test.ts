@@ -232,7 +232,7 @@ describe("build diagnostics", () => {
       {
         position: [5, 64, 5],
         size: [1, 1, 1],
-        palette: ["minecraft:air", "minecraft:hopper[enabled=true,facing=down]"],
+        palette: ["minecraft:air", "minecraft:composter[level=0]"],
         block: () => 1,
       },
     ])

@@ -2,7 +2,7 @@ import { expect } from "vite-plus/test"
 
 import { compile, type Publication, SimError } from "../src/index"
 import type { Branch, Core, Events, Pos, Ref, Track, TraceEvent } from "../src/wire"
-import { json, litematic } from "./litematic"
+import { type FixtureTileData, json, litematic } from "./litematic"
 
 /** The verification corpus domain: one logical chunk around `(5, 65, 5)`. */
 export const BOUNDS = { min: [2, 63, 2], max: [13, 69, 13] } satisfies { min: Pos; max: Pos }
@@ -13,7 +13,7 @@ export const BOUNDS = { min: [2, 63, 2], max: [13, 69, 13] } satisfies { min: Po
  */
 export function blueprintOf(
   cells: [Pos, string][],
-  blockEntities: [Pos, Record<string, number | string>][] = [],
+  blockEntities: [Pos, FixtureTileData][] = [],
 ): Uint8Array {
   const min = [0, 1, 2].map((a) => Math.min(...cells.map(([p]) => p[a]!))) as Pos
   const max = [0, 1, 2].map((a) => Math.max(...cells.map(([p]) => p[a]!))) as Pos
@@ -36,7 +36,7 @@ export function blueprintOf(
 export function compileWith(
   cells: [Pos, string][],
   sidecar: object,
-  blockEntities: [Pos, Record<string, number | string>][] = [],
+  blockEntities: [Pos, FixtureTileData][] = [],
 ): Publication {
   return compile({
     blueprint: blueprintOf(cells, blockEntities),

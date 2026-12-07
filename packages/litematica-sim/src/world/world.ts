@@ -1,9 +1,11 @@
 import { SimError } from "../errors"
-import { faceBit, MaterialField } from "../rules/materials"
+import { faceBit, MaterialField, MaterialFlag } from "../rules/materials"
+import { HORIZONTAL } from "../rules/redstone"
 import {
   AIR,
   type BlockType,
   FaceSupport,
+  type Inventory,
   type PistonMotion,
   type Ruleset,
   type RuleWorld,
@@ -21,6 +23,7 @@ import {
   type DoorHalf,
   type Effect,
   type EventId,
+  type ItemStack,
   type LocalOrigin,
   type NcCallSite,
   type Pos,
@@ -101,7 +104,14 @@ type Entry = EntryMeta &
         cursor: number
         callSite: NcCallSite
       }
-    | { kind: "simple"; target: Pos; source: BlockType; neighbor: Pos; callSite: NcCallSite }
+    | {
+        kind: "single"
+        target: Pos
+        source: BlockType
+        neighbor: Pos
+        callSite: NcCallSite
+        captured?: StateId
+      }
     | {
         kind: "replace"
         target: Pos
@@ -117,7 +127,11 @@ type Entry = EntryMeta &
   )
 
 /** Behavior data a cell carries beyond its block state. */
-export type CellData = null | ["comparator", number] | ["piston", PistonRecord]
+export type CellData =
+  | null
+  | ["comparator", number]
+  | ["piston", PistonRecord]
+  | ["inventory", Inventory]
 
 /** A piston block entity in a checkpoint; `savedWorldTime` is relative to the sampling tick. */
 export interface PistonRecord {
@@ -186,6 +200,8 @@ export class World implements RuleWorld {
   private work = 0
   /** Comparator `OutputSignal`, kept while the cell stays a comparator; absent reads as 0. */
   private readonly outputs = new Map<number, number>()
+  /** Copy on write: checkpoints can share immutable inventory versions. */
+  private readonly inventories = new Map<number, Inventory>()
   /** `RedstoneTorchBlock.BURNOUT_MAP` for this world, oldest first. */
   private burnouts: { pos: Pos; time: number }[] = []
   /** Live `PistonBlockEntity`s by cell; a removed one leaves the map. */
@@ -199,7 +215,10 @@ export class World implements RuleWorld {
   }
   private inBlockTick = false
 
-  constructor(readonly ctx: SimContext) {
+  constructor(
+    readonly ctx: SimContext,
+    private readonly randomSlot?: (bound: number) => number,
+  ) {
     this.states = ctx.states
     this.min = ctx.bounds.min
     this.size = ctx.bounds.max.map((c, a) => c - this.min[a]! + 1) as Pos
@@ -293,8 +312,14 @@ export class World implements RuleWorld {
     this.outputs.set(this.cellOf(p), value)
   }
 
+  /** Cold import only: installs the block entity's slots without sending notifications. */
+  placeInventory(p: Pos, inventory: Inventory) {
+    this.inventories.set(this.cellOf(p), inventory)
+  }
+
   hasPlacedData(p: Pos): boolean {
-    return this.outputs.has(this.cellOf(p))
+    const cell = this.cellOf(p)
+    return this.outputs.has(cell) || this.inventories.has(cell)
   }
 
   // ---- RuleWorld: writes ----
@@ -327,13 +352,18 @@ export class World implements RuleWorld {
     const newType = this.states.typeOf(state)
     const moved = (flags & MOVED) !== 0
     oldType.behavior.onStateReplaced?.(this, p, old, state, moved)
-    // The block entity goes with its block type; a new comparator starts at output 0.
-    if (oldType !== newType) this.outputs.delete(cell)
+    if (oldType !== newType) {
+      this.outputs.delete(cell)
+      this.inventories.delete(cell)
+    }
     if (this.states.typeOf(this.grid[cell]!) !== newType) return false
     newType.behavior.onBlockAdded?.(this, p, state, old, moved)
     if (this.grid[cell] !== state) return true
 
-    if (flags & NOTIFY_NEIGHBORS) this.ncSixWay(p, oldType, null, "set_block_state")
+    if (flags & NOTIFY_NEIGHBORS) {
+      this.ncSixWay(p, oldType, null, "set_block_state")
+      if (newType.behavior.comparatorOutput) this.updateComparators(p, newType)
+    }
     if ((flags & FORCE_STATE) === 0) {
       if (maxUpdateDepth <= 0) {
         throw new SimError("E_VANILLA_UPDATE_LIMIT", "vanilla PP depth limit suppressed updates", {
@@ -435,6 +465,39 @@ export class World implements RuleWorld {
     this.rec.emit({ kind: "world.comparatorOutput", before, after: value }, { targetPos: p })
   }
 
+  getInventory(p: Pos): Inventory | undefined {
+    return this.inventories.get(this.cellOf(p))
+  }
+
+  writeInventorySlot(p: Pos, slot: number, stack: ItemStack | null) {
+    const cell = this.cellOf(p)
+    const inventory = this.inventories.get(cell)!
+    const before = inventory[slot]!
+    const next = [...inventory]
+    next[slot] = stack
+    this.inventories.set(cell, next)
+    this.rec.emit({ kind: "world.inventory", slot, before, after: stack }, { targetPos: p })
+  }
+
+  chooseDispenseSlot(p: Pos): number {
+    const inventory = this.getInventory(p)!
+    let count = 0
+    let slot = -1
+    for (let i = 0; i < inventory.length; i++) {
+      if (inventory[i] !== null) {
+        count++
+        slot = i
+      }
+    }
+    if (count > 1) {
+      if (!this.randomSlot) throw new SimError("E_ENGINE_FAULT", "missing edge PRNG", { pos: p })
+      let n = this.randomSlot(count)
+      slot = inventory.findIndex((stack) => stack !== null && n-- === 0)
+    }
+    this.rec.emit({ kind: "dispense", slot }, { targetPos: p })
+    return slot
+  }
+
   /** Drops burnout entries older than 60 gt from the front, as each torch tick does first. */
   pruneBurnouts() {
     let drop = 0
@@ -463,29 +526,55 @@ export class World implements RuleWorld {
   }
 
   updateNeighbor(target: Pos, sourceType: BlockType, sourcePos: Pos) {
+    this.ncSingle(target, sourceType, sourcePos, "other")
+  }
+
+  updateComparators(p: Pos, sourceType: BlockType) {
+    for (const dir of HORIZONTAL) {
+      let target = offset(p, dir)
+      let state = this.getState(target)
+      const near = this.states.get(state)
+      if (
+        near.type.id !== "minecraft:comparator" &&
+        near.material[MaterialField.flags] & MaterialFlag.solidBlock
+      ) {
+        target = offset(target, dir)
+        state = this.getState(target)
+      }
+      if (this.states.typeOf(state).id === "minecraft:comparator") {
+        this.ncSingle(target, sourceType, p, "update_comparators", state)
+      }
+    }
+  }
+
+  private ncSingle(
+    target: Pos,
+    source: BlockType,
+    neighbor: Pos,
+    callSite: NcCallSite,
+    captured?: StateId,
+  ) {
     this.spend()
     const call = this.rec.emit(
       {
         kind: "nc.call",
-        sourceBlock: sourceType.id,
+        sourceBlock: source.id,
         updateCore: null,
-        neighborPos: sourcePos,
-        callSite: "other",
+        neighborPos: neighbor,
+        callSite,
         except: null,
       },
       { targetPos: target },
     )
     this.enqueue(
       call,
-      { entryKind: "SimpleEntry", updateCore: null, targets: [target] },
-      (meta) => ({
-        ...meta,
-        kind: "simple",
-        callSite: "other",
-        target,
-        source: sourceType,
-        neighbor: sourcePos,
-      }),
+      {
+        entryKind: captured === undefined ? "SimpleEntry" : "StatefulEntry",
+        updateCore: null,
+        targets: [target],
+        ...(captured === undefined ? {} : { capturedTargetState: this.states.get(captured).name }),
+      },
+      (meta) => ({ ...meta, kind: "single", callSite, target, source, neighbor, captured }),
     )
   }
 
@@ -605,10 +694,11 @@ export class World implements RuleWorld {
   private enqueue(
     call: EventId,
     registration: {
-      entryKind: "SixWayEntry" | "SimpleEntry" | "StateReplacementEntry"
+      entryKind: "SixWayEntry" | "SimpleEntry" | "StatefulEntry" | "StateReplacementEntry"
       updateCore: Pos | null
       targets: Pos[]
       neighborState?: string
+      capturedTargetState?: string
     },
     make: (meta: EntryMeta) => Entry,
   ) {
@@ -683,7 +773,7 @@ export class World implements RuleWorld {
         this.updater.current = null
         return entry.cursor < NC_ORDER.length
       }
-      case "simple":
+      case "single":
         this.updater.current = { entry, dir: null }
         this.respondNc(entry, entry.target, null, entry.neighbor, null, links)
         this.updater.current = null
@@ -698,7 +788,7 @@ export class World implements RuleWorld {
   }
 
   private respondNc(
-    entry: Extract<Entry, { kind: "six" | "simple" }>,
+    entry: Extract<Entry, { kind: "six" | "single" }>,
     target: Pos,
     core: Pos | null,
     neighbor: Pos,
@@ -720,7 +810,10 @@ export class World implements RuleWorld {
       return
     }
     this.rec.emit({ kind: "nc.dispatch", ...fields }, at)
-    const state = this.getState(target)
+    const state =
+      entry.kind === "single" && entry.captured !== undefined
+        ? entry.captured
+        : this.getState(target)
     this.rec.begin({ kind: "nc.respond.begin", ...fields, state: this.states.get(state).name }, at)
     this.states
       .typeOf(state)
@@ -1163,6 +1256,8 @@ export class World implements RuleWorld {
         ]
       } else if (type.blockEntity === "comparator") {
         data = ["comparator", this.outputs.get(cell) ?? 0]
+      } else if (type.blockEntity) {
+        data = ["inventory", this.inventories.get(cell)!]
       }
       cells.push([this.posOf(cell), name, data])
     }
@@ -1203,12 +1298,17 @@ export class World implements RuleWorld {
     return positions
   }
 
-  static restore(ctx: SimContext, record: CheckpointRecord): World {
-    const w = new World(ctx)
+  static restore(
+    ctx: SimContext,
+    record: CheckpointRecord,
+    randomSlot?: (bound: number) => number,
+  ): World {
+    const w = new World(ctx, randomSlot)
     for (const [p, name, data] of record.cells) {
       const cell = w.cellOf(p)
       w.grid[cell] = ctx.states.parse(name)
       if (data?.[0] === "comparator") w.outputs.set(cell, data[1])
+      if (data?.[0] === "inventory") w.inventories.set(cell, data[1])
       if (data?.[0] === "piston") {
         const motion = data[1]
         w.pistons.set(cell, {

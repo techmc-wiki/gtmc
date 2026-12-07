@@ -20,11 +20,13 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockEntityProvider;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.DispenserBlock;
 import net.minecraft.block.FallingBlock;
 import net.minecraft.block.SideShapeType;
 import net.minecraft.block.Waterloggable;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.Item;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.registry.tag.TagGroupLoader;
@@ -121,6 +123,8 @@ public final class MaterialDump implements DedicatedServerModInitializer {
                 writer.write("  \"flags\": " + GSON.toJson(Arrays.stream(Flag.values()).map(Flag::name).toList()) + ",\n");
                 writer.write("  \"paletteFields\": " + GSON.toJson(PALETTE_FIELDS) + ",\n");
                 writer.write("  \"blockTags\": " + GSON.toJson(blockTags()) + ",\n");
+                writer.write("  \"itemMaxCounts\": " + GSON.toJson(itemMaxCounts()) + ",\n");
+                writer.write("  \"specialDispenseItems\": " + GSON.toJson(specialDispenseItems()) + ",\n");
                 writer.write("  \"blocks\": {\n");
                 for (var entry : blocks.entrySet()) {
                     Block block = entry.getValue();
@@ -145,6 +149,21 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             Files.deleteIfExists(temp);
         }
         LOGGER.info("Wrote {} blocks and {} states to {}", blocks.size(), stateCount, output);
+    }
+
+    private static Map<String, Integer> itemMaxCounts() {
+        // Items.java populates the registry; getMaxCount includes the defaults set by item constructors.
+        var result = new TreeMap<String, Integer>();
+        Registries.ITEM.forEach(item -> result.put(Registries.ITEM.getId(item).toString(), item.getMaxCount()));
+        return result;
+    }
+
+    private static List<String> specialDispenseItems() throws ReflectiveOperationException {
+        var field = DispenserBlock.class.getDeclaredField("BEHAVIORS");
+        field.setAccessible(true);
+        var registered = (Map<?, ?>) field.get(null);
+        return registered.keySet().stream().map(Item.class::cast)
+            .map(Registries.ITEM::getId).map(Identifier::toString).sorted().toList();
     }
 
     private static Map<String, List<String>> blockTags() {

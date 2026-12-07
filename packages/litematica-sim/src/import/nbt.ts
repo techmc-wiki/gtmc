@@ -1,12 +1,14 @@
 import { SimError } from "../errors"
+import { canonicalJson } from "../wire"
 
 /** A Java `long` kept as two signed 32-bit halves; nothing here needs its numeric value. */
 export type NbtLong = { readonly hi: number; readonly lo: number }
 /** `TAG_Long_Array` as interleaved `[hi0, lo0, hi1, lo1, ...]` words. */
 export type NbtLongArray = { readonly words: Int32Array }
+type NbtNumber = { readonly type: 1 | 2 | 3 | 5 | 6; readonly value: number }
 export type NbtCompound = Map<string, NbtValue>
 export type NbtValue =
-  | number
+  | NbtNumber
   | string
   | NbtLong
   | NbtLongArray
@@ -16,7 +18,31 @@ export type NbtValue =
   | NbtCompound
 
 const MAX_DEPTH = 512
-const utf8 = new TextDecoder("utf-8")
+
+export function nbtNumber(tag: NbtValue | undefined): number | undefined {
+  return typeof tag === "object" && "value" in tag ? tag.value : undefined
+}
+
+/** Compounds compare by key; lists stay ordered, and numeric and array tag types stay distinct. */
+export function canonicalItemTag(tag: NbtCompound): string {
+  let hasNaN = false
+  const encode = (value: NbtValue): unknown => {
+    if (typeof value === "string") return value
+    if (value instanceof Map) {
+      return Object.fromEntries(Array.from(value, ([key, child]) => [key, encode(child)]))
+    }
+    if (Array.isArray(value)) return value.map(encode)
+    if (value instanceof Int8Array) return [7, ...value]
+    if (value instanceof Int32Array) return [11, ...value]
+    if ("words" in value) return [12, ...value.words]
+    if ("hi" in value) return [4, value.hi, value.lo]
+    if (Number.isNaN(value.value)) hasNaN = true
+    return [value.type, String(value.value)]
+  }
+  const compound = encode(tag)
+  // A top-level array marks NaN tags, preserving their contents and deterministic checkpoint bytes.
+  return canonicalJson(hasNaN ? [compound] : compound).slice(0, -1)
+}
 
 /** Parses an uncompressed, big-endian NBT document with a named root compound. */
 export function readNbt(bytes: Uint8Array): NbtCompound {
@@ -35,8 +61,30 @@ export function readNbt(bytes: Uint8Array): NbtCompound {
   const string = (p: string) => {
     const length = u16(p)
     need(length, p)
-    at += length
-    return utf8.decode(bytes.subarray(at - length, at))
+    const end = at + length
+    let result = ""
+    // DataInput.readUTF: supplementary characters are encoded as two UTF-16 surrogates.
+    while (at < end) {
+      const lead = bytes[at++]!
+      if (lead < 0x80) {
+        result += String.fromCharCode(lead)
+        continue
+      }
+      const width = lead < 0xe0 ? 2 : 3
+      if (lead < 0xc0 || lead >= 0xf0 || at + width - 1 > end) {
+        throw new SimError("E_IMPORT_FORMAT", "invalid modified UTF-8 in NBT", { nbtPath: p })
+      }
+      let code = lead & (0x7f >> width)
+      for (let i = 1; i < width; i++) {
+        const next = bytes[at++]!
+        if ((next & 0xc0) !== 0x80) {
+          throw new SimError("E_IMPORT_FORMAT", "invalid modified UTF-8 in NBT", { nbtPath: p })
+        }
+        code = (code << 6) | (next & 0x3f)
+      }
+      result += String.fromCharCode(code)
+    }
+    return result
   }
   const length = (p: string, width: number) => {
     const n = i32(p)
@@ -51,19 +99,25 @@ export function readNbt(bytes: Uint8Array): NbtCompound {
     switch (type) {
       case 1:
         need(1, path)
-        return view.getInt8(at++)
+        return { type, value: view.getInt8(at++) }
       case 2:
-        return i16(path)
+        return { type, value: i16(path) }
       case 3:
-        return i32(path)
+        return { type, value: i32(path) }
       case 4:
         return { hi: i32(path), lo: i32(path) }
-      case 5:
+      case 5: {
         need(4, path)
-        return ((at += 4), view.getFloat32(at - 4))
-      case 6:
+        const value = view.getFloat32(at)
+        at += 4
+        return { type, value }
+      }
+      case 6: {
         need(8, path)
-        return ((at += 8), view.getFloat64(at - 8))
+        const value = view.getFloat64(at)
+        at += 8
+        return { type, value }
+      }
       case 7: {
         const n = length(path, 1)
         at += n

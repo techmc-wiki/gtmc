@@ -171,8 +171,25 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     action: ActionInput | null,
     ticks: "quiet" | number,
     pointer: string,
+    identity: Sha,
   ) => {
-    const world = World.restore(ctx, source.record)
+    // The two door tracks start with the same stream; each track consumes its own draws.
+    let seed: number | undefined
+    let draw = 0
+    const randomSlot = (bound: number) => {
+      seed ??= Number.parseInt(sha256(canonicalJson([source.id, identity])).slice(0, 8), 16)
+      const limit = 0x100000000 - (0x100000000 % bound)
+      let value: number
+      do {
+        // Mulberry32, indexed by draw rather than part of the checkpoint.
+        let x = (seed + Math.imul(draw++ + 1, 0x6d2b79f5)) | 0
+        x = Math.imul(x ^ (x >>> 15), x | 1)
+        x ^= x + Math.imul(x ^ (x >>> 7), x | 61)
+        value = (x ^ (x >>> 14)) >>> 0
+      } while (value >= limit)
+      return value % bound
+    }
+    const world = World.restore(ctx, source.record, randomSlot)
     const entry = world.entry(action)
     const core: Core = { version: 1, kind: "core", entryFrame: entry.core, frames: [] }
     const events: Events = { version: 1, kind: "events", entryFrame: entry.events, frames: [] }
@@ -273,9 +290,10 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         })
       }
       const pointer = actionId === null ? `/nodes/${label}/next` : `/nodes/${label}/on/${actionId}`
+      const identity = edgeId(node.id, actionId)
       const inputs =
         actionId === null ? [null] : inputsFor(World.restore(ctx, node.record), actionId)
-      const runs = inputs.map((input) => runTrack(node, input, e.ticks, pointer))
+      const runs = inputs.map((input) => runTrack(node, input, e.ticks, pointer, identity))
       const [first, second] = runs
       if (second && first!.endText !== second.endText) {
         throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
@@ -285,7 +303,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       }
       const target = bind(e.to, first!.end, `${pointer}/to`)
       edges.push({
-        id: edgeId(node.id, actionId),
+        id: identity,
         source: node.id,
         target,
         actionId,

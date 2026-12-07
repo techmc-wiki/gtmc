@@ -5,6 +5,7 @@ import {
   type ActionType,
   canonicalJson,
   type Dir,
+  type ItemStack,
   type NcCallSite,
   type Pos,
   type Priority,
@@ -23,6 +24,9 @@ export const FaceSupport = { full: 1, center: 2, rigid: 4, all: 7 } as const
 
 export type UseResult = "CONSUME" | "PASS"
 
+/** Live container slots in block-entity order; empty slots are null. */
+export type Inventory = readonly (ItemStack | null)[]
+
 /** `PistonBlockEntity` fields; progress is in half blocks, so 0, 1, 2 stand for 0, 0.5, 1. */
 export interface PistonMotion {
   readonly pushed: StateId
@@ -36,7 +40,7 @@ export interface PistonMotion {
 }
 
 /**
- * The world surface a rule may touch. Rules never reach the containers directly, so every
+ * The world surface a rule may touch. Rules never mutate world storage directly, so every
  * write, notification and schedule request goes through the recorded vanilla paths.
  */
 export interface RuleWorld {
@@ -75,6 +79,10 @@ export interface RuleWorld {
   /** Comparator block entity `OutputSignal`; 0 when the cell has none. */
   getComparatorOutput(pos: Pos): number
   setComparatorOutput(pos: Pos, value: number): void
+  getInventory(pos: Pos): Inventory | undefined
+  writeInventorySlot(pos: Pos, slot: number, stack: ItemStack | null): void
+  updateComparators(pos: Pos, sourceType: BlockType): void
+  chooseDispenseSlot(pos: Pos): number
   pruneBurnouts(): void
   isBurnedOut(pos: Pos, addNew: boolean): boolean
   logBurnout(pos: Pos): void
@@ -139,7 +147,7 @@ export interface BlockTypeDef {
   /** The author action this block accepts, if any. */
   action?: ActionType
   /** Block entity data the engine keeps for this type. */
-  blockEntity?: "comparator"
+  blockEntity?: "comparator" | { inventorySize: number }
 }
 
 export interface BlockType extends Required<Omit<BlockTypeDef, "action" | "blockEntity">> {
@@ -148,7 +156,7 @@ export interface BlockType extends Required<Omit<BlockTypeDef, "action" | "block
   readonly materials: MaterialBlock
   readonly automatic: boolean
   readonly action: ActionType | null
-  readonly blockEntity: "comparator" | null
+  readonly blockEntity: NonNullable<BlockTypeDef["blockEntity"]> | null
 }
 
 export interface StateDef {

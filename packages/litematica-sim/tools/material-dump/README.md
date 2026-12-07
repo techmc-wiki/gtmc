@@ -10,6 +10,8 @@ Loom starts the named Minecraft runtime. The Fabric entrypoint writes `../../src
 
 `blockTags` contains the resolved members of the six vanilla tags used by shape rules. `wallCoverage` has one bit per `WallBlock` probe covered by a state's underside collision face, ordered post, north, east, south, west.
 
+`itemMaxCounts` reads the stack limits from the registry populated by vanilla `Items.java`. `specialDispenseItems` lists the item IDs with explicit entries in the vanilla dispenser behavior registry after bootstrap.
+
 The table is plain JSON, with one entry per block ID. Within each entry:
 
 - `properties` lists the property names and their vanilla value order. Take their Cartesian product in object-key order, with the last property varying fastest. An empty object describes one state.

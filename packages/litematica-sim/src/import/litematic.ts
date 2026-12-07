@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib"
 
 import { SimError } from "../errors"
 import type { Pos } from "../wire"
-import { type NbtCompound, type NbtLongArray, type NbtValue, readNbt } from "./nbt"
+import { type NbtCompound, type NbtLongArray, nbtNumber, type NbtValue, readNbt } from "./nbt"
 
 export const LIMITS = {
   sidecarBytes: 128 * 1024,
@@ -48,8 +48,8 @@ function compound(c: NbtCompound, key: string, path: string): NbtCompound {
   return v instanceof Map ? v : fmt(`${key} is not a compound`, `${path}.${key}`)
 }
 function intField(c: NbtCompound, key: string, path: string): number {
-  const v = get(c, key, path)
-  return typeof v === "number" && Number.isInteger(v)
+  const v = nbtNumber(c.get(key))
+  return v !== undefined && Number.isInteger(v)
     ? v
     : fmt(`${key} is not an integer`, `${path}.${key}`)
 }

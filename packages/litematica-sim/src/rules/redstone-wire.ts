@@ -47,8 +47,9 @@ function connectsTo(w: RuleWorld, state: StateId, dir: Dir | null): boolean {
   )
 }
 
-/** `canRunOnTop`; hoppers are outside the supported block set. */
-const canRunOnTop = (w: RuleWorld, pos: Pos) => w.isSideSolidFullSquare(pos, "up")
+/** `RedstoneWireBlock#canRunOnTop` explicitly accepts the hopper's open top. */
+const canRunOnTop = (w: RuleWorld, pos: Pos) =>
+  w.isSideSolidFullSquare(pos, "up") || typeId(w, w.getState(pos)) === "minecraft:hopper"
 
 function renderConnection(w: RuleWorld, pos: Pos, dir: Dir, openAbove: boolean): Connection {
   const side = offset(pos, dir)

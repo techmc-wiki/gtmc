@@ -2,6 +2,15 @@ import { gzipSync } from "node:zlib"
 
 type Pos = [number, number, number]
 
+type ItemTagScalar = number | string | { byte: number } | { float: number } | { double: number }
+export type FixtureTileData = Record<
+  string,
+  | number
+  | string
+  | undefined
+  | { Slot: number; id: string; Count: number; tag?: Record<string, ItemTagScalar> }[]
+>
+
 export interface FixtureRegion {
   name?: string
   position: Pos
@@ -11,7 +20,7 @@ export interface FixtureRegion {
   block(x: number, y: number, z: number): number
   pendingTicks?: number
   /** Block entities at region-local positions; numbers are written as NBT ints. */
-  tileEntities?: { pos: Pos; data: Record<string, number | string> }[]
+  tileEntities?: { pos: Pos; data: FixtureTileData }[]
 }
 
 class NbtWriter {
@@ -27,7 +36,13 @@ class NbtWriter {
     for (const shift of [24, 16, 8, 0]) this.u8(v >>> shift)
   }
   str(s: string) {
-    const bytes = new TextEncoder().encode(s)
+    const bytes: number[] = []
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i)
+      if (c > 0 && c < 0x80) bytes.push(c)
+      else if (c < 0x800) bytes.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f))
+      else bytes.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f))
+    }
     this.i16(bytes.length)
     for (const b of bytes) this.u8(b)
   }
@@ -35,9 +50,21 @@ class NbtWriter {
     this.u8(type)
     this.str(name)
   }
+  byte(name: string, v: number) {
+    this.head(1, name)
+    this.u8(v)
+  }
   int(name: string, v: number) {
     this.head(3, name)
     this.i32(v)
+  }
+  floating(name: string, type: 5 | 6, v: number) {
+    this.head(type, name)
+    const bytes = new ArrayBuffer(type === 5 ? 4 : 8)
+    const view = new DataView(bytes)
+    if (type === 5) view.setFloat32(0, v)
+    else view.setFloat64(0, v)
+    for (const b of new Uint8Array(bytes)) this.u8(b)
   }
   string(name: string, v: string) {
     this.head(8, name)
@@ -128,9 +155,34 @@ export function litematic(
             "TileEntities",
             (r.tileEntities ?? []).map((te) => () => {
               ;["x", "y", "z"].forEach((k, a) => w.int(k, te.pos[a]!))
+              if (!Object.hasOwn(te.data, "id")) {
+                const block = r.palette[r.block(...te.pos)]!.split("[", 1)[0]!
+                w.string("id", block.endsWith("_shulker_box") ? "minecraft:shulker_box" : block)
+              }
               for (const [k, v] of Object.entries(te.data)) {
                 if (typeof v === "number") w.int(k, v)
-                else w.string(k, v)
+                else if (typeof v === "string") w.string(k, v)
+                else if (v !== undefined) {
+                  w.compoundList(
+                    k,
+                    v.map((item) => () => {
+                      w.byte("Slot", item.Slot)
+                      w.string("id", item.id)
+                      w.byte("Count", item.Count)
+                      if (item.tag) {
+                        w.compound("tag", () => {
+                          for (const [key, value] of Object.entries(item.tag!)) {
+                            if (typeof value === "string") w.string(key, value)
+                            else if (typeof value === "number") w.int(key, value)
+                            else if ("byte" in value) w.byte(key, value.byte)
+                            else if ("float" in value) w.floating(key, 5, value.float)
+                            else w.floating(key, 6, value.double)
+                          }
+                        })
+                      }
+                    }),
+                  )
+                }
               }
             }),
           )

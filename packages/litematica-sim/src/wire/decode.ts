@@ -28,6 +28,7 @@ import {
   type EventId,
   type Events,
   type InteractionManifestV1,
+  type ItemStack,
   type LocalOrigin,
   MAX_EDGE_GT,
   type PistonRender,
@@ -58,6 +59,13 @@ const pistonRender: Check<PistonRender> = obj({
   progress,
   lastProgress: progress,
 })
+const stack: Check<ItemStack | null> = nullable(
+  obj({
+    id: pattern(/^minecraft:[a-z0-9_]+$/, "item ID"),
+    count: int(1, 127),
+    tag: nullable(str),
+  }),
+)
 const cell: Check<Cell> = obj({ state }, { renderData: pistonRender })
 const change: Check<Change> = obj({ pos, state }, { renderData: pistonRender })
 
@@ -113,7 +121,13 @@ const blockEventKey = obj({ pos, block: str, eventType: i32, data: i32 })
 const reject = lit("outside_simulation")
 const skip = lit("type_mismatch")
 const nc = { sourceBlock: str, updateCore: nullable(pos), neighborPos: pos }
-const callSite = lit("state_replaced", "set_block_state", "rail_power_changed", "other")
+const callSite = lit(
+  "state_replaced",
+  "set_block_state",
+  "rail_power_changed",
+  "update_comparators",
+  "other",
+)
 const ncFields = { ...nc, callSite }
 const ncTarget = { ...ncFields, directionFromCore: nullable(dir) }
 const pp = {
@@ -185,7 +199,9 @@ const bodies: Record<string, Spec> = {
   "pp.respond.end": [{ ...pp, returned: state }],
   "pp.drop": [{ ...pp, reason: reject }],
   "world.write": [{ before: cell, after: cell, flags: nonNegative }],
-  "world.comparatorOutput": [{ before: int(0, 15), after: int(0, 15) }],
+  "world.comparatorOutput": [{ before: nonNegative, after: nonNegative }],
+  "world.inventory": [{ slot: int(0, 26), before: stack, after: stack }],
+  dispense: [{ slot: int(-1, 8) }],
   "ticker.register": [{ list: lit("active", "pending"), replaced: bool, motion: pistonRender }],
   "ticker.remove": [{ reason: lit("replaced", "finish", "landed") }],
   "ticker.skip": [{ reason: lit("invalid_state") }],

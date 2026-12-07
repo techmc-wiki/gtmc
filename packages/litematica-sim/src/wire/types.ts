@@ -19,6 +19,7 @@ export type PistonRender = {
   progress: Progress
   lastProgress: Progress
 }
+export type ItemStack = { readonly id: string; readonly count: number; readonly tag: string | null }
 export type Cell = { state: State; renderData?: PistonRender }
 export type Change = Cell & { pos: Pos }
 export type Snapshot = { version: 1; kind: "snapshot"; cells: Change[] }
@@ -91,7 +92,12 @@ export type Scheduled = ScheduledKey & {
 export type BlockEventKey = { pos: Pos; block: string; eventType: number; data: number }
 export type Reject = "outside_simulation"
 export type Skip = "type_mismatch"
-export type NcCallSite = "state_replaced" | "set_block_state" | "rail_power_changed" | "other"
+export type NcCallSite =
+  | "state_replaced"
+  | "set_block_state"
+  | "rail_power_changed"
+  | "update_comparators"
+  | "other"
 export type Nc = {
   sourceBlock: string
   updateCore: Pos | null
@@ -160,6 +166,8 @@ export type TraceEventBody =
   | ({ kind: "pp.drop"; reason: Reject } & Pp)
   | { kind: "world.write"; before: Cell; after: Cell; flags: number }
   | { kind: "world.comparatorOutput"; before: number; after: number }
+  | { kind: "world.inventory"; slot: number; before: ItemStack | null; after: ItemStack | null }
+  | { kind: "dispense"; slot: number }
   | {
       kind: "ticker.register"
       list: "active" | "pending"

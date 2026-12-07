@@ -1,3 +1,4 @@
+import { containers } from "./containers"
 import { gates } from "./gates"
 import { staticBlockIds } from "./materials"
 import { noteBlock } from "./note-block"
@@ -11,7 +12,7 @@ import { redstoneBlock, redstoneLamp } from "./simple"
 import { buttons, lever } from "./wall-mounted"
 
 /** Bump whenever any behavior changes, so caches and fingerprints see new rules. */
-const RULES_REVISION = 9
+const RULES_REVISION = 11
 
 const explicitRules: BlockTypeDef[] = [
   ...buttons,
@@ -26,6 +27,7 @@ const explicitRules: BlockTypeDef[] = [
   ...pistons,
   ...shapeBlocks,
   ...poweredRails,
+  ...containers,
 ]
 const staticBlocks = staticBlockIds
   .filter((id) => id !== "minecraft:air" && !explicitRules.some((rule) => rule.id === id))

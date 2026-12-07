@@ -73,7 +73,10 @@ export class Outliner {
 
   showAabb(color: PonderPalette, slot: unknown, box: AABB): void {
     const existing = this.entries.get(slot)
-    if (existing?.kind === "aabb" && existing.ticksLeft > 0) {
+    // `tick()` decrements `ticksLeft` before instructions run, so an entry
+    // refreshed on the previous tick has none left but is still alive
+    // (`fadeOut` stays 0). Reuse its box so the outline can chase the new one.
+    if (existing?.kind === "aabb" && existing.fadeOut === 0) {
       existing.target = box
       existing.color = color
       existing.width = OUTLINE_WIDTH

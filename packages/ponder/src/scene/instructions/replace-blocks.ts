@@ -46,7 +46,8 @@ export class ReplaceBlocksInstruction extends PonderInstruction {
       const pos = toBlockPos(position)
       if (!scene.level.isInside(pos)) continue
 
-      const oldState = scene.level.getBlock(pos)?.state ?? null
+      const oldBlock = scene.level.getBlock(pos)
+      const oldState = oldBlock?.state ?? null
       if (!this.replaceAir && (oldState === null || AIR_BLOCKS.has(oldState.name))) continue
 
       const result = this.replace(oldState, pos)
@@ -54,7 +55,10 @@ export class ReplaceBlocksInstruction extends PonderInstruction {
         typeof result === "string"
           ? parseBlockState(result, scene.resources, { allowUnknown: false })
           : result
-      scene.level.setBlock(pos, next)
+      // State-only edits keep the block entity data, like a vanilla state update.
+      const keepNbt =
+        oldBlock && oldState && next && next.name === oldState.name ? oldBlock.nbt : undefined
+      scene.level.setBlock(pos, next, keepNbt)
       if (this.spawnParticles && oldState) scene.particles.spawnDestroyEffect(pos, oldState)
       changed.push(pos)
     }

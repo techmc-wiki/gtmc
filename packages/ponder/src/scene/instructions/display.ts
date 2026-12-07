@@ -27,8 +27,7 @@ export class DisplayWorldSectionInstruction extends TickingInstruction {
   }
 
   protected override firstTick(scene: PonderScene): void {
-    const section = new WorldSectionElement()
-    section.set(this.selection)
+    const section = new WorldSectionElement(this.selection)
 
     const normal = DIRECTION_NORMAL[this.direction]
     section.fadeVec = new Vec3(normal[0], normal[1], normal[2]).scale(0.5)

@@ -3,11 +3,13 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import {
+  AABB,
   BlockPos,
   type BlockPosLike,
   createPonderResources,
   createScene,
   parseBlockState,
+  PonderBlockState,
   PonderError,
   type PonderResourcesJson,
   type PonderScene,
@@ -18,6 +20,7 @@ import {
   toBlockPos,
   WorldSectionElement,
 } from "@gtmc/ponder"
+import { NbtCompound, NbtString } from "deepslate/nbt"
 import { describe, expect, test } from "vite-plus/test"
 
 const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures")
@@ -223,6 +226,32 @@ describe("scene runtime", () => {
     }
   })
 
+  test("modifyBlock keeps block entity data when only the state changes", () => {
+    const nbt = new NbtCompound()
+      .set("id", new NbtString("minecraft:chest"))
+      .set("CustomName", new NbtString("storage"))
+    const scene = createScene(
+      storyBoard((builder) => {
+        builder.world().modifyBlock([1, 1, 1], (state) => state.with("facing", "north"), false)
+      }),
+      {
+        size: new BlockPos(3, 3, 3),
+        blocks: [
+          { pos: new BlockPos(1, 1, 1), state: new PonderBlockState("minecraft:chest"), nbt },
+        ],
+        unknownBlocks: [],
+        ignoredEntityCount: 0,
+      },
+      resources,
+    )
+    scene.begin()
+    scene.tick()
+
+    const block = scene.level.getBlock([1, 1, 1])
+    expect(block?.state.get("facing")).toBe("north")
+    expect(block?.nbt?.getString("CustomName")).toBe("storage")
+  })
+
   test("breaking progress advances to stage 7 before destroying the block", () => {
     const incrementing = createScene(
       storyBoard((builder) => {
@@ -299,6 +328,49 @@ describe("scene runtime", () => {
     for (let tick = 0; tick < 5; tick += 1) scene.tick()
 
     expect(section.offset.y).toBe(2)
+  })
+
+  test("a chasing outline keeps its previous box for interpolation", () => {
+    const scene = createScene(
+      storyBoard(() => {}),
+      template(),
+      resources,
+    )
+    scene.begin()
+    const slot = {}
+    const start = new AABB([0, 0, 0], [1, 1, 1])
+    const next = new AABB([2, 0, 2], [3, 1, 3])
+
+    scene.outliner.showAabb("white", slot, start)
+    scene.tick()
+    scene.outliner.showAabb("white", slot, next)
+    scene.tick()
+
+    const [segment] = scene.outliner.segments()
+    if (!segment) throw new Error("Expected an outline segment")
+    expect(segment.x1).toBeCloseTo(1, 10)
+    expect(segment.z1).toBeCloseTo(1, 10)
+  })
+
+  test("sections revealed with a fade rotate around their own center", () => {
+    let link: SectionLink | null = null
+    const scene = createScene(
+      storyBoard((builder, util) => {
+        link = builder
+          .world()
+          .showIndependentSection(util.select().fromTo([1, 1, 1], [2, 1, 2]), "up")
+        builder.world().rotateSection(link, 0, 90, 0, 10)
+      }),
+      template(),
+      resources,
+    )
+    scene.begin()
+    scene.tick()
+
+    if (link === null) throw new Error("Expected a section link")
+    const section = scene.resolve(link)
+    if (!(section instanceof WorldSectionElement)) throw new Error("Expected a world section")
+    expect(section.centerOfRotation.toArray()).toEqual([2, 1.5, 2])
   })
 
   test("invalid block states fail while the program is running", () => {

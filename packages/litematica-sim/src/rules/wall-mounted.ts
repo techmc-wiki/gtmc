@@ -5,23 +5,9 @@ import {
   AIR,
   type BlockBehavior,
   type BlockTypeDef,
-  type Material,
   type RuleWorld,
   type StateId,
 } from "./registry"
-
-const NON_SOLID: Material = {
-  isAir: false,
-  fullSquare: false,
-  solidBlock: false,
-  instrument: "harp",
-  pistonBehavior: "destroy",
-}
-const wallMountedProperties = {
-  face: ["floor", "wall", "ceiling"],
-  facing: ["north", "south", "west", "east"],
-  powered: ["true", "false"],
-}
 
 /** `WallMountedBlock#getDirection`: the direction the block points away from its support. */
 export function attachedDirection(w: RuleWorld, state: StateId): Dir {
@@ -48,7 +34,6 @@ function notify(w: RuleWorld, pos: Pos, state: StateId) {
 
 /** Shared by buttons and levers: support, power output and removal while powered. */
 const mounted: BlockBehavior = {
-  emitsPower: () => true,
   weakPower: (w, _pos, state) => (powered(w, state) ? 15 : 0),
   strongPower: (w, _pos, state, dir) =>
     powered(w, state) && attachedDirection(w, state) === dir ? 15 : 0,
@@ -109,8 +94,6 @@ export const buttons: BlockTypeDef[] = [
   ...WOODS.map((m) => [m, 30] as const),
 ].map(([material, ticks]) => ({
   id: `minecraft:${material}_button`,
-  properties: wallMountedProperties,
-  material: NON_SOLID,
   behavior: buttonBehavior(ticks),
   action: "button",
 }))
@@ -118,8 +101,6 @@ export const buttons: BlockTypeDef[] = [
 /** `LeverBlock`: toggles on use; no scheduled tick. */
 export const lever: BlockTypeDef = {
   id: "minecraft:lever",
-  properties: wallMountedProperties,
-  material: NON_SOLID,
   action: "lever",
   behavior: {
     ...mounted,

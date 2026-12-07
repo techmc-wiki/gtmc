@@ -1,9 +1,9 @@
 import { SimError } from "../errors"
+import { faceBit, MaterialField } from "../rules/materials"
 import {
   AIR,
   type BlockType,
-  type FaceShape,
-  faceShape,
+  FaceSupport,
   type PistonMotion,
   type Ruleset,
   type RuleWorld,
@@ -245,20 +245,25 @@ export class World implements RuleWorld {
   }
 
   isSideSolidFullSquare(p: Pos, face: Dir): boolean {
-    return this.sideShape(p, face) === "full"
+    return this.supportsFace(p, face, MaterialField.fullFaces, FaceSupport.full)
   }
 
   sideCoversSmallSquare(p: Pos, face: Dir): boolean {
-    return this.sideShape(p, face) !== "none"
+    return this.supportsFace(p, face, MaterialField.centerFaces, FaceSupport.center)
   }
 
   hasTopRim(p: Pos): boolean {
-    return this.sideShape(p, "up") === "full"
+    return this.supportsFace(p, "up", MaterialField.rigidFaces, FaceSupport.rigid)
   }
 
-  private sideShape(p: Pos, face: Dir): FaceShape {
-    if (this.isFloor(p)) return face === "up" ? "full" : "none"
-    return faceShape(this, p, this.getState(p), face)
+  private supportsFace(p: Pos, face: Dir, field: 1 | 2 | 3, support: number): boolean {
+    if (this.isFloor(p)) return face === "up"
+    const state = this.getState(p)
+    const { type, material } = this.states.get(state)
+    const dynamic = type.behavior.sideShape
+    return Boolean(
+      dynamic ? dynamic(this, p, state, face) & support : material[field] & faceBit[face],
+    )
   }
 
   getTime(): number {

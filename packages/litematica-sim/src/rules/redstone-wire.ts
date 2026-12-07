@@ -2,7 +2,8 @@ import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { hashIterationOrder } from "../world/java"
 import { NOTIFY_LISTENERS } from "../world/world"
-import { OBSERVER, REPEATER, THIN } from "./gates"
+import { OBSERVER, REPEATER } from "./gates"
+import { MaterialField, MaterialFlag } from "./materials"
 import { HORIZONTAL, receivedPower, REDSTONE_WIRE, VALUES_ORDER } from "./redstone"
 import type { BlockBehavior, BlockType, BlockTypeDef, RuleWorld, StateId } from "./registry"
 
@@ -16,7 +17,8 @@ let wiresGivePower = true
 
 const typeId = (w: RuleWorld, state: StateId) => w.states.typeOf(state).id
 const isWire = (w: RuleWorld, state: StateId) => typeId(w, state) === REDSTONE_WIRE
-const isSolid = (w: RuleWorld, state: StateId) => w.states.typeOf(state).material.solidBlock
+const isSolid = (w: RuleWorld, state: StateId) =>
+  Boolean(w.states.get(state).material[MaterialField.flags] & MaterialFlag.solidBlock)
 const connection = (w: RuleWorld, state: StateId, dir: Dir) =>
   w.states.prop(state, dir) as Connection
 const isConnected = (c: Connection) => c !== "none"
@@ -39,7 +41,10 @@ function connectsTo(w: RuleWorld, state: StateId, dir: Dir | null): boolean {
     return facing === dir || OPPOSITE[facing] === dir
   }
   if (id === OBSERVER) return w.states.prop(state, "facing") === dir
-  return dir !== null && (w.states.typeOf(state).behavior.emitsPower?.(w, state) ?? false)
+  return (
+    dir !== null &&
+    Boolean(w.states.get(state).material[MaterialField.flags] & MaterialFlag.emitsPower)
+  )
 }
 
 /** `canRunOnTop`; hoppers are outside the supported block set. */
@@ -165,7 +170,6 @@ const wireBehavior: BlockBehavior = {
       ? null
       : "redstone wire power does not match its inputs"
   },
-  emitsPower: () => wiresGivePower,
   weakPower: weak,
   strongPower: weak,
   getStateForNeighborUpdate(w, pos, state, direction) {
@@ -223,17 +227,7 @@ const wireBehavior: BlockBehavior = {
   },
 }
 
-const CONNECTION: readonly Connection[] = ["none", "side", "up"]
-
 export const redstoneWire: BlockTypeDef = {
   id: REDSTONE_WIRE,
-  properties: {
-    north: CONNECTION,
-    east: CONNECTION,
-    south: CONNECTION,
-    west: CONNECTION,
-    power: Array.from({ length: 16 }, (_, i) => String(i)),
-  },
-  material: THIN,
   behavior: wireBehavior,
 }

@@ -1,6 +1,7 @@
 import type { Pos } from "../wire"
 import { offset } from "../world/geometry"
 import { NOTIFY_ALL } from "../world/world"
+import { MaterialField, MaterialFlag } from "./materials"
 import { isReceivingPower } from "./redstone"
 import type { BlockTypeDef, RuleWorld, StateId } from "./registry"
 
@@ -33,7 +34,7 @@ const INSTRUMENTS = [
 const isNotBaseBlock = (instrument: string) => INSTRUMENTS.indexOf(instrument) >= 16
 
 const instrumentAt = (w: RuleWorld, pos: Pos) =>
-  w.states.typeOf(w.getState(pos)).material.instrument
+  w.states.get(w.getState(pos)).material[MaterialField.instrument]
 
 /** `NoteBlock#getStateWithInstrument`: a mob head above wins, otherwise the block below. */
 function withInstrument(w: RuleWorld, pos: Pos, state: StateId): StateId {
@@ -46,19 +47,16 @@ function withInstrument(w: RuleWorld, pos: Pos, state: StateId): StateId {
 /** `NoteBlock#playNote`: only the block event; sound and game events are not simulated. */
 function playNote(w: RuleWorld, pos: Pos, state: StateId) {
   const instrument = w.states.prop(state, "instrument")
-  if (isNotBaseBlock(instrument) || w.states.typeOf(w.getState(offset(pos, "up"))).material.isAir) {
+  if (
+    isNotBaseBlock(instrument) ||
+    w.states.get(w.getState(offset(pos, "up"))).material[MaterialField.flags] & MaterialFlag.air
+  ) {
     w.addBlockEvent(pos, w.states.typeOf(state), 0, 0)
   }
 }
 
 export const noteBlock: BlockTypeDef = {
   id: "minecraft:note_block",
-  properties: {
-    instrument: INSTRUMENTS,
-    note: Array.from({ length: 25 }, (_, i) => String(i)),
-    powered: ["true", "false"],
-  },
-  material: { isAir: false, fullSquare: true, solidBlock: true, instrument: "bass" },
   action: "note_block",
   behavior: {
     checkCold: (w, _pos, state) =>

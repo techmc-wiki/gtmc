@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 
 import { SimError } from "../errors"
 import { type ActionType, canonicalJson, type Dir, type Pos, type Priority } from "../wire"
+import { type Material, type MaterialBlock, materialBlocks, materialHash } from "./materials"
 
 export type StateId = number
 export const AIR: StateId = 0
@@ -10,27 +11,8 @@ export const AIR: StateId = 0
 export const WORLD_MIN_Y = -64
 export const WORLD_TOP_Y = 320
 
-/** `PistonBehavior`. */
-export type PistonBehavior = "normal" | "destroy" | "block" | "push_only"
-
-/**
- * How much of one face `getSidesShape` covers: the whole square (`isSideSolidFullSquare`),
- * only the small center square (`sideCoversSmallSquare`), or neither.
- */
-export type FaceShape = "full" | "center" | "none"
-
-/** Static material predicates. Each is a distinct vanilla query; do not merge them. */
-export interface Material {
-  readonly isAir: boolean
-  /** `isSideSolidFullSquare` on every face (full-cube collision); `sideShape` overrides it. */
-  readonly fullSquare: boolean
-  /** `isSolidBlock`: conducts redstone. */
-  readonly solidBlock: boolean
-  /** `AbstractBlockState#getInstrument`, read by note blocks above or below. */
-  readonly instrument: string
-  /** Absent means vanilla's `Settings` default, `NORMAL`. */
-  readonly pistonBehavior?: PistonBehavior
-}
+/** Which of FULL, CENTER and RIGID a dynamic support face covers. */
+export const FaceSupport = { full: 1, center: 2, rigid: 4, all: 7 } as const
 
 export type UseResult = "CONSUME" | "PASS"
 
@@ -44,23 +26,6 @@ export interface PistonMotion {
   lastProgress: 0 | 1 | 2
   /** Absolute game time of the last ticker run; `null` before the first one. */
   savedWorldTime: number | null
-}
-
-/** The face shape of `state` as if it stood at `pos`. */
-export function faceShape(
-  w: RuleWorld,
-  pos: Pos,
-  state: StateId,
-  face: Dir,
-  collision = false,
-): FaceShape {
-  const type = w.states.typeOf(state)
-  const behavior = type.behavior
-  return (
-    (collision ? behavior.collisionSideShape?.(w, pos, state, face) : undefined) ??
-    behavior.sideShape?.(w, pos, state, face) ??
-    (type.material.fullSquare ? "full" : "none")
-  )
 }
 
 /**
@@ -151,12 +116,8 @@ export interface BlockBehavior {
   onStateReplaced?(w: RuleWorld, pos: Pos, state: StateId, newState: StateId, moved: boolean): void
   onBlockAdded?(w: RuleWorld, pos: Pos, state: StateId, oldState: StateId, moved: boolean): void
   prepare?(w: RuleWorld, pos: Pos, state: StateId, flags: number, maxUpdateDepth: number): void
-  /** Coverage of one face for blocks whose shape depends on state or block entity data. */
-  sideShape?(w: RuleWorld, pos: Pos, state: StateId, face: Dir): FaceShape
-  /** `getCollisionShape` face coverage, when it differs from `getSidesShape`. */
-  collisionSideShape?(w: RuleWorld, pos: Pos, state: StateId, face: Dir): FaceShape
-  /** `emitsRedstonePower`. */
-  emitsPower?(w: RuleWorld, state: StateId): boolean
+  /** Face support for a moving piston, whose shape depends on its block entity. */
+  sideShape?(w: RuleWorld, pos: Pos, state: StateId, face: Dir): number
   /** `getWeakRedstonePower`; `direction` points from the receiver toward this block. */
   weakPower?(w: RuleWorld, pos: Pos, state: StateId, direction: Dir): number
   /** `getStrongRedstonePower`; `direction` points from the receiver toward this block. */
@@ -167,9 +128,6 @@ export interface BlockBehavior {
 
 export interface BlockTypeDef {
   id: string
-  /** Property name → allowed values, in any order. */
-  properties?: Record<string, readonly string[]>
-  material: Material
   behavior?: BlockBehavior
   /** The author action this block accepts, if any. */
   action?: ActionType
@@ -179,6 +137,9 @@ export interface BlockTypeDef {
 
 export interface BlockType extends Required<Omit<BlockTypeDef, "action" | "blockEntity">> {
   readonly index: number
+  readonly properties: MaterialBlock["properties"]
+  readonly materials: MaterialBlock
+  readonly automatic: boolean
   readonly action: ActionType | null
   readonly blockEntity: "comparator" | null
 }
@@ -186,14 +147,10 @@ export interface BlockType extends Required<Omit<BlockTypeDef, "action" | "block
 export interface StateDef {
   readonly id: StateId
   readonly type: BlockType
+  readonly material: Material
   readonly props: Readonly<Record<string, string>>
   /** Wire form: registry ID plus sorted full properties. */
   readonly name: string
-}
-
-const AIR_TYPE: BlockTypeDef = {
-  id: "minecraft:air",
-  material: { isAir: true, fullSquare: false, solidBlock: false, instrument: "harp" },
 }
 
 /** Interns block states. Numeric IDs are build-local and never enter canonical bytes. */
@@ -210,21 +167,33 @@ export class StateTable {
   }
 
   intern(type: BlockType, props: Record<string, string>): StateId {
-    const keys = Object.keys(type.properties)
-    if (
-      Object.keys(props).length !== keys.length ||
-      keys.some((k) => !type.properties[k]!.includes(props[k]!))
-    ) {
+    const sorted = Object.keys(type.properties)
+    if (Object.keys(props).length !== sorted.length) {
       throw new SimError("E_ENGINE_FAULT", `invalid state for ${type.id}`, { props })
     }
-    const sorted = keys.toSorted()
+    let stateIndex = 0
+    for (const key of sorted) {
+      const values = type.properties[key]!
+      const index = values.indexOf(props[key]!)
+      if (index === -1) {
+        throw new SimError("E_ENGINE_FAULT", `invalid state for ${type.id}`, { props })
+      }
+      stateIndex = stateIndex * values.length + index
+    }
     const name = sorted.length
       ? `${type.id}[${sorted.map((k) => `${k}=${props[k]}`).join(",")}]`
       : type.id
     const known = this.byName.get(name)
     if (known !== undefined) return known
     const id = this.defs.length
-    this.defs.push({ id, type, props: Object.fromEntries(sorted.map((k) => [k, props[k]!])), name })
+    const material = type.materials.palette[type.materials.states[stateIndex]!]!
+    this.defs.push({
+      id,
+      type,
+      material,
+      props: Object.fromEntries(sorted.map((k) => [k, props[k]!])),
+      name,
+    })
     this.byName.set(name, id)
     return id
   }
@@ -261,7 +230,7 @@ export class StateTable {
 export class Ruleset {
   private readonly types = new Map<string, BlockType>()
   private readonly byIndex: BlockType[] = []
-  /** Content fingerprint over block IDs, properties and the world profile. */
+  /** Content fingerprint over block IDs, the vanilla material table and the world profile. */
   readonly fingerprint: string
 
   /**
@@ -269,13 +238,15 @@ export class Ruleset {
    * cannot see them otherwise.
    */
   constructor(defs: readonly BlockTypeDef[], revision: number) {
-    for (const def of [AIR_TYPE, ...defs]) {
+    for (const def of [{ id: "minecraft:air" }, ...defs]) {
       if (this.types.has(def.id)) throw new Error(`duplicate block ${def.id}`)
+      const materials = materialBlocks[def.id]!
       const type: BlockType = {
         id: def.id,
         index: this.byIndex.length,
-        properties: def.properties ?? {},
-        material: def.material,
+        properties: materials.properties,
+        materials,
+        automatic: def.behavior === undefined,
         behavior: def.behavior ?? {},
         action: def.action ?? null,
         blockEntity: def.blockEntity ?? null,
@@ -287,7 +258,8 @@ export class Ruleset {
       revision,
       minecraft: "1.20.1",
       world: { minY: WORLD_MIN_Y, maxY: WORLD_TOP_Y, xz: 30_000_000 },
-      blocks: [...this.types.values()].map((t) => [t.id, t.properties, t.material, t.action]),
+      materials: materialHash,
+      blocks: [...this.types.values()].map((t) => [t.id, t.action]),
     }
     this.fingerprint = `r1-${createHash("sha256").update(canonicalJson(profile)).digest("hex").slice(0, 16)}`
   }

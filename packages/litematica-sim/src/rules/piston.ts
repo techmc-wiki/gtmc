@@ -2,14 +2,13 @@ import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE, samePos } from "../world/geometry"
 import { hashIterationOrder } from "../world/java"
 import { FORCE_STATE, MOVED, NOTIFY_ALL, NOTIFY_LISTENERS, NO_REDRAW } from "../world/world"
+import { faceBit, type Material, MaterialField, MaterialFlag } from "./materials"
 import { emittedPower, VALUES_ORDER } from "./redstone"
 import {
   AIR,
   type BlockBehavior,
   type BlockTypeDef,
-  type FaceShape,
-  faceShape,
-  type Material,
+  FaceSupport,
   type RuleWorld,
   type StateId,
   WORLD_MIN_Y,
@@ -24,15 +23,14 @@ const SLIME = "minecraft:slime_block"
 const HONEY = "minecraft:honey_block"
 const MAX_MOVABLE_BLOCKS = 12
 const UPDATE_DEPTH = 512
-const PISTON_TYPES = ["normal", "sticky"] as const
+const DEFAULT_BORDER_RADIUS = 29_999_984
 
-const nonSolid: Material = {
-  isAir: false,
-  fullSquare: false,
-  solidBlock: false,
-  instrument: "harp",
+const IMMOVABLE: Record<string, true> = {
+  "minecraft:obsidian": true,
+  "minecraft:crying_obsidian": true,
+  "minecraft:respawn_anchor": true,
+  "minecraft:reinforced_deepslate": true,
 }
-const pistonMaterial: Material = { ...nonSolid, pistonBehavior: "block" }
 
 const facingOf = (w: RuleWorld, state: StateId) => w.states.prop(state, "facing") as Dir
 const isBase = (id: string) => id === PISTON || id === STICKY_PISTON
@@ -55,22 +53,36 @@ function isMovable(
   canBreak: boolean,
   pistonDir: Dir,
 ): boolean {
-  const y = pos[1]
-  if (y < WORLD_MIN_Y || y >= WORLD_TOP_Y) return false
-  if (state === AIR) return true
-  if ((dir === "down" && y === WORLD_MIN_Y) || (dir === "up" && y === WORLD_TOP_Y - 1)) return false
-  const type = w.states.typeOf(state)
-  if (isBase(type.id)) return w.states.prop(state, "extended") === "false"
-  switch (type.material.pistonBehavior) {
-    case "block":
-      return false
-    case "destroy":
-      return canBreak
-    case "push_only":
-      return dir === pistonDir
-    default:
-      return type.blockEntity === null
+  const [x, y, z] = pos
+  if (
+    y < WORLD_MIN_Y ||
+    y >= WORLD_TOP_Y ||
+    x < -DEFAULT_BORDER_RADIUS ||
+    x >= DEFAULT_BORDER_RADIUS ||
+    z < -DEFAULT_BORDER_RADIUS ||
+    z >= DEFAULT_BORDER_RADIUS
+  ) {
+    return false
   }
+  const { type, material, props } = w.states.get(state)
+  const flags = material[MaterialField.flags]
+  if (flags & MaterialFlag.air) return true
+  if (Object.hasOwn(IMMOVABLE, type.id)) return false
+  if ((dir === "down" && y === WORLD_MIN_Y) || (dir === "up" && y === WORLD_TOP_Y - 1)) return false
+  if (isBase(type.id)) {
+    if (props.extended === "true") return false
+  } else {
+    if (material[MaterialField.hardness] === -1) return false
+    switch (material[MaterialField.pistonBehavior]) {
+      case "BLOCK":
+        return false
+      case "DESTROY":
+        return canBreak
+      case "PUSH_ONLY":
+        return dir === pistonDir
+    }
+  }
+  return !(flags & MaterialFlag.blockEntity)
 }
 
 function sticks(a: string, b: string): boolean {
@@ -101,7 +113,10 @@ class PistonHandler {
     const pos = offset(this.piston, this.facing, this.extending ? 1 : 2)
     const state = w.getState(pos)
     if (!isMovable(w, state, pos, this.direction, false, this.facing)) {
-      if (!this.extending || w.states.typeOf(state).material.pistonBehavior !== "destroy") {
+      if (
+        !this.extending ||
+        w.states.get(state).material[MaterialField.pistonBehavior] !== "DESTROY"
+      ) {
         return false
       }
       this.broken.push(pos)
@@ -161,7 +176,7 @@ class PistonHandler {
       if (!isMovable(w, state, ahead, direction, true, direction) || samePos(ahead, piston)) {
         return false
       }
-      if (w.states.typeOf(state).material.pistonBehavior === "destroy") {
+      if (w.states.get(state).material[MaterialField.pistonBehavior] === "DESTROY") {
         this.broken.push(ahead)
         return true
       }
@@ -270,10 +285,6 @@ function move(
 }
 
 const baseBehavior: BlockBehavior = {
-  sideShape(w, _pos, state, face) {
-    if (w.states.prop(state, "extended") === "false") return "full"
-    return extendedBaseShape(facingOf(w, state), face)
-  },
   neighborUpdate: tryMove,
   onBlockAdded(w, pos, state, old) {
     if (w.states.typeOf(state) !== w.states.typeOf(old) && !w.getPiston(pos)) tryMove(w, pos, state)
@@ -317,7 +328,8 @@ const baseBehavior: BlockBehavior = {
           event === 1 &&
           pulled !== AIR &&
           isMovable(w, pulled, target, OPPOSITE[facing], false, facing) &&
-          ((pulledType.material.pistonBehavior ?? "normal") === "normal" || isBase(pulledType.id))
+          (states.get(pulled).material[MaterialField.pistonBehavior] === "NORMAL" ||
+            isBase(pulledType.id))
         ) {
           move(w, pos, facing, false, pistonType)
           return true
@@ -329,10 +341,14 @@ const baseBehavior: BlockBehavior = {
   },
 }
 
-const extendedBaseShape = (facing: Dir, face: Dir): FaceShape =>
-  face === OPPOSITE[facing] ? "full" : face === facing ? "none" : "center"
-const headShape = (facing: Dir, face: Dir): FaceShape =>
-  face === facing ? "full" : face === OPPOSITE[facing] ? "center" : "none"
+function collisionSupport(material: Material, face: Dir): number {
+  const bit = faceBit[face]
+  return (
+    (material[MaterialField.collisionFullFaces] & bit ? FaceSupport.full : 0) |
+    (material[MaterialField.collisionCenterFaces] & bit ? FaceSupport.center : 0) |
+    (material[MaterialField.collisionRigidFaces] & bit ? FaceSupport.rigid : 0)
+  )
+}
 
 function isAttached(w: RuleWorld, head: StateId, back: StateId): boolean {
   const required = w.states.prop(head, "type") === "sticky" ? STICKY_PISTON : PISTON
@@ -352,10 +368,7 @@ function headCanStay(w: RuleWorld, head: StateId, back: StateId): boolean {
 
 const pistonHead: BlockTypeDef = {
   id: HEAD,
-  properties: { facing: VALUES_ORDER, type: PISTON_TYPES, short: ["false", "true"] },
-  material: pistonMaterial,
   behavior: {
-    sideShape: (w, _pos, state, face) => headShape(facingOf(w, state), face),
     getStateForNeighborUpdate(w, pos, state, dir) {
       return dir === OPPOSITE[facingOf(w, state)] &&
         !headCanStay(w, state, w.getState(offset(pos, dir)))
@@ -376,8 +389,6 @@ const pistonHead: BlockTypeDef = {
 
 const movingPiston: BlockTypeDef = {
   id: MOVING,
-  properties: { facing: VALUES_ORDER, type: PISTON_TYPES },
-  material: pistonMaterial,
   behavior: {
     checkCold: () => "moving piston without its block entity",
     onStateReplaced(w, pos, _state, next) {
@@ -385,38 +396,45 @@ const movingPiston: BlockTypeDef = {
     },
     sideShape(w, pos, _state, face) {
       const motion = w.getPiston(pos)
-      if (!motion) return "none"
+      if (!motion) return 0
       const { pushed, facing, extending, source, progress } = motion
-      const payload = w.states.typeOf(pushed)
-      let base: FaceShape = "none"
-      if (!extending && source && isBase(payload.id)) {
-        const baseFacing = facingOf(w, pushed)
+      const { states } = w
+      const payload = states.get(pushed)
+      let support = 0
+      if (!extending && source && isBase(payload.type.id)) {
         // The aligned head plate fills the missing quarter of the extended base.
-        if (progress === 2 && baseFacing === facing) return "full"
-        base = extendedBaseShape(baseFacing, face)
+        if (progress === 2 && facingOf(w, pushed) === facing) return FaceSupport.all
+        const base = states.with(pushed, "extended", "true")
+        support = collisionSupport(states.get(base).material, face)
       }
-      if (base === "full") return base
 
       const shift = extending ? progress - 2 : 2 - progress
-      let movingFace: FaceShape = "none"
       if (shift === 0) {
-        movingFace = source ? headShape(facing, face) : faceShape(w, pos, pushed, face, true)
-      } else if (source) {
+        if (source) {
+          if (face === facing) return FaceSupport.all
+          if ((facing === "up" || facing === "down") && face === OPPOSITE[facing]) {
+            return support | FaceSupport.center
+          }
+          return support
+        }
+        return collisionSupport(payload.material, face)
+      }
+      if (source) {
         // A horizontal arm misses the bottom of CENTER's unrotated Y=0..10 column.
         if (
           (facing === "up" || facing === "down") &&
           (extending ? shift === -1 && face === OPPOSITE[facing] : face === facing)
         ) {
-          movingFace = "center"
+          return support | FaceSupport.center
         }
       } else if (
         Math.abs(shift) === 1 &&
         face === (shift < 0 ? OPPOSITE[facing] : facing) &&
-        (payload.material.fullSquare || isBase(payload.id))
+        payload.material[MaterialField.collisionFullFaces] === 0b111111
       ) {
-        movingFace = "full"
+        return FaceSupport.all
       }
-      return movingFace === "full" || base === "none" ? movingFace : base
+      return support
     },
   },
 }
@@ -424,16 +442,8 @@ const movingPiston: BlockTypeDef = {
 export const pistons: BlockTypeDef[] = [
   ...[PISTON, STICKY_PISTON].map((id) => ({
     id,
-    properties: { facing: VALUES_ORDER, extended: ["false", "true"] },
-    material: pistonMaterial,
     behavior: baseBehavior,
   })),
   pistonHead,
   movingPiston,
-  { id: SLIME, material: { ...nonSolid, fullSquare: true, solidBlock: true } },
-  {
-    id: HONEY,
-    material: nonSolid,
-    behavior: { sideShape: (_w, _pos, _state, face) => (face === "down" ? "center" : "none") },
-  },
 ]

@@ -5,15 +5,12 @@ import type { BlockTypeDef } from "./registry"
 /** `RedstoneBlock`: weak 15 everywhere, never strong; not a conductor. */
 export const redstoneBlock: BlockTypeDef = {
   id: "minecraft:redstone_block",
-  material: { isAir: false, fullSquare: true, solidBlock: false, instrument: "harp" },
-  behavior: { emitsPower: () => true, weakPower: () => 15 },
+  behavior: { weakPower: () => 15 },
 }
 
 /** `RedstoneLampBlock`: lights at once, goes dark 4 gt after losing power. */
 export const redstoneLamp: BlockTypeDef = {
   id: "minecraft:redstone_lamp",
-  properties: { lit: ["true", "false"] },
-  material: { isAir: false, fullSquare: true, solidBlock: true, instrument: "harp" },
   behavior: {
     // A lit lamp without power always has a pending 4 gt tick we cannot recover; an unlit
     // powered lamp is a stable update-detector state.

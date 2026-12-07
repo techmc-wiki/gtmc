@@ -1,5 +1,6 @@
 import type { Dir, Pos } from "../wire"
 import { offset } from "../world/geometry"
+import { MaterialField, MaterialFlag } from "./materials"
 import type { RuleWorld } from "./registry"
 
 /** `Direction.values()`: down, up, north, south, west, east. */
@@ -11,8 +12,9 @@ export const REDSTONE_BLOCK = "minecraft:redstone_block"
 export const REDSTONE_WIRE = "minecraft:redstone_wire"
 
 export function emitsPower(w: RuleWorld, pos: Pos): boolean {
-  const state = w.getState(pos)
-  return w.states.typeOf(state).behavior.emitsPower?.(w, state) ?? false
+  return Boolean(
+    w.states.get(w.getState(pos)).material[MaterialField.flags] & MaterialFlag.emitsPower,
+  )
 }
 
 /** `RedstoneView#getStrongRedstonePower`. */
@@ -39,7 +41,7 @@ export function receivedStrongPower(w: RuleWorld, pos: Pos): number {
 /** `RedstoneView#getEmittedRedstonePower(pos, direction)`: weak power, or strong power a conductor relays. */
 export function emittedPower(w: RuleWorld, pos: Pos, dir: Dir): number {
   const weak = weakPower(w, pos, dir)
-  return w.states.typeOf(w.getState(pos)).material.solidBlock
+  return w.states.get(w.getState(pos)).material[MaterialField.flags] & MaterialFlag.solidBlock
     ? Math.max(weak, receivedStrongPower(w, pos))
     : weak
 }

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vite-plus/test"
 
+import { coldWorld } from "../src/import/cold"
+import { decodeLitematic } from "../src/import/litematic"
 import { createRuleset, StateTable } from "../src/rules"
+import { emittedPower } from "../src/rules/redstone"
 import { type BlockTypeDef, Ruleset } from "../src/rules/registry"
 import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
 import { type CheckpointRecord, type SimContext, World } from "../src/world/world"
-
-const SOLID = { isAir: false, fullSquare: true, solidBlock: true, instrument: "harp" }
+import { blueprintOf, expectCode } from "./helpers"
 
 function context(ruleset: Ruleset, min: Pos, max: Pos): SimContext {
   return {
@@ -16,6 +18,13 @@ function context(ruleset: Ruleset, min: Pos, max: Pos): SimContext {
   }
 }
 
+function loadWorld(cells: [Pos, string][]) {
+  return coldWorld(
+    context(createRuleset(), [2, 63, 2], [13, 69, 13]),
+    decodeLitematic(blueprintOf(cells)),
+  )
+}
+
 /**
  * The dry updater check from the engine spec: a six-way NC whose west response registers a
  * follow-up update to T and then schedules A; T's response schedules B.
@@ -24,8 +33,7 @@ function dryUpdater(registerWhileDraining: boolean) {
   const T: Pos = [0, 0, 3]
   const defs: BlockTypeDef[] = [
     {
-      id: "test:trigger",
-      material: SOLID,
+      id: "minecraft:stone",
       action: "lever",
       behavior: {
         onUse(w, pos, state) {
@@ -40,8 +48,7 @@ function dryUpdater(registerWhileDraining: boolean) {
       },
     },
     {
-      id: "test:west",
-      material: SOLID,
+      id: "minecraft:granite",
       behavior: {
         neighborUpdate(w, pos, state) {
           w.updateNeighbor(T, w.states.typeOf(state), pos)
@@ -50,8 +57,7 @@ function dryUpdater(registerWhileDraining: boolean) {
       },
     },
     {
-      id: "test:target",
-      material: SOLID,
+      id: "minecraft:diorite",
       behavior: {
         neighborUpdate(w, pos, state) {
           w.scheduleBlockTick(pos, w.states.typeOf(state), 2)
@@ -62,9 +68,9 @@ function dryUpdater(registerWhileDraining: boolean) {
   const ctx = context(new Ruleset(defs, 0), [-2, -2, -2], [3, 3, 3])
   const world = new World(ctx)
   const core: Pos = [0, 0, 0]
-  world.place(core, ctx.states.parse("test:trigger"))
-  world.place([-1, 0, 0], ctx.states.parse("test:west"))
-  world.place(T, ctx.states.parse("test:target"))
+  world.place(core, ctx.states.parse("minecraft:stone"))
+  world.place([-1, 0, 0], ctx.states.parse("minecraft:granite"))
+  world.place(T, ctx.states.parse("minecraft:diorite"))
   return world.entry({ id: "go", type: "lever", at: core }).events
 }
 
@@ -85,10 +91,10 @@ describe("chained neighbor updater", () => {
       "update.enqueue", // the six-way group
       "nc.respond.begin -1,0,0",
       "update.enqueue", // west registers the update to T
-      "TT+ test:west", // A, before west's response ends
+      "TT+ minecraft:granite", // A, before west's response ends
       "nc.respond.end -1,0,0",
       "nc.respond.begin 0,0,3", // the pending update runs before the group resumes
-      "TT+ test:target", // B
+      "TT+ minecraft:diorite", // B
       "nc.respond.end 0,0,3",
       "nc.respond.begin 1,0,0", // east resumes the six-way group
     ])
@@ -100,7 +106,9 @@ describe("chained neighbor updater", () => {
     ])
     expect(nested.kind === "update.enqueue" && nested.directionFrame).toBe("west")
     const westBegin = events.find((e) => e.kind === "nc.respond.begin")!
-    const a = events.find((e) => e.kind === "scheduled.enqueue" && e.item.block === "test:west")!
+    const a = events.find(
+      (e) => e.kind === "scheduled.enqueue" && e.item.block === "minecraft:granite",
+    )!
     expect(a.parent).toEqual([westBegin.tick, westBegin.seq])
   })
 
@@ -108,7 +116,58 @@ describe("chained neighbor updater", () => {
     const order = dryUpdater(false)
       .map(label)
       .filter((l) => l.startsWith("TT+"))
-    expect(order).toEqual(["TT+ test:target", "TT+ test:trigger"])
+    expect(order).toEqual(["TT+ minecraft:diorite", "TT+ minecraft:stone"])
+  })
+})
+
+describe("vanilla material predicates", () => {
+  it.each([
+    ["polished_andesite", 15],
+    ["glass", 0],
+  ])("lets a lever mount on %s but only relays power through a conductor", (id, power) => {
+    const support: Pos = [5, 64, 5]
+    const lever: Pos = [5, 65, 5]
+    const world = loadWorld([
+      [support, `minecraft:${id}`],
+      [lever, "minecraft:lever[face=floor,facing=north,powered=false]"],
+    ])
+    world.entry({ id: "flip", type: "lever", at: lever })
+    expect(world.isSideSolidFullSquare(support, "up")).toBe(true)
+    expect(emittedPower(world, support, "east")).toBe(power)
+  })
+
+  it("rejects a falling block", () => {
+    expectCode(() => loadWorld([[[5, 65, 5], "minecraft:sand"]]), "E_UNSUPPORTED_MECHANISM")
+  })
+
+  it("admits a dry slab but rejects its waterlogged state", () => {
+    const pos: Pos = [5, 65, 5]
+    const dry = loadWorld([[pos, "minecraft:stone_slab[type=top,waterlogged=false]"]])
+    expect(dry.isSideSolidFullSquare(pos, "up")).toBe(true)
+    expectCode(
+      () => loadWorld([[pos, "minecraft:stone_slab[type=top,waterlogged=true]"]]),
+      "E_UNSUPPORTED_MECHANISM",
+    )
+  })
+
+  it.each(["redstone_ore", "deepslate_redstone_ore"])("admits %s only while unlit", (id) => {
+    const pos: Pos = [5, 65, 5]
+    const unlit = `minecraft:${id}[lit=false]`
+    const world = loadWorld([[pos, unlit]])
+    expect(world.states.get(world.getState(pos)).name).toBe(unlit)
+    expectCode(() => loadWorld([[pos, `minecraft:${id}[lit=true]`]]), "E_UNSUPPORTED_MECHANISM")
+  })
+
+  it("supports a redstone torch on a vertical end rod but not a horizontal one", () => {
+    const torch: [Pos, string] = [[5, 65, 5], "minecraft:redstone_torch[lit=true]"]
+    const support: Pos = [5, 64, 5]
+    const vertical = loadWorld([[support, "minecraft:end_rod[facing=up]"], torch])
+    expect(vertical.isSideSolidFullSquare(support, "up")).toBe(false)
+    expect(vertical.sideCoversSmallSquare(support, "up")).toBe(true)
+    expectCode(
+      () => loadWorld([[support, "minecraft:end_rod[facing=east]"], torch]),
+      "E_INITIAL_STATE_INCOMPLETE",
+    )
   })
 })
 

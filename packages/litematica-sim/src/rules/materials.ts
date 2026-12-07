@@ -1,0 +1,170 @@
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
+
+import type { Dir } from "../wire"
+
+export const MaterialFlag = {
+  solidBlock: 1 << 0,
+  blockEntity: 1 << 1,
+  air: 1 << 2,
+  emitsPower: 1 << 3,
+  comparatorOutput: 1 << 4,
+  randomTicks: 1 << 5,
+  fallingBlock: 1 << 6,
+  waterlogged: 1 << 8,
+} as const
+
+export const MaterialField = {
+  flags: 0,
+  fullFaces: 1,
+  centerFaces: 2,
+  rigidFaces: 3,
+  pistonBehavior: 4,
+  hardness: 5,
+  instrument: 6,
+  collisionFullFaces: 7,
+  collisionCenterFaces: 8,
+  collisionRigidFaces: 9,
+} as const
+
+export type Material = readonly [
+  flags: number,
+  fullFaces: number,
+  centerFaces: number,
+  rigidFaces: number,
+  pistonBehavior: "NORMAL" | "DESTROY" | "BLOCK" | "IGNORE" | "PUSH_ONLY",
+  hardness: number,
+  instrument: string,
+  collisionFullFaces: number,
+  collisionCenterFaces: number,
+  collisionRigidFaces: number,
+]
+
+export interface MaterialBlock {
+  readonly properties: Readonly<Record<string, readonly string[]>>
+  readonly palette: readonly Material[]
+  readonly states: readonly number[]
+  readonly overrides: Readonly<Record<string, string>>
+}
+
+const source = readFileSync(new URL("./data/materials-1.20.1.json", import.meta.url), "utf8")
+const table = JSON.parse(source) as {
+  directions: Dir[]
+  blocks: Record<string, MaterialBlock>
+}
+
+// Keep the fingerprint independent of the checkout's line endings.
+export const materialHash = createHash("sha256")
+  .update(source.replaceAll("\r\n", "\n"))
+  .digest("hex")
+export const materialBlocks = table.blocks
+export const faceBit = Object.fromEntries(
+  table.directions.map((dir, i) => [dir, 1 << i]),
+) as Record<Dir, number>
+
+export const NON_STATIC_FLAGS =
+  MaterialFlag.blockEntity |
+  MaterialFlag.emitsPower |
+  MaterialFlag.comparatorOutput |
+  MaterialFlag.randomTicks |
+  MaterialFlag.fallingBlock
+
+const NON_STATIC_HOOKS = [
+  "getStateForNeighborUpdate",
+  "neighborUpdate",
+  "scheduledTick",
+  "onSyncedBlockEvent",
+  "onBlockAdded",
+  "onStateReplaced",
+  "prepare",
+]
+
+// These IDs only schedule a fluid tick when waterlogged; their dry states have no relevant hook.
+const DRY_STATIC_IDS = new Set(
+  [
+    "chain",
+    "light",
+    "candle",
+    "black_candle",
+    "blue_candle",
+    "brown_candle",
+    "cyan_candle",
+    "gray_candle",
+    "green_candle",
+    "light_blue_candle",
+    "light_gray_candle",
+    "lime_candle",
+    "magenta_candle",
+    "orange_candle",
+    "pink_candle",
+    "purple_candle",
+    "red_candle",
+    "white_candle",
+    "yellow_candle",
+    "acacia_slab",
+    "andesite_slab",
+    "bamboo_mosaic_slab",
+    "bamboo_slab",
+    "birch_slab",
+    "blackstone_slab",
+    "brick_slab",
+    "cherry_slab",
+    "cobbled_deepslate_slab",
+    "cobblestone_slab",
+    "crimson_slab",
+    "cut_red_sandstone_slab",
+    "cut_sandstone_slab",
+    "dark_oak_slab",
+    "dark_prismarine_slab",
+    "deepslate_brick_slab",
+    "deepslate_tile_slab",
+    "diorite_slab",
+    "end_stone_brick_slab",
+    "granite_slab",
+    "jungle_slab",
+    "mangrove_slab",
+    "mossy_cobblestone_slab",
+    "mossy_stone_brick_slab",
+    "mud_brick_slab",
+    "nether_brick_slab",
+    "oak_slab",
+    "oxidized_cut_copper_slab",
+    "petrified_oak_slab",
+    "polished_andesite_slab",
+    "polished_blackstone_brick_slab",
+    "polished_blackstone_slab",
+    "polished_deepslate_slab",
+    "polished_diorite_slab",
+    "polished_granite_slab",
+    "prismarine_brick_slab",
+    "prismarine_slab",
+    "purpur_slab",
+    "quartz_slab",
+    "red_nether_brick_slab",
+    "red_sandstone_slab",
+    "sandstone_slab",
+    "smooth_quartz_slab",
+    "smooth_red_sandstone_slab",
+    "smooth_sandstone_slab",
+    "smooth_stone_slab",
+    "spruce_slab",
+    "stone_brick_slab",
+    "stone_slab",
+    "warped_slab",
+    "waxed_cut_copper_slab",
+    "waxed_exposed_cut_copper_slab",
+    "waxed_oxidized_cut_copper_slab",
+    "waxed_weathered_cut_copper_slab",
+  ].map((id) => `minecraft:${id}`),
+)
+
+export const staticBlockIds = Object.keys(materialBlocks).filter((id) => {
+  const block = materialBlocks[id]!
+  return (
+    !NON_STATIC_HOOKS.some(
+      (hook) =>
+        Object.hasOwn(block.overrides, hook) &&
+        !(hook === "getStateForNeighborUpdate" && DRY_STATIC_IDS.has(id)),
+    ) && block.palette.some(([flags]) => !(flags & (NON_STATIC_FLAGS | MaterialFlag.waterlogged)))
+  )
+})

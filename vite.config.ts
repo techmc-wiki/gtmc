@@ -18,6 +18,7 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "pnpm-workspace.yaml",
       "apps/web/public/baidu_verify_codeva-7UTEVaz1Ds.html",
+      "packages/litematica-sim/src/rules/data/materials-1.20.1.json",
     ],
   },
   lint: {

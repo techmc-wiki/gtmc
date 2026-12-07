@@ -672,6 +672,29 @@ it("selects type 1 on an earlier ticker's update while the payload is still movi
   expect(blockEvent(world.step().events, 1)).toMatchObject({ key: { pos: BASE } })
 })
 
+it.each(["obsidian", "bedrock"])(
+  "does not extend into %s despite its raw NORMAL behavior",
+  (id) => {
+    const world = placedWorld(fixtures(PISTON, [[FRONT, `minecraft:${id}`]]))
+    world.entry({ id: "flip", ...action })
+    world.step()
+    expect(world.states.get(world.getState(BASE)).name).toBe(PISTON)
+    expect(world.states.get(world.getState(FRONT)).name).toBe(`minecraft:${id}`)
+  },
+)
+
+it("pushes but does not pull glazed terracotta with a sticky piston", () => {
+  const glazed = "minecraft:white_glazed_terracotta[facing=north]"
+  const world = placedWorld(fixtures(STICKY, [[FRONT, glazed]]))
+  world.entry({ id: "flip", ...action })
+  for (let i = 0; i < 3; i++) world.step()
+  expect(world.states.get(world.getState(FAR)).name).toBe(glazed)
+  world.entry({ id: "flip", ...action })
+  for (let i = 0; i < 3; i++) world.step()
+  expect(world.states.get(world.getState(FRONT)).name).toBe("minecraft:air")
+  expect(world.states.get(world.getState(FAR)).name).toBe(glazed)
+})
+
 it.each(["up", "down"] as const)(
   "supports a %s-facing retracting source at the center first and across the whole face at full progress",
   (facing) => {
@@ -761,6 +784,31 @@ it("uses the collision shape of an unshifted closed gate payload rather than its
   expect(world.sideCoversSmallSquare(BASE, "down")).toBe(true)
   expect(world.sideCoversSmallSquare(FRONT, "down")).toBe(false)
   expect(world.hasTopRim(BASE)).toBe(false)
+})
+
+it("uses the shorter collision shape of moving mud rather than its full standing faces", () => {
+  const mud = "minecraft:mud"
+  const world = placedWorld([
+    [BASE, MOVING],
+    [FRONT, mud],
+  ])
+  world.addPiston(BASE, {
+    pushed: world.states.parse(mud),
+    facing: "east",
+    extending: true,
+    source: false,
+  })
+  world.entry(null)
+  world.step()
+  expect(world.isSideSolidFullSquare(BASE, "west")).toBe(false)
+  expect(world.sideCoversSmallSquare(BASE, "west")).toBe(false)
+  expect(world.hasTopRim(BASE)).toBe(false)
+
+  world.step()
+  expect(world.isSideSolidFullSquare(FRONT, "up")).toBe(true)
+  expect(world.isSideSolidFullSquare(BASE, "up")).toBe(false)
+  expect(world.hasTopRim(BASE)).toBe(false)
+  expect(world.isSideSolidFullSquare(BASE, "down")).toBe(true)
 })
 
 it("finishes a replaced b36 without overwriting its replacement or running its ticker", () => {

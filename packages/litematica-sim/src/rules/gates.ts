@@ -1,6 +1,7 @@
 import type { Dir, Pos, Priority } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { FORCE_STATE, NOTIFY_ALL, NOTIFY_LISTENERS } from "../world/world"
+import { MaterialField, MaterialFlag } from "./materials"
 import {
   emittedPower,
   emitsPower,
@@ -13,7 +14,6 @@ import {
   AIR,
   type BlockBehavior,
   type BlockTypeDef,
-  type Material,
   type RuleWorld,
   type StateId,
 } from "./registry"
@@ -24,16 +24,6 @@ const VERY_HIGH: Priority = -2
 const HIGH: Priority = -1
 const NORMAL: Priority = 0
 
-/** Torches, wire and the thin collision plates of repeaters and comparators break under pistons. */
-export const THIN: Material = {
-  isAir: false,
-  fullSquare: false,
-  solidBlock: false,
-  instrument: "harp",
-  pistonBehavior: "destroy",
-}
-const HORIZONTAL_FACING = ["north", "south", "west", "east"]
-const BOOL = ["true", "false"]
 const CLOCKWISE: Record<string, Dir> = {
   north: "east",
   east: "south",
@@ -116,7 +106,6 @@ interface GateParts {
 /** Shared `AbstractRedstoneGateBlock` callbacks. */
 function gateBehavior(parts: GateParts): BlockBehavior {
   return {
-    emitsPower: () => true,
     weakPower: (w, pos, state, dir) =>
       is(w, state, "powered") && facingOf(w, state) === dir ? parts.outputLevel(w, pos) : 0,
     strongPower: (w, pos, state, dir) =>
@@ -203,7 +192,10 @@ function comparatorInput(w: RuleWorld, pos: Pos, state: StateId): number {
   const behindState = w.getState(behind)
   const output = w.states.typeOf(behindState).behavior.comparatorOutput
   if (output) return output(w, behind, behindState)
-  if (power < 15 && w.states.typeOf(behindState).material.solidBlock) {
+  if (
+    power < 15 &&
+    w.states.get(behindState).material[MaterialField.flags] & MaterialFlag.solidBlock
+  ) {
     const further = offset(behind, dir)
     const furtherState = w.getState(further)
     const furtherOutput = w.states.typeOf(furtherState).behavior.comparatorOutput
@@ -285,7 +277,6 @@ function observerNotify(w: RuleWorld, pos: Pos, state: StateId) {
 const observerBehavior: BlockBehavior = {
   checkCold: (w, _pos, state) =>
     is(w, state, "powered") ? "powered observer has an unknown pending tick" : null,
-  emitsPower: () => true,
   weakPower: (w, _pos, state, dir) =>
     is(w, state, "powered") && facingOf(w, state) === dir ? 15 : 0,
   strongPower: (w, _pos, state, dir) =>
@@ -355,7 +346,6 @@ function torchBehavior(shape: TorchShape): BlockBehavior {
         ? null
         : "torch state does not match its input"
     },
-    emitsPower: () => true,
     weakPower: (w, _pos, state, dir) => weak(w, state, dir),
     strongPower: (w, _pos, state, dir) => (dir === "down" ? weak(w, state, dir) : 0),
     onBlockAdded: (w, pos, state) => notifyAround(w, pos, state),
@@ -412,38 +402,23 @@ const wallTorch: TorchShape = {
 export const gates: BlockTypeDef[] = [
   {
     id: REPEATER,
-    properties: {
-      facing: HORIZONTAL_FACING,
-      delay: ["1", "2", "3", "4"],
-      locked: BOOL,
-      powered: BOOL,
-    },
-    material: THIN,
     behavior: repeaterBehavior,
   },
   {
     id: COMPARATOR,
-    properties: { facing: HORIZONTAL_FACING, mode: ["compare", "subtract"], powered: BOOL },
-    material: THIN,
     behavior: comparatorBehavior,
     blockEntity: "comparator",
   },
   {
     id: OBSERVER,
-    properties: { facing: [...HORIZONTAL_FACING, "up", "down"], powered: BOOL },
-    material: { isAir: false, fullSquare: true, solidBlock: false, instrument: "basedrum" },
     behavior: observerBehavior,
   },
   {
     id: "minecraft:redstone_torch",
-    properties: { lit: BOOL },
-    material: THIN,
     behavior: torchBehavior(floorTorch),
   },
   {
     id: "minecraft:redstone_wall_torch",
-    properties: { facing: HORIZONTAL_FACING, lit: BOOL },
-    material: THIN,
     behavior: torchBehavior(wallTorch),
   },
 ]

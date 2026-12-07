@@ -1,14 +1,9 @@
 import { SimError } from "../errors"
 import { AIR, type StateId } from "../rules"
+import { MaterialField, MaterialFlag, NON_STATIC_FLAGS } from "../rules/materials"
 import type { Pos } from "../wire"
 import { type SimContext, World } from "../world/world"
 import type { Blueprint, PaletteEntry } from "./litematic"
-
-const AIR_IDS: Record<string, true> = {
-  "minecraft:air": true,
-  "minecraft:cave_air": true,
-  "minecraft:void_air": true,
-}
 
 /**
  * Builds the cold world for the default root: only cells inside the simulation domain are
@@ -97,7 +92,6 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
 }
 
 function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string): StateId {
-  if (AIR_IDS[entry.name]) return AIR
   const type = ctx.ruleset.type(entry.name)
   if (!type) {
     throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, {
@@ -120,5 +114,17 @@ function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string
       nbtPath,
     })
   }
-  return ctx.states.intern(type, entry.properties)
+  const state = ctx.states.intern(type, entry.properties)
+  const flags = ctx.states.get(state).material[MaterialField.flags]
+  if (flags & MaterialFlag.waterlogged || (type.automatic && flags & NON_STATIC_FLAGS)) {
+    throw new SimError(
+      "E_UNSUPPORTED_MECHANISM",
+      `unsupported state ${ctx.states.get(state).name}`,
+      {
+        pos,
+        nbtPath,
+      },
+    )
+  }
+  return flags & MaterialFlag.air ? AIR : state
 }

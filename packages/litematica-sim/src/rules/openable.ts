@@ -1,5 +1,5 @@
 import type { Dir, DoorHalf, Pos } from "../wire"
-import { offset, OPPOSITE } from "../world/geometry"
+import { offset } from "../world/geometry"
 import { NOTIFY_LISTENERS } from "../world/world"
 import { isReceivingPower } from "./redstone"
 import {
@@ -12,9 +12,6 @@ import {
 
 /** `Block.NOTIFY_LISTENERS | Block.REDRAW_ON_MAIN_THREAD`, used by hand-opened doors and gates. */
 const HAND_FLAGS = 10
-const HORIZONTAL_FACING = ["north", "south", "west", "east"]
-const BOOL = ["true", "false"]
-
 const WOODS = [
   "oak",
   "spruce",
@@ -102,33 +99,14 @@ function doorBehavior(openByHand: boolean): BlockBehavior {
   }
 }
 
-const DOOR_PROPERTIES = {
-  facing: HORIZONTAL_FACING,
-  half: ["upper", "lower"],
-  hinge: ["left", "right"],
-  open: BOOL,
-  powered: BOOL,
-}
-const doorMaterial = (instrument: string) => ({
-  isAir: false,
-  fullSquare: false,
-  solidBlock: false,
-  instrument,
-  pistonBehavior: "destroy" as const,
-})
-
 export const doors: BlockTypeDef[] = [
   ...WOODS.map((wood): BlockTypeDef => ({
     id: `minecraft:${wood}_door`,
-    properties: DOOR_PROPERTIES,
-    material: doorMaterial("bass"),
     behavior: doorBehavior(true),
     action: "door",
   })),
   {
     id: "minecraft:iron_door",
-    properties: DOOR_PROPERTIES,
-    material: doorMaterial("harp"),
     behavior: doorBehavior(false),
     action: "door",
   },
@@ -140,12 +118,6 @@ export const doors: BlockTypeDef[] = [
  */
 const fenceGateBehavior: BlockBehavior = {
   checkAction: () => null,
-  sideShape: (w, _pos, state, face) => (face === "up" && !is(w, state, "open") ? "center" : "none"),
-  collisionSideShape(w, _pos, state, face) {
-    if (is(w, state, "open")) return "none"
-    const facing = w.states.prop(state, "facing") as Dir
-    return face !== facing && face !== OPPOSITE[facing] ? "center" : "none"
-  },
   onUse(w, pos, state) {
     let next: StateId
     if (is(w, state, "open")) next = w.states.with(state, "open", "false")
@@ -181,8 +153,6 @@ const fenceGateBehavior: BlockBehavior = {
 
 export const fenceGates: BlockTypeDef[] = WOODS.map((wood) => ({
   id: `minecraft:${wood}_fence_gate`,
-  properties: { facing: HORIZONTAL_FACING, open: BOOL, powered: BOOL, in_wall: BOOL },
-  material: { isAir: false, fullSquare: false, solidBlock: false, instrument: "bass" },
   behavior: fenceGateBehavior,
   action: "fence_gate",
 }))

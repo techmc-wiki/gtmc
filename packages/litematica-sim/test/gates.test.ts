@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test"
 
 import type { Publication } from "../src/index"
-import type { Pos, TraceEvent } from "../src/wire"
+import { createRuleset, StateTable } from "../src/rules"
+import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
+import { World } from "../src/world/world"
 import { branchFor, compileWith, expectCode, runs, steps, trackOf } from "./helpers"
 
 const STONE = "minecraft:stone"
@@ -11,6 +13,7 @@ const repeater = (powered: boolean) =>
   `minecraft:repeater[delay=2,facing=west,locked=false,powered=${powered}]`
 const comparator = (powered: boolean) =>
   `minecraft:comparator[facing=west,mode=compare,powered=${powered}]`
+const observer = (facing: string) => `minecraft:observer[facing=${facing},powered=false]`
 const toggle = { on: { flip: { to: "on" } } }
 
 const executions = (frame: TraceEvent[]) =>
@@ -213,5 +216,87 @@ describe("torch burnout (TT-04)", () => {
     const tracks = cycles(35)
     expect(tracks.every((t) => burnouts(t).length === 0)).toBe(true)
     expect(tracks[14]!.durationGt).toBe(2)
+  })
+})
+
+describe("face-to-face observers with a pending tick (engine reference)", () => {
+  const A: Pos = [5, 65, 5]
+  const B: Pos = [6, 65, 5]
+  const ruleset = createRuleset()
+  const ctx = {
+    ruleset,
+    states: new StateTable(ruleset),
+    bounds: { min: [4, 65, 5] as Pos, max: [7, 65, 5] as Pos },
+    placementOffset: [0, 0, 0] as Pos,
+  }
+  // A watches B and B watches A; only A has a tick, due on the first step.
+  const world = World.restore(ctx, {
+    domainTag: "litematica-state-v1",
+    canonicalizationVersion: 1,
+    clockProfile: "relative-v1",
+    ruleset: ruleset.fingerprint,
+    bounds: ctx.bounds,
+    placementOffset: [0, 0, 0],
+    gameTime: 0,
+    cells: [
+      [A, observer("east"), null],
+      [B, observer("west"), null],
+    ],
+    blockTicks: [[A, "minecraft:observer", 1, 0, 0]],
+    nextSubTickOrder: 1,
+    blockEvents: [],
+    tickerActive: [],
+    tickerPending: [],
+    burnout: [],
+  })
+  const powered = (p: Pos) => ctx.states.prop(world.getState(p), "powered") === "true"
+  const ticks: string[] = []
+  const pattern: string[] = []
+  const records: string[] = []
+  for (let t = 1; t <= 13; t++) {
+    const frame = world.step()
+    ticks.push(executions(frame.events).join(" "))
+    pattern.push(`${+powered(A)}${+powered(B)}`)
+    records.push(canonicalJson(world.record()))
+  }
+
+  it("runs as a six-tick clock in which each observer pulses for two ticks", () => {
+    expect(pattern).toEqual([
+      "10",
+      "10",
+      "01",
+      "01",
+      "00",
+      "00",
+      "10",
+      "10",
+      "01",
+      "01",
+      "00",
+      "00",
+      "10",
+    ])
+    // B's tick is registered by A's write, before A schedules its own turn-off.
+    expect(ticks).toEqual([
+      "5,65,5",
+      "",
+      "6,65,5 5,65,5",
+      "",
+      "6,65,5",
+      "",
+      "5,65,5",
+      "",
+      "6,65,5 5,65,5",
+      "",
+      "6,65,5",
+      "",
+      "5,65,5",
+    ])
+  })
+
+  it("returns to a byte-identical state every six ticks", () => {
+    expect(records[6]).toBe(records[0])
+    expect(records[12]).toBe(records[0])
+    expect(new Set(records.slice(0, 6)).size).toBe(6)
   })
 })

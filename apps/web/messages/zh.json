@@ -665,6 +665,7 @@
     "rightClick": "右键单击",
     "scroll": "滚动滚轮",
     "webgpuUnavailable": "此浏览器无法显示动画场景，以下为场景步骤。",
+    "deviceLost": "图形设备已丢失，以下为场景步骤。",
     "loadFailed": "Ponder 场景加载失败"
   }
 }

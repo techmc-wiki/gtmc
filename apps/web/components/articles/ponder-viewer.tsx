@@ -14,6 +14,7 @@ import { useLocale, useTranslations } from "next-intl"
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -42,6 +43,10 @@ type LoadedScene = {
 
 type LoadMode = "loading" | "ready" | "unsupported" | "failed"
 
+type TranscriptResult =
+  | { ok: true; transcripts: SceneTranscript[] }
+  | { ok: false; message: string }
+
 const EMPTY_SUBSCRIBE = () => () => {}
 const NULL_SNAPSHOT = () => null
 
@@ -51,11 +56,12 @@ function formatTime(ticks: number): string {
   return `${minutes}:${String(seconds % 60).padStart(2, "0")}`
 }
 
-function firstTranscript(scene: LoadedScene, locale: string): SceneTranscript {
-  const [storyBoard] = scene.storyBoards
-  const [template] = scene.templates
-  if (!storyBoard || !template) return { title: "", steps: [] }
-  return collectTranscript(createScene(storyBoard, template, scene.resources), locale)
+function collectTranscripts(scene: LoadedScene, locale: string): SceneTranscript[] {
+  return scene.storyBoards.map((storyBoard, index) => {
+    const template = scene.templates[index]
+    if (!template) return { title: "", steps: [] }
+    return collectTranscript(createScene(storyBoard, template, scene.resources), locale)
+  })
 }
 
 export default function PonderViewer({ src }: PonderViewerProps) {
@@ -65,12 +71,28 @@ export default function PonderViewer({ src }: PonderViewerProps) {
   usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
   const snapshot = usePlayerSnapshot(scene.player)
   const actions = usePlayerActions(scene.player, snapshot)
+  const collectTranscripts = scene.collectTranscripts
+  const deviceLost = snapshot?.status === "device-lost"
+  const lostTranscripts = useMemo(
+    () => (deviceLost ? collectTranscripts() : null),
+    [deviceLost, collectTranscripts],
+  )
 
   if (scene.mode === "failed") {
     return <PonderFailure message={scene.loadError} label={t("loadFailed")} />
   }
-  if (scene.mode === "unsupported") {
-    return <PonderTranscript transcript={scene.transcript} notice={t("webgpuUnavailable")} />
+  if (lostTranscripts && !lostTranscripts.ok) {
+    return <PonderFailure message={lostTranscripts.message} label={t("loadFailed")} />
+  }
+  if (scene.mode === "unsupported" || deviceLost) {
+    return (
+      <PonderTranscript
+        transcripts={
+          scene.transcripts ?? (lostTranscripts?.ok ? lostTranscripts.transcripts : null)
+        }
+        notice={t(scene.mode === "unsupported" ? "webgpuUnavailable" : "deviceLost")}
+      />
+    )
   }
 
   return (
@@ -95,8 +117,30 @@ function usePonderSceneLoad(src: string, locale: string) {
 
   const [mode, setMode] = useState<LoadMode>("loading")
   const [loadError, setLoadError] = useState("")
-  const [transcript, setTranscript] = useState<SceneTranscript | null>(null)
+  const [transcripts, setTranscripts] = useState<SceneTranscript[] | null>(null)
   const [player, setPlayer] = useState<PonderPlayer | null>(null)
+  const loadedSceneRef = useRef<LoadedScene | null>(null)
+
+  const collectLoadedTranscripts = useCallback((): TranscriptResult => {
+    const loadedScene = loadedSceneRef.current
+    if (!loadedScene) return { ok: false, message: "The scene is not loaded" }
+    try {
+      return { ok: true, transcripts: collectTranscripts(loadedScene, locale) }
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  }, [locale])
+
+  const showTranscript = useCallback(() => {
+    const result = collectLoadedTranscripts()
+    if (!result.ok) {
+      setLoadError(result.message)
+      setMode("failed")
+      return
+    }
+    setTranscripts(result.transcripts)
+    setMode("unsupported")
+  }, [collectLoadedTranscripts])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -110,26 +154,16 @@ function usePonderSceneLoad(src: string, locale: string) {
       setMode("failed")
     }
 
-    const fallBackToTranscript = (scene: LoadedScene) => {
-      try {
-        const next = firstTranscript(scene, locale)
-        if (cancelled) return
-        setTranscript(next)
-        setMode("unsupported")
-      } catch (error) {
-        fail(error instanceof Error ? error.message : String(error))
-      }
-    }
-
     void (async () => {
       try {
         const loaded = await loadPonderResources()
         const sceneModule = await loadPonderModule(src, loaded.resources)
         if (cancelled) return
         const loadedScene: LoadedScene = { ...sceneModule, resources: loaded.resources }
+        loadedSceneRef.current = loadedScene
 
         if (typeof navigator === "undefined" || !navigator.gpu) {
-          fallBackToTranscript(loadedScene)
+          showTranscript()
           return
         }
 
@@ -137,7 +171,7 @@ function usePonderSceneLoad(src: string, locale: string) {
         try {
           gpu = await getSharedGpu()
         } catch {
-          fallBackToTranscript(loadedScene)
+          showTranscript()
           return
         }
         if (cancelled) return
@@ -165,14 +199,24 @@ function usePonderSceneLoad(src: string, locale: string) {
 
     return () => {
       cancelled = true
+      loadedSceneRef.current = null
       const disposed = created
       created = null
       disposed?.dispose()
       setPlayer((current) => (current === disposed ? null : current))
     }
-  }, [src, locale])
+  }, [src, locale, showTranscript])
 
-  return { containerRef, canvasRef, autoPlayedRef, mode, loadError, transcript, player }
+  return {
+    containerRef,
+    canvasRef,
+    autoPlayedRef,
+    mode,
+    loadError,
+    transcripts,
+    collectTranscripts: collectLoadedTranscripts,
+    player,
+  }
 }
 
 function usePonderVisibility(
@@ -257,28 +301,28 @@ function PonderFailure({ message, label }: { message: string; label: string }) {
 }
 
 function PonderTranscript({
-  transcript,
+  transcripts,
   notice,
 }: {
-  transcript: SceneTranscript | null
+  transcripts: SceneTranscript[] | null
   notice: string
 }) {
   return (
     <figure className="border-tech-line my-8 w-full border">
       <div className="px-4 py-6">
         <p className="text-tech-main/70 text-sm">{notice}</p>
-        {transcript ? (
-          <>
+        {transcripts?.map((transcript) => (
+          <div key={transcript.title}>
             <h3 className="display-title text-tech-main-dark mt-4 text-lg tracking-tight">
               {transcript.title}
             </h3>
             <ol className="text-tech-main mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
-              {transcript.steps.map((step, index) => (
-                <li key={`${index}-${step}`}>{step}</li>
+              {transcript.steps.map((step) => (
+                <li key={step}>{step}</li>
               ))}
             </ol>
-          </>
-        ) : null}
+          </div>
+        ))}
       </div>
     </figure>
   )

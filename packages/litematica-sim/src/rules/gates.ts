@@ -24,11 +24,13 @@ const VERY_HIGH: Priority = -2
 const HIGH: Priority = -1
 const NORMAL: Priority = 0
 
+/** Torches, wire and the thin collision plates of repeaters and comparators break under pistons. */
 export const THIN: Material = {
   isAir: false,
   fullSquare: false,
   solidBlock: false,
   instrument: "harp",
+  pistonBehavior: "destroy",
 }
 const HORIZONTAL_FACING = ["north", "south", "west", "east"]
 const BOOL = ["true", "false"]
@@ -56,12 +58,6 @@ const isGate = (w: RuleWorld, state: StateId) => {
   const id = typeId(w, state)
   return id === REPEATER || id === COMPARATOR
 }
-
-/**
- * `Block#hasTopRim`. Every supported material with a full top face also has a rigid rim, and
- * the virtual floor has both, so the full-square query answers it.
- */
-const hasTopRim = (w: RuleWorld, pos: Pos) => w.isSideSolidFullSquare(pos, "up")
 
 /** `AbstractRedstoneGateBlock#getPower`: rear input, topped up by a wire's own level. */
 function rearPower(w: RuleWorld, pos: Pos, state: StateId): number {
@@ -126,7 +122,7 @@ function gateBehavior(parts: GateParts): BlockBehavior {
     strongPower: (w, pos, state, dir) =>
       is(w, state, "powered") && facingOf(w, state) === dir ? parts.outputLevel(w, pos) : 0,
     neighborUpdate(w, pos, state) {
-      if (hasTopRim(w, offset(pos, "down"))) {
+      if (w.hasTopRim(offset(pos, "down"))) {
         parts.updatePowered(w, pos, state)
         return
       }
@@ -168,7 +164,7 @@ const repeaterBehavior: BlockBehavior = {
     },
   }),
   checkCold(w, pos, state) {
-    if (!hasTopRim(w, offset(pos, "down"))) return "repeater has no support"
+    if (!w.hasTopRim(offset(pos, "down"))) return "repeater has no support"
     const locked = repeaterLocked(w, pos, state)
     if (is(w, state, "locked") !== locked) return "repeater lock does not match its side inputs"
     if (!locked && is(w, state, "powered") !== repeaterHasPower(w, pos, state)) {
@@ -250,7 +246,7 @@ const comparatorBehavior: BlockBehavior = {
     },
   }),
   checkCold(w, pos, state) {
-    if (!hasTopRim(w, offset(pos, "down"))) return "comparator has no support"
+    if (!w.hasTopRim(offset(pos, "down"))) return "comparator has no support"
     if (w.getComparatorOutput(pos) !== comparatorSignal(w, pos, state)) {
       return "comparator OutputSignal does not match its inputs"
     }
@@ -392,10 +388,10 @@ function torchBehavior(shape: TorchShape): BlockBehavior {
   }
 }
 
-/** `TorchBlock#canPlaceAt` asks for a small center square on top; full faces always have one. */
+/** `TorchBlock#canPlaceAt`: only the small center square on top must be covered. */
 const floorTorch: TorchShape = {
   input: (_w, pos) => [offset(pos, "down"), "down"],
-  canStay: (w, pos) => w.isSideSolidFullSquare(offset(pos, "down"), "up"),
+  canStay: (w, pos) => w.sideCoversSmallSquare(offset(pos, "down"), "up"),
   unpowered: () => "up",
   supportSide: () => "down",
 }

@@ -1,5 +1,5 @@
 import type { Dir, DoorHalf, Pos } from "../wire"
-import { offset } from "../world/geometry"
+import { offset, OPPOSITE } from "../world/geometry"
 import { NOTIFY_LISTENERS } from "../world/world"
 import { isReceivingPower } from "./redstone"
 import {
@@ -114,6 +114,7 @@ const doorMaterial = (instrument: string) => ({
   fullSquare: false,
   solidBlock: false,
   instrument,
+  pistonBehavior: "destroy" as const,
 })
 
 export const doors: BlockTypeDef[] = [
@@ -139,6 +140,12 @@ export const doors: BlockTypeDef[] = [
  */
 const fenceGateBehavior: BlockBehavior = {
   checkAction: () => null,
+  sideShape: (w, _pos, state, face) => (face === "up" && !is(w, state, "open") ? "center" : "none"),
+  collisionSideShape(w, _pos, state, face) {
+    if (is(w, state, "open")) return "none"
+    const facing = w.states.prop(state, "facing") as Dir
+    return face !== facing && face !== OPPOSITE[facing] ? "center" : "none"
+  },
   onUse(w, pos, state) {
     let next: StateId
     if (is(w, state, "open")) next = w.states.with(state, "open", "false")

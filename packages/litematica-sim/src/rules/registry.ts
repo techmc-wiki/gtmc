@@ -6,18 +6,62 @@ import { type ActionType, canonicalJson, type Dir, type Pos, type Priority } fro
 export type StateId = number
 export const AIR: StateId = 0
 
+/** World height of the 1.20.1 overworld: `getBottomY()` and `getTopY()`. */
+export const WORLD_MIN_Y = -64
+export const WORLD_TOP_Y = 320
+
+/** `PistonBehavior`. */
+export type PistonBehavior = "normal" | "destroy" | "block" | "push_only"
+
+/**
+ * How much of one face `getSidesShape` covers: the whole square (`isSideSolidFullSquare`),
+ * only the small center square (`sideCoversSmallSquare`), or neither.
+ */
+export type FaceShape = "full" | "center" | "none"
+
 /** Static material predicates. Each is a distinct vanilla query; do not merge them. */
 export interface Material {
   readonly isAir: boolean
-  /** `isSideSolidFullSquare` on every face (full-cube collision). */
+  /** `isSideSolidFullSquare` on every face (full-cube collision); `sideShape` overrides it. */
   readonly fullSquare: boolean
   /** `isSolidBlock`: conducts redstone. */
   readonly solidBlock: boolean
   /** `AbstractBlockState#getInstrument`, read by note blocks above or below. */
   readonly instrument: string
+  /** Absent means vanilla's `Settings` default, `NORMAL`. */
+  readonly pistonBehavior?: PistonBehavior
 }
 
 export type UseResult = "CONSUME" | "PASS"
+
+/** `PistonBlockEntity` fields; progress is in half blocks, so 0, 1, 2 stand for 0, 0.5, 1. */
+export interface PistonMotion {
+  readonly pushed: StateId
+  readonly facing: Dir
+  readonly extending: boolean
+  readonly source: boolean
+  progress: 0 | 1 | 2
+  lastProgress: 0 | 1 | 2
+  /** Absolute game time of the last ticker run; `null` before the first one. */
+  savedWorldTime: number | null
+}
+
+/** The face shape of `state` as if it stood at `pos`. */
+export function faceShape(
+  w: RuleWorld,
+  pos: Pos,
+  state: StateId,
+  face: Dir,
+  collision = false,
+): FaceShape {
+  const type = w.states.typeOf(state)
+  const behavior = type.behavior
+  return (
+    (collision ? behavior.collisionSideShape?.(w, pos, state, face) : undefined) ??
+    behavior.sideShape?.(w, pos, state, face) ??
+    (type.material.fullSquare ? "full" : "none")
+  )
+}
 
 /**
  * The world surface a rule may touch. Rules never reach the containers directly, so every
@@ -27,6 +71,13 @@ export interface RuleWorld {
   readonly states: StateTable
   getState(pos: Pos): StateId
   isSideSolidFullSquare(pos: Pos, face: Dir): boolean
+  sideCoversSmallSquare(pos: Pos, face: Dir): boolean
+  /** `Block#hasTopRim`: rigid coverage of the perimeter of the top face. */
+  hasTopRim(pos: Pos): boolean
+  /** `World#getTime`, local to the track. */
+  getTime(): number
+  /** `ServerWorld#isInBlockTick`: true while scheduled ticks and block events run. */
+  isInBlockTick(): boolean
   setBlockState(pos: Pos, state: StateId, flags: number, maxUpdateDepth?: number): boolean
   breakBlock(pos: Pos, maxUpdateDepth: number): boolean
   removeBlock(pos: Pos, moved: boolean): boolean
@@ -42,6 +93,8 @@ export interface RuleWorld {
     flags: number,
     maxUpdateDepth: number,
   ): void
+  /** `AbstractBlockState#updateNeighbors(world, pos, flags, depth)`: the six queued PP of `state`. */
+  updateShapes(pos: Pos, state: StateId, flags: number, maxUpdateDepth: number): void
   scheduleBlockTick(pos: Pos, type: BlockType, delay: number, priority?: Priority): void
   isQueued(pos: Pos, type: BlockType): boolean
   isTicking(pos: Pos, type: BlockType): boolean
@@ -53,6 +106,15 @@ export interface RuleWorld {
   pruneBurnouts(): void
   isBurnedOut(pos: Pos, addNew: boolean): boolean
   logBurnout(pos: Pos): void
+  /** The live `PistonBlockEntity` at `pos`, or `null`. */
+  getPiston(pos: Pos): Readonly<PistonMotion> | null
+  /** `World#addBlockEntity` of a new piston block entity; `pos` must hold a moving piston. */
+  addPiston(
+    pos: Pos,
+    motion: Pick<PistonMotion, "pushed" | "facing" | "extending" | "source">,
+  ): void
+  /** `PistonBlockEntity#finish` on the live block entity at `pos`, if any. */
+  finishPiston(pos: Pos): void
 }
 
 /** Vanilla callbacks. Absent members take the `AbstractBlock` default (no effect, state kept). */
@@ -89,6 +151,10 @@ export interface BlockBehavior {
   onStateReplaced?(w: RuleWorld, pos: Pos, state: StateId, newState: StateId, moved: boolean): void
   onBlockAdded?(w: RuleWorld, pos: Pos, state: StateId, oldState: StateId, moved: boolean): void
   prepare?(w: RuleWorld, pos: Pos, state: StateId, flags: number, maxUpdateDepth: number): void
+  /** Coverage of one face for blocks whose shape depends on state or block entity data. */
+  sideShape?(w: RuleWorld, pos: Pos, state: StateId, face: Dir): FaceShape
+  /** `getCollisionShape` face coverage, when it differs from `getSidesShape`. */
+  collisionSideShape?(w: RuleWorld, pos: Pos, state: StateId, face: Dir): FaceShape
   /** `emitsRedstonePower`. */
   emitsPower?(w: RuleWorld, state: StateId): boolean
   /** `getWeakRedstonePower`; `direction` points from the receiver toward this block. */
@@ -220,7 +286,7 @@ export class Ruleset {
     const profile = {
       revision,
       minecraft: "1.20.1",
-      world: { minY: -64, maxY: 320, xz: 30_000_000 },
+      world: { minY: WORLD_MIN_Y, maxY: WORLD_TOP_Y, xz: 30_000_000 },
       blocks: [...this.types.values()].map((t) => [t.id, t.properties, t.material, t.action]),
     }
     this.fingerprint = `r1-${createHash("sha256").update(canonicalJson(profile)).digest("hex").slice(0, 16)}`

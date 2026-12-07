@@ -15,6 +15,7 @@ const NON_SOLID: Material = {
   fullSquare: false,
   solidBlock: false,
   instrument: "harp",
+  pistonBehavior: "destroy",
 }
 const wallMountedProperties = {
   face: ["floor", "wall", "ceiling"],

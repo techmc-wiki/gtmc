@@ -1,13 +1,14 @@
 import { gates } from "./gates"
 import { noteBlock } from "./note-block"
 import { doors, fenceGates } from "./openable"
+import { pistons } from "./piston"
 import { redstoneWire } from "./redstone-wire"
 import { type BlockTypeDef, Ruleset } from "./registry"
 import { redstoneBlock, redstoneLamp } from "./simple"
 import { buttons, lever } from "./wall-mounted"
 
 /** Bump whenever any behavior changes, so caches and fingerprints see new rules. */
-const RULES_REVISION = 4
+const RULES_REVISION = 6
 
 const COLORS = [
   "white",
@@ -60,6 +61,7 @@ export function createRuleset(): Ruleset {
       ...fenceGates,
       ...gates,
       redstoneWire,
+      ...pistons,
     ],
     RULES_REVISION,
   )

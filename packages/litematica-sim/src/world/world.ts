@@ -2,6 +2,9 @@ import { SimError } from "../errors"
 import {
   AIR,
   type BlockType,
+  type FaceShape,
+  faceShape,
+  type PistonMotion,
   type Ruleset,
   type RuleWorld,
   type StateId,
@@ -21,6 +24,8 @@ import {
   type LocalOrigin,
   type NcCallSite,
   type Pos,
+  type PistonRender,
+  type Pp,
   type Priority,
   type Scheduled,
   type TraceEvent,
@@ -33,6 +38,7 @@ import { ScheduledQueue, type ScheduledTick } from "./scheduler"
 export const NOTIFY_NEIGHBORS = 1
 export const NOTIFY_LISTENERS = 2
 export const NOTIFY_ALL = 3
+export const NO_REDRAW = 4
 export const FORCE_STATE = 16
 export const SKIP_DROPS = 32
 export const MOVED = 64
@@ -111,7 +117,29 @@ type Entry = EntryMeta &
   )
 
 /** Behavior data a cell carries beyond its block state. */
-export type CellData = null | ["comparator", number]
+export type CellData = null | ["comparator", number] | ["piston", PistonRecord]
+
+/** A piston block entity in a checkpoint; `savedWorldTime` is relative to the sampling tick. */
+export interface PistonRecord {
+  pushed: string
+  facing: Dir
+  extending: boolean
+  source: boolean
+  progress: 0 | 0.5 | 1
+  lastProgress: 0 | 0.5 | 1
+  savedWorldTime: number | null
+}
+
+/** `WorldChunk.WrappedBlockEntityTickInvoker`; `motion` is `null` once unbound (the empty invoker). */
+interface TickerSlot {
+  readonly cell: number
+  list: "active" | "pending"
+  motion: PistonMotion | null
+  origin: LocalOrigin
+}
+
+const MOVING_PISTON = "minecraft:moving_piston"
+const PISTON_PROGRESS = [0, 0.5, 1] as const
 
 /** Canonical state record (§9 of the engine spec); the single source for hashing and restore. */
 export interface CheckpointRecord {
@@ -153,13 +181,23 @@ export class World implements RuleWorld {
     current: null as { entry: Entry; dir: Dir | null } | null,
   }
   private readonly rec = new Recorder()
-  private readonly touched = new Map<number, StateId>()
+  private readonly touched = new Map<number, string>()
   private effects: Effect[] = []
   private work = 0
   /** Comparator `OutputSignal`, kept while the cell stays a comparator; absent reads as 0. */
   private readonly outputs = new Map<number, number>()
   /** `RedstoneTorchBlock.BURNOUT_MAP` for this world, oldest first. */
   private burnouts: { pos: Pos; time: number }[] = []
+  /** Live `PistonBlockEntity`s by cell; a removed one leaves the map. */
+  private readonly pistons = new Map<number, PistonMotion>()
+  /** `World#blockEntityTickers` and `pendingBlockEntityTickers`, plus the chunk's slot map. */
+  private readonly tickers = {
+    active: [] as TickerSlot[],
+    pending: [] as TickerSlot[],
+    byCell: new Map<number, TickerSlot>(),
+    iterating: false,
+  }
+  private inBlockTick = false
 
   constructor(readonly ctx: SimContext) {
     this.states = ctx.states
@@ -207,8 +245,32 @@ export class World implements RuleWorld {
   }
 
   isSideSolidFullSquare(p: Pos, face: Dir): boolean {
-    if (this.isFloor(p)) return face === "up"
-    return this.states.typeOf(this.getState(p)).material.fullSquare
+    return this.sideShape(p, face) === "full"
+  }
+
+  sideCoversSmallSquare(p: Pos, face: Dir): boolean {
+    return this.sideShape(p, face) !== "none"
+  }
+
+  hasTopRim(p: Pos): boolean {
+    return this.sideShape(p, "up") === "full"
+  }
+
+  private sideShape(p: Pos, face: Dir): FaceShape {
+    if (this.isFloor(p)) return face === "up" ? "full" : "none"
+    return faceShape(this, p, this.getState(p), face)
+  }
+
+  getTime(): number {
+    return this.gameTime
+  }
+
+  isInBlockTick(): boolean {
+    return this.inBlockTick
+  }
+
+  getPiston(p: Pos): Readonly<PistonMotion> | null {
+    return this.pistons.get(this.cellOf(p)) ?? null
   }
 
   /** Cold import only: places a state without any lifecycle, notification or record. */
@@ -243,10 +305,11 @@ export class World implements RuleWorld {
     }
     const old = this.grid[cell]!
     if (old === state) return false
-    if (!this.touched.has(cell)) this.touched.set(cell, old)
+    const before = this.displayAt(cell)
+    this.touch(cell, before)
     this.grid[cell] = state
     this.rec.emit(
-      { kind: "world.write", before: this.cell(old), after: this.cell(state), flags },
+      { kind: "world.write", before, after: this.displayAt(cell), flags },
       { targetPos: p },
     )
 
@@ -270,7 +333,7 @@ export class World implements RuleWorld {
       }
       const f = flags & ~(NOTIFY_NEIGHBORS | SKIP_DROPS)
       oldType.behavior.prepare?.(this, p, old, f, maxUpdateDepth - 1)
-      this.ppQueued(p, state, f, maxUpdateDepth - 1)
+      this.updateShapes(p, state, f, maxUpdateDepth - 1)
       newType.behavior.prepare?.(this, p, state, f, maxUpdateDepth - 1)
     }
     return true
@@ -284,6 +347,70 @@ export class World implements RuleWorld {
   /** `World#removeBlock`: replaces with air (no fluids exist). */
   removeBlock(p: Pos, moved: boolean): boolean {
     return this.setBlockState(p, AIR, NOTIFY_ALL | (moved ? MOVED : 0))
+  }
+
+  private replace(state: StateId, next: StateId, p: Pos, flags: number, depth: number) {
+    if (next === state) return
+    if (next === AIR) this.breakBlock(p, depth)
+    else this.setBlockState(p, next, flags & ~SKIP_DROPS, depth)
+  }
+
+  addPiston(p: Pos, init: Pick<PistonMotion, "pushed" | "facing" | "extending" | "source">) {
+    const cell = this.cellOf(p)
+    if (!this.isMovingPiston(cell)) {
+      throw new SimError("E_ENGINE_FAULT", "piston block entity outside a moving piston", {
+        pos: p,
+      })
+    }
+    this.touch(cell)
+    const motion: PistonMotion = { ...init, progress: 0, lastProgress: 0, savedWorldTime: null }
+    const slot = this.tickers.byCell.get(cell)
+    if (slot) this.rec.emit({ kind: "ticker.remove", reason: "replaced" }, { targetPos: p })
+    this.pistons.set(cell, motion)
+    const list = slot?.list ?? (this.tickers.iterating ? "pending" : "active")
+    const origin = this.rec.emit(
+      {
+        kind: "ticker.register",
+        list,
+        replaced: slot !== undefined,
+        motion: this.renderPiston(motion),
+      },
+      { targetPos: p },
+    )
+    if (slot) {
+      slot.motion = motion
+      slot.origin = origin
+    } else {
+      const next = { cell, list, motion, origin }
+      this.tickers[list].push(next)
+      this.tickers.byCell.set(cell, next)
+    }
+  }
+
+  private removeBlockEntity(cell: number, p: Pos, reason: "finish" | "landed") {
+    this.touch(cell)
+    this.pistons.delete(cell)
+    this.tickers.byCell.get(cell)!.motion = null
+    this.tickers.byCell.delete(cell)
+    this.rec.emit({ kind: "ticker.remove", reason }, { targetPos: p })
+  }
+
+  finishPiston(p: Pos) {
+    const cell = this.cellOf(p)
+    const motion = this.pistons.get(cell)
+    if (!motion || motion.lastProgress === 2) return
+    this.touch(cell)
+    motion.progress = motion.lastProgress = 2
+    this.removeBlockEntity(cell, p, "finish")
+    if (this.isMovingPiston(cell)) {
+      const state = motion.source ? AIR : this.postProcess(motion.pushed, p)
+      this.setBlockState(p, state, NOTIFY_ALL)
+      this.updateNeighbor(p, this.states.typeOf(state), p)
+    }
+  }
+
+  private isMovingPiston(cell: number): boolean {
+    return this.states.typeOf(this.grid[cell] ?? AIR).id === MOVING_PISTON
   }
 
   getComparatorOutput(p: Pos): number {
@@ -375,10 +502,32 @@ export class World implements RuleWorld {
   }
 
   /** `AbstractBlockState#updateNeighbors`: six queued `replaceWithStateForNeighborUpdate` calls. */
-  private ppQueued(core: Pos, sourceState: StateId, flags: number, depth: number) {
+  updateShapes(core: Pos, sourceState: StateId, flags: number, depth: number) {
     for (const dir of PP_ORDER) {
       this.ppEnqueue(offset(core, dir), core, core, sourceState, dir, OPPOSITE[dir], flags, depth)
     }
+  }
+
+  /** `Block#postProcessState`: the same prospective state receives every direction in turn. */
+  private postProcess(state: StateId, p: Pos): StateId {
+    for (const dir of PP_ORDER) {
+      this.spend()
+      const neighbor = offset(p, dir)
+      const neighborState = this.getState(neighbor)
+      const fields: Pp = {
+        mode: "direct",
+        updateCore: null,
+        neighborPos: neighbor,
+        neighborState: this.states.get(neighborState).name,
+        directionFromCore: null,
+        callbackDirection: dir,
+        flags: null,
+        updateDepth: null,
+      }
+      const call = this.rec.emit({ kind: "pp.call", ...fields }, { targetPos: p })
+      state = this.ppCallback(state, neighborState, fields, { parent: call, targetPos: p })
+    }
+    return state
   }
 
   /** `World#replaceWithStateForNeighborUpdate`: one queued PP to `target`, from `neighborPos`. */
@@ -590,25 +739,33 @@ export class World implements RuleWorld {
       return
     }
     const state = this.getState(entry.target)
+    const next = this.ppCallback(state, entry.neighborState, fields, at)
+    // `Block.replace`: the resulting write belongs to the PP call.
+    this.rec.within(entry.call, entry.target, () => {
+      this.replace(state, next, entry.target, entry.flags, entry.depth)
+    })
+  }
+
+  private ppCallback(
+    state: StateId,
+    neighborState: StateId,
+    fields: Pp,
+    at: { parent: EventId; targetPos: Pos; updateEntryId?: EventId; sourcePos?: Pos | null },
+  ): StateId {
     this.rec.begin({ kind: "pp.respond.begin", ...fields, state: this.states.get(state).name }, at)
     const next =
       this.states
         .typeOf(state)
         .behavior.getStateForNeighborUpdate?.(
           this,
-          entry.target,
+          at.targetPos,
           state,
-          entry.callback,
-          entry.neighborState,
-          entry.neighbor,
+          fields.callbackDirection,
+          neighborState,
+          fields.neighborPos,
         ) ?? state
     this.rec.end({ kind: "pp.respond.end", ...fields, returned: this.states.get(next).name })
-    // `Block.replace`: the resulting write belongs to the PP call.
-    this.rec.within(entry.call, entry.target, () => {
-      if (next === state) return
-      if (next === AIR) this.breakBlock(entry.target, entry.depth)
-      else this.setBlockState(entry.target, next, entry.flags & ~SKIP_DROPS, entry.depth)
-    })
+    return next
   }
 
   // ---- RuleWorld: scheduled ticks ----
@@ -747,15 +904,23 @@ export class World implements RuleWorld {
   step(): Frame {
     this.gameTime++
     this.rec.tick = this.gameTime
+    this.inBlockTick = true
     this.runBlockTicks()
     this.rec.phase = "blockEvents"
     this.runBlockEvents()
+    this.inBlockTick = false
     this.rec.phase = "blockEntities"
+    this.tickBlockEntities()
     return this.commit()
   }
 
   isQuiet(): boolean {
-    return this.ticks.size === 0 && this.ready.length === 0 && this.blockEvents.length === 0
+    return (
+      this.ticks.size === 0 &&
+      this.ready.length === 0 &&
+      this.blockEvents.length === 0 &&
+      this.pistons.size === 0
+    )
   }
 
   private runBlockTicks() {
@@ -843,11 +1008,58 @@ export class World implements RuleWorld {
     this.blockEvents = []
   }
 
+  private tickBlockEntities() {
+    const { active, pending } = this.tickers
+    this.tickers.iterating = true
+    for (const slot of pending) {
+      slot.list = "active"
+      active.push(slot)
+    }
+    pending.length = 0
+    let keep = 0
+    for (const slot of active) {
+      const { cell, motion } = slot
+      if (!motion) continue
+      active[keep++] = slot
+      this.spend()
+      const p = this.posOf(cell)
+      const links = { parent: null, sourcePos: null, targetPos: p, fromEventId: slot.origin }
+      if (!this.isMovingPiston(cell)) {
+        this.rec.emit({ kind: "ticker.skip", reason: "invalid_state" }, links)
+        continue
+      }
+      this.rec.begin({ kind: "ticker.execute.begin", motion: this.renderPiston(motion) }, links)
+      this.touch(cell)
+      motion.savedWorldTime = this.gameTime
+      motion.lastProgress = motion.progress
+      if (motion.lastProgress === 2) this.landPiston(cell, p, motion.pushed)
+      else motion.progress = motion.lastProgress === 0 ? 1 : 2
+      this.rec.end({
+        kind: "ticker.execute.end",
+        motion: slot.motion && this.renderPiston(slot.motion),
+      })
+    }
+    active.length = keep
+    this.tickers.iterating = false
+  }
+
+  private landPiston(cell: number, p: Pos, pushed: StateId) {
+    this.removeBlockEntity(cell, p, "landed")
+    const state = this.postProcess(pushed, p)
+    if (state === AIR) {
+      this.setBlockState(p, pushed, NO_REDRAW | FORCE_STATE | MOVED)
+      this.replace(pushed, AIR, p, NOTIFY_ALL, DEFAULT_UPDATE_DEPTH)
+    } else {
+      this.setBlockState(p, state, NOTIFY_ALL | MOVED)
+      this.updateNeighbor(p, this.states.typeOf(state), p)
+    }
+  }
+
   private commit(): Frame {
     const delta: Change[] = []
     for (const [cell, before] of this.touched) {
-      const now = this.grid[cell]!
-      if (now !== before) delta.push({ pos: this.posOf(cell), ...this.cell(now) })
+      const now = this.displayAt(cell)
+      if (JSON.stringify(now) !== before) delta.push({ pos: this.posOf(cell), ...now })
     }
     delta.sort((a, b) => comparePos(a.pos, b.pos))
     const frame: Frame = { core: { delta, effects: this.effects }, events: this.rec.take() }
@@ -868,8 +1080,30 @@ export class World implements RuleWorld {
     }
   }
 
-  private cell(state: StateId): Cell {
-    return { state: state === AIR ? null : this.states.get(state).name }
+  private touch(cell: number, before?: Cell) {
+    if (!this.touched.has(cell)) {
+      this.touched.set(cell, JSON.stringify(before ?? this.displayAt(cell)))
+    }
+  }
+
+  private displayAt(cell: number): Cell {
+    const id = this.grid[cell]!
+    if (id === AIR) return { state: null }
+    const { name: state, type } = this.states.get(id)
+    const motion = type.id === MOVING_PISTON ? this.pistons.get(cell) : undefined
+    return motion ? { state, renderData: this.renderPiston(motion) } : { state }
+  }
+
+  private renderPiston(motion: PistonMotion): PistonRender {
+    return {
+      kind: "moving_piston",
+      pushedState: this.states.get(motion.pushed).name,
+      facing: motion.facing,
+      extending: motion.extending,
+      source: motion.source,
+      progress: PISTON_PROGRESS[motion.progress],
+      lastProgress: PISTON_PROGRESS[motion.lastProgress],
+    }
   }
 
   private scheduled(item: ScheduledTick): Scheduled {
@@ -888,15 +1122,41 @@ export class World implements RuleWorld {
   displayCells(): Change[] {
     const cells: Change[] = []
     for (let cell = 0; cell < this.grid.length; cell++) {
-      const state = this.grid[cell]!
-      if (state !== AIR) cells.push({ pos: this.posOf(cell), ...this.cell(state) })
+      if (this.grid[cell] !== AIR) cells.push({ pos: this.posOf(cell), ...this.displayAt(cell) })
     }
-    return cells.toSorted((a, b) => comparePos(a.pos, b.pos))
+    cells.sort((a, b) => comparePos(a.pos, b.pos))
+    return cells
   }
 
   /** Only valid between ticks, when no callback or updater drain is running. */
   record(): CheckpointRecord {
     const t = this.gameTime
+    const cells: CheckpointRecord["cells"] = []
+    for (let cell = 0; cell < this.grid.length; cell++) {
+      const id = this.grid[cell]!
+      if (id === AIR) continue
+      const { name, type } = this.states.get(id)
+      const motion = this.pistons.get(cell)
+      let data: CellData = null
+      if (motion) {
+        data = [
+          "piston",
+          {
+            pushed: this.states.get(motion.pushed).name,
+            facing: motion.facing,
+            extending: motion.extending,
+            source: motion.source,
+            progress: PISTON_PROGRESS[motion.progress],
+            lastProgress: PISTON_PROGRESS[motion.lastProgress],
+            savedWorldTime: motion.savedWorldTime === null ? null : motion.savedWorldTime - t,
+          },
+        ]
+      } else if (type.blockEntity === "comparator") {
+        data = ["comparator", this.outputs.get(cell) ?? 0]
+      }
+      cells.push([this.posOf(cell), name, data])
+    }
+    cells.sort(([a], [b]) => comparePos(a, b))
     return {
       domainTag: "litematica-state-v1",
       canonicalizationVersion: 1,
@@ -905,11 +1165,7 @@ export class World implements RuleWorld {
       bounds: { min: this.ctx.bounds.min, max: this.ctx.bounds.max },
       placementOffset: this.ctx.placementOffset,
       gameTime: 0,
-      cells: this.displayCells().map((c) => {
-        const cell = this.cellOf(c.pos)
-        const comparator = this.states.typeOf(this.grid[cell]!).blockEntity === "comparator"
-        return [c.pos, c.state!, comparator ? ["comparator", this.outputs.get(cell) ?? 0] : null]
-      }),
+      cells,
       // Renumbering keeps relative order; new requests still sort after every stored one.
       blockTicks: this.ticks.sorted().map((item, i) => {
         const s = this.scheduled(item)
@@ -922,18 +1178,36 @@ export class World implements RuleWorld {
         e.eventType,
         e.data,
       ]),
-      tickerActive: [],
-      tickerPending: [],
+      tickerActive: this.liveTickerPositions(this.tickers.active),
+      tickerPending: this.liveTickerPositions(this.tickers.pending),
       // Entries already past the window can never be read again; boundary age 60 is kept.
       burnout: this.burnouts.filter((b) => t - b.time <= 60).map((b) => [b.pos, b.time - t]),
     }
   }
 
+  private liveTickerPositions(slots: TickerSlot[]): Pos[] {
+    const positions: Pos[] = []
+    for (const slot of slots) {
+      if (slot.motion) positions.push(this.posOf(slot.cell))
+    }
+    return positions
+  }
+
   static restore(ctx: SimContext, record: CheckpointRecord): World {
     const w = new World(ctx)
     for (const [p, name, data] of record.cells) {
-      w.grid[w.cellOf(p)] = ctx.states.parse(name)
-      if (data) w.outputs.set(w.cellOf(p), data[1])
+      const cell = w.cellOf(p)
+      w.grid[cell] = ctx.states.parse(name)
+      if (data?.[0] === "comparator") w.outputs.set(cell, data[1])
+      if (data?.[0] === "piston") {
+        const motion = data[1]
+        w.pistons.set(cell, {
+          ...motion,
+          pushed: ctx.states.parse(motion.pushed),
+          progress: (motion.progress * 2) as PistonMotion["progress"],
+          lastProgress: (motion.lastProgress * 2) as PistonMotion["lastProgress"],
+        })
+      }
     }
     for (const [p, block, triggerTick, priority, subTickOrder] of record.blockTicks) {
       const type = ctx.ruleset.type(block)!
@@ -954,8 +1228,21 @@ export class World implements RuleWorld {
       w.blockEvents.push({ cell, type, eventType, data, origin: { origin: "checkpoint" } })
     }
     w.burnouts = record.burnout.map(([pos, time]) => ({ pos, time }))
-    if (record.tickerActive.length || record.tickerPending.length) {
-      throw new SimError("E_ENGINE_FAULT", "checkpoint holds state this engine cannot restore")
+    for (const [list, positions] of [
+      ["active", record.tickerActive],
+      ["pending", record.tickerPending],
+    ] as const) {
+      for (const p of positions) {
+        const cell = w.cellOf(p)
+        const slot: TickerSlot = {
+          cell,
+          list,
+          motion: w.pistons.get(cell)!,
+          origin: { origin: "checkpoint" },
+        }
+        w.tickers[list].push(slot)
+        w.tickers.byCell.set(cell, slot)
+      }
     }
     return w
   }

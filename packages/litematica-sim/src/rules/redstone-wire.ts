@@ -1,5 +1,6 @@
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
+import { hashIterationOrder } from "../world/java"
 import { NOTIFY_LISTENERS } from "../world/world"
 import { OBSERVER, REPEATER, THIN } from "./gates"
 import { HORIZONTAL, receivedPower, REDSTONE_WIRE, VALUES_ORDER } from "./redstone"
@@ -116,20 +117,9 @@ function receivedWirePower(w: RuleWorld, pos: Pos): number {
 
 const wirePower = (w: RuleWorld, state: StateId) => (isWire(w, state) ? powerOf(w, state) : 0)
 
-/** `BlockPos#hashCode` → `HashMap` bucket index for the default 16-bucket table. */
-function bucket(p: Pos): number {
-  const h = (Math.imul((p[1] + Math.imul(p[2], 31)) | 0, 31) + p[0]) | 0
-  return (h ^ (h >>> 16)) & 15
-}
-
-/**
- * The seven update centers of `update`, in `HashSet<BlockPos>` iteration order: by bucket, then
- * insertion order within a bucket (seven entries never resize or treeify the table).
- */
+/** The seven update centers of `update`, in `HashSet<BlockPos>` iteration order. */
 export function hashedCenters(pos: Pos): Pos[] {
-  return [pos, ...VALUES_ORDER.map((dir) => offset(pos, dir))].toSorted(
-    (a, b) => bucket(a) - bucket(b),
-  )
+  return hashIterationOrder([pos, ...VALUES_ORDER.map((dir) => offset(pos, dir))], (p) => p)
 }
 
 /** `update`: the seven-center NC still runs when the re-read state differs and the write is skipped. */

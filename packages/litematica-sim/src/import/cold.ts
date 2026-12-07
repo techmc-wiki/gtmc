@@ -29,14 +29,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
         nbtPath: `.Regions.${region.name}.PendingBlockTicks`,
       })
     }
-    for (const te of region.tileEntities) {
-      const p = te.map((c, a) => c + offset[a]!) as Pos
-      if (world.cellOf(p) >= 0) {
-        throw new SimError("E_UNSUPPORTED_MECHANISM", "block entity inside the simulation domain", {
-          pos: p,
-        })
-      }
-    }
+    const cellsBefore = placed.length
     const resolved = new Map<number, StateId>()
     for (let y = lo[1]!; y <= hi[1]!; y++) {
       for (let z = lo[2]!; z <= hi[2]!; z++) {
@@ -57,6 +50,36 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
             placed.push([x, y, z])
           }
         }
+      }
+    }
+    for (const te of region.tileEntities) {
+      const p = te.pos.map((c, a) => c + offset[a]!) as Pos
+      if (world.cellOf(p) < 0) continue
+      const type = ctx.states.typeOf(world.getState(p))
+      const output = te.nbt.get("OutputSignal")
+      if (type.blockEntity !== "comparator") {
+        throw new SimError("E_UNSUPPORTED_MECHANISM", "block entity inside the simulation domain", {
+          pos: p,
+          nbtPath: te.nbtPath,
+        })
+      }
+      if (typeof output !== "number" || !Number.isInteger(output) || output < 0 || output > 15) {
+        throw new SimError(
+          "E_INITIAL_STATE_INCOMPLETE",
+          "comparator without a valid OutputSignal",
+          {
+            pos: p,
+            nbtPath: te.nbtPath,
+          },
+        )
+      }
+      world.placeComparatorOutput(p, output)
+    }
+    for (const p of placed.slice(cellsBefore)) {
+      if (ctx.states.typeOf(world.getState(p)).blockEntity && !world.hasPlacedData(p)) {
+        throw new SimError("E_INITIAL_STATE_INCOMPLETE", "comparator without block entity data", {
+          pos: p,
+        })
       }
     }
   }

@@ -107,6 +107,9 @@ type Entry = EntryMeta &
       }
   )
 
+/** Behavior data a cell carries beyond its block state. */
+export type CellData = null | ["comparator", number]
+
 /** Canonical state record (§9 of the engine spec); the single source for hashing and restore. */
 export interface CheckpointRecord {
   domainTag: "litematica-state-v1"
@@ -116,7 +119,7 @@ export interface CheckpointRecord {
   bounds: { min: Pos; max: Pos }
   placementOffset: Pos
   gameTime: 0
-  cells: [Pos, string, null][]
+  cells: [Pos, string, CellData][]
   blockTicks: [Pos, string, number, Priority, number][]
   nextSubTickOrder: number
   blockEvents: [Pos, string, number, number][]
@@ -150,6 +153,10 @@ export class World implements RuleWorld {
   private readonly touched = new Map<number, StateId>()
   private effects: Effect[] = []
   private work = 0
+  /** Comparator `OutputSignal`, kept while the cell stays a comparator; absent reads as 0. */
+  private readonly outputs = new Map<number, number>()
+  /** `RedstoneTorchBlock.BURNOUT_MAP` for this world, oldest first. */
+  private burnouts: { pos: Pos; time: number }[] = []
 
   constructor(readonly ctx: SimContext) {
     this.states = ctx.states
@@ -206,6 +213,15 @@ export class World implements RuleWorld {
     this.grid[this.cellOf(p)] = state
   }
 
+  /** Cold import only: the comparator `OutputSignal` read from the blueprint's block entity. */
+  placeComparatorOutput(p: Pos, value: number) {
+    this.outputs.set(this.cellOf(p), value)
+  }
+
+  hasPlacedData(p: Pos): boolean {
+    return this.outputs.has(this.cellOf(p))
+  }
+
   // ---- RuleWorld: writes ----
 
   setBlockState(
@@ -235,6 +251,8 @@ export class World implements RuleWorld {
     const newType = this.states.typeOf(state)
     const moved = (flags & MOVED) !== 0
     oldType.behavior.onStateReplaced?.(this, p, old, state, moved)
+    // The block entity goes with its block type; a new comparator starts at output 0.
+    if (oldType !== newType) this.outputs.delete(cell)
     if (this.states.typeOf(this.grid[cell]!) !== newType) return false
     newType.behavior.onBlockAdded?.(this, p, state, old, moved)
     if (this.grid[cell] !== state) return true
@@ -258,6 +276,40 @@ export class World implements RuleWorld {
   breakBlock(p: Pos, maxUpdateDepth: number): boolean {
     if (this.getState(p) === AIR) return false
     return this.setBlockState(p, AIR, NOTIFY_ALL, maxUpdateDepth)
+  }
+
+  /** `World#removeBlock`: replaces with air (no fluids exist). */
+  removeBlock(p: Pos, moved: boolean): boolean {
+    return this.setBlockState(p, AIR, NOTIFY_ALL | (moved ? MOVED : 0))
+  }
+
+  getComparatorOutput(p: Pos): number {
+    return this.outputs.get(this.cellOf(p)) ?? 0
+  }
+
+  setComparatorOutput(p: Pos, value: number) {
+    const cell = this.cellOf(p)
+    const before = this.outputs.get(cell) ?? 0
+    if (before === value) return
+    this.outputs.set(cell, value)
+    this.rec.emit({ kind: "world.comparatorOutput", before, after: value }, { targetPos: p })
+  }
+
+  /** Drops burnout entries older than 60 gt from the front, as each torch tick does first. */
+  pruneBurnouts() {
+    let drop = 0
+    while (drop < this.burnouts.length && this.gameTime - this.burnouts[drop]!.time > 60) drop++
+    if (drop > 0) this.burnouts = this.burnouts.slice(drop)
+  }
+
+  /** `RedstoneTorchBlock#isBurnedOut`: eight recorded turn-offs at this position. */
+  isBurnedOut(p: Pos, addNew: boolean): boolean {
+    if (addNew) this.burnouts.push({ pos: p, time: this.gameTime })
+    return this.burnouts.filter((b) => b.pos.join() === p.join()).length >= 8
+  }
+
+  logBurnout(p: Pos) {
+    this.rec.emit({ kind: "torch.burnout" }, { targetPos: p })
   }
 
   // ---- RuleWorld: neighbor updates ----
@@ -819,7 +871,11 @@ export class World implements RuleWorld {
       bounds: { min: this.ctx.bounds.min, max: this.ctx.bounds.max },
       placementOffset: this.ctx.placementOffset,
       gameTime: 0,
-      cells: this.displayCells().map((c) => [c.pos, c.state!, null]),
+      cells: this.displayCells().map((c) => {
+        const cell = this.cellOf(c.pos)
+        const comparator = this.states.typeOf(this.grid[cell]!).blockEntity === "comparator"
+        return [c.pos, c.state!, comparator ? ["comparator", this.outputs.get(cell) ?? 0] : null]
+      }),
       // Renumbering keeps relative order; new requests still sort after every stored one.
       blockTicks: this.ticks.sorted().map((item, i) => {
         const s = this.scheduled(item)
@@ -834,13 +890,17 @@ export class World implements RuleWorld {
       ]),
       tickerActive: [],
       tickerPending: [],
-      burnout: [],
+      // Entries already past the window can never be read again; boundary age 60 is kept.
+      burnout: this.burnouts.filter((b) => t - b.time <= 60).map((b) => [b.pos, b.time - t]),
     }
   }
 
   static restore(ctx: SimContext, record: CheckpointRecord): World {
     const w = new World(ctx)
-    for (const [p, name] of record.cells) w.grid[w.cellOf(p)] = ctx.states.parse(name)
+    for (const [p, name, data] of record.cells) {
+      w.grid[w.cellOf(p)] = ctx.states.parse(name)
+      if (data) w.outputs.set(w.cellOf(p), data[1])
+    }
     for (const [p, block, triggerTick, priority, subTickOrder] of record.blockTicks) {
       const type = ctx.ruleset.type(block)!
       w.ticks.schedule({
@@ -859,7 +919,8 @@ export class World implements RuleWorld {
       w.blockEventKeys.add(`${cell},${type.index},${eventType},${data}`)
       w.blockEvents.push({ cell, type, eventType, data, origin: { origin: "checkpoint" } })
     }
-    if (record.tickerActive.length || record.tickerPending.length || record.burnout.length) {
+    w.burnouts = record.burnout.map(([pos, time]) => ({ pos, time }))
+    if (record.tickerActive.length || record.tickerPending.length) {
       throw new SimError("E_ENGINE_FAULT", "checkpoint holds state this engine cannot restore")
     }
     return w

@@ -28,7 +28,7 @@ export interface BlueprintRegion {
   size: Pos
   palette: PaletteEntry[]
   paletteIndex(x: number, y: number, z: number): number
-  tileEntities: Pos[]
+  tileEntities: { pos: Pos; nbt: NbtCompound; nbtPath: string }[]
   pendingTicks: number
 }
 
@@ -191,14 +191,15 @@ function readRegion(name: string, tag: NbtCompound, path: string): BlueprintRegi
     return index
   }
 
-  const tileEntities = list(tag, "TileEntities", path).map((te, i): Pos => {
+  const tileEntities = list(tag, "TileEntities", path).map((te, i) => {
     const p = `${path}.TileEntities[${i}]`
     if (!(te instanceof Map)) return fmt("tile entity is not a compound", p)
-    return [
+    const pos: Pos = [
       intField(te, "x", p) + min[0],
       intField(te, "y", p) + min[1],
       intField(te, "z", p) + min[2],
     ]
+    return { pos, nbt: te, nbtPath: p }
   })
   const pendingTicks =
     list(tag, "PendingBlockTicks", path).length + list(tag, "PendingFluidTicks", path).length

@@ -29,6 +29,7 @@ export interface RuleWorld {
   isSideSolidFullSquare(pos: Pos, face: Dir): boolean
   setBlockState(pos: Pos, state: StateId, flags: number, maxUpdateDepth?: number): boolean
   breakBlock(pos: Pos, maxUpdateDepth: number): boolean
+  removeBlock(pos: Pos, moved: boolean): boolean
   updateNeighborsAlways(core: Pos, sourceType: BlockType): void
   updateNeighborsExcept(core: Pos, sourceType: BlockType, except: Dir): void
   updateNeighbor(target: Pos, sourceType: BlockType, sourcePos: Pos): void
@@ -37,6 +38,12 @@ export interface RuleWorld {
   isTicking(pos: Pos, type: BlockType): boolean
   addBlockEvent(pos: Pos, type: BlockType, eventType: number, data: number): void
   emitNoteParticle(pos: Pos, note: number): void
+  /** Comparator block entity `OutputSignal`; 0 when the cell has none. */
+  getComparatorOutput(pos: Pos): number
+  setComparatorOutput(pos: Pos, value: number): void
+  pruneBurnouts(): void
+  isBurnedOut(pos: Pos, addNew: boolean): boolean
+  logBurnout(pos: Pos): void
 }
 
 /** Vanilla callbacks. Absent members take the `AbstractBlock` default (no effect, state kept). */
@@ -79,6 +86,8 @@ export interface BlockBehavior {
   weakPower?(w: RuleWorld, pos: Pos, state: StateId, direction: Dir): number
   /** `getStrongRedstonePower`; `direction` points from the receiver toward this block. */
   strongPower?(w: RuleWorld, pos: Pos, state: StateId, direction: Dir): number
+  /** `getComparatorOutput`; present only on blocks with `hasComparatorOutput`. */
+  comparatorOutput?(w: RuleWorld, pos: Pos, state: StateId): number
 }
 
 export interface BlockTypeDef {
@@ -89,11 +98,14 @@ export interface BlockTypeDef {
   behavior?: BlockBehavior
   /** The author action this block accepts, if any. */
   action?: ActionType
+  /** Block entity data the engine keeps for this type. */
+  blockEntity?: "comparator"
 }
 
-export interface BlockType extends Required<Omit<BlockTypeDef, "action">> {
+export interface BlockType extends Required<Omit<BlockTypeDef, "action" | "blockEntity">> {
   readonly index: number
   readonly action: ActionType | null
+  readonly blockEntity: "comparator" | null
 }
 
 export interface StateDef {
@@ -191,6 +203,7 @@ export class Ruleset {
         material: def.material,
         behavior: def.behavior ?? {},
         action: def.action ?? null,
+        blockEntity: def.blockEntity ?? null,
       }
       this.types.set(def.id, type)
       this.byIndex.push(type)

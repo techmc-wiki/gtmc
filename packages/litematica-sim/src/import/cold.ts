@@ -1,0 +1,101 @@
+import { SimError } from "../errors"
+import { AIR, type StateId } from "../rules"
+import type { Pos } from "../wire"
+import { type SimContext, World } from "../world/world"
+import type { Blueprint, PaletteEntry } from "./litematic"
+
+const AIR_IDS: Record<string, true> = {
+  "minecraft:air": true,
+  "minecraft:cave_air": true,
+  "minecraft:void_air": true,
+}
+
+/**
+ * Builds the cold world for the default root: only cells inside the simulation domain are
+ * imported, no lifecycle runs, and every state must be a settled one the rules can verify.
+ */
+export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
+  const world = new World(ctx)
+  const { min, max } = ctx.bounds
+  const offset = ctx.placementOffset
+  const placed: Pos[] = []
+  for (const region of blueprint.regions) {
+    const origin = region.min.map((c, a) => c + offset[a]!) as Pos
+    const lo = origin.map((c, a) => Math.max(c, min[a]!))
+    const hi = origin.map((c, a) => Math.min(c + region.size[a]! - 1, max[a]!))
+    if (lo.some((c, a) => c > hi[a]!)) continue
+    if (region.pendingTicks > 0) {
+      throw new SimError("E_INITIAL_STATE_INCOMPLETE", "region has pending scheduled ticks", {
+        nbtPath: `.Regions.${region.name}.PendingBlockTicks`,
+      })
+    }
+    for (const te of region.tileEntities) {
+      const p = te.map((c, a) => c + offset[a]!) as Pos
+      if (world.cellOf(p) >= 0) {
+        throw new SimError("E_UNSUPPORTED_MECHANISM", "block entity inside the simulation domain", {
+          pos: p,
+        })
+      }
+    }
+    const resolved = new Map<number, StateId>()
+    for (let y = lo[1]!; y <= hi[1]!; y++) {
+      for (let z = lo[2]!; z <= hi[2]!; z++) {
+        for (let x = lo[0]!; x <= hi[0]!; x++) {
+          const index = region.paletteIndex(x - origin[0], y - origin[1], z - origin[2])
+          let state = resolved.get(index)
+          if (state === undefined) {
+            state = resolve(
+              ctx,
+              region.palette[index]!,
+              [x, y, z],
+              `.Regions.${region.name}.BlockStatePalette[${index}]`,
+            )
+            resolved.set(index, state)
+          }
+          if (state !== AIR) {
+            world.place([x, y, z], state)
+            placed.push([x, y, z])
+          }
+        }
+      }
+    }
+  }
+  for (const p of placed) {
+    const state = world.getState(p)
+    const reason = ctx.states.typeOf(state).behavior.checkCold?.(world, p, state)
+    if (reason) {
+      throw new SimError("E_INITIAL_STATE_INCOMPLETE", reason, {
+        pos: p,
+        state: ctx.states.get(state).name,
+      })
+    }
+  }
+  return world
+}
+
+function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string): StateId {
+  if (AIR_IDS[entry.name]) return AIR
+  const type = ctx.ruleset.type(entry.name)
+  if (!type) {
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, {
+      pos,
+      nbtPath,
+    })
+  }
+  for (const [key, value] of Object.entries(entry.properties)) {
+    if (!type.properties[key]?.includes(value)) {
+      throw new SimError("E_IMPORT_FORMAT", `invalid property ${key}=${value} for ${entry.name}`, {
+        pos,
+        nbtPath,
+      })
+    }
+  }
+  const missing = Object.keys(type.properties).filter((k) => !(k in entry.properties))
+  if (missing.length > 0) {
+    throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${entry.name} lacks ${missing.join(", ")}`, {
+      pos,
+      nbtPath,
+    })
+  }
+  return ctx.states.intern(type, entry.properties)
+}

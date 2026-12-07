@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test"
 import { coldWorld } from "../src/import/cold"
 import { decodeLitematic } from "../src/import/litematic"
 import { createRuleset, StateTable } from "../src/rules"
-import type { Pos } from "../src/wire"
+import { buildTrace, formatTraceText, type Pos } from "../src/wire"
 import { NOTIFY_ALL } from "../src/world/world"
 import { BOUNDS, blueprintOf, expectCode } from "./helpers"
 
@@ -43,9 +43,9 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
     [target, STAIR],
     [watcher, observer],
   ])
-  world.entry(FLIP)
-  world.step()
-  world.step()
+  const entryFrame = world.entry(FLIP)
+  const extension = world.step()
+  const motion = world.step()
   const landing = world.step()
   // The front stair faces west, counterclockwise from north; no matching south-side stair masks it.
   const corner = STAIR.replace("straight", "outer_left")
@@ -101,6 +101,38 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
       delay: 2,
     },
   ])
+  const preceding = [extension, motion, landing]
+  const trace = buildTrace(
+    { version: 1, kind: "core", entryFrame: entryFrame.core, frames: preceding.map((f) => f.core) },
+    {
+      version: 1,
+      kind: "events",
+      entryFrame: entryFrame.events,
+      frames: preceding.map((f) => f.events),
+    },
+  )
+  for (const style of ["indent", "tree"] as const) {
+    const rows = formatTraceText(trace.slice(3), { style }).split("\n")
+    const result = rows.findIndex((line) => line.includes(`返回 ${corner}`))
+    const replacement = rows.findIndex((line) => line.includes("状态改变：shape=outer_left"))
+    const group = rows.findIndex((line) => line.includes("发出 PP 更新：更新核 (7,65,6)"))
+    expect(result).toBeGreaterThanOrEqual(0)
+    expect(replacement).toBeGreaterThan(result)
+    expect(group).toBeGreaterThan(replacement)
+    expect(
+      rows
+        .slice(group + 1)
+        .flatMap(
+          (line) => line.match(/\b(?:west|east|north|south|down|up)(?=：发出 PP 更新)/g) ?? [],
+        )
+        .slice(0, 6),
+    ).toEqual(["west", "east", "north", "south", "down", "up"])
+    expect(rows[group + 1]).toMatch(/\[[^\]]+ \(6,65,6\)\] west：发出 PP 更新/)
+  }
+  const filtered = formatTraceText(trace.slice(3), { effectiveOnly: true })
+  expect(filtered).toContain("发出 PP 更新：更新核 (7,65,6)")
+  expect(filtered).toContain("[Observer (7,65,7)] south：发出 PP 更新")
+  expect(filtered).not.toContain("(6,65,6)] west：发出 PP 更新")
   expect(world.step().core.delta).toEqual([])
   expect(world.step().core.delta).toContainEqual({
     pos: watcher,

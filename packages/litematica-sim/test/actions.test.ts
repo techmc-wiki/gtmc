@@ -213,6 +213,7 @@ describe("doors (USE-04)", () => {
       nodes,
     })
     const branch = branchFor(pub, pub.manifest.defaultRootNodeId, "open")
+    expect(pub.manifest.blockIndexes["minecraft:oak_door"]).toEqual([lower, upper])
     if (!("doorTracks" in branch)) throw new Error("expected door tracks")
     for (const [half, first, second] of [
       ["lower", lower, upper],

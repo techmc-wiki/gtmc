@@ -221,7 +221,15 @@ const traceEvent: Check<TraceEvent> = (v, p) => {
   const kind = isRecord(v) ? v.kind : undefined
   const check = typeof kind === "string" ? eventChecks.get(kind) : undefined
   if (!check) fail(`${p}/kind`, "unknown event kind")
-  return check(v, p) as TraceEvent
+  const event = check(v, p) as TraceEvent
+  if (
+    event.kind === "world.write" &&
+    event.before.state === event.after.state &&
+    JSON.stringify(event.before.renderData) === JSON.stringify(event.after.renderData)
+  ) {
+    fail(`${p}/after`, "write must change the cell")
+  }
+  return event
 }
 
 const eventsShape = obj({
@@ -369,6 +377,7 @@ const node = (v: unknown, p: string) => {
   if (isRecord(v) && "next" in v) return obj({ snapshot: snapshotRef, next: sha })(v, p)
   return obj({ snapshot: snapshotRef, stop: lit(true) })(v, p)
 }
+const registryName = pattern(/^[a-z0-9_.-]+:[a-z0-9_./-]+$/, "block registry ID")
 const manifestShape = obj({
   version: lit(1),
   canonicalizationVersion: lit(CANONICALIZATION_VERSION),
@@ -378,6 +387,7 @@ const manifestShape = obj({
   engineVersion: str,
   blueprint: obj({ sha256: sha, bytes: nonNegative, format: lit("litematic") }),
   placementOffset: pos,
+  blockIndexes: record(registryName, arr(pos)),
   bounds: obj({ min: pos, max: pos }),
   defaultRootNodeId: sha,
   actions: record(id, action),
@@ -395,6 +405,23 @@ export function decodeManifest(value: unknown): InteractionManifestV1 {
   const m = manifestShape(value, "") as InteractionManifestV1
   const { min, max } = m.bounds
   if (min.some((c, i) => c > max[i]!)) fail("/bounds", "min exceeds max")
+  const indexed = new Set<string>()
+  for (const [type, positions] of Object.entries(m.blockIndexes)) {
+    const path = `/blockIndexes/${type}`
+    if (!positions.length) fail(path, "empty block index")
+    if (
+      type === "minecraft:air" ||
+      type === "minecraft:cave_air" ||
+      type === "minecraft:void_air"
+    ) {
+      fail(path, "air cannot be indexed")
+    }
+    for (const [i, position] of positions.entries()) {
+      const at = position.join()
+      if (indexed.has(at)) fail(`${path}/${i}`, "position indexed more than once")
+      indexed.add(at)
+    }
+  }
   const root = m.nodes[m.defaultRootNodeId]
   if (!root || !("on" in root)) fail("/defaultRootNodeId", "must name a root node")
   const used = new Set<string>()

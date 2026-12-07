@@ -37,6 +37,8 @@ export type Action = { at: Pos } & (
 )
 export type NodePolicy = { on: Record<string, Sha> } | { next: Sha } | { stop: true }
 export type ManifestNode = { snapshot: SnapshotRef } & NodePolicy
+/** Mentioned non-air blueprint cells, grouped by registry ID; array position + 1 is the index. */
+export type BlockIndexes = Record<string, Pos[]>
 export type InteractionManifestV1 = {
   version: 1
   canonicalizationVersion: typeof CANONICALIZATION_VERSION
@@ -46,6 +48,7 @@ export type InteractionManifestV1 = {
   engineVersion: string
   blueprint: Ref & { format: "litematic" }
   placementOffset: Pos
+  blockIndexes: BlockIndexes
   bounds: { min: Pos; max: Pos }
   defaultRootNodeId: Sha
   actions: Record<string, Action>

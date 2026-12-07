@@ -7,7 +7,7 @@ import { createRuleset, StateTable } from "./rules"
 import type { SimContext } from "./world/world"
 
 /** Identifies this compiler build in manifests; bump with any engine change. */
-export const ENGINE_VERSION = "0.1.1"
+export const ENGINE_VERSION = "0.1.3"
 
 export interface CompileInput {
   /** Raw `.litematic` bytes, published unchanged. */
@@ -30,6 +30,7 @@ export function compile(input: CompileInput): Publication {
   const graph = buildGraph(ctx, sidecar, coldWorld(ctx, blueprint))
   return publish(graph, {
     sidecar,
+    blueprint,
     blueprintBytes: input.blueprint,
     ruleset: ruleset.fingerprint,
     engineVersion: ENGINE_VERSION,

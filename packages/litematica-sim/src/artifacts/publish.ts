@@ -1,6 +1,7 @@
 import { SimError } from "../errors"
 import { type Graph, sha256, type TrackResult } from "../graph/build"
 import { sameDisplayIdentity } from "../graph/identity"
+import type { Blueprint } from "../import/litematic"
 import type { Sidecar } from "../import/sidecar"
 import {
   type Branch,
@@ -20,6 +21,7 @@ import {
   type SnapshotRef,
   type Track,
 } from "../wire"
+import { indexTraceBlocks } from "./block-index"
 
 export const GRAPH_BYTE_LIMIT = 32 * 1024 * 1024
 
@@ -53,6 +55,7 @@ export function objectPath(object: { kind: ObjectKind; sha256: Sha }): string {
 
 export interface PublishMeta {
   sidecar: Sidecar
+  blueprint: Blueprint
   blueprintBytes: Uint8Array
   ruleset: string
   engineVersion: string
@@ -127,6 +130,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
     engineVersion: meta.engineVersion,
     blueprint: { ...blueprint, format: "litematic" },
     placementOffset: sidecar.placementOffset,
+    blockIndexes: indexTraceBlocks(graph, meta.blueprint, sidecar.placementOffset),
     bounds: sidecar.bounds,
     defaultRootNodeId: graph.defaultRootId,
     actions: Object.fromEntries(

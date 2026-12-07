@@ -25,6 +25,8 @@ type BlockEntry = readonly [BlockPosLike, PonderBlockState]
 
 const STONE = parseBlockState("stone", resources)
 const GLASS = parseBlockState("red_stained_glass", resources)
+const WATER = parseBlockState("water", resources)
+const WATERLOGGED_STONE = STONE.with("waterlogged", "true")
 const WATERLOGGED_LEVER = parseBlockState(
   "lever[face=floor,facing=north,powered=false]",
   resources,
@@ -90,5 +92,25 @@ describe("buildSectionMesh", () => {
 
     expect(mesh.translucent.quadCount).toBeGreaterThan(0)
     expect(mesh.warnings).toEqual([])
+  })
+
+  test("water does not cull a waterlogged block's solid faces", () => {
+    const alone = buildSectionMesh(
+      level([[new BlockPos(0, 0, 0), WATERLOGGED_STONE]]),
+      new Selection([new BlockPos(0, 0, 0)]),
+      resources,
+    )
+    const besideWater = buildSectionMesh(
+      level([
+        [new BlockPos(0, 0, 0), WATERLOGGED_STONE],
+        [new BlockPos(1, 0, 0), WATER],
+      ]),
+      new Selection([new BlockPos(0, 0, 0), new BlockPos(1, 0, 0)]),
+      resources,
+    )
+
+    expect(alone.opaque.quadCount).toBe(6)
+    expect(besideWater.opaque.quadCount).toBe(6)
+    expect(besideWater.warnings).toEqual([])
   })
 })

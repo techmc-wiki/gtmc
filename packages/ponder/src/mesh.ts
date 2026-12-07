@@ -382,11 +382,11 @@ function needsCull(
 
   if (state.name === neighborState.name && neighborFlags?.self_culling) return true
 
-  const waterlogged = isWaterlogged(state.name, state.properties)
+  const fluidLike = FLUID_LIKE_BLOCKS[state.name] === true
   if (neighborFlags?.opaque) {
-    return !(direction === "up" && waterlogged)
+    return !(direction === "up" && fluidLike)
   }
-  return waterlogged && isWaterlogged(neighborState.name, neighborState.properties)
+  return fluidLike && isWaterlogged(neighborState.name, neighborState.properties)
 }
 
 function needsWaterCull(

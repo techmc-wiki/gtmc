@@ -255,6 +255,27 @@ describe("scene runtime", () => {
     expect(destroying.level.breakingProgress.get(new BlockPos(1, 1, 1).key())).toBeUndefined()
   })
 
+  test("SceneContext.setBlock invalidates the section mesh", () => {
+    let link: SectionLink | null = null
+    const scene = createScene(
+      storyBoard((builder, util) => {
+        link = builder.world().showIndependentSectionImmediately(util.select().position(1, 1, 1))
+        builder.addInstruction((context) => {
+          context.setBlock([1, 1, 1], "redstone_lamp[lit=true]")
+        })
+      }),
+      template(REDSTONE_ENTRIES),
+      resources,
+    )
+    scene.begin()
+    scene.tick()
+
+    const section = scene.resolve(link!)
+    expect(section).toBeInstanceOf(WorldSectionElement)
+    expect(scene.level.getBlock([1, 1, 1])?.state.name).toBe("minecraft:redstone_lamp")
+    expect((section as WorldSectionElement).meshVersion).toBe(1)
+  })
+
   test("moveSection animates its offset and lands exactly on the target", () => {
     let link: SectionLink | null = null
     const scene = createScene(

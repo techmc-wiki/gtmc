@@ -174,8 +174,20 @@ function createSceneContext(scene: PonderScene): SceneContext {
   return {
     getBlockState: (pos) => scene.level.getBlock(pos)?.state ?? null,
     setBlock: (pos, state) => {
-      scene.level.setBlock(pos, parseBlockState(state, scene.resources))
+      const target = toBlockPos(pos)
+      scene.level.setBlock(target, parseBlockState(state, scene.resources))
+      queueRedrawAt(scene, target)
     },
+  }
+}
+
+function queueRedrawAt(scene: PonderScene, pos: BlockPosLike): void {
+  const target = toBlockPos(pos)
+  if (scene.baseSection.selection.test(target)) scene.baseSection.queueRedraw()
+  for (const element of scene.elements) {
+    if (element instanceof WorldSectionElement && element.selection.test(target)) {
+      element.queueRedraw()
+    }
   }
 }
 

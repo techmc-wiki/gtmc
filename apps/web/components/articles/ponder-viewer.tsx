@@ -5,12 +5,20 @@ import {
   createScene,
   type PonderResources,
   type PonderStoryBoard,
+  type OverlaySnapshot,
   type SceneTranscript,
   type StructureTemplate,
 } from "@gtmc/ponder"
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react"
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react"
 import type { Gpu } from "vgpu"
 
 import { PonderItemIcon } from "@/components/articles/ponder-item-icon"
@@ -20,6 +28,7 @@ import { IconButton } from "@/components/ui/icon-button"
 import { getAtlasTexture, getSharedGpu } from "@/lib/ponder/render/gpu"
 import { loadPonderModule, loadPonderResources } from "@/lib/ponder/render/loader"
 import { PonderPlayer } from "@/lib/ponder/render/player"
+import type { PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import { useTheme } from "@/lib/theme"
 
 export interface PonderViewerProps {
@@ -54,13 +63,41 @@ export default function PonderViewer({ src }: PonderViewerProps) {
   const t = useTranslations("PonderViewer")
   const locale = useLocale()
   const { resolvedTheme } = useTheme()
+  const scene = usePonderSceneLoad(src, locale)
+  usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
+  usePonderBackground(scene.player, resolvedTheme)
+  const snapshot = usePlayerSnapshot(scene.player)
+  const actions = usePlayerActions(scene.player, snapshot)
 
+  if (scene.mode === "failed") {
+    return <PonderFailure message={scene.loadError} label={t("loadFailed")} />
+  }
+  if (scene.mode === "unsupported") {
+    return <PonderTranscript transcript={scene.transcript} notice={t("webgpuUnavailable")} />
+  }
+
+  return (
+    <PonderReadyView
+      ready={scene.mode === "ready"}
+      snapshot={snapshot}
+      containerRef={scene.containerRef}
+      canvasRef={scene.canvasRef}
+      onPlayPause={actions.playPause}
+      onReplay={actions.replay}
+      onSeek={actions.seek}
+      onPrevious={() => actions.goToScene(-1)}
+      onNext={() => actions.goToScene(1)}
+    />
+  )
+}
+
+function usePonderSceneLoad(src: string, locale: string) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const autoPlayedRef = useRef(false)
 
   const [mode, setMode] = useState<LoadMode>("loading")
-  const [error, setError] = useState("")
+  const [loadError, setLoadError] = useState("")
   const [transcript, setTranscript] = useState<SceneTranscript | null>(null)
   const [player, setPlayer] = useState<PonderPlayer | null>(null)
 
@@ -70,6 +107,12 @@ export default function PonderViewer({ src }: PonderViewerProps) {
     let cancelled = false
     let created: PonderPlayer | null = null
 
+    const fail = (message: string) => {
+      if (cancelled) return
+      setLoadError(message)
+      setMode("failed")
+    }
+
     const fallBackToTranscript = (scene: LoadedScene) => {
       try {
         const next = firstTranscript(scene, locale)
@@ -77,18 +120,16 @@ export default function PonderViewer({ src }: PonderViewerProps) {
         setTranscript(next)
         setMode("unsupported")
       } catch (error) {
-        if (cancelled) return
-        setError(error instanceof Error ? error.message : String(error))
-        setMode("failed")
+        fail(error instanceof Error ? error.message : String(error))
       }
     }
 
     void (async () => {
       try {
         const loaded = await loadPonderResources()
-        const scene = await loadPonderModule(src, loaded.resources)
+        const sceneModule = await loadPonderModule(src, loaded.resources)
         if (cancelled) return
-        const loadedScene: LoadedScene = { ...scene, resources: loaded.resources }
+        const loadedScene: LoadedScene = { ...sceneModule, resources: loaded.resources }
 
         if (typeof navigator === "undefined" || !navigator.gpu) {
           fallBackToTranscript(loadedScene)
@@ -121,9 +162,7 @@ export default function PonderViewer({ src }: PonderViewerProps) {
         setPlayer(created)
         setMode("ready")
       } catch (error) {
-        if (cancelled) return
-        setError(error instanceof Error ? error.message : String(error))
-        setMode("failed")
+        fail(error instanceof Error ? error.message : String(error))
       }
     })()
 
@@ -136,11 +175,14 @@ export default function PonderViewer({ src }: PonderViewerProps) {
     }
   }, [src, locale])
 
-  useEffect(() => {
-    if (!player) return
-    player.setBackground(resolvedTheme === "dark" ? 0x101826 : 0xf5f4ef)
-  }, [player, resolvedTheme])
+  return { containerRef, canvasRef, autoPlayedRef, mode, loadError, transcript, player }
+}
 
+function usePonderVisibility(
+  containerRef: RefObject<HTMLDivElement | null>,
+  autoPlayedRef: RefObject<boolean>,
+  player: PonderPlayer | null,
+): void {
   useEffect(() => {
     if (!player) return
     const container = containerRef.current
@@ -162,15 +204,25 @@ export default function PonderViewer({ src }: PonderViewerProps) {
     )
     observer.observe(container)
     return () => observer.disconnect()
-  }, [player])
+  }, [autoPlayedRef, containerRef, player])
+}
 
-  const subscribe = player ? player.subscribe : EMPTY_SUBSCRIBE
-  const snapshot = useSyncExternalStore(
-    subscribe,
+function usePonderBackground(player: PonderPlayer | null, theme: string): void {
+  useEffect(() => {
+    if (!player) return
+    player.setBackground(theme === "dark" ? 0x101826 : 0xf5f4ef)
+  }, [player, theme])
+}
+
+function usePlayerSnapshot(player: PonderPlayer | null): PonderPlayerSnapshot | null {
+  return useSyncExternalStore(
+    player ? player.subscribe : EMPTY_SUBSCRIBE,
     player ? player.getSnapshot : NULL_SNAPSHOT,
     NULL_SNAPSHOT,
   )
+}
 
+function usePlayerActions(player: PonderPlayer | null, snapshot: PonderPlayerSnapshot | null) {
   const seek = useCallback(
     (tick: number) => {
       player?.seek(tick)
@@ -194,118 +246,200 @@ export default function PonderViewer({ src }: PonderViewerProps) {
     [player, snapshot],
   )
 
-  if (mode === "failed") {
-    return (
-      <figure className="border-tech-line my-8 w-full border">
-        <div className="px-4 py-6">
-          <p className="text-tech-main-dark text-sm font-semibold">{t("loadFailed")}</p>
-          <p className="text-tech-main/70 mt-2 font-mono text-xs whitespace-pre-wrap">{error}</p>
-        </div>
-      </figure>
-    )
-  }
+  const playPause = useCallback(() => {
+    if (!player) return
+    if (snapshot?.playing) player.pause()
+    else player.play()
+  }, [player, snapshot])
 
-  if (mode === "unsupported") {
-    return (
-      <figure className="border-tech-line my-8 w-full border">
-        <div className="px-4 py-6">
-          <p className="text-tech-main/70 text-sm">{t("webgpuUnavailable")}</p>
-          {transcript ? (
-            <>
-              <h3 className="display-title text-tech-main-dark mt-4 text-lg tracking-tight">
-                {transcript.title}
-              </h3>
-              <ol className="text-tech-main mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
-                {transcript.steps.map((step, index) => (
-                  <li key={`${index}-${step}`}>{step}</li>
-                ))}
-              </ol>
-            </>
-          ) : null}
-        </div>
-      </figure>
-    )
-  }
+  return { seek, replay, goToScene, playPause }
+}
 
+function PonderFailure({ message, label }: { message: string; label: string }) {
+  return (
+    <figure className="border-tech-line my-8 w-full border">
+      <div className="px-4 py-6">
+        <p className="text-tech-main-dark text-sm font-semibold">{label}</p>
+        <p className="text-tech-main/70 mt-2 font-mono text-xs whitespace-pre-wrap">{message}</p>
+      </div>
+    </figure>
+  )
+}
+
+function PonderTranscript({
+  transcript,
+  notice,
+}: {
+  transcript: SceneTranscript | null
+  notice: string
+}) {
+  return (
+    <figure className="border-tech-line my-8 w-full border">
+      <div className="px-4 py-6">
+        <p className="text-tech-main/70 text-sm">{notice}</p>
+        {transcript ? (
+          <>
+            <h3 className="display-title text-tech-main-dark mt-4 text-lg tracking-tight">
+              {transcript.title}
+            </h3>
+            <ol className="text-tech-main mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
+              {transcript.steps.map((step, index) => (
+                <li key={`${index}-${step}`}>{step}</li>
+              ))}
+            </ol>
+          </>
+        ) : null}
+      </div>
+    </figure>
+  )
+}
+
+function PonderReadyView({
+  ready,
+  snapshot,
+  containerRef,
+  canvasRef,
+  onPlayPause,
+  onReplay,
+  onSeek,
+  onPrevious,
+  onNext,
+}: {
+  ready: boolean
+  snapshot: PonderPlayerSnapshot | null
+  containerRef: RefObject<HTMLDivElement | null>
+  canvasRef: RefObject<HTMLCanvasElement | null>
+  onPlayPause: () => void
+  onReplay: () => void
+  onSeek: (tick: number) => void
+  onPrevious: () => void
+  onNext: () => void
+}) {
+  const title = snapshot?.title ?? ""
+
+  return (
+    <figure
+      className="border-tech-line bg-surface-overlay my-8 w-full border"
+      aria-busy={ready ? undefined : true}>
+      {ready ? (
+        <PonderHeader
+          title={title}
+          component={snapshot?.component ?? null}
+          index={snapshot?.index ?? 0}
+          count={snapshot?.count ?? 0}
+          onPrevious={onPrevious}
+          onNext={onNext}
+        />
+      ) : null}
+
+      <div ref={containerRef} className="relative aspect-video w-full">
+        <canvas ref={canvasRef} aria-hidden className="block size-full" />
+        <span className="sr-only">{title}</span>
+        <div className="pointer-events-none absolute inset-0">
+          {ready ? <PonderOverlay snapshot={snapshot?.overlay ?? EMPTY_OVERLAY} /> : null}
+        </div>
+      </div>
+
+      {ready ? (
+        <PonderControls
+          snapshot={snapshot}
+          onPlayPause={onPlayPause}
+          onReplay={onReplay}
+          onSeek={onSeek}
+        />
+      ) : null}
+    </figure>
+  )
+}
+
+function PonderHeader({
+  title,
+  component,
+  index,
+  count,
+  onPrevious,
+  onNext,
+}: {
+  title: string
+  component: string | null
+  index: number
+  count: number
+  onPrevious: () => void
+  onNext: () => void
+}) {
+  const t = useTranslations("PonderViewer")
+
+  return (
+    <div className="border-tech-line flex items-center gap-2 border-b px-3 py-2">
+      {component ? <PonderItemIcon item={component} className="size-8" /> : null}
+      <h3 className="display-title text-tech-main-dark min-w-0 flex-1 truncate text-lg tracking-tight">
+        {title}
+      </h3>
+      <span className="text-tech-main/70 font-mono text-xs tracking-wider">
+        {index + 1} / {count}
+      </span>
+      {count > 1 ? (
+        <div className="flex items-center">
+          <IconButton
+            className="size-7"
+            label={t("previousScene")}
+            onClick={onPrevious}
+            disabled={index <= 0}>
+            <ChevronLeft aria-hidden />
+          </IconButton>
+          <IconButton
+            className="size-7"
+            label={t("nextScene")}
+            onClick={onNext}
+            disabled={index >= count - 1}>
+            <ChevronRight aria-hidden />
+          </IconButton>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const EMPTY_OVERLAY: OverlaySnapshot = { texts: [], inputs: [] }
+
+function PonderControls({
+  snapshot,
+  onPlayPause,
+  onReplay,
+  onSeek,
+}: {
+  snapshot: PonderPlayerSnapshot | null
+  onPlayPause: () => void
+  onReplay: () => void
+  onSeek: (tick: number) => void
+}) {
+  const t = useTranslations("PonderViewer")
   const playing = snapshot?.playing ?? false
   const finished = snapshot?.finished ?? false
   const time = snapshot?.time ?? 0
   const totalTime = snapshot?.totalTime ?? 0
-  const index = snapshot?.index ?? 0
-  const count = snapshot?.count ?? 0
-  const title = snapshot?.title ?? ""
-  const component = snapshot?.component ?? null
-  const keyframes = snapshot?.keyframes ?? []
-  const overlay = snapshot?.overlay ?? { texts: [], inputs: [] }
 
   const playLabel = finished ? t("replay") : playing ? t("pause") : t("play")
   const PlayIcon = finished ? RotateCcw : playing ? Pause : Play
 
   return (
-    <figure
-      className="border-tech-line bg-surface-overlay my-8 w-full border"
-      aria-busy={mode === "loading" ? true : undefined}>
-      {mode === "ready" ? (
-        <div key="header" className="border-tech-line flex items-center gap-2 border-b px-3 py-2">
-          {component ? <PonderItemIcon item={component} className="size-8" /> : null}
-          <h3 className="display-title text-tech-main-dark min-w-0 flex-1 truncate text-lg tracking-tight">
-            {title}
-          </h3>
-          <span className="text-tech-main/70 font-mono text-xs tracking-wider">
-            {index + 1} / {count}
-          </span>
-          {count > 1 ? (
-            <div className="flex items-center">
-              <IconButton
-                className="size-7"
-                label={t("previousScene")}
-                onClick={() => goToScene(-1)}
-                disabled={index <= 0}>
-                <ChevronLeft aria-hidden />
-              </IconButton>
-              <IconButton
-                className="size-7"
-                label={t("nextScene")}
-                onClick={() => goToScene(1)}
-                disabled={index >= count - 1}>
-                <ChevronRight aria-hidden />
-              </IconButton>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      <div key="stage" ref={containerRef} className="relative aspect-video w-full">
-        <canvas ref={canvasRef} aria-hidden className="block size-full" />
-        <span className="sr-only">{title}</span>
-        <div className="pointer-events-none absolute inset-0">
-          {mode === "ready" ? <PonderOverlay snapshot={overlay} /> : null}
-        </div>
-      </div>
-
-      {mode === "ready" ? (
-        <div key="footer" className="border-tech-line flex items-center gap-2 border-t px-3 py-2">
-          <IconButton
-            className="size-7"
-            label={playLabel}
-            onClick={() => (playing ? player?.pause() : player?.play())}>
-            <PlayIcon aria-hidden />
-          </IconButton>
-          <IconButton className="size-7" label={t("replay")} onClick={replay}>
-            <RotateCcw aria-hidden />
-          </IconButton>
-          <PonderTimeline
-            time={time}
-            totalTime={totalTime}
-            keyframes={keyframes}
-            label={t("timeline")}
-            onSeek={seek}
-          />
-          <span className="text-tech-main/70 shrink-0 font-mono text-xs tabular-nums">
-            {formatTime(time)} / {formatTime(totalTime)}
-          </span>
-        </div>
-      ) : null}
-    </figure>
+    <div className="border-tech-line flex items-center gap-2 border-t px-3 py-2">
+      <IconButton className="size-7" label={playLabel} onClick={onPlayPause}>
+        <PlayIcon aria-hidden />
+      </IconButton>
+      <IconButton className="size-7" label={t("replay")} onClick={onReplay}>
+        <RotateCcw aria-hidden />
+      </IconButton>
+      <PonderTimeline
+        time={time}
+        totalTime={totalTime}
+        keyframes={snapshot?.keyframes ?? []}
+        label={t("timeline")}
+        onSeek={onSeek}
+      />
+      <span className="text-tech-main/70 shrink-0 font-mono text-xs tabular-nums">
+        {formatTime(time)} / {formatTime(totalTime)}
+      </span>
+    </div>
   )
 }

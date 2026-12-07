@@ -6,7 +6,8 @@
     "singleLayer": "仅显示选中层",
     "layersBelow": "显示选中层及下方",
     "resetView": "重置视角",
-    "done": "完成操作",
+    "enterFullscreen": "进入全屏",
+    "exitFullscreen": "退出全屏",
     "singleLayerShort": "仅此层",
     "layersBelowShort": "此层及以下",
     "signOut": "退出登录",
@@ -16,8 +17,9 @@
   },
   "LitematicaViewer": {
     "wheelHint": "点击查看器后即可用滚轮缩放",
-    "touchHint": "轻点查看器以操作",
-    "touchActiveHint": "单指旋转 · 双指缩放或平移"
+    "touchHint": "轻点以操作",
+    "touchActiveHint": "单指旋转 · 双指缩放或平移",
+    "touchExitHint": "轻点退出"
   },
   "About": {
     "metaDescription": "Graduate Texts in Minecraft（GTMC）是社区共同编写的技术向 Minecraft 开放教科书，涵盖红石工程、游戏机制、区块系统、实体运动与引擎内部原理。",

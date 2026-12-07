@@ -1,6 +1,16 @@
 "use client"
 
-import { Focus, Layers, Layers2, LogOut, RotateCcw, ScanEye, Square, X } from "lucide-react"
+import {
+  Focus,
+  Layers,
+  Layers2,
+  LogOut,
+  Maximize,
+  Minimize,
+  RotateCcw,
+  ScanEye,
+  Square,
+} from "lucide-react"
 import { useTranslations } from "next-intl"
 import type * as Nucleation from "nucleation"
 import {
@@ -15,7 +25,6 @@ import {
 import * as THREE from "three"
 
 import { IconButton } from "@/components/ui/icon-button"
-import { Badge } from "@/components/ui/shadcn/badge"
 import { Kbd } from "@/components/ui/shadcn/kbd"
 import { Separator } from "@/components/ui/shadcn/separator"
 import { cn } from "@/lib/cn"
@@ -536,11 +545,6 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     }
   }, [active, isTouch])
 
-  const deactivate = useCallback(() => {
-    setActive(false)
-    setPanelOpen(false)
-  }, [])
-
   const onCanvasClick = useCallback(() => {
     if (flyEnabled) stageRef.current?.controls.requestLock()
   }, [flyEnabled, stageRef])
@@ -557,13 +561,22 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     controls?.requestLock()
   }, [flyEnabled, stageRef])
 
+  const exitFly = useCallback(() => {
+    setFlyEnabled(false)
+    stageRef.current?.controls.setFlyEnabled(false)
+  }, [stageRef])
+
+  const exitInteraction = useCallback(() => {
+    setActive(false)
+    setPanelOpen(false)
+  }, [])
+
   const resetView = useCallback(() => {
     const stage = stageRef.current
     if (!stage || !box) return
-    setFlyEnabled(false)
-    stage.controls.setFlyEnabled(false)
+    exitFly()
     reframe(stage, box)
-  }, [box, stageRef, reframe])
+  }, [box, stageRef, reframe, exitFly])
 
   const changeDraftLayer = useCallback(
     (y: number) => {
@@ -607,8 +620,9 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     changeMode,
     commitDraftLayer,
     containerRef,
-    deactivate,
     draftY,
+    exitFly,
+    exitInteraction,
     filter,
     flyEnabled,
     isTouch,
@@ -636,8 +650,9 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     changeMode,
     commitDraftLayer,
     containerRef,
-    deactivate,
     draftY,
+    exitFly,
+    exitInteraction,
     filter,
     flyEnabled,
     isTouch,
@@ -656,71 +671,44 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
   const t = useTranslations("IconActions")
   const hints = useTranslations("LitematicaViewer")
   const layerCount = box ? box.maxY - box.minY + 1 : 0
+  const [fullscreen, setFullscreen] = useState(false)
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const onFullscreenChange = () => {
+      const isFullscreen = document.fullscreenElement === container
+      setFullscreen(isFullscreen)
+      // Leaving fullscreen must not strand the pointer in first-person flight.
+      if (!isFullscreen) exitFly()
+    }
+    document.addEventListener("fullscreenchange", onFullscreenChange)
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange)
+      if (document.fullscreenElement === container) void document.exitFullscreen()
+    }
+  }, [containerRef, exitFly])
+
+  const toggleFullscreen = useCallback(() => {
+    const container = containerRef.current
+    if (!container) return
+    // A rejected request (iframe permissions, iOS) leaves the inline view untouched.
+    if (document.fullscreenElement === container) {
+      void document.exitFullscreen()
+      return
+    }
+    container.requestFullscreen().catch((error: unknown) => {
+      console.error("Litematica viewer: fullscreen failed:", error)
+    })
+  }, [containerRef])
 
   return (
     <div
       ref={containerRef}
       data-active={active || undefined}
-      className="group guide-line bg-tech-bg data-[active]:border-tech-main/70 relative my-8 w-full rounded-sm border-2 font-mono transition-colors">
-      {/* Same caption bar a code block carries: language chip, quiet provenance, ghost actions. */}
-      <div className="guide-line bg-tech-main/5 @container border-b">
-        {/* One line, always: the size drops out instead of pushing the actions onto a second row. */}
-        <div className="flex items-center justify-between gap-x-2 px-3 py-1">
-          <div className="flex min-w-0 items-center gap-x-2.5">
-            <Badge
-              variant="outline"
-              className="text-tech-main border-tech-main/25 bg-tech-main/5 rounded-none px-1.5 font-mono text-[0.625rem] font-medium tracking-wide uppercase">
-              LITEMATICA
-            </Badge>
-            {box ? (
-              <span className="text-tech-main/65 hidden font-mono text-[0.625rem] tracking-wide uppercase @min-[17rem]:inline">
-                {box.maxX - box.minX + 1}×{layerCount}×{box.maxZ - box.minZ + 1}
-              </span>
-            ) : null}
-          </div>
-          <div className="-mr-1.5 flex shrink-0 items-center gap-0 md:gap-0.5">
-            <IconButton
-              className="size-9 md:size-7"
-              label={t("resetView")}
-              onClick={resetView}
-              disabled={!box}>
-              <Focus aria-hidden />
-            </IconButton>
-            {layerCount > 1 ? (
-              <IconButton
-                className="relative size-9 md:size-7"
-                label={t("layerFilter")}
-                aria-expanded={panelOpen}
-                aria-pressed={filter !== null}
-                onClick={() => setPanelOpen(!panelOpen)}
-                disabled={flyEnabled}>
-                <Layers aria-hidden />
-                {filter ? (
-                  <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
-                ) : null}
-              </IconButton>
-            ) : null}
-            {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
-            {isTouch ? null : (
-              <IconButton
-                className="size-9 md:size-7"
-                label={flyEnabled ? t("exitFly") : t("enterFly")}
-                aria-pressed={flyEnabled}
-                onClick={toggleFly}
-                disabled={!box}>
-                {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
-              </IconButton>
-            )}
-            {isTouch && active ? (
-              <IconButton className="size-9 md:size-7" label={t("done")} onClick={deactivate}>
-                <X aria-hidden />
-              </IconButton>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="relative">
+      data-fullscreen={fullscreen || undefined}
+      className="group guide-line bg-tech-bg data-[active]:border-tech-main/70 relative my-8 w-full rounded-sm border-2 font-mono transition-colors data-[fullscreen]:my-0 data-[fullscreen]:rounded-none data-[fullscreen]:border-0">
+      <div className="relative w-full group-data-[fullscreen]:h-full">
         <canvas
           ref={canvasRef}
           aria-label="Litematica schematic 3D viewer"
@@ -728,13 +716,58 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
             "block w-full outline-none",
             flyEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
           )}
-          style={canvasStyle}
+          style={fullscreen ? { height: "100%" } : canvasStyle}
           onClick={onCanvasClick}
           onContextMenu={(event) => event.preventDefault()}
         />
 
+        {box ? (
+          <span className="text-tech-main/70 pointer-events-none absolute top-3 left-3 font-mono text-xs tracking-wide uppercase">
+            {box.maxX - box.minX + 1}×{layerCount}×{box.maxZ - box.minZ + 1}
+          </span>
+        ) : null}
+
+        {/* Actions float over the model; a touch viewport gets the gesture hint instead. */}
+        <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 hidden items-center border backdrop-blur-md md:flex">
+          <IconButton className="size-7" label={t("resetView")} onClick={resetView} disabled={!box}>
+            <Focus aria-hidden />
+          </IconButton>
+          {layerCount > 1 ? (
+            <IconButton
+              className="relative size-7"
+              label={t("layerFilter")}
+              aria-expanded={panelOpen}
+              aria-pressed={filter !== null}
+              onClick={() => setPanelOpen(!panelOpen)}
+              disabled={flyEnabled}>
+              <Layers aria-hidden />
+              {filter ? (
+                <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
+              ) : null}
+            </IconButton>
+          ) : null}
+          {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
+          {isTouch ? null : (
+            <IconButton
+              className="size-7"
+              label={flyEnabled ? t("exitFly") : t("enterFly")}
+              aria-pressed={flyEnabled}
+              onClick={toggleFly}
+              disabled={!box}>
+              {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
+            </IconButton>
+          )}
+          <IconButton
+            className="size-7"
+            label={fullscreen ? t("exitFullscreen") : t("enterFullscreen")}
+            aria-pressed={fullscreen}
+            onClick={toggleFullscreen}>
+            {fullscreen ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+          </IconButton>
+        </div>
+
         {panelOpen && box && !flyEnabled ? (
-          <div className="absolute top-4 right-4 z-20">
+          <div className="absolute top-14 right-3 z-20">
             <LayerPanel
               box={box}
               draftY={draftY}
@@ -781,6 +814,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           isTouch={isTouch}
           locked={locked}
           notice={swipeHint}
+          onExit={exitInteraction}
         />
       </div>
     </div>
@@ -871,6 +905,7 @@ function ControlsHint({
   isTouch,
   locked,
   notice,
+  onExit,
 }: {
   active: boolean
   flyEnabled: boolean
@@ -878,21 +913,32 @@ function ControlsHint({
   locked: boolean
   /** Something moved nothing, so the legend steps forward instead of a second message. */
   notice: boolean
+  onExit: () => void
 }) {
   const hints = useTranslations("LitematicaViewer")
 
   // Mouse and keyboard legends mean nothing under a finger; name the gestures instead.
   if (isTouch) {
+    const boxed = cn(
+      "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
+      // Same box, same copy: only colour changes, and it fades both ways.
+      notice && HINT_NOTICE_CLASS,
+    )
     return (
       <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center">
-        <div
-          className={cn(
-            "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
-            // Same box, same copy: only colour changes, and it fades both ways.
-            notice && HINT_NOTICE_CLASS,
-          )}>
-          {active ? hints("touchActiveHint") : hints("touchHint")}
-        </div>
+        {active ? (
+          // A canvas that fills the screen leaves no outside to tap, so the hint is the exit.
+          <button
+            type="button"
+            className={cn(boxed, "pointer-events-auto cursor-pointer")}
+            onClick={onExit}>
+            {hints("touchActiveHint")}
+            <span className="text-tech-main/50"> · </span>
+            {hints("touchExitHint")}
+          </button>
+        ) : (
+          <div className={boxed}>{hints("touchHint")}</div>
+        )}
       </div>
     )
   }

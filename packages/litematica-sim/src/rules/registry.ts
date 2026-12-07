@@ -13,6 +13,8 @@ export interface Material {
   readonly fullSquare: boolean
   /** `isSolidBlock`: conducts redstone. */
   readonly solidBlock: boolean
+  /** `AbstractBlockState#getInstrument`, read by note blocks above or below. */
+  readonly instrument: string
 }
 
 export type UseResult = "CONSUME" | "PASS"
@@ -71,6 +73,12 @@ export interface BlockBehavior {
   onStateReplaced?(w: RuleWorld, pos: Pos, state: StateId, newState: StateId, moved: boolean): void
   onBlockAdded?(w: RuleWorld, pos: Pos, state: StateId, oldState: StateId, moved: boolean): void
   prepare?(w: RuleWorld, pos: Pos, state: StateId, flags: number, maxUpdateDepth: number): void
+  /** `emitsRedstonePower`. */
+  emitsPower?(w: RuleWorld, state: StateId): boolean
+  /** `getWeakRedstonePower`; `direction` points from the receiver toward this block. */
+  weakPower?(w: RuleWorld, pos: Pos, state: StateId, direction: Dir): number
+  /** `getStrongRedstonePower`; `direction` points from the receiver toward this block. */
+  strongPower?(w: RuleWorld, pos: Pos, state: StateId, direction: Dir): number
 }
 
 export interface BlockTypeDef {
@@ -98,7 +106,7 @@ export interface StateDef {
 
 const AIR_TYPE: BlockTypeDef = {
   id: "minecraft:air",
-  material: { isAir: true, fullSquare: false, solidBlock: false },
+  material: { isAir: true, fullSquare: false, solidBlock: false, instrument: "harp" },
 }
 
 /** Interns block states. Numeric IDs are build-local and never enter canonical bytes. */

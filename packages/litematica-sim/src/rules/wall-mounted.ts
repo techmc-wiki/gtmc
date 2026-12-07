@@ -4,14 +4,23 @@ import { NOTIFY_ALL } from "../world/world"
 import {
   AIR,
   type BlockBehavior,
-  type BlockType,
   type BlockTypeDef,
+  type Material,
   type RuleWorld,
   type StateId,
 } from "./registry"
 
-const FACE = ["floor", "wall", "ceiling"] as const
-const FACING = ["north", "south", "west", "east"] as const
+const NON_SOLID: Material = {
+  isAir: false,
+  fullSquare: false,
+  solidBlock: false,
+  instrument: "harp",
+}
+const wallMountedProperties = {
+  face: ["floor", "wall", "ceiling"],
+  facing: ["north", "south", "west", "east"],
+  powered: ["true", "false"],
+}
 
 /** `WallMountedBlock#getDirection`: the direction the block points away from its support. */
 export function attachedDirection(w: RuleWorld, state: StateId): Dir {
@@ -27,30 +36,34 @@ export function canStay(w: RuleWorld, pos: Pos, state: StateId): boolean {
   return w.isSideSolidFullSquare(offset(pos, OPPOSITE[dir]), dir)
 }
 
-export const wallMountedProperties = { face: FACE, facing: FACING }
+const powered = (w: RuleWorld, state: StateId) => w.states.prop(state, "powered") === "true"
 
-/** `WallMountedBlock#getStateForNeighborUpdate`: drops to air when its support goes away. */
-export function wallMountedNeighborUpdate(
-  w: RuleWorld,
-  pos: Pos,
-  state: StateId,
-  direction: Dir,
-): StateId {
-  return OPPOSITE[attachedDirection(w, state)] === direction && !canStay(w, pos, state)
-    ? AIR
-    : state
+/** `ButtonBlock/LeverBlock#updateNeighbors`: the block itself, then its support. */
+function notify(w: RuleWorld, pos: Pos, state: StateId) {
+  const type = w.states.typeOf(state)
+  w.updateNeighborsAlways(pos, type)
+  w.updateNeighborsAlways(offset(pos, OPPOSITE[attachedDirection(w, state)]), type)
 }
 
-const typeOf = (w: RuleWorld, state: StateId): BlockType => w.states.typeOf(state)
-const powered = (w: RuleWorld, state: StateId) => w.states.prop(state, "powered") === "true"
-// `ButtonBlock#updateNeighbors`: the button itself, then its support.
-const notify = (w: RuleWorld, pos: Pos, state: StateId) => {
-  w.updateNeighborsAlways(pos, typeOf(w, state))
-  w.updateNeighborsAlways(offset(pos, OPPOSITE[attachedDirection(w, state)]), typeOf(w, state))
+/** Shared by buttons and levers: support, power output and removal while powered. */
+const mounted: BlockBehavior = {
+  emitsPower: () => true,
+  weakPower: (w, _pos, state) => (powered(w, state) ? 15 : 0),
+  strongPower: (w, _pos, state, dir) =>
+    powered(w, state) && attachedDirection(w, state) === dir ? 15 : 0,
+  onStateReplaced(w, pos, state, newState, moved) {
+    if (!moved && w.states.typeOf(newState) !== w.states.typeOf(state) && powered(w, state)) {
+      notify(w, pos, state)
+    }
+  },
+  // `WallMountedBlock#getStateForNeighborUpdate`: drops to air when its support goes away.
+  getStateForNeighborUpdate: (w, pos, state, direction) =>
+    OPPOSITE[attachedDirection(w, state)] === direction && !canStay(w, pos, state) ? AIR : state,
 }
 
 function buttonBehavior(pressTicks: number): BlockBehavior {
   return {
+    ...mounted,
     checkAction: (w, pos, state) =>
       powered(w, state) ? "already_powered" : canStay(w, pos, state) ? null : "invalid_support",
     checkCold: (w, pos, state) =>
@@ -63,7 +76,7 @@ function buttonBehavior(pressTicks: number): BlockBehavior {
       if (powered(w, state)) return "CONSUME"
       w.setBlockState(pos, w.states.with(state, "powered", "true"), NOTIFY_ALL)
       notify(w, pos, state)
-      w.scheduleBlockTick(pos, typeOf(w, state), pressTicks)
+      w.scheduleBlockTick(pos, w.states.typeOf(state), pressTicks)
       return "CONSUME"
     },
     // No projectiles are simulated, so a pressed button always releases.
@@ -72,13 +85,6 @@ function buttonBehavior(pressTicks: number): BlockBehavior {
       w.setBlockState(pos, w.states.with(state, "powered", "false"), NOTIFY_ALL)
       notify(w, pos, state)
     },
-    onStateReplaced(w, pos, state, newState, moved) {
-      if (!moved && w.states.typeOf(newState) !== typeOf(w, state) && powered(w, state)) {
-        notify(w, pos, state)
-      }
-    },
-    getStateForNeighborUpdate: (w, pos, state, direction) =>
-      wallMountedNeighborUpdate(w, pos, state, direction),
   }
 }
 
@@ -96,16 +102,33 @@ const WOODS = [
   "warped",
 ]
 
-const NON_SOLID = { isAir: false, fullSquare: false, solidBlock: false }
-
 /** `Blocks#createStoneButtonBlock` (20 gt) and `#createWoodenButtonBlock` (30 gt). */
 export const buttons: BlockTypeDef[] = [
   ...["stone", "polished_blackstone"].map((m) => [m, 20] as const),
   ...WOODS.map((m) => [m, 30] as const),
 ].map(([material, ticks]) => ({
   id: `minecraft:${material}_button`,
-  properties: { ...wallMountedProperties, powered: ["true", "false"] },
+  properties: wallMountedProperties,
   material: NON_SOLID,
   behavior: buttonBehavior(ticks),
   action: "button",
 }))
+
+/** `LeverBlock`: toggles on use; no scheduled tick. */
+export const lever: BlockTypeDef = {
+  id: "minecraft:lever",
+  properties: wallMountedProperties,
+  material: NON_SOLID,
+  action: "lever",
+  behavior: {
+    ...mounted,
+    checkAction: (w, pos, state) => (canStay(w, pos, state) ? null : "invalid_support"),
+    checkCold: (w, pos, state) => (canStay(w, pos, state) ? null : "lever has no valid support"),
+    onUse(w, pos, state) {
+      const next = w.states.with(state, "powered", powered(w, state) ? "false" : "true")
+      w.setBlockState(pos, next, NOTIFY_ALL)
+      notify(w, pos, next)
+      return "CONSUME"
+    },
+  },
+}

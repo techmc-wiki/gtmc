@@ -2,7 +2,15 @@ import { createHash } from "node:crypto"
 
 import { SimError } from "../errors"
 import type { EdgeDecl, NodeDecl, Sidecar } from "../import/sidecar"
-import { canonicalJson, type Change, type Core, type Events, type Sha } from "../wire"
+import { doorHalves } from "../rules/openable"
+import {
+  canonicalJson,
+  type Change,
+  type Core,
+  type DoorHalf,
+  type Events,
+  type Sha,
+} from "../wire"
 import { type ActionInput, type CheckpointRecord, type SimContext, World } from "../world/world"
 
 export const GRAPH_LIMITS = { nodes: 64, edges: 128, edgeGt: 1200, graphGt: 8192 } as const
@@ -31,7 +39,8 @@ export interface GraphEdge {
   actionId: string | null
   end: "quiet" | "fixed"
   maxLaps?: number
-  track: TrackResult
+  /** One track, or one per door half when the action does not name a half. */
+  tracks: { track: TrackResult } | { lower: TrackResult; upper: TrackResult }
 }
 
 export interface Graph {
@@ -188,7 +197,18 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       core.frames.push(frame.core)
       events.frames.push(frame.events)
     }
-    return { track: { durationGt: core.frames.length, core, events }, end: world.record() }
+    const end = world.record()
+    const track = { durationGt: core.frames.length, core, events }
+    return { track, end, endText: canonicalJson(end) }
+  }
+
+  /** The concrete inputs of a declared action at this root: one per clickable door half. */
+  const inputsFor = (world: World, actionId: string): ActionInput[] => {
+    const action = sidecar.actions.get(actionId)!
+    if (action.type !== "door") return [{ id: actionId, type: action.type, at: action.at }]
+    const halves = doorHalves(world, action.at)
+    const which: DoorHalf[] = action.half ? [action.half] : ["lower", "upper"]
+    return which.map((half) => ({ id: actionId, type: "door", at: halves[half], half }))
   }
 
   const checkActions = (node: GraphNode, on: Map<string, unknown>) => {
@@ -203,18 +223,6 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           pos: action.at,
         })
       }
-      const key = action.at.join(",")
-      const other = claimed.get(key)
-      if (other) {
-        throw new SimError(
-          "E_INTERACTION_SCHEMA",
-          `actions ${other} and ${actionId} share a position`,
-          {
-            pointer: `/nodes/${node.labels[0]}/on/${actionId}`,
-          },
-        )
-      }
-      claimed.set(key, actionId)
       const state = world.getState(action.at)
       const type = ctx.states.typeOf(state)
       const reason =
@@ -229,6 +237,18 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           pos: action.at,
           state: ctx.states.get(state).name,
         })
+      }
+      for (const input of inputsFor(world, actionId)) {
+        const key = input.at.join(",")
+        const other = claimed.get(key)
+        if (other) {
+          throw new SimError(
+            "E_INTERACTION_SCHEMA",
+            `actions ${other} and ${actionId} share a position`,
+            { pointer: `/nodes/${node.labels[0]}/on/${actionId}` },
+          )
+        }
+        claimed.set(key, actionId)
       }
     }
   }
@@ -253,10 +273,17 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         })
       }
       const pointer = actionId === null ? `/nodes/${label}/next` : `/nodes/${label}/on/${actionId}`
-      const declared = actionId === null ? null : sidecar.actions.get(actionId)!
-      const action: ActionInput | null = declared && { id: actionId!, ...declared }
-      const { track, end } = runTrack(node, action, e.ticks, pointer)
-      const target = bind(e.to, end, `${pointer}/to`)
+      const inputs =
+        actionId === null ? [null] : inputsFor(World.restore(ctx, node.record), actionId)
+      const runs = inputs.map((input) => runTrack(node, input, e.ticks, pointer))
+      const [first, second] = runs
+      if (second && first!.endText !== second.endText) {
+        throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
+          pointer,
+          firstDifference: firstDifference(first!.end, second.end),
+        })
+      }
+      const target = bind(e.to, first!.end, `${pointer}/to`)
       edges.push({
         id: edgeId(node.id, actionId),
         source: node.id,
@@ -264,7 +291,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         actionId,
         end: e.ticks === "quiet" ? "quiet" : "fixed",
         maxLaps: e.maxLaps,
-        track,
+        tracks: second ? { lower: first!.track, upper: second.track } : { track: first!.track },
       })
     }
   }

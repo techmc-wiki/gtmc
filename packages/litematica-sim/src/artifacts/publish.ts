@@ -1,5 +1,5 @@
 import { SimError } from "../errors"
-import { type Graph, sha256 } from "../graph/build"
+import { type Graph, sha256, type TrackResult } from "../graph/build"
 import type { Sidecar } from "../import/sidecar"
 import {
   type Branch,
@@ -17,6 +17,7 @@ import {
   type Ref,
   type Sha,
   type SnapshotRef,
+  type Track,
 } from "../wire"
 
 export const GRAPH_BYTE_LIMIT = 32 * 1024 * 1024
@@ -97,18 +98,22 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
           ? { snapshot, next: out[0]!.id }
           : { snapshot, stop: true }
   }
+  const track = (t: TrackResult): Track => ({
+    durationGt: t.durationGt,
+    core: put("core", canonicalBytes(t.core)),
+    events: put("events", canonicalBytes(t.events)),
+  })
   const branches: Record<Sha, Branch> = {}
   for (const edge of graph.edges) {
+    const t = edge.tracks
     branches[edge.id] = {
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
       end: edge.end,
       ...(edge.maxLaps !== undefined ? { maxLaps: edge.maxLaps } : {}),
-      track: {
-        durationGt: edge.track.durationGt,
-        core: put("core", canonicalBytes(edge.track.core)),
-        events: put("events", canonicalBytes(edge.track.events)),
-      },
+      ...("track" in t
+        ? { track: track(t.track) }
+        : { doorTracks: { lower: track(t.lower), upper: track(t.upper) } }),
     }
   }
   const { sidecar } = meta

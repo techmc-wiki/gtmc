@@ -1,8 +1,11 @@
-import { buttons } from "./button"
+import { noteBlock } from "./note-block"
+import { doors, fenceGates } from "./openable"
 import { type BlockTypeDef, Ruleset } from "./registry"
+import { redstoneBlock, redstoneLamp } from "./simple"
+import { buttons, lever } from "./wall-mounted"
 
 /** Bump whenever any behavior changes, so caches and fingerprints see new rules. */
-const RULES_REVISION = 1
+const RULES_REVISION = 2
 
 const COLORS = [
   "white",
@@ -23,20 +26,39 @@ const COLORS = [
   "black",
 ]
 
-/** Full, conductive cubes without behavior of their own. */
-const FULL_CUBES = [
-  "stone",
-  "cobblestone",
-  "smooth_stone",
-  "stone_bricks",
-  ...COLORS.flatMap((c) => [`${c}_wool`, `${c}_concrete`]),
-].map((name): BlockTypeDef => ({
+/** Full cubes without behavior of their own: `[id, instrument, conducts redstone]`. */
+const STATIC_CUBES: [string, string, boolean][] = [
+  ["stone", "basedrum", true],
+  ["cobblestone", "basedrum", true],
+  ["smooth_stone", "basedrum", true],
+  ["stone_bricks", "basedrum", true],
+  ["glass", "hat", false],
+  ...COLORS.flatMap((c): [string, string, boolean][] => [
+    [`${c}_wool`, "guitar", true],
+    [`${c}_concrete`, "basedrum", true],
+    [`${c}_stained_glass`, "hat", false],
+  ]),
+]
+
+const staticCubes = STATIC_CUBES.map(([name, instrument, solidBlock]): BlockTypeDef => ({
   id: `minecraft:${name}`,
-  material: { isAir: false, fullSquare: true, solidBlock: true },
+  material: { isAir: false, fullSquare: true, solidBlock, instrument },
 }))
 
 export function createRuleset(): Ruleset {
-  return new Ruleset([...FULL_CUBES, ...buttons], RULES_REVISION)
+  return new Ruleset(
+    [
+      ...staticCubes,
+      ...buttons,
+      lever,
+      redstoneBlock,
+      redstoneLamp,
+      noteBlock,
+      ...doors,
+      ...fenceGates,
+    ],
+    RULES_REVISION,
+  )
 }
 
 export { AIR, type BlockType, Ruleset, StateTable, type StateId } from "./registry"

@@ -26,10 +26,16 @@ import net.minecraft.block.Waterloggable;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.tag.TagGroupLoader;
+import net.minecraft.resource.LifecycledResourceManagerImpl;
+import net.minecraft.resource.ResourceType;
+import net.minecraft.resource.VanillaDataPackProvider;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Properties;
 import net.minecraft.state.property.Property;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Identifier;
 import net.minecraft.util.function.BooleanBiFunction;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
@@ -51,13 +57,21 @@ public final class MaterialDump implements DedicatedServerModInitializer {
     };
     private static final List<String> PALETTE_FIELDS = List.of(
         "flags", "fullFaces", "centerFaces", "rigidFaces", "pistonBehavior", "hardness", "instrument",
-        "collisionFullFaces", "collisionCenterFaces", "collisionRigidFaces"
+        "collisionFullFaces", "collisionCenterFaces", "collisionRigidFaces", "wallCoverage"
     );
     // The same target shapes SideShapeType.CENTER and RIGID use for standing faces.
     private static final VoxelShape CENTER = Block.createCuboidShape(7, 0, 7, 9, 10, 9);
     private static final VoxelShape RIGID = VoxelShapes.combineAndSimplify(
         VoxelShapes.fullCube(), Block.createCuboidShape(2, 0, 2, 14, 16, 14), BooleanBiFunction.ONLY_FIRST
     );
+    // WallBlock's five TALL_* probes, in post / north / east / south / west order.
+    private static final VoxelShape[] WALL_PROBES = {
+        Block.createCuboidShape(7, 0, 7, 9, 16, 9),
+        Block.createCuboidShape(7, 0, 0, 9, 16, 9),
+        Block.createCuboidShape(7, 0, 7, 16, 16, 9),
+        Block.createCuboidShape(7, 0, 7, 9, 16, 16),
+        Block.createCuboidShape(0, 0, 7, 9, 16, 9)
+    };
 
     private enum Flag {
         isSolidBlock,
@@ -106,6 +120,7 @@ public final class MaterialDump implements DedicatedServerModInitializer {
                 writer.write("  \"directions\": " + GSON.toJson(Arrays.stream(DIRECTIONS).map(Direction::asString).toList()) + ",\n");
                 writer.write("  \"flags\": " + GSON.toJson(Arrays.stream(Flag.values()).map(Flag::name).toList()) + ",\n");
                 writer.write("  \"paletteFields\": " + GSON.toJson(PALETTE_FIELDS) + ",\n");
+                writer.write("  \"blockTags\": " + GSON.toJson(blockTags()) + ",\n");
                 writer.write("  \"blocks\": {\n");
                 for (var entry : blocks.entrySet()) {
                     Block block = entry.getValue();
@@ -130,6 +145,20 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             Files.deleteIfExists(temp);
         }
         LOGGER.info("Wrote {} blocks and {} states to {}", blocks.size(), stateCount, output);
+    }
+
+    private static Map<String, List<String>> blockTags() {
+        var pack = new VanillaDataPackProvider().getResourcePack();
+        try (var resources = new LifecycledResourceManagerImpl(ResourceType.SERVER_DATA, List.of(pack))) {
+            var tags = new TagGroupLoader<Block>(Registries.BLOCK::getOrEmpty, "tags/blocks").load(resources);
+            var result = new TreeMap<String, List<String>>();
+            for (var tag : List.of(BlockTags.FENCES, BlockTags.WOODEN_FENCES, BlockTags.WALLS,
+                                   BlockTags.WALL_POST_OVERRIDE, BlockTags.LOGS, BlockTags.SHULKER_BOXES)) {
+                Identifier id = tag.id();
+                result.put(id.toString(), tags.get(id).stream().map(Registries.BLOCK::getId).map(Identifier::toString).sorted().toList());
+            }
+            return result;
+        }
     }
 
     private static BlockData collect(Block block, Map<String, String> overrides) {
@@ -196,9 +225,14 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             if (!VoxelShapes.matchesAnywhere(face, CENTER, BooleanBiFunction.ONLY_SECOND)) collisionCenter |= bit;
             if (!VoxelShapes.matchesAnywhere(face, RIGID, BooleanBiFunction.ONLY_SECOND)) collisionRigid |= bit;
         }
+        int wallCoverage = 0;
+        VoxelShape bottom = collision.getFace(Direction.DOWN);
+        for (int i = 0; i < WALL_PROBES.length; i++) {
+            if (!VoxelShapes.matchesAnywhere(WALL_PROBES[i], bottom, BooleanBiFunction.ONLY_FIRST)) wallCoverage |= 1 << i;
+        }
         return List.of(
             flags, full, center, rigid, state.getPistonBehavior().name(), state.getHardness(view, pos),
-            state.getInstrument().asString(), collisionFull, collisionCenter, collisionRigid
+            state.getInstrument().asString(), collisionFull, collisionCenter, collisionRigid, wallCoverage
         );
     }
 

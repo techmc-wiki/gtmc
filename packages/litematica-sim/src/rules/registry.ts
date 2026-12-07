@@ -35,7 +35,7 @@ export interface PistonMotion {
 export interface RuleWorld {
   readonly states: StateTable
   getState(pos: Pos): StateId
-  isSideSolidFullSquare(pos: Pos, face: Dir): boolean
+  isSideSolidFullSquare(pos: Pos, face: Dir, state?: StateId): boolean
   sideCoversSmallSquare(pos: Pos, face: Dir): boolean
   /** `Block#hasTopRim`: rigid coverage of the perimeter of the top face. */
   hasTopRim(pos: Pos): boolean

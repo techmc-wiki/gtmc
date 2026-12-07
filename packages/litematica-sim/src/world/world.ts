@@ -244,8 +244,8 @@ export class World implements RuleWorld {
     return cell < 0 ? AIR : this.grid[cell]!
   }
 
-  isSideSolidFullSquare(p: Pos, face: Dir): boolean {
-    return this.supportsFace(p, face, MaterialField.fullFaces, FaceSupport.full)
+  isSideSolidFullSquare(p: Pos, face: Dir, state?: StateId): boolean {
+    return this.supportsFace(p, face, MaterialField.fullFaces, FaceSupport.full, state)
   }
 
   sideCoversSmallSquare(p: Pos, face: Dir): boolean {
@@ -256,9 +256,14 @@ export class World implements RuleWorld {
     return this.supportsFace(p, "up", MaterialField.rigidFaces, FaceSupport.rigid)
   }
 
-  private supportsFace(p: Pos, face: Dir, field: 1 | 2 | 3, support: number): boolean {
+  private supportsFace(
+    p: Pos,
+    face: Dir,
+    field: 1 | 2 | 3,
+    support: number,
+    state = this.getState(p),
+  ): boolean {
     if (this.isFloor(p)) return face === "up"
-    const state = this.getState(p)
     const { type, material } = this.states.get(state)
     const dynamic = type.behavior.sideShape
     return Boolean(

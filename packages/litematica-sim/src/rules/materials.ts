@@ -25,6 +25,7 @@ export const MaterialField = {
   collisionFullFaces: 7,
   collisionCenterFaces: 8,
   collisionRigidFaces: 9,
+  wallCoverage: 10,
 } as const
 
 export type Material = readonly [
@@ -38,6 +39,7 @@ export type Material = readonly [
   collisionFullFaces: number,
   collisionCenterFaces: number,
   collisionRigidFaces: number,
+  wallCoverage: number,
 ]
 
 export interface MaterialBlock {
@@ -50,6 +52,10 @@ export interface MaterialBlock {
 const source = readFileSync(new URL("./data/materials-1.20.1.json", import.meta.url), "utf8")
 const table = JSON.parse(source) as {
   directions: Dir[]
+  blockTags: Record<
+    `minecraft:${"fences" | "wooden_fences" | "walls" | "wall_post_override" | "logs" | "shulker_boxes"}`,
+    string[]
+  >
   blocks: Record<string, MaterialBlock>
 }
 
@@ -58,6 +64,15 @@ export const materialHash = createHash("sha256")
   .update(source.replaceAll("\r\n", "\n"))
   .digest("hex")
 export const materialBlocks = table.blocks
+
+export const blockTags = {
+  fences: new Set(table.blockTags["minecraft:fences"]),
+  woodenFences: new Set(table.blockTags["minecraft:wooden_fences"]),
+  walls: new Set(table.blockTags["minecraft:walls"]),
+  wallPostOverride: new Set(table.blockTags["minecraft:wall_post_override"]),
+  logs: new Set(table.blockTags["minecraft:logs"]),
+  shulkerBoxes: new Set(table.blockTags["minecraft:shulker_boxes"]),
+}
 export const faceBit = Object.fromEntries(
   table.directions.map((dir, i) => [dir, 1 << i]),
 ) as Record<Dir, number>

@@ -132,6 +132,6 @@ export default defineConfig({
   },
   staged: {
     "*.{ts,tsx,js,jsx,mjs}": "vp check --fix",
-    "*.{json,css}": "vp fmt --write",
+    "*.{json,css}": "vp fmt --write --no-error-on-unmatched-pattern",
   },
 })

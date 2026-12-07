@@ -5,7 +5,7 @@ import type { Branch, Core, Events, Pos, Ref, Track, TraceEvent } from "../src/w
 import { json, litematic } from "./litematic"
 
 /** The verification corpus domain: one logical chunk around `(5, 65, 5)`. */
-export const BOUNDS = { min: [2, 63, 2], max: [13, 69, 13] }
+export const BOUNDS = { min: [2, 63, 2], max: [13, 69, 13] } satisfies { min: Pos; max: Pos }
 
 /**
  * A one-region blueprint holding exactly the listed cells (everything else air), plus block

@@ -5,11 +5,12 @@ import { doors, fenceGates } from "./openable"
 import { pistons } from "./piston"
 import { redstoneWire } from "./redstone-wire"
 import { type BlockTypeDef, Ruleset } from "./registry"
+import { shapeBlocks } from "./shapes"
 import { redstoneBlock, redstoneLamp } from "./simple"
 import { buttons, lever } from "./wall-mounted"
 
 /** Bump whenever any behavior changes, so caches and fingerprints see new rules. */
-const RULES_REVISION = 8
+const RULES_REVISION = 9
 
 const explicitRules: BlockTypeDef[] = [
   ...buttons,
@@ -22,6 +23,7 @@ const explicitRules: BlockTypeDef[] = [
   ...gates,
   redstoneWire,
   ...pistons,
+  ...shapeBlocks,
 ]
 const staticBlocks = staticBlockIds
   .filter((id) => id !== "minecraft:air" && !explicitRules.some((rule) => rule.id === id))

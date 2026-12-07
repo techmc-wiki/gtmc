@@ -8,6 +8,8 @@ gradle --no-daemon runServer
 
 Loom starts the named Minecraft runtime. The Fabric entrypoint writes `../../src/rules/data/materials-1.20.1.json` after vanilla bootstrap and exits before loading a world. No EULA file or Fabric API is needed. If you need a proxy to download dependencies, set Gradle's `systemProp.http.*` and `systemProp.https.*` proxy settings in a local `gradle.properties`.
 
+`blockTags` contains the resolved members of the six vanilla tags used by shape rules. `wallCoverage` has one bit per `WallBlock` probe covered by a state's underside collision face, ordered post, north, east, south, west.
+
 The table is plain JSON, with one entry per block ID. Within each entry:
 
 - `properties` lists the property names and their vanilla value order. Take their Cartesian product in object-key order, with the last property varying fastest. An empty object describes one state.

@@ -1,6 +1,7 @@
 import type { Dir, DoorHalf, Pos } from "../wire"
-import { offset } from "../world/geometry"
+import { offset, OPPOSITE } from "../world/geometry"
 import { NOTIFY_LISTENERS } from "../world/world"
+import { blockTags } from "./materials"
 import { isReceivingPower } from "./redstone"
 import {
   AIR,
@@ -9,6 +10,7 @@ import {
   type RuleWorld,
   type StateId,
 } from "./registry"
+import { canWallConnect } from "./shapes"
 
 /** `Block.NOTIFY_LISTENERS | Block.REDRAW_ON_MAIN_THREAD`, used by hand-opened doors and gates. */
 const HAND_FLAGS = 10
@@ -118,6 +120,16 @@ export const doors: BlockTypeDef[] = [
  */
 const fenceGateBehavior: BlockBehavior = {
   checkAction: () => null,
+  checkCold(w, pos, state) {
+    const facing = w.states.prop(state, "facing")
+    const side = facing === "east" || facing === "west" ? "north" : "east"
+    const inWall =
+      blockTags.walls.has(w.states.typeOf(w.getState(offset(pos, side))).id) ||
+      blockTags.walls.has(w.states.typeOf(w.getState(offset(pos, OPPOSITE[side]))).id)
+    return w.states.prop(state, "in_wall") === String(inWall)
+      ? null
+      : "fence gate wall state does not match its neighbors"
+  },
   onUse(w, pos, state) {
     let next: StateId
     if (is(w, state, "open")) next = w.states.with(state, "open", "false")
@@ -139,15 +151,12 @@ const fenceGateBehavior: BlockBehavior = {
     )
     w.setBlockState(pos, next, NOTIFY_LISTENERS)
   },
-  // Walls are not supported blocks, so a perpendicular update always clears `in_wall`.
-  getStateForNeighborUpdate(w, _pos, state, direction) {
-    const facing = w.states.prop(state, "facing")
-    const sideAxisIsX = facing === "north" || facing === "south"
-    const directionIsX = direction === "east" || direction === "west"
-    const directionIsZ = direction === "north" || direction === "south"
-    return (sideAxisIsX ? directionIsX : directionIsZ)
-      ? w.states.with(state, "in_wall", "false")
-      : state
+  getStateForNeighborUpdate(w, pos, state, direction, neighborState) {
+    if (!canWallConnect(w.states.prop(state, "facing"), direction)) return state
+    const inWall =
+      blockTags.walls.has(w.states.typeOf(neighborState).id) ||
+      blockTags.walls.has(w.states.typeOf(w.getState(offset(pos, OPPOSITE[direction]))).id)
+    return w.states.with(state, "in_wall", String(inWall))
   },
 }
 

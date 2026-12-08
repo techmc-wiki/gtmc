@@ -73,7 +73,14 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
         templates: [templateFor(publication.manifest.defaultRootNodeId)],
       }
     },
-    branchScene(branch, core, mode, _half, lead, locale): SimSceneBranch {
+    branchScene(branch, core, mode, half, lead, locale): SimSceneBranch {
+      // A door branch publishes cues for both halves; play only the half being shown.
+      const additions = branch.additions && {
+        ...branch.additions,
+        presentation: branch.additions.presentation.filter(
+          (cue) => cue.half === undefined || cue.half === half,
+        ),
+      }
       return {
         storyBoard: {
           schematic: "",
@@ -84,7 +91,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
               core,
               mode,
               locale,
-              branch.additions,
+              additions,
               publication.manifest.bounds.min,
               { lead },
             )

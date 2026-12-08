@@ -51,6 +51,8 @@ import { SimParticleOverlay } from "./sim-particle-overlay"
 export interface SimPonderViewerProps {
   /** Publication base URL, for example `/sim/<sha256>`. */
   root: string
+  /** SHA-256 of the publication's manifest object, printed by the microtiming CLI. */
+  manifest: Sha
 }
 
 type Status = "waiting" | "playing" | "finished" | "lapLimit"
@@ -153,9 +155,9 @@ function useWrapperCanvas(container: RefObject<HTMLDivElement | null>): HTMLCanv
  * The player owns scenes and camera; this component owns the graph state
  * machine, the scene index registry, and every reader-facing control.
  */
-export default function SimPonderViewer({ root }: SimPonderViewerProps) {
+export default function SimPonderViewer({ root, manifest }: SimPonderViewerProps) {
   // A different publication is a fresh session; remount so no stale run state leaks.
-  return <SimulationSession key={root} root={root} />
+  return <SimulationSession key={`${root}/${manifest}`} root={root} manifest={manifest} />
 }
 
 interface PlaybackState {
@@ -186,7 +188,7 @@ interface PlaybackState {
   startingRef: RefObject<boolean>
 }
 
-function useSimPublication(root: string) {
+function useSimPublication(root: string, manifest: Sha) {
   const [publication, setPublication] = useState<SimPublication | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const publicationRef = useRef<SimPublication | null>(null)
@@ -195,7 +197,7 @@ function useSimPublication(root: string) {
 
   useEffect(() => {
     let cancelled = false
-    void loadSimPublication(root)
+    void loadSimPublication(root, manifest)
       .then((loaded) => {
         if (cancelled) return
         publicationRef.current = loaded
@@ -208,7 +210,7 @@ function useSimPublication(root: string) {
     return () => {
       cancelled = true
     }
-  }, [root, publicationRef, setPublication, setLoadError])
+  }, [root, manifest, publicationRef, setPublication, setLoadError])
 
   const loadRun = useCallback(
     async (branchId: Sha, half: CoreHalf): Promise<RunData> => {
@@ -908,7 +910,7 @@ function useCanvasActions(
   return onHover
 }
 
-function useSimulationSession(root: string) {
+function useSimulationSession(root: string, manifest: Sha) {
   const t = useTranslations("ponderPlayback")
   const locale = useLocale()
   const lang: "zh" | "en" = locale === "zh" ? "zh" : "en"
@@ -939,7 +941,7 @@ function useSimulationSession(root: string) {
   const canvasEl = useWrapperCanvas(wrapperRef)
   const gpuAvailable = useSyncExternalStore(NO_SUBSCRIBE, gpuSnapshot, GPU_SERVER_SNAPSHOT)
 
-  const publication = useSimPublication(root)
+  const publication = useSimPublication(root, manifest)
   const scene = useSceneLoader(
     root,
     publication.publication,
@@ -1370,7 +1372,7 @@ function StatusBar({
   )
 }
 
-function SimulationSession({ root }: SimPonderViewerProps) {
+function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const {
     wrapperRef,
     canvasEl,
@@ -1416,7 +1418,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
     selectHistory,
     panelLoading,
     lang,
-  } = useSimulationSession(root)
+  } = useSimulationSession(root, manifest)
 
   return (
     <div className="my-8 w-full">

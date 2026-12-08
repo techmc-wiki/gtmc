@@ -76,8 +76,12 @@ function manifestOf(value: unknown, root: string): InteractionManifest {
   return value as unknown as InteractionManifest
 }
 
-export async function loadSimPublication(root: string): Promise<SimPublication> {
-  const manifest = manifestOf(await fetchUnknown(root, `${root}/manifest.json`, "manifest"), root)
+/** Loads the manifest object `<root>/<manifestSha>/manifest.json` and every node snapshot. */
+export async function loadSimPublication(root: string, manifestSha: Sha): Promise<SimPublication> {
+  const manifest = manifestOf(
+    await fetchUnknown(root, `${root}/${manifestSha}/manifest.json`, "manifest"),
+    root,
+  )
 
   const nodeEntries = await Promise.all(
     Object.entries(manifest.nodes).map(async ([nodeId, node]): Promise<[string, Change[]]> => {

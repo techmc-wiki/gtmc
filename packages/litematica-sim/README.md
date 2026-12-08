@@ -2,7 +2,7 @@
 
 A lightweight Minecraft 1.20.1 redstone simulator for interactive schematic previews. At build time it loads a `.litematic` file and an interaction sidecar, simulates every declared interaction branch into a finite state graph, and publishes content-addressed JSON objects. The browser plays those objects back and does not run the simulator.
 
-The package entry `@gtmc/litematica-sim` (`compile`) is Node-side. `@gtmc/litematica-sim/wire` is browser-safe: it holds the artifact decoders and the trace view used by the CLI text export and the article log panel.
+The package entry `@gtmc/litematica-sim` (`compile`) is Node-side. `@gtmc/litematica-sim/wire` is browser-safe: it holds the artifact types and the trace builder used by the CLI text export and the article log panel.
 
 ## CLI
 
@@ -56,7 +56,6 @@ which actions to try. To start over from the blueprint, `--fresh` discards all e
 
 ```json
 {
-  "version": 1,
   "bounds": { "min": [-3, -3, -3], "max": [3, 9, 5] },
   "defaultRoot": "cold",
   "actions": {
@@ -72,7 +71,6 @@ which actions to try. To start over from the blueprint, `--fresh` discards all e
 
 | Field | Meaning |
 | --- | --- |
-| `version` | `1`. |
 | `bounds` | Inclusive simulation domain in schematic coordinates. Reads outside it are air; writes outside it are an error. The layer below `min.y` counts as a solid floor, so blocks on the bottom layer have support. |
 | `placementOffset` | Optional `[x, y, z]` added to bounds and action positions. Default `[0, 0, 0]`. |
 | `defaultRoot` | Label assigned to the schematic's initial state. It must declare `on` or be expanded by `explore`. |
@@ -104,7 +102,7 @@ Every object is stored at `<sha256>/<kind>.<ext>` and deduplicated by content. J
 
 | Object | Content |
 | --- | --- |
-| `manifest.json` | Versions (`version`, `minecraft`, `engineVersion`, `ruleset`), `blueprint` ref, `bounds`, `placementOffset`, `actions`, `defaultRootNodeId`, `nodes` (node ID → snapshot plus `on` / `next` / `stop`), `branches` (branch ID → source, target, end kind, `maxLaps?`, and one `track` or door `doorTracks`), and `blockIndexes`. |
+| `manifest.json` | `blueprint` ref, `bounds`, `placementOffset`, `actions`, `defaultRootNodeId`, `nodes` (node ID → snapshot plus `on` / `next` / `stop`), `branches` (branch ID → source, target, end kind, `maxLaps?`, and one `track` or door `doorTracks`), and `blockIndexes`. |
 | `blueprint.litematic` | The input schematic, unchanged. |
 | `snapshot.json` | Display cells of a node that differs from the schematic. |
 | `core.json` | Per frame (entry frame + one per game tick): the net block changes and note particles. Moving pistons carry render data with progress. |
@@ -112,21 +110,7 @@ Every object is stored at `<sha256>/<kind>.<ext>` and deduplicated by content. J
 
 `blockIndexes` maps a block ID to the schematic positions of blocks mentioned in any event, in order of first mention; `Observer#2` is the second entry under `minecraft:observer`.
 
-Decode with the `wire` subpath:
-
-```ts
-import {
-  decodeManifest, decodeSnapshot, decodeCore, decodeEvents, checkTrackPair,
-} from "@gtmc/litematica-sim/wire"
-
-const manifest = decodeManifest(json)
-const track = manifest.branches[id].track // or .doorTracks.lower / .upper
-const core = decodeCore(coreJson, track.durationGt)
-const events = decodeEvents(eventsJson, track.durationGt)
-checkTrackPair(core, events)
-```
-
-Decoders reject unknown fields and broken references with `ArtifactInvalidError` (`code: "E_ARTIFACT_INVALID"`).
+The `wire` subpath carries the shapes of those objects (`InteractionManifest`, `Core`, `Events`) and the trace builder. The package only writes artifacts; it never reads them back.
 
 ## Traces
 
@@ -189,7 +173,7 @@ const publication = compile({ blueprint, sidecar }) // Uint8Array inputs, synchr
 for (const object of publication.objects.values()) write(objectPath(object), object.bytes)
 ```
 
-`compile` throws `SimError` with a `code` and `details`. It returns bytes only; writing them is up to the caller.
+`compile` throws `SimError` with a `code` and `details`. It returns the manifest, the objects to write, and the track and snapshot payloads (`cores`, `events`, `cells`), so callers never re-read the bytes they just produced.
 
 ## Development
 

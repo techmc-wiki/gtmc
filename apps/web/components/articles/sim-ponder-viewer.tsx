@@ -20,6 +20,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -193,7 +194,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
   const [filter, setFilter] = useState<LogFilter>(DEFAULT_LOG_FILTER)
   const [history, setHistory] = useState<HistoryEntry[]>([])
   const [activeHistoryId, setActiveHistoryId] = useState("")
-  const [playbackRunId, setPlaybackRunId] = useState("")
+  const playbackRunIdRef = useRef("")
   const [panelRun, setPanelRun] = useState<RunData | null>(null)
   const [panelLoading, setPanelLoading] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
@@ -377,7 +378,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
     const entry: HistoryEntry = { id, label: `${branchId.slice(0, 8)} · ${playMode} · ${half}` }
     setHistory((previous) => [entry, ...previous].slice(0, MAX_HISTORY))
     setActiveHistoryId(id)
-    setPlaybackRunId(id)
+    playbackRunIdRef.current = id
     setPanelRun(null)
     setPanelLoading(false)
   }, [])
@@ -417,6 +418,10 @@ function SimulationSession({ root }: SimPonderViewerProps) {
     },
     [ensureScene, pushHistory],
   )
+
+  const beginPickedAction = useEffectEvent((action: NodeAction, half: CoreHalf) => {
+    beginAction(action, half)
+  })
 
   const advanceRun = useCallback(async () => {
     const loaded = publicationRef.current
@@ -488,7 +493,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
     setPanelRun(null)
     setPanelLoading(false)
     setActiveHistoryId("")
-    setPlaybackRunId("")
+    playbackRunIdRef.current = ""
     setRunError(null)
     finishedHandledRef.current = false
     startingRef.current = false
@@ -516,12 +521,12 @@ function SimulationSession({ root }: SimPonderViewerProps) {
         actions,
         boundsMin,
       )
-      if (hit) beginAction(hit.action, hit.half)
+      if (hit) beginPickedAction(hit.action, hit.half)
     }
 
     canvasEl.addEventListener("click", onClick)
     return () => canvasEl.removeEventListener("click", onClick)
-  }, [canvasEl, player, status, policy, publication, beginAction])
+  }, [canvasEl, player, status, policy, publication])
 
   const problems = useMemo(
     () => [loadError, runError].filter((entry): entry is string => Boolean(entry)),
@@ -676,7 +681,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
   const selectHistory = useCallback(
     (id: string) => {
       setActiveHistoryId(id)
-      if (id === playbackRunId && activeRun) {
+      if (id === playbackRunIdRef.current && activeRun) {
         setPanelRun(null)
         setPanelLoading(false)
         return
@@ -691,7 +696,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
         .catch((error: unknown) => setRunError(messageOf(error)))
         .finally(() => setPanelLoading(false))
     },
-    [activeRun, loadRun, playbackRunId],
+    [activeRun, loadRun],
   )
 
   const copyLog = useCallback(() => {

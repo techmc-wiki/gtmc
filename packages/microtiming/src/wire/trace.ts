@@ -27,7 +27,7 @@ export type TraceBlock = { pos: Pos; type: string | null; index?: number }
 export type TraceRow = {
   event: TraceEvent | TraceParticle
   label: string
-  /** English form of a label that is itself localized; neutral labels leave it unset. */
+  /** English form of a localized label; neutral labels leave it unset. */
   labelEn?: string
   effective: boolean
   indexedLabel?: string
@@ -39,7 +39,7 @@ export type TraceRow = {
 export type TraceFrame = {
   tick: number
   roots: TraceRow[]
-  /** Sidecar sequence order, followed by any core particles for this frame. */
+  /** Sidecar order with each particle inserted immediately after its callback. */
   rows: TraceRow[]
 }
 
@@ -173,7 +173,25 @@ export function buildTrace(
     const roots: TraceRow[] = []
     const rows: TraceRow[] = []
     frames.push({ tick, rows, roots })
-    const lookup = (id: EventId | null) => (id === null ? undefined : frames[id[0]]?.rows[id[1]])
+    const effects = tick === 0 ? core.entryFrame.effects : core.frames[tick - 1].effects
+    const particles = effects.length ? new Map<number, TraceParticle[]>() : undefined
+    if (particles) {
+      for (const [i, effect] of effects.entries()) {
+        const source = effect.sourceEventId[1]
+        const particle: TraceParticle = {
+          ...effect,
+          kind: "noteParticle",
+          tick,
+          seq: log.length + i,
+        }
+        const list = particles.get(source)
+        if (list) list.push(particle)
+        else particles.set(source, [particle])
+      }
+    }
+    // Particle insertion changes row offsets but not recorded event IDs.
+    const sidecarRows = particles ? [] : rows
+    const lookup = (id: EventId | null) => (id?.[0] === tick ? sidecarRows[id[1]] : undefined)
     const owners = new Map<TraceRow, TraceRow>()
     const endings = new Map<TraceRow, TraceRow>()
     const stack: TraceRow[] = []
@@ -193,6 +211,7 @@ export function buildTrace(
         children: [],
       }
       rows.push(row)
+      if (particles && event.kind !== "noteParticle") sidecarRows.push(row)
       if (owner) {
         owners.set(row, owner)
         owner.children.push(row)
@@ -205,7 +224,8 @@ export function buildTrace(
       const entry = lookup(e.updateEntryId)
       let owner = parent
       if (e.kind.endsWith(".end")) {
-        const begin = stack.pop()!
+        const begin = stack.pop()
+        if (!begin) throw new Error(`Trace event ${e.kind} has no opening row`)
         const row: TraceRow = {
           event: e,
           label: begin.label,
@@ -217,8 +237,22 @@ export function buildTrace(
           children: [],
         }
         rows.push(row)
+        if (particles) sidecarRows.push(row)
         begin.closing = row
         endings.set(row, begin)
+        const effects = particles?.get(begin.event.seq)
+        if (effects) {
+          for (const effect of effects) {
+            const { pos } = effect
+            const particle = append(
+              effect,
+              begin,
+              blockLabel("minecraft:note_block", pos, coordinates),
+            )
+            particle.indexedLabel = begin.indexedLabel
+            particle.block = begin.block ?? { pos, type: "minecraft:note_block" }
+          }
+        }
         continue
       }
       const block = blockAt(e)
@@ -281,21 +315,8 @@ export function buildTrace(
       if (e.kind.endsWith(".begin")) stack.push(row)
     }
 
-    const effects = tick === 0 ? core.entryFrame.effects : core.frames[tick - 1]!.effects
-    for (const effect of effects) {
-      const { pos, sourceEventId } = effect
-      const callback = lookup(sourceEventId)
-      const row = append(
-        { ...effect, kind: "noteParticle", tick, seq: rows.length },
-        callback,
-        blockLabel("minecraft:note_block", pos, coordinates),
-      )
-      row.indexedLabel = callback?.indexedLabel
-      row.block = callback?.block ?? { pos, type: "minecraft:note_block" }
-    }
     // Effective means a world change beyond consuming one queue entry, or any such causal descendant.
-    for (let i = rows.length - 1; i >= 0; i--) {
-      const row = rows[i]!
+    for (let i = rows.length - 1, row = rows[i]; row; row = rows[--i]) {
       const owner = owners.get(row)
       if (!row.effective) continue
       if (owner) owner.effective = true

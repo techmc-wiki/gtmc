@@ -5,7 +5,13 @@ import { parseArgs } from "node:util"
 import { loadGraph } from "./graph/load"
 import { expandedSidecar } from "./graph/sidecar-output"
 import { compile, objectPath, SimError } from "./index"
-import { buildTrace, buildTraceView, formatTraceJsonl, formatTraceText, type Track } from "./wire"
+import {
+  buildTrace,
+  formatTraceJsonl,
+  formatTraceText,
+  type TraceTextOptions,
+  type Track,
+} from "./wire"
 
 function runExplore(args: string[]) {
   const { values } = parseArgs({
@@ -34,6 +40,12 @@ function runExplore(args: string[]) {
   const output = expandedSidecar(graph, sidecar)
   if (values.write) writeFileSync(values.interaction, output)
   else process.stdout.write(output)
+}
+
+function published<T>(objects: ReadonlyMap<string, T>, key: string): T {
+  const object = objects.get(key)
+  if (object === undefined) throw new Error(`Missing published object: ${key}`)
+  return object
 }
 
 function runCompile() {
@@ -73,9 +85,13 @@ function runCompile() {
     )
     process.exit(2)
   }
-  const traceStyle = style === "indent" ? "indent" : "tree"
-  const traceMode = mode === "compact" || mode === "full" ? mode : undefined
-  const traceLang = lang === "en" ? "en" : "zh"
+  const traceOptions: TraceTextOptions = {
+    style,
+    mode,
+    lang,
+    effectiveOnly: values["trace-effective-only"],
+    indexedLabels: values["trace-indexed-labels"],
+  }
 
   const publication = compile({
     blueprint: readFileSync(values.blueprint),
@@ -88,11 +104,6 @@ function runCompile() {
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, object.bytes)
   }
-  // Stable entry point for loaders that only know the output directory.
-  writeFileSync(
-    path.join(values.out, "manifest.json"),
-    publication.objects.get(publication.manifestRef.sha256)!.bytes,
-  )
   if (values.trace) {
     const dir = values.trace
     const { manifest } = publication
@@ -104,23 +115,14 @@ function runCompile() {
     }
     mkdirSync(dir, { recursive: true })
     function writeTrace(name: string, track: Track) {
-      const core = publication.cores.get(track.core.sha256)!
-      const events = publication.events.get(track.events.sha256)!
-      const indexedLabels = values["trace-indexed-labels"]
-      const blockIndexes = indexedLabels ? manifest.blockIndexes : undefined
-      const frames = buildTrace(core, events, {
-        placementOffset: manifest.placementOffset,
-        blockIndexes,
-      })
-      const view = buildTraceView(frames)
-      const text = formatTraceText(view, {
-        placementOffset: manifest.placementOffset,
-        style: traceStyle,
-        lang: traceLang,
-        mode: traceMode,
-        effectiveOnly: values["trace-effective-only"],
-        indexedLabels,
-      })
+      const coords = { placementOffset: manifest.placementOffset }
+      const frames = buildTrace(
+        published(publication.cores, track.core.sha256),
+        published(publication.events, track.events.sha256),
+        { ...coords, blockIndexes: traceOptions.indexedLabels ? manifest.blockIndexes : undefined },
+      )
+      const view = published(publication.views, track.view.sha256)
+      const text = formatTraceText(view, { ...coords, ...traceOptions })
       writeFileSync(path.join(dir, `${name}.txt`), text)
       writeFileSync(path.join(dir, `${name}.jsonl`), formatTraceJsonl(frames))
       writeFileSync(path.join(dir, `${name}.view.json`), `${JSON.stringify(view, null, 2)}\n`)

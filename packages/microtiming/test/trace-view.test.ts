@@ -4,7 +4,6 @@ import {
   buildSteps,
   buildTrace,
   buildTraceView,
-  TRACE_VIEW_KEYS,
   type Core,
   type EventBase,
   type PistonRender,
@@ -135,85 +134,53 @@ function flattenNodes(roots: readonly TraceViewNode[]): TraceViewNode[] {
 }
 
 describe("typed trace view", () => {
-  it("exposes keys and parameters without display text", () => {
-    const frames = sample()
-    const view = buildTraceView(frames)
-    const nodes = flattenNodes(view.flatMap((frame) => frame.roots))
-    expect(nodes.length).toBeGreaterThan(0)
-    for (const node of nodes) {
-      expect("text" in node).toBe(false)
-      expect("treeText" in node).toBe(false)
-      expect(TRACE_VIEW_KEYS).toContain(node.key)
-      expect(node.params).toBeTypeOf("object")
-    }
-    const keys = nodes.map((node) => node.key)
-    expect([...new Set(keys)].sort()).toEqual(
-      [
-        "action.begin",
-        "blockEvent.execute.begin",
-        "nc.call",
-        "noteParticle",
-        "pp.call",
-        "ticker.register",
-        "world.write",
-      ].sort(),
-    )
-  })
-
   it("carries every interpolated value on the node parameters", () => {
     const frames = sample()
     const nodes = flattenNodes(buildTraceView(frames).flatMap((frame) => frame.roots))
-    const byKey = (key: string) => nodes.find((node) => node.key === key)!
-    expect(byKey("action.begin").params).toEqual({ actionId: "press" })
-    expect(byKey("world.write").params).toEqual({
+    const byKey = (key: TraceViewNode["key"]) => nodes.find((node) => node.key === key)
+    expect(byKey("action.begin")?.params).toEqual({ actionId: "press" })
+    expect(byKey("world.write")?.params).toEqual({
       before: null,
       after: "minecraft:stone",
       changed: "minecraft:air → minecraft:stone",
       player: true,
     })
-    expect(byKey("pp.call").params).toEqual({
+    expect(byKey("pp.call")?.params).toEqual({
       mode: "queued",
       neighborPos: pos,
       neighborState: null,
     })
-    expect(byKey("ticker.register").params).toEqual({ list: "active", replaced: false })
-    expect(byKey("blockEvent.execute.begin").params).toEqual({
+    expect(byKey("ticker.register")?.params).toEqual({ list: "active", replaced: false })
+    expect(byKey("blockEvent.execute.begin")?.params).toEqual({
       eventType: 0,
       data: 5,
       handled: true,
     })
-    expect(byKey("nc.call").params).toEqual({
+    expect(byKey("nc.call")?.params).toEqual({
       pos: [2, 4, 4],
       source: "minecraft:observer",
       core: true,
     })
-    expect(byKey("noteParticle").params).toEqual({ note: 7 })
-    expect(byKey("action.begin").closing).toBe(true)
-    expect(byKey("blockEvent.execute.begin").closing).toBe(true)
+    expect(byKey("noteParticle")?.params).toEqual({ note: 7, sourceEventId: [1, 1] })
+    expect(byKey("action.begin")?.closing).toBe(true)
+    expect(byKey("blockEvent.execute.begin")?.closing).toBe(true)
   })
 
-  it("lists every emittable key", () => {
-    expect(TRACE_VIEW_KEYS).toEqual(
-      expect.arrayContaining([
-        "pp.group",
-        "update.direction",
-        "update.run",
-        "noteParticle",
-        "world.write",
-        "tileTick.enqueue",
-      ]),
-    )
-    expect(TRACE_VIEW_KEYS).not.toContain("action.end")
-    expect(TRACE_VIEW_KEYS).not.toContain("pp.respond.end")
-  })
-
-  it("counts block writes cumulatively per step", () => {
+  it("places particles after their callback and before later block writes", () => {
     const frames = sample()
     const steps = buildSteps(frames)
-    expect(steps.map((step) => step.writes)).toEqual([0, 1, 1, 1, 1, 1, 1, 2, 2, 2])
-    const writes = steps.filter((step) => step.kind === "world.write")
-    expect(writes.map((step) => step.writes)).toEqual([1, 2])
-    expect(steps.at(-1)!.writes).toBe(2)
+    expect(steps.map((step) => [step.kind, step.writes])).toEqual([
+      ["action.begin", 0],
+      ["world.write", 1],
+      ["pp.call", 1],
+      ["action.end", 1],
+      ["ticker.register", 1],
+      ["blockEvent.execute.begin", 1],
+      ["blockEvent.execute.end", 1],
+      ["noteParticle", 1],
+      ["world.write", 2],
+      ["nc.call", 2],
+    ])
     expect(steps.filter((step) => step.kind === "noteParticle")).toEqual([
       {
         tick: 1,
@@ -223,7 +190,7 @@ describe("typed trace view", () => {
         effective: true,
         pos,
         parent: null,
-        writes: 2,
+        writes: 1,
       },
     ])
   })

@@ -6,6 +6,7 @@ import {
   buildTraceView,
   formatTraceJsonl,
   formatTraceText,
+  projectView,
   type Core,
   type EventBase,
   type Pos,
@@ -141,7 +142,9 @@ describe("interaction trace", () => {
       "添加计划刻事件失败：已在队列（请求到期刻 105） [无效]",
     )
     expect(fullText(frames, { baseTick: 100, effectiveOnly: true, style: "indent" })).toBe(
-      "[游戏刻 100]\n  [Comparator (2,3,4)] 添加计划刻事件（到期刻 101，延迟 1，优先级 0）\n",
+      "[游戏刻 100]\n" +
+        "  [Comparator (2,3,4)] 添加计划刻事件（到期刻 101，延迟 1，优先级 0）\n" +
+        "  [Comparator (2,3,4)] 重复添加计划刻事件（请求到期刻 105，延迟 5，优先级 0）（来自刻 100 的登记） [无效]\n",
     )
   })
 
@@ -173,10 +176,27 @@ describe("interaction trace", () => {
       { kind: "world.write", before: { state: comparator }, after: { state: null }, flags: 2 },
       { parent: [0, 0] },
     )
-    expect(fullText(trace(rows), { effectiveOnly: true, style: "indent" })).toBe(
+    const frames = trace(rows)
+    expect(fullText(frames, { effectiveOnly: true, style: "indent" })).toBe(
       "[游戏刻 0]\n" +
         "  [Comparator (2,3,4)] 发出 PP 更新：来自 Air (2,3,4)\n" +
         "    [Comparator (2,3,4)] 状态改变：minecraft:comparator → minecraft:air @玩家操作\n",
+    )
+    const view = buildTraceView(frames)
+    const call = projectView(view, { mode: "compact", effectiveOnly: false })[0]?.roots[0]
+    expect(call).toMatchObject({
+      key: "pp.call",
+      params: { changed: "minecraft:comparator → minecraft:air" },
+      eventIds: [
+        [0, 0],
+        [0, 1],
+        [0, 2],
+        [0, 3],
+      ],
+      children: [{ key: "world.write", eventIds: [[0, 4]] }],
+    })
+    expect(formatTraceText(view)).toContain(
+      "发出 PP 更新：来自 Air (2,3,4) → 改为 minecraft:comparator → minecraft:air",
     )
   })
 
@@ -259,13 +279,19 @@ describe("interaction trace", () => {
     tick.add({ kind: "blockEvent.dequeue", key }, links)
     tick.add({ kind: "blockEvent.execute.begin", key, state: key.block }, links)
     tick.add({ kind: "blockEvent.execute.end", key, handled: true }, links)
+    tick.add({ kind: "blockEvent.dequeue", key }, links)
+    tick.add({ kind: "blockEvent.execute.begin", key, state: key.block }, links)
+    tick.add({ kind: "blockEvent.execute.end", key, handled: true }, links)
     const core: Core = {
       entryFrame: { delta: [], writes: [], effects: [] },
       frames: [
         {
           delta: [],
           writes: [],
-          effects: [{ type: "noteParticle", pos, note: 4, sourceEventId: [1, 1] }],
+          effects: [
+            { type: "noteParticle", pos, note: 4, sourceEventId: [1, 1] },
+            { type: "noteParticle", pos, note: 5, sourceEventId: [1, 4] },
+          ],
         },
       ],
     }
@@ -275,11 +301,18 @@ describe("interaction trace", () => {
       ["blockEvent.execute.begin", true],
       ["blockEvent.execute.end", true],
       ["noteParticle", true],
+      ["blockEvent.dequeue", false],
+      ["blockEvent.execute.begin", true],
+      ["blockEvent.execute.end", true],
+      ["noteParticle", true],
     ])
     expect(fullText(frames, { effectiveOnly: true, style: "indent" })).toBe(
       "[游戏刻 1]\n" +
         "  [NoteBlock (2,3,4)] 执行方块事件（类型 0，数据 0） @方块事件（入口已有）\n" +
         "    [NoteBlock (2,3,4)] 发出音符粒子：note=4\n" +
+        "  [NoteBlock (2,3,4)] 执行方块事件结束（入口已有）\n" +
+        "  [NoteBlock (2,3,4)] 执行方块事件（类型 0，数据 0） @方块事件（入口已有）\n" +
+        "    [NoteBlock (2,3,4)] 发出音符粒子：note=5\n" +
         "  [NoteBlock (2,3,4)] 执行方块事件结束（入口已有）\n",
     )
   })
@@ -313,6 +346,17 @@ describe("interaction trace", () => {
         "[Piston (2,3,4)] 执行方块事件（类型 0，数据 5） @方块事件 [无效]\n" +
         "* 执行失败：推动受阻或超出推动上限 * [无效]\n",
     )
+    const full = projectView(view, { mode: "full", effectiveOnly: true })
+    expect(full.map((frame) => frame.roots.map((node) => [node.key, node.effective]))).toEqual([
+      [
+        ["tileTick.skip", false],
+        ["blockEvent.enqueue", true],
+        ["blockEvent.duplicate", false],
+        ["blockEvent.skip", false],
+      ],
+      [["blockEvent.execute.begin", false]],
+    ])
+    expect(full[1]?.roots[0]?.params).toMatchObject({ handled: false, reason: "push_failed" })
   })
 
   it("folds an out-of-range direction into an adjacent inert run and shows the effective PP state diff", () => {
@@ -361,9 +405,16 @@ describe("interaction trace", () => {
       }
     }
     const view = buildTraceView(trace(rows))
-    expect(view[0]?.roots[0]?.children.map((child) => child.directions ?? child.direction)).toEqual(
-      [["west", "east"], "north", ["south", "down", "up"]],
-    )
+    const compact = projectView(view, { mode: "compact", effectiveOnly: false })
+    expect(compact[0]?.roots[0]?.children.map((child) => child.params)).toEqual([
+      { directions: ["west", "east"] },
+      { direction: "north", changed: "powered=true" },
+      { directions: ["south", "down", "up"] },
+    ])
+    const effective = projectView(view, { mode: "compact", effectiveOnly: true })
+    expect(effective[0]?.roots[0]?.children.map((child) => child.params)).toEqual([
+      { direction: "north", changed: "powered=true" },
+    ])
     expect(formatTraceText(view)).toBe(
       "[游戏刻 0]\n" +
         "发出 PP 更新：更新核 (2,3,4)：\n" +

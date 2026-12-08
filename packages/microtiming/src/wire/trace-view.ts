@@ -36,7 +36,7 @@ export type TraceParamsMap = {
   "tileTick.dequeue": Origin
   "tileTick.limit": Origin & { completed: number; limit: number }
   "update.enqueue": Origin & { entryKind: UpdateEntryKind }
-  "tileTick.execute.begin": Origin & { endProgress?: Progress }
+  "tileTick.execute.begin": Origin
   "tileTick.skip": Origin & { reason: Skip }
   "blockEvent.enqueue": Origin & { eventType: number; data: number }
   "blockEvent.duplicate": Origin & { eventType: number; data: number }
@@ -85,16 +85,15 @@ export type TraceParamsMap = {
   "ticker.skip": Origin & { reason: "invalid_state" }
   "ticker.execute.begin": Origin & { progress: Progress; endProgress?: Progress }
   "torch.burnout": Origin
-  noteParticle: Origin & { note: number }
+  noteParticle: Origin & { note: number; sourceEventId: EventId }
   "pp.group": { pos: Pos }
   "update.direction": { direction: Dir; changed?: string; outside?: true }
   "update.run": { directions: Dir[] }
 }
 
 export type TraceViewKey = keyof TraceParamsMap
-export type TraceViewParams = TraceParamsMap[TraceViewKey]
 
-type NodeBase = {
+export type NodeBase = {
   kind: TraceRow["event"]["kind"] | "pp.group" | "update.direction" | "update.run"
   block: TraceBlock | null
   label: string | null
@@ -104,7 +103,7 @@ type NodeBase = {
   effective: boolean
   eventIds: EventId[]
   children: TraceViewNode[]
-  /** Alternate grouping for the indent layout: the first child owns the rest. */
+  /** Six-way NC registration owns the directions in the full indent layout. */
   indent?: true
   direction?: Dir
   directions?: Dir[]
@@ -113,7 +112,7 @@ type NodeBase = {
   /** Hidden by the compact layout, with its children shown in its place. */
   prunable?: true
   reason?: BlockEventFailure
-  /** A completion row exists for this node. */
+  /** Set on rows with a completion, non-prunable rows, and synthetic PP groups. */
   closing?: true
   /** Explicit diagnostics that survive compact pruning, without becoming world changes. */
   failure?: true
@@ -139,48 +138,89 @@ export type TraceViewFrame = {
   roots: TraceViewNode[]
 }
 
-const KEY_TABLE: Record<TraceViewKey, true> = {
-  "action.begin": true,
-  "tileTick.query": true,
-  "tileTick.enqueue": true,
-  "tileTick.duplicate": true,
-  "tileTick.reject": true,
-  "tileTick.dequeue": true,
-  "tileTick.limit": true,
-  "update.enqueue": true,
-  "tileTick.execute.begin": true,
-  "tileTick.skip": true,
-  "blockEvent.enqueue": true,
-  "blockEvent.duplicate": true,
-  "blockEvent.dequeue": true,
-  "blockEvent.reject": true,
-  "blockEvent.skip": true,
-  "blockEvent.execute.begin": true,
-  "nc.call": true,
-  "nc.dispatch": true,
-  "nc.respond.begin": true,
-  "nc.drop": true,
-  "pp.call": true,
-  "pp.respond.begin": true,
-  "pp.drop": true,
-  "world.write": true,
-  "world.comparatorOutput": true,
-  "world.inventory": true,
-  dispense: true,
-  "ticker.register": true,
-  "ticker.remove": true,
-  "ticker.skip": true,
-  "ticker.execute.begin": true,
-  "torch.burnout": true,
-  noteParticle: true,
-  "pp.group": true,
-  "update.direction": true,
-  "update.run": true,
+export type ViewSelection = { mode: "compact" | "full"; effectiveOnly: boolean }
+
+/** Projects compact/full rows, transferring hidden event IDs to the nearest visible owner.
+ * Failures and their scopes survive effectiveness filtering. */
+export function projectView(
+  frames: readonly TraceViewFrame[],
+  { mode, effectiveOnly }: ViewSelection,
+): TraceViewFrame[] {
+  const compact = mode === "compact"
+  const result: TraceViewFrame[] = []
+  for (const frame of frames) {
+    const absorbed: EventId[] = []
+    const roots: TraceViewNode[] = []
+    project(frame.roots, roots, absorbed)
+    if (roots.length) {
+      const action = frame.action
+      result.push({
+        ...frame,
+        action:
+          compact && action ? { ...action, eventIds: mergeIds(action.eventIds, absorbed) } : action,
+        roots,
+      })
+    }
+  }
+  return result
+
+  function absorb(node: TraceViewNode, absorbed: EventId[]) {
+    absorbed.push(...node.eventIds)
+    for (const child of node.children) absorb(child, absorbed)
+  }
+
+  function mergeIds(own: EventId[], absorbed: EventId[]): EventId[] {
+    if (!absorbed.length) return own
+    const ids = new Set(own.map((id) => id.join()))
+    let merged: EventId[] | undefined
+    for (const id of absorbed) {
+      const key = id.join()
+      if (!ids.has(key)) {
+        merged ??= [...own]
+        merged.push(id)
+        ids.add(key)
+      }
+    }
+    return merged ?? own
+  }
+
+  function project(nodes: readonly TraceViewNode[], result: TraceViewNode[], absorbed: EventId[]) {
+    for (const node of nodes) {
+      if (node.summary && !compact) {
+        project(node.children, result, absorbed)
+      } else if (compact && (node.key === "action.begin" || (node.prunable && !node.failure))) {
+        absorbed.push(...node.eventIds)
+        project(node.children, result, absorbed)
+      } else if (!visible(node) && (effectiveOnly || (compact && !node.summary))) {
+        absorb(node, absorbed)
+      } else if (!node.children.length) {
+        result.push(node)
+      } else {
+        const childIds: EventId[] = []
+        const children: TraceViewNode[] = []
+        if (compact && node.summary) {
+          for (const child of node.children) absorb(child, childIds)
+        } else {
+          project(node.children, children, childIds)
+        }
+        const first = node.children[0]
+        const sixWay =
+          compact &&
+          node.key === "nc.call" &&
+          first?.key === "update.enqueue" &&
+          first.params.entryKind === "SixWayEntry"
+        result.push({
+          ...node,
+          children,
+          eventIds: mergeIds(node.eventIds, childIds),
+          ...(sixWay ? { indent: true } : {}),
+        })
+      }
+    }
+  }
 }
 
-export const TRACE_VIEW_KEYS = Object.keys(KEY_TABLE) as readonly TraceViewKey[]
-
-const PRUNABLE: ReadonlySet<string> = new Set<TraceViewKey>([
+const PRUNABLE: ReadonlySet<TraceViewKey> = new Set([
   "tileTick.query",
   "tileTick.dequeue",
   "tileTick.reject",
@@ -214,141 +254,10 @@ function changes(before: State, after: State): string {
   return next.join(", ")
 }
 
-function originOf(e: TraceRow["event"], baseTick: number): EventOrigin | null {
-  if (!("fromEventId" in e) || e.fromEventId === null) return null
+function originOf(e: TraceRow["event"], baseTick: number): EventOrigin | undefined {
+  if (!("fromEventId" in e) || e.fromEventId === null) return undefined
   if (Array.isArray(e.fromEventId)) return [e.fromEventId[0] + baseTick, e.fromEventId[1]]
   return "checkpoint"
-}
-
-function paramsOf(e: TraceRow["event"], baseTick: number, closing?: TraceRow["event"]) {
-  const p: Record<string, unknown> = {}
-  switch (e.kind) {
-    case "action.begin":
-      p.actionId = e.actionId
-      if (e.half) p.half = e.half
-      break
-    case "action.end":
-      p.actionId = e.actionId
-      p.result = e.result
-      break
-    case "tileTick.query":
-      p.query = e.query
-      p.result = e.result
-      break
-    case "tileTick.enqueue":
-    case "tileTick.duplicate":
-    case "tileTick.reject":
-      p.dueTick = e.item.triggerTick + baseTick
-      p.delay = e.delay
-      p.priority = e.item.priority
-      break
-    case "tileTick.dequeue":
-      break
-    case "tileTick.limit":
-      p.completed = e.completed
-      p.limit = e.limit
-      break
-    case "tileTick.execute.begin":
-      break
-    case "tileTick.skip":
-      p.reason = e.reason
-      break
-    case "blockEvent.enqueue":
-    case "blockEvent.duplicate":
-    case "blockEvent.dequeue":
-    case "blockEvent.reject":
-    case "blockEvent.skip":
-    case "blockEvent.execute.begin":
-      p.eventType = e.key.eventType
-      p.data = e.key.data
-      if (e.kind === "blockEvent.reject" || e.kind === "blockEvent.skip") p.reason = e.reason
-      break
-    case "update.enqueue":
-      p.entryKind = e.entryKind
-      break
-    case "nc.call": {
-      const at = e.updateCore ?? e.targetPos
-      if (at) p.pos = at
-      p.source = e.sourceBlock
-      if (e.updateCore) p.core = true
-      break
-    }
-    case "nc.dispatch":
-      if (e.directionFromCore) p.directionFromCore = e.directionFromCore
-      break
-    case "nc.drop":
-      p.reason = e.reason
-      break
-    case "pp.call":
-      p.mode = e.mode
-      p.neighborPos = e.neighborPos
-      p.neighborState = e.neighborState
-      break
-    case "pp.respond.begin":
-      p.callbackDirection = e.callbackDirection
-      break
-    case "pp.drop":
-      p.reason = e.reason
-      break
-    case "world.write":
-      p.before = e.before.state
-      p.after = e.after.state
-      p.changed = changes(e.before.state, e.after.state)
-      if (e.phase === "between_ticks") p.player = true
-      break
-    case "world.comparatorOutput":
-      p.before = e.before
-      p.after = e.after
-      break
-    case "world.inventory":
-      p.slot = e.slot
-      p.before = e.before
-      p.after = e.after
-      break
-    case "dispense":
-      p.slot = e.slot
-      break
-    case "ticker.register":
-      p.list = e.list
-      p.replaced = e.replaced
-      break
-    case "ticker.remove":
-      p.reason = e.reason
-      break
-    case "ticker.skip":
-      p.reason = e.reason
-      break
-    case "ticker.execute.begin":
-      p.progress = e.motion.progress
-      break
-    case "torch.burnout":
-      break
-    case "noteParticle":
-      p.note = e.note
-      break
-    default:
-      break
-  }
-  const origin = originOf(e, baseTick)
-  if (origin !== null) {
-    p.origin = origin
-    if (e.kind === "nc.call" || e.kind === "pp.call") p.from = origin
-  }
-  if (closing) {
-    if (closing.kind === "pp.respond.end") p.returned = closing.returned
-    if (closing.kind === "blockEvent.execute.end") {
-      p.handled = closing.handled
-      if (!closing.handled) p.reason = closing.reason
-    }
-    if (closing.kind === "ticker.execute.end" && closing.motion) {
-      p.endProgress = closing.motion.progress
-    }
-  }
-  return p as unknown as TraceViewParams
-}
-
-function make(key: TraceViewKey, params: TraceViewParams, base: NodeBase): TraceViewNode {
-  return { key, params, ...base } as TraceViewNode
 }
 
 function diffPp(response: TraceRow): string {
@@ -357,14 +266,14 @@ function diffPp(response: TraceRow): string {
   return changes(response.event.state, end.returned)
 }
 
-function ppGroup(siblings: readonly TraceRow[], start: number): Pos | undefined {
+function ppGroup(siblings: readonly TraceRow[], start: number) {
   const first = siblings[start]?.event
   if (first?.kind !== "pp.call" || !first.updateCore || start + PP_ORDER.length > siblings.length) {
     return
   }
   const core = first.updateCore
   for (const [i, dir] of PP_ORDER.entries()) {
-    const event = siblings[start + i]!.event
+    const event = siblings[start + i].event
     if (
       event.kind !== "pp.call" ||
       event.mode !== first.mode ||
@@ -393,7 +302,10 @@ function rowIds(row: TraceRow): EventId[] {
     : [[tick, seq]]
 }
 
-const visible = (node: TraceViewNode) => node.effective || node.failure || node.containsFailure
+type DirectionNode = Extract<TraceViewNode, { key: "update.direction" }>
+
+const hasFailure = (node: TraceViewNode) => node.failure || node.containsFailure
+const visible = (node: TraceViewNode) => node.effective || hasFailure(node)
 
 /** Builds the full, flag-annotated view tree. Layouts decide what to hide or fold. */
 export function buildTraceView(
@@ -402,11 +314,23 @@ export function buildTraceView(
 ): TraceViewFrame[] {
   const baseTick = options.baseTick ?? 0
 
-  function base(row: TraceRow, children: TraceViewNode[]): TraceViewNode {
-    const { event, label, labelEn, indexedLabel, block, closing } = row
-    const key = event.kind as TraceViewKey
-    const node = make(key, paramsOf(event, baseTick, closing?.event), {
-      kind: event.kind,
+  function buildNode(row: TraceRow, children: TraceViewNode[]): TraceViewNode | undefined {
+    const { event: e, label, labelEn, indexedLabel, block } = row
+    const key = e.kind
+    if (
+      key === "action.end" ||
+      key === "tileTick.execute.end" ||
+      key === "blockEvent.execute.end" ||
+      key === "nc.respond.end" ||
+      key === "pp.respond.end" ||
+      key === "ticker.execute.end"
+    ) {
+      return undefined
+    }
+
+    const end = row.closing?.event
+    const base: NodeBase = {
+      kind: key,
       block,
       label,
       labelEn,
@@ -414,33 +338,196 @@ export function buildTraceView(
       effective: row.effective,
       eventIds: rowIds(row),
       children,
-    })
-    if (PRUNABLE.has(key)) node.prunable = true
-    if (closing || !PRUNABLE.has(key)) node.closing = true
-    if (
-      event.kind === "tileTick.duplicate" ||
-      event.kind === "blockEvent.duplicate" ||
-      event.kind === "tileTick.skip" ||
-      event.kind === "blockEvent.skip"
-    ) {
-      node.failure = true
     }
-    if (
-      event.kind === "blockEvent.execute.begin" &&
-      closing?.event.kind === "blockEvent.execute.end" &&
-      !closing.event.handled
-    ) {
-      node.failure = true
-      node.reason = closing.event.reason
+    if (PRUNABLE.has(key)) base.prunable = true
+    if (end || !base.prunable) base.closing = true
+    if (children.some(hasFailure)) base.containsFailure = true
+
+    const origin: Origin = {}
+    const from = originOf(e, baseTick)
+    if (from !== undefined) origin.origin = from
+    switch (key) {
+      case "action.begin":
+        return {
+          key,
+          params: { ...origin, actionId: e.actionId, half: e.half },
+          ...base,
+        } satisfies TraceViewNode
+      case "tileTick.query":
+        return {
+          key,
+          params: { ...origin, query: e.query, result: e.result },
+          ...base,
+        } satisfies TraceViewNode
+      case "tileTick.enqueue":
+      case "tileTick.duplicate":
+      case "tileTick.reject": {
+        const { triggerTick, priority } = e.item
+        if (key === "tileTick.duplicate") base.failure = true
+        return {
+          key,
+          params: { ...origin, dueTick: triggerTick + baseTick, delay: e.delay, priority },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "tileTick.dequeue":
+      case "tileTick.execute.begin":
+      case "nc.respond.begin":
+      case "torch.burnout":
+        return { key, params: origin, ...base } satisfies TraceViewNode
+      case "tileTick.limit":
+        return {
+          key,
+          params: { ...origin, completed: e.completed, limit: e.limit },
+          ...base,
+        } satisfies TraceViewNode
+      case "update.enqueue":
+        return {
+          key,
+          params: { ...origin, entryKind: e.entryKind },
+          ...base,
+        } satisfies TraceViewNode
+      case "tileTick.skip":
+        base.failure = true
+        return { key, params: { ...origin, reason: e.reason }, ...base } satisfies TraceViewNode
+      case "blockEvent.enqueue":
+      case "blockEvent.duplicate":
+      case "blockEvent.dequeue": {
+        const { eventType, data } = e.key
+        if (key === "blockEvent.duplicate") base.failure = true
+        return { key, params: { ...origin, eventType, data }, ...base } satisfies TraceViewNode
+      }
+      case "blockEvent.skip": {
+        const { eventType, data } = e.key
+        base.failure = true
+        return {
+          key,
+          params: { ...origin, eventType, data, reason: e.reason },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "blockEvent.reject": {
+        const { eventType, data } = e.key
+        return {
+          key,
+          params: { ...origin, eventType, data, reason: e.reason },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "blockEvent.execute.begin": {
+        const handled = end?.kind === "blockEvent.execute.end" ? end.handled : undefined
+        const reason =
+          end?.kind === "blockEvent.execute.end" && !end.handled ? end.reason : undefined
+        if (handled === false) {
+          base.failure = true
+          base.reason = reason
+        }
+        const { eventType, data } = e.key
+        return {
+          key,
+          params: { ...origin, eventType, data, handled, reason },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "nc.call": {
+        const params: TraceParamsMap[typeof key] = {
+          ...origin,
+          pos: e.updateCore ?? e.targetPos ?? undefined,
+          source: e.sourceBlock,
+          from,
+        }
+        if (e.updateCore) params.core = true
+        return { key, params, ...base } satisfies TraceViewNode
+      }
+      case "nc.dispatch":
+        return {
+          key,
+          params: { ...origin, directionFromCore: e.directionFromCore ?? undefined },
+          ...base,
+        } satisfies TraceViewNode
+      case "nc.drop":
+      case "pp.drop":
+        return { key, params: { ...origin, reason: e.reason }, ...base } satisfies TraceViewNode
+      case "pp.call": {
+        const registration = row.children.find((child) => child.event.kind === "update.enqueue")
+        const response = (registration ?? row).children.find(
+          (child) => child.event.kind === "pp.respond.begin",
+        )
+        const changed = response ? diffPp(response) || undefined : undefined
+        const { mode, neighborPos, neighborState } = e
+        return {
+          key,
+          params: { ...origin, mode, neighborPos, neighborState, changed, from },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "pp.respond.begin": {
+        const returned = end?.kind === "pp.respond.end" ? end.returned : undefined
+        return {
+          key,
+          params: { ...origin, callbackDirection: e.callbackDirection, returned },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "world.write": {
+        const before = e.before.state
+        const after = e.after.state
+        const params: TraceParamsMap[typeof key] = {
+          ...origin,
+          before,
+          after,
+          changed: changes(before, after),
+        }
+        if (e.phase === "between_ticks") params.player = true
+        return { key, params, ...base } satisfies TraceViewNode
+      }
+      case "world.comparatorOutput":
+        return {
+          key,
+          params: { ...origin, before: e.before, after: e.after },
+          ...base,
+        } satisfies TraceViewNode
+      case "world.inventory":
+        return {
+          key,
+          params: { ...origin, slot: e.slot, before: e.before, after: e.after },
+          ...base,
+        } satisfies TraceViewNode
+      case "dispense":
+        return { key, params: { ...origin, slot: e.slot }, ...base } satisfies TraceViewNode
+      case "ticker.register":
+        return {
+          key,
+          params: { ...origin, list: e.list, replaced: e.replaced },
+          ...base,
+        } satisfies TraceViewNode
+      case "ticker.remove":
+        return { key, params: { ...origin, reason: e.reason }, ...base } satisfies TraceViewNode
+      case "ticker.skip":
+        return { key, params: { ...origin, reason: e.reason }, ...base } satisfies TraceViewNode
+      case "ticker.execute.begin": {
+        const endProgress = end?.kind === "ticker.execute.end" ? end.motion?.progress : undefined
+        return {
+          key,
+          params: { ...origin, progress: e.motion.progress, endProgress },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "noteParticle":
+        return {
+          key,
+          params: { ...origin, note: e.note, sourceEventId: e.sourceEventId },
+          ...base,
+        } satisfies TraceViewNode
+      default: {
+        const unhandled: never = key
+        throw new Error(`Unhandled trace event kind: ${unhandled}`)
+      }
     }
-    if (children.some((child) => child.failure || child.containsFailure)) {
-      node.containsFailure = true
-    }
-    return node
   }
 
   /** Folds a run of invisible directions into one compact summary node. */
-  function fold(directions: TraceViewNode[]): TraceViewNode[] {
+  function fold(directions: DirectionNode[]): TraceViewNode[] {
     const result: TraceViewNode[] = []
     for (const node of directions) {
       if (visible(node)) {
@@ -448,32 +535,24 @@ export function buildTraceView(
         continue
       }
       const last = result.at(-1)
-      const run =
-        last?.summary && last.key === "update.run"
-          ? (last as Extract<TraceViewNode, { key: "update.run" }>)
-          : undefined
-      if (run) {
-        run.directions!.push(node.direction!)
-        run.eventIds.push(...node.eventIds)
-        run.children.push(node)
+      if (last?.key === "update.run") {
+        last.params.directions.push(node.params.direction)
+        last.eventIds.push(...node.eventIds)
+        last.children.push(node)
       } else {
-        const dirs = [node.direction!]
-        result.push(
-          make(
-            "update.run",
-            { directions: dirs },
-            {
-              kind: "update.run",
-              block: null,
-              label: null,
-              effective: false,
-              eventIds: [...node.eventIds],
-              children: [node],
-              directions: dirs,
-              summary: true,
-            },
-          ),
-        )
+        const directions = [node.params.direction]
+        result.push({
+          kind: "update.run",
+          key: "update.run",
+          params: { directions },
+          block: null,
+          label: null,
+          effective: false,
+          eventIds: [...node.eventIds],
+          children: [node],
+          directions,
+          summary: true,
+        } satisfies TraceViewNode)
       }
     }
     return result
@@ -483,8 +562,8 @@ export function buildTraceView(
     row: TraceRow,
     dir: Dir,
     pp: boolean,
-    projected: ReadonlyMap<TraceRow, TraceViewNode[]>,
-  ): TraceViewNode {
+    projected: ReadonlyMap<TraceRow, TraceViewNode>,
+  ): DirectionNode {
     const entry = pp
       ? row.children.find((child) => child.event.kind === "update.enqueue")
       : undefined
@@ -493,13 +572,15 @@ export function buildTraceView(
     )
     const endpoint =
       response ?? (entry ?? row).children.find((child) => child.event.kind === "pp.drop") ?? row
-    const difference = pp && response ? diffPp(response) : ""
+    const call = pp ? projected.get(row) : undefined
     const details = siblings(row.children, projected)
     const params: TraceParamsMap["update.direction"] = { direction: dir }
-    if (difference) params.changed = difference
+    if (call?.key === "pp.call" && call.params.changed) params.changed = call.params.changed
     if (row.event.kind === "nc.drop" || row.event.kind === "pp.drop") params.outside = true
-    const node = make("update.direction", params, {
+    const node: DirectionNode = {
+      key: "update.direction",
       kind: "update.direction",
+      params,
       block: endpoint.block,
       label: endpoint.label,
       labelEn: endpoint.labelEn,
@@ -508,61 +589,60 @@ export function buildTraceView(
       eventIds: rowIds(row),
       children: details,
       direction: dir,
-    })
+    } satisfies TraceViewNode
     if (entry) {
       node.eventIds.push(...rowIds(entry))
       for (const child of entry.children) node.eventIds.push(...rowIds(child))
     }
-    if (details.some((child) => child.failure || child.containsFailure)) node.containsFailure = true
+    if (details.some(hasFailure)) node.containsFailure = true
     return node
   }
 
   function siblings(
     rows: readonly TraceRow[],
-    projected: ReadonlyMap<TraceRow, TraceViewNode[]>,
+    projected: ReadonlyMap<TraceRow, TraceViewNode>,
   ): TraceViewNode[] {
     const nodes: TraceViewNode[] = []
-    for (let i = 0; i < rows.length; i++) {
-      const core = ppGroup(rows, i)
-      if (!core) {
-        nodes.push(...projected.get(rows[i]!)!)
+    let next = 0
+    for (const [i, row] of rows.entries()) {
+      if (i < next) continue
+      const group = ppGroup(rows, i)
+      if (!group) {
+        const node = projected.get(row)
+        if (node !== undefined) nodes.push(node)
         continue
       }
-      const dirs = PP_ORDER.map((dir, offset) => direction(rows[i + offset]!, dir, true, projected))
-      i += PP_ORDER.length - 1
-      const children = fold(dirs)
-      const group = make(
-        "pp.group",
-        { pos: core },
-        {
-          kind: "pp.group",
-          block: null,
-          label: null,
-          effective: dirs.some((d) => d.effective),
-          eventIds: dirs.flatMap((d) => d.eventIds),
-          children,
-          closing: true,
-        },
-      )
-      if (dirs.some((d) => d.failure || d.containsFailure)) group.containsFailure = true
-      nodes.push(group)
+      const dirs = PP_ORDER.map((dir, offset) => direction(rows[i + offset], dir, true, projected))
+      next = i + PP_ORDER.length
+      const node: TraceViewNode = {
+        key: "pp.group",
+        kind: "pp.group",
+        params: { pos: group },
+        block: null,
+        label: null,
+        effective: dirs.some((d) => d.effective),
+        eventIds: dirs.flatMap((d) => d.eventIds),
+        children: fold(dirs),
+        closing: true,
+      } satisfies TraceViewNode
+      if (dirs.some(hasFailure)) node.containsFailure = true
+      nodes.push(node)
     }
     return nodes
   }
 
   const view: TraceViewFrame[] = []
   for (const frame of frames) {
-    const projected = new Map<TraceRow, TraceViewNode[]>()
+    const projected = new Map<TraceRow, TraceViewNode>()
     const hasWrite = new Set<TraceRow>()
-    for (let i = frame.rows.length - 1; i >= 0; i--) {
-      const row = frame.rows[i]!
+    for (let i = frame.rows.length - 1, row = frame.rows[i]; row; row = frame.rows[--i]) {
       const e = row.event
-      if (e.kind.endsWith(".end")) continue
       if (e.kind === "world.write" || row.children.some((child) => hasWrite.has(child))) {
         hasWrite.add(row)
       }
       const children = siblings(row.children, projected)
-      const node = base(row, children)
+      const node = buildNode(row, children)
+      if (!node) continue
       if (e.kind === "ticker.execute.begin" && !hasWrite.has(row)) node.prunable = true
       if (e.kind === "nc.call" && e.updateCore) {
         const entry = row.children.find(
@@ -580,14 +660,18 @@ export function buildTraceView(
               : []
           })
           const updates = fold(dirs)
-          const registration = base(entry, [])
-          node.children = [registration, ...updates]
+          const registration = projected.get(entry)
+          if (!registration) throw new Error("Missing six-way NC registration")
+          node.children = [
+            { ...registration, children: [], containsFailure: undefined },
+            ...updates,
+          ]
           node.eventIds.push(...rowIds(entry))
           if (updates.length) node.indent = true
-          if (dirs.some((d) => d.failure || d.containsFailure)) node.containsFailure = true
+          if (dirs.some(hasFailure)) node.containsFailure = true
         }
       }
-      projected.set(row, [node])
+      projected.set(row, node)
     }
     const roots = siblings(frame.roots, projected)
     const action = frame.roots.find((row) => row.event.kind === "action.begin")

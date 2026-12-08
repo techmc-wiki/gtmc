@@ -59,7 +59,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
     effectiveOnly: true,
   })
   // Keep every line: the golden expands the reference's collapsed action and NC/PP scopes.
-  // A no-op comparator callback, an empty dropper callback and a duplicate request appear only in the unfiltered log.
+  // Effectiveness filtering omits no-op callbacks but keeps the duplicate request's causal path.
   expect(text).toMatchInlineSnapshot(`
     "[游戏刻 0] @玩家操作
       [NoteBlock (0,2,1)] 玩家操作开始：set
@@ -147,6 +147,12 @@ it("matches the RS latch set log in order and nesting, including effective detai
               [Comparator (0,6,2)] 响应 NC 更新开始
                 [Comparator (0,6,2)] 添加计划刻事件（到期刻 12，延迟 2，优先级 0）
               [Comparator (0,6,2)] 响应 NC 更新结束
+        [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper [无效]
+          [Comparator (0,6,2)] 登记更新器条目：StatefulEntry [无效]
+            [Comparator (0,6,2)] 派发 NC 更新 [无效]
+              [Comparator (0,6,2)] 响应 NC 更新开始 [无效]
+                [Comparator (0,6,2)] 重复添加计划刻事件（请求到期刻 12，延迟 2，优先级 0）（来自刻 10 的登记） [无效]
+              [Comparator (0,6,2)] 响应 NC 更新结束 [无效]
         [Dropper (0,5,0)] 库存改变：槽位 0，minecraft:white_stained_glass ×1 → 空
       [Dropper (0,5,0)] 执行计划刻事件结束（来自刻 6 的登记）
     [游戏刻 12]

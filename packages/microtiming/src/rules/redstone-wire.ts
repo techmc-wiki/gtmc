@@ -1,6 +1,6 @@
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
-import { hashIterationOrder } from "../world/java"
+import { JavaHashSet } from "../world/java"
 import { NOTIFY_LISTENERS } from "../world/world"
 import { OBSERVER, REPEATER } from "./gates"
 import { MaterialField, MaterialFlag } from "./materials"
@@ -125,7 +125,10 @@ const wirePower = (w: RuleWorld, state: StateId) => (isWire(w, state) ? powerOf(
 
 /** The seven update centers of `update`, in `HashSet<BlockPos>` iteration order. */
 export function hashedCenters(pos: Pos): Pos[] {
-  return hashIterationOrder([pos, ...VALUES_ORDER.map((dir) => offset(pos, dir))], (p) => p)
+  const centers = new JavaHashSet()
+  centers.add(pos)
+  for (const dir of VALUES_ORDER) centers.add(offset(pos, dir))
+  return [...centers]
 }
 
 /** `update`: the seven-center NC still runs when the re-read state differs and the write is skipped. */

@@ -1,7 +1,7 @@
 import { SimError } from "../errors"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE, samePos } from "../world/geometry"
-import { hashIterationOrder } from "../world/java"
+import { JavaHashMap } from "../world/java"
 import { FORCE_STATE, MOVED, NOTIFY_ALL, NOTIFY_LISTENERS, NO_REDRAW } from "../world/world"
 import { faceBit, type Material, MaterialField, MaterialFlag } from "./materials"
 import { emittedPower, VALUES_ORDER } from "./redstone"
@@ -239,13 +239,15 @@ function move(
   const movingType = states.ruleset.type(MOVING)!
   const payloadMotion =
     moved.length > 0 ? states.intern(movingType, { facing, type: "normal" }) : AIR
+  const remaining = new JavaHashMap<StateId>()
   const pushed = moved.map((p) => {
     const state = w.getState(p)
     const { id } = states.typeOf(state)
     if (id === "minecraft:powered_rail" || id === "minecraft:activator_rail") {
       throw new SimError("E_UNSUPPORTED_MECHANISM", "rail moved by piston is v2", { pos: p })
     }
-    return { pos: p, state, occupied: false }
+    remaining.set(p, state)
+    return state
   })
   const updates: [Pos, StateId][] = []
 
@@ -258,28 +260,24 @@ function move(
     const p = moved[i]!
     updates.push([p, w.getState(p)])
     const dest = offset(p, direction)
-    const overwritten = pushed.find((entry) => samePos(entry.pos, dest))
-    if (overwritten) overwritten.occupied = true
+    remaining.delete(dest)
     w.setBlockState(dest, payloadMotion, NO_REDRAW | MOVED)
-    w.addPiston(dest, { pushed: pushed[i]!.state, facing, extending, source: false })
+    w.addPiston(dest, { pushed: pushed[i], facing, extending, source: false })
   }
 
   const headType = states.ruleset.type(HEAD)!
   if (extending) {
     const pushedHead = states.intern(headType, { facing, type: pistonType, short: "false" })
     const movingHead = states.intern(movingType, { facing, type: pistonType })
-    const overwritten = pushed.find((entry) => samePos(entry.pos, head))
-    if (overwritten) overwritten.occupied = true
+    remaining.delete(head)
     w.setBlockState(head, movingHead, NO_REDRAW | MOVED)
     w.addPiston(head, { pushed: pushedHead, facing, extending: true, source: true })
   }
 
-  const hashOrder = hashIterationOrder(pushed, (entry) => entry.pos)
-  for (const { pos: p, occupied } of hashOrder) {
-    if (!occupied) w.setBlockState(p, AIR, NOTIFY_LISTENERS | FORCE_STATE | MOVED)
+  for (const p of remaining.keys()) {
+    w.setBlockState(p, AIR, NOTIFY_LISTENERS | FORCE_STATE | MOVED)
   }
-  for (const { pos: p, occupied, state } of hashOrder) {
-    if (occupied) continue
+  for (const [p, state] of remaining) {
     states.typeOf(state).behavior.prepare?.(w, p, state, NOTIFY_LISTENERS, UPDATE_DEPTH)
     w.updateShapes(p, AIR, NOTIFY_LISTENERS, UPDATE_DEPTH)
   }

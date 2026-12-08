@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process"
+
 import { getWorkspaceRoot } from "@/lib/workspace-paths"
 
 import {
@@ -11,13 +13,34 @@ import { run, runScript } from "./lib/run"
 const logger = createLogger("vercel")
 const startedAt = performance.now()
 
+const LATEST_ARTICLES_BRANCHES: Record<string, true> = {
+  dev: true,
+  prod: true,
+}
+
+function shouldPullLatestArticles() {
+  // Vercel builds from a detached checkout, so its branch env var takes priority.
+  const vercelBranch = process.env.VERCEL_GIT_COMMIT_REF?.trim()
+  if (vercelBranch) return LATEST_ARTICLES_BRANCHES[vercelBranch] === true
+
+  const result = spawnSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
+    cwd: getWorkspaceRoot(),
+    encoding: "utf-8",
+  })
+  const branch = result.status === 0 ? result.stdout?.trim() : undefined
+  return branch ? LATEST_ARTICLES_BRANCHES[branch] === true : false
+}
+
 logger.event("build.started")
 runBuildStep(logger, "repository.prepare", () => {
   // Submodules, .gitconfig, and tag fetches all belong to the workspace root.
   const cwd = getWorkspaceRoot()
   run("git", ["config", "--local", "include.path", ".gitconfig"], { cwd })
   const submoduleUpdate = ["submodule", "update", "--init", "--recursive"]
-  run("git", [...submoduleUpdate, "--remote", "content/articles"], { cwd })
+  const articlesUpdate = shouldPullLatestArticles()
+    ? [...submoduleUpdate, "--remote", "content/articles"]
+    : [...submoduleUpdate, "content/articles"]
+  run("git", articlesUpdate, { cwd })
   run("git", [...submoduleUpdate, "content/glossary"], { cwd })
   run("git", [...submoduleUpdate, "content/properties"], { cwd })
   run("git", ["fetch", "--tags"], { cwd })

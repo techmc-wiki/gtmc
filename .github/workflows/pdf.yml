@@ -106,7 +106,7 @@ jobs:
           echo "should-build=true" >> "$GITHUB_OUTPUT"
 
       - name: Advance articles to latest
-        if: steps.change-check.outputs.should-build == 'true'
+        if: steps.change-check.outputs.should-build == 'true' && (github.ref_name == 'dev' || github.ref_name == 'prod')
         run: git submodule update --remote content/articles
 
       # Dependency installation only. The postinstall pipeline regenerates the same

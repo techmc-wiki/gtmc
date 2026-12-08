@@ -45,17 +45,26 @@ export type PresentationAddition = {
   | { text: LocalizedInline; ticks: number }
   | { outline: { pos: Pos; color?: string } }
 )
+/** `end: "random"`: the run stopped at the start of a tick that draws randomness; the target is a random node. */
 export type Branch = {
   sourceNodeId: Sha
   targetNodeId: Sha
-  end: "quiet" | "fixed"
+  end: "quiet" | "fixed" | "random"
   maxLaps?: number
 } & ({ track: Track } | { doorTracks: { lower: Track; upper: Track } })
 export type Action = { at: Pos } & (
   | { type: Exclude<ActionType, "door"> }
   | { type: "door"; half?: DoorHalf }
 )
-export type NodePolicy = { on: Record<string, Sha> } | { next: Sha } | { stop: true }
+/** Weights of one choice sum to 1. */
+export type WeightedBranch = { branch: Sha; weight: number }
+/** Random ticks a quiet node offers: after about `waitGt` idle ticks, one weighted branch plays. */
+export type RandomTicks = { waitGt: number; branches: WeightedBranch[] }
+export type NodePolicy =
+  | { on: Record<string, Sha>; randomTicks?: RandomTicks }
+  | { next: Sha }
+  | { stop: true; randomTicks?: RandomTicks }
+  | { random: WeightedBranch[] }
 export type ManifestNode = { snapshot: SnapshotRef } & NodePolicy
 /** Mentioned non-air blueprint cells, grouped by registry ID; array position + 1 is the index. */
 export type BlockIndexes = Record<string, Pos[]>
@@ -96,6 +105,7 @@ export type Phase =
   | "between_ticks"
   | "blockTicks.collect"
   | "blockTicks.run"
+  | "randomTicks"
   | "blockEvents"
   | "blockEntities"
 export type Priority = -3 | -2 | -1 | 0 | 1 | 2 | 3
@@ -126,6 +136,12 @@ export const BLOCK_EVENT_FAILURES = [
 export type BlockEventFailure = (typeof BLOCK_EVENT_FAILURES)[number]
 export type Reject = "outside_simulation"
 export type Skip = "type_mismatch"
+/** `transfer.begin`: `push` hopper to facing, `pull` hopper from above, `insert` dropper to facing. */
+export type TransferMode = "push" | "pull" | "insert"
+/** Enumerated vanilla draws: every outcome becomes its own branch. */
+export type PickSite = "dispenseSlot" | "composter" | "boneMeal"
+/** Draw sequences too long to enumerate; a fixed number of seeded samples become branches. */
+export type SampleSite = "tree"
 export type NcCallSite =
   | "state_replaced"
   | "set_block_state"
@@ -213,9 +229,18 @@ export type TraceEventBody =
     }
   | { kind: "ticker.remove"; reason: "replaced" | "finish" | "landed" }
   | { kind: "ticker.skip"; reason: "invalid_state" }
-  | { kind: "ticker.execute.begin"; motion: PistonRender }
+  /** `motion` is null for hopper and furnace tickers. */
+  | { kind: "ticker.execute.begin"; motion: PistonRender | null }
   | { kind: "ticker.execute.end"; motion: PistonRender | null }
   | { kind: "torch.burnout" }
+  | { kind: "transfer.begin"; mode: TransferMode }
+  | { kind: "transfer.end"; moved: ItemStack | null }
+  | { kind: "random.pick"; site: PickSite; weights: number[]; outcome: number }
+  | { kind: "random.sample"; site: SampleSite; sample: number; samples: number }
+  | { kind: "randomTick.begin"; state: State }
+  | { kind: "randomTick.end" }
+  /** Carpet `hopperCounters`: the counter total is logged, never part of the world state. */
+  | { kind: "counter.add"; color: string; item: ItemStack }
 export type TraceEvent = EventBase & TraceEventBody
 export type TraceEventKind = TraceEvent["kind"]
 export type StepKind = TraceEventKind | "noteParticle"
@@ -258,6 +283,13 @@ export const STEP_KINDS = {
   "ticker.execute.begin": true,
   "ticker.execute.end": true,
   "torch.burnout": true,
+  "transfer.begin": true,
+  "transfer.end": true,
+  "random.pick": true,
+  "random.sample": true,
+  "randomTick.begin": true,
+  "randomTick.end": true,
+  "counter.add": true,
   noteParticle: true,
 } as const satisfies Record<StepKind, true>
 

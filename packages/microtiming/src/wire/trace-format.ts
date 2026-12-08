@@ -34,7 +34,10 @@ function closingText(
     case "pp.respond.begin":
       return f.ppRespondClosing(tree, node.params.returned)
     case "ticker.execute.begin":
-      return f.tickerClosing(tree, node.params.endProgress)
+      return f.tickerClosing(
+        tree,
+        node.params.progress === null ? undefined : node.params.endProgress,
+      )
     default:
       return ""
   }
@@ -94,6 +97,7 @@ export function formatTraceText(
     const label =
       node.key === "pp.group" ||
       node.key === "update.run" ||
+      node.key === "transfer.begin" ||
       (compact && node.key === "nc.call" && node.indent)
         ? null
         : f.label(node, ctx)

@@ -11,13 +11,16 @@ import type {
   DoorHalf,
   EventId,
   ItemStack,
+  PickSite,
   Pos,
   Priority,
   Progress,
   Reject,
+  SampleSite,
   Skip,
   State,
   Step,
+  TransferMode,
   UpdateEntryKind,
 } from "./types"
 
@@ -81,8 +84,14 @@ export type TraceParamsMap = {
   "ticker.register": Origin & { list: "active" | "pending"; replaced: boolean }
   "ticker.remove": Origin & { reason: "replaced" | "finish" | "landed" }
   "ticker.skip": Origin & { reason: "invalid_state" }
-  "ticker.execute.begin": Origin & { progress: Progress; endProgress?: Progress }
+  "ticker.execute.begin": Origin &
+    ({ progress: null } | { progress: Progress; endProgress?: Progress })
   "torch.burnout": Origin
+  "transfer.begin": Origin & { mode: TransferMode; moved: ItemStack | null }
+  "random.pick": Origin & { site: PickSite; outcome: number; probability: number }
+  "random.sample": Origin & { site: SampleSite; sample: number; samples: number }
+  "randomTick.begin": Origin
+  "counter.add": Origin & { color: string; item: ItemStack }
   noteParticle: Origin & { note: number; sourceEventId: EventId }
   "pp.group": { pos: Pos }
   "update.direction": { direction: Dir; changed?: string; outside?: true }
@@ -314,7 +323,9 @@ export function buildTraceView(
       key === "blockEvent.execute.end" ||
       key === "nc.respond.end" ||
       key === "pp.respond.end" ||
-      key === "ticker.execute.end"
+      key === "ticker.execute.end" ||
+      key === "transfer.end" ||
+      key === "randomTick.end"
     ) {
       return undefined
     }
@@ -362,6 +373,7 @@ export function buildTraceView(
       case "tileTick.execute.begin":
       case "nc.respond.begin":
       case "torch.burnout":
+      case "randomTick.begin":
         return { key, params: origin, ...base } satisfies TraceViewNode
       case "tileTick.limit":
         return {
@@ -490,6 +502,7 @@ export function buildTraceView(
       case "ticker.skip":
         return { key, params: { ...origin, reason: e.reason }, ...base } satisfies TraceViewNode
       case "ticker.execute.begin": {
+        if (e.motion === null) return { key, params: { ...origin, progress: null }, ...base }
         const endProgress = end?.kind === "ticker.execute.end" ? end.motion?.progress : undefined
         return {
           key,
@@ -497,6 +510,28 @@ export function buildTraceView(
           ...base,
         } satisfies TraceViewNode
       }
+      case "transfer.begin":
+        if (end?.kind !== "transfer.end") throw new Error("Missing transfer completion")
+        return { key, params: { ...origin, mode: e.mode, moved: end.moved }, ...base }
+      case "random.pick":
+        return {
+          key,
+          params: {
+            ...origin,
+            site: e.site,
+            outcome: e.outcome,
+            probability: e.weights[e.outcome],
+          },
+          ...base,
+        }
+      case "random.sample":
+        return {
+          key,
+          params: { ...origin, site: e.site, sample: e.sample, samples: e.samples },
+          ...base,
+        }
+      case "counter.add":
+        return { key, params: { ...origin, color: e.color, item: e.item }, ...base }
       case "noteParticle":
         return {
           key,
@@ -620,7 +655,9 @@ export function buildTraceView(
       const children = siblings(row.children, projected)
       const node = buildNode(row, children)
       if (!node) continue
-      if (e.kind === "ticker.execute.begin" && !hasWrite.has(row)) node.prunable = true
+      if (e.kind === "ticker.execute.begin" && e.motion !== null && !hasWrite.has(row)) {
+        node.prunable = true
+      }
       if (e.kind === "nc.call" && e.updateCore) {
         const entry = row.children.find(
           (child) =>
@@ -684,7 +721,12 @@ export function buildSteps(frames: readonly TraceFrame[]): Step[] {
         kind: event.kind,
         block: row.block?.type ?? null,
         effective: row.effective,
-        pos: "targetPos" in event ? event.targetPos : event.pos,
+        pos:
+          event.kind === "transfer.begin" || event.kind === "transfer.end"
+            ? (row.block?.pos ?? null)
+            : "targetPos" in event
+              ? event.targetPos
+              : event.pos,
         parent: "parent" in event ? event.parent : null,
         writes,
       })

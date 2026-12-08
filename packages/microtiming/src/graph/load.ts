@@ -15,6 +15,7 @@ export function loadGraph(input: CompileInput, explore?: ExploreOptions) {
     states: new StateTable(ruleset),
     bounds: sidecar.bounds,
     placementOffset: sidecar.placementOffset,
+    carpet: sidecar.carpet,
   }
   const graph = buildGraph(ctx, sidecar, coldWorld(ctx, blueprint))
   return { graph, sidecar, blueprint }

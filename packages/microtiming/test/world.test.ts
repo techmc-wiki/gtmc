@@ -6,7 +6,7 @@ import { createRuleset, StateTable } from "../src/rules"
 import { emittedPower } from "../src/rules/redstone"
 import { type BlockTypeDef, Ruleset } from "../src/rules/registry"
 import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
-import { type CheckpointRecord, type SimContext, World } from "../src/world/world"
+import { FORCE_STATE, type CheckpointRecord, type SimContext, World } from "../src/world/world"
 import { blueprintOf, expectCode } from "./helpers"
 
 function context(ruleset: Ruleset, min: Pos, max: Pos): SimContext {
@@ -203,4 +203,102 @@ describe("checkpoint canonicalization", () => {
     for (let i = 0; i < 3; i++) world.step()
     expect(world.record().blockTicks[0]![2]).toBe(7)
   })
+})
+
+it("runs random ticks on the post-scheduled state before block events", () => {
+  const target: Pos = [1, 0, 0]
+  const first: Pos = [0, 0, 1]
+  const ruleset = new Ruleset([
+    {
+      id: "minecraft:stone",
+      behavior: {
+        randomTickChance: () => 0,
+        scheduledTick(w, pos) {
+          const next = w.states.parse("minecraft:granite")
+          w.setBlockState(pos, next, FORCE_STATE)
+          w.addBlockEvent(pos, w.states.typeOf(next), 0, 0)
+        },
+      },
+    },
+    {
+      id: "minecraft:granite",
+      behavior: {
+        randomTickChance: () => 0.5,
+        randomTick(w, pos) {
+          w.setBlockState(pos, w.states.parse("minecraft:stone"), FORCE_STATE)
+        },
+      },
+    },
+  ])
+  const ctx = context(ruleset, [0, 0, 0], [2, 0, 1])
+  const world = new World(ctx)
+  const granite = ctx.states.parse("minecraft:granite")
+  const stone = ctx.states.parse("minecraft:stone")
+  world.place(first, granite)
+  world.place(target, granite)
+  world.place([2, 0, 0], stone)
+  expect(world.randomTickCandidates()).toEqual([
+    { pos: first, chance: 0.5 },
+    { pos: target, chance: 0.5 },
+  ])
+  world.place(target, stone)
+  world.scheduleBlockTick(target, ctx.states.typeOf(stone), 1)
+  world.entry(null)
+
+  const { events } = world.step(target)
+  expect(events.map((e) => e.kind)).toEqual([
+    "tileTick.dequeue",
+    "tileTick.execute.begin",
+    "world.write",
+    "blockEvent.enqueue",
+    "tileTick.execute.end",
+    "randomTick.begin",
+    "world.write",
+    "randomTick.end",
+    "blockEvent.dequeue",
+    "blockEvent.skip",
+  ])
+  expect(events[5]).toMatchObject({
+    phase: "randomTicks",
+    targetPos: target,
+    state: "minecraft:granite",
+  })
+  expect(events[6]).toMatchObject({ parent: [1, 5], targetPos: target })
+  expect(events[7]).toMatchObject({ phase: "randomTicks", targetPos: target })
+})
+
+it("delegates weighted picks and traces only actual draws", () => {
+  const pos: Pos = [0, 0, 0]
+  const ctx = context(new Ruleset([]), pos, pos)
+  const initial = new World(ctx)
+  expect(initial.pick("dispenseSlot", pos, [1])).toBe(0)
+  expect(initial.entry(null).events).toEqual([])
+  expectCode(() => initial.pick("dispenseSlot", pos, [0.25, 0.75]), "E_ENGINE_FAULT")
+  const stream = {
+    sample: 1,
+    samples: 4,
+    nextInt: () => 2,
+    nextFloat: () => 0.5,
+    nextDouble: () => 0.5,
+    nextBoolean: () => false,
+  }
+  const world = World.restore(ctx, initial.record(), {
+    pick(site, target, weights) {
+      expect([site, target, weights]).toEqual(["dispenseSlot", pos, [0.25, 0.75]])
+      return 1
+    },
+    sample: () => stream,
+  })
+  expect(world.pick("dispenseSlot", pos, [0.25, 0.75])).toBe(1)
+  expect(world.sample("tree", pos)).toBe(stream)
+  expect(world.entry(null).events).toMatchObject([
+    {
+      kind: "random.pick",
+      targetPos: pos,
+      site: "dispenseSlot",
+      weights: [0.25, 0.75],
+      outcome: 1,
+    },
+    { kind: "random.sample", targetPos: pos, site: "tree", sample: 1, samples: 4 },
+  ])
 })

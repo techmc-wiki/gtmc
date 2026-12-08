@@ -163,12 +163,15 @@ it("bounds a never-quiet observer clock by the per-edge tick limit", () => {
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url))
 
-function withExploreCli(run: (explore: (...args: string[]) => string, file: string) => void) {
+function withExploreCli(
+  run: (explore: (...args: string[]) => string, file: string) => void,
+  data = blueprint,
+) {
   const dir = mkdtempSync(path.join(tmpdir(), "litematica-explore-"))
   const bp = path.join(dir, "latch.litematic")
   const file = path.join(dir, "latch.interaction.json")
   try {
-    writeFileSync(bp, blueprint)
+    writeFileSync(bp, data)
     run((...args) => {
       const result = spawnSync(
         process.execPath,
@@ -185,9 +188,14 @@ function withExploreCli(run: (explore: (...args: string[]) => string, file: stri
 
 it("prints the expanded sidecar and writes a byte-identical manifest on recompilation", () => {
   withExploreCli((explore, file) => {
-    const source = input({ explore: {}, placementOffset: [0, 64, 0] })
+    const options = {
+      placementOffset: [0, 64, 0],
+      rules: { hopperCounters: true },
+      randomSamples: 2,
+    }
+    const source = input({ explore: {}, ...options })
     writeFileSync(file, source.sidecar)
-    const expanded = { ...base, placementOffset: [0, 64, 0], nodes: manual }
+    const expanded = { ...base, ...options, nodes: manual }
     const printed = explore()
     expect(JSON.parse(printed)).toEqual(expanded)
     expect(readFileSync(file)).toEqual(Buffer.from(source.sidecar))
@@ -221,4 +229,25 @@ it("discards every frozen node with --fresh and applies the action filter", () =
     const fromFile = compile({ blueprint, sidecar: readFileSync(file) })
     expect(fromFile.objects).toEqual(compile(input({ explore: { actions: ["set"] } })).objects)
   })
+})
+
+it("keeps an explore sidecar intact when random ticks prevent freezing", () => {
+  const at: Pos = [4, 65, 5]
+  const data = blueprintOf([
+    [at, "minecraft:stone_button[face=floor,facing=north,powered=false]"],
+    [[4, 64, 5], "minecraft:stone"],
+    [[7, 65, 5], "minecraft:oak_leaves[distance=7,persistent=false,waterlogged=false]"],
+  ])
+  withExploreCli((explore, file) => {
+    const source = json({
+      bounds: { min: [2, 63, 2], max: [13, 69, 13] },
+      defaultRoot: "cold",
+      actions: { press: { type: "button", at } },
+      explore: {},
+    })
+    writeFileSync(file, source)
+    expect(() => explore()).toThrow("E_RANDOM_NEEDS_EXPLORE")
+    expect(() => explore("--write")).toThrow("E_RANDOM_NEEDS_EXPLORE")
+    expect(readFileSync(file)).toEqual(Buffer.from(source))
+  }, data)
 })

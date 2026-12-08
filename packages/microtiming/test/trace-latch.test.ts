@@ -140,20 +140,21 @@ it("matches the RS latch set log in order and nesting, including effective detai
       [Observer (0,5,1)] 执行计划刻事件结束（来自刻 6 的登记）
     [游戏刻 10]
       [Dropper (0,5,0)] 执行计划刻事件 @计划刻（来自刻 6 的登记）
-        [Dropper (0,6,0)] 库存改变：槽位 0，空 → minecraft:white_stained_glass ×1
-        [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper
-          [Comparator (0,6,2)] 登记更新器条目：StatefulEntry
-            [Comparator (0,6,2)] 派发 NC 更新
-              [Comparator (0,6,2)] 响应 NC 更新开始
-                [Comparator (0,6,2)] 添加计划刻事件（到期刻 12，延迟 2，优先级 0）
-              [Comparator (0,6,2)] 响应 NC 更新结束
-        [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper [无效]
-          [Comparator (0,6,2)] 登记更新器条目：StatefulEntry [无效]
-            [Comparator (0,6,2)] 派发 NC 更新 [无效]
-              [Comparator (0,6,2)] 响应 NC 更新开始 [无效]
-                [Comparator (0,6,2)] 重复添加计划刻事件（请求到期刻 12，延迟 2，优先级 0）（来自刻 10 的登记） [无效]
-              [Comparator (0,6,2)] 响应 NC 更新结束 [无效]
-        [Dropper (0,5,0)] 库存改变：槽位 0，minecraft:white_stained_glass ×1 → 空
+        投掷器送入 → Dropper (0,6,0)：转移 minecraft:white_stained_glass ×1
+          [Dropper (0,6,0)] 库存改变：槽位 0，空 → minecraft:white_stained_glass ×1
+          [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper
+            [Comparator (0,6,2)] 登记更新器条目：StatefulEntry
+              [Comparator (0,6,2)] 派发 NC 更新
+                [Comparator (0,6,2)] 响应 NC 更新开始
+                  [Comparator (0,6,2)] 添加计划刻事件（到期刻 12，延迟 2，优先级 0）
+                [Comparator (0,6,2)] 响应 NC 更新结束
+          [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper [无效]
+            [Comparator (0,6,2)] 登记更新器条目：StatefulEntry [无效]
+              [Comparator (0,6,2)] 派发 NC 更新 [无效]
+                [Comparator (0,6,2)] 响应 NC 更新开始 [无效]
+                  [Comparator (0,6,2)] 重复添加计划刻事件（请求到期刻 12，延迟 2，优先级 0）（来自刻 10 的登记） [无效]
+                [Comparator (0,6,2)] 响应 NC 更新结束 [无效]
+          [Dropper (0,5,0)] 库存改变：槽位 0，minecraft:white_stained_glass ×1 → 空
       [Dropper (0,5,0)] 执行计划刻事件结束（来自刻 6 的登记）
     [游戏刻 12]
       [Comparator (0,6,2)] 执行计划刻事件 @计划刻（来自刻 10 的登记）
@@ -242,12 +243,13 @@ it("renders the compact RS latch set trace with runs and failures", () => {
         * NC 更新完成 *
     [游戏刻 10]
     [Dropper (0,5,0)] 执行计划刻事件 @计划刻：
-    ├── [Dropper (0,6,0)] 库存 槽0：空 → minecraft:white_stained_glass×1
-    ├── [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper
-    │   └── [Comparator (0,6,2)] 添加计划刻事件（到期刻 12，+2）
-    ├── [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper [无效]
-    │   └── [Comparator (0,6,2)] 添加计划刻事件失败：已在队列（请求到期刻 12） [无效]
-    └── 库存 槽0：minecraft:white_stained_glass×1 → 空
+    └── 投掷器送入 → Dropper (0,6,0)：转移 minecraft:white_stained_glass×1
+        ├── [Dropper (0,6,0)] 库存 槽0：空 → minecraft:white_stained_glass×1
+        ├── [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper
+        │   └── [Comparator (0,6,2)] 添加计划刻事件（到期刻 12，+2）
+        ├── [Dropper (0,6,0)] 发出 NC 更新：目标 (0,6,2)，来自 Dropper [无效]
+        │   └── [Comparator (0,6,2)] 添加计划刻事件失败：已在队列（请求到期刻 12） [无效]
+        └── [Dropper (0,5,0)] 库存 槽0：minecraft:white_stained_glass×1 → 空
     [游戏刻 12]
     [Comparator (0,6,2)] 执行计划刻事件 @计划刻：
     ├── 比较器输出 0 → 1

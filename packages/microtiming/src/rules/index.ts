@@ -1,5 +1,8 @@
+import { composters } from "./composter"
 import { containers } from "./containers"
+import { furnaces } from "./furnace"
 import { gates } from "./gates"
+import { hoppers } from "./hopper"
 import { staticBlockIds } from "./materials"
 import { noteBlock } from "./note-block"
 import { doors, fenceGates } from "./openable"
@@ -7,6 +10,7 @@ import { pistons } from "./piston"
 import { poweredRails } from "./rails"
 import { redstoneWire } from "./redstone-wire"
 import { type BlockTypeDef, Ruleset } from "./registry"
+import { saplings } from "./sapling"
 import { shapeBlocks } from "./shapes"
 import { redstoneBlock, redstoneLamp } from "./simple"
 import { buttons, lever } from "./wall-mounted"
@@ -25,6 +29,10 @@ const explicitRules: BlockTypeDef[] = [
   ...shapeBlocks,
   ...poweredRails,
   ...containers,
+  ...hoppers,
+  ...furnaces,
+  ...composters,
+  ...saplings,
 ]
 const staticBlocks = staticBlockIds
   .filter((id) => id !== "minecraft:air" && !explicitRules.some((rule) => rule.id === id))

@@ -15,6 +15,7 @@ import {
   type Events,
   type InteractionManifest,
   type ManifestNode,
+  type NodePolicy,
   type PresentationAddition,
   type Ref,
   type Sha,
@@ -169,6 +170,7 @@ function applyPresentation(
     if (presentation.cues.length) targets.push(...branchTargets)
     if (scoped.length === 0) continue
     const source = graph.nodes.get(edge.source)! // Each edge has a source in this graph.
+    if (edge.actionId === null && source.decl.kind !== "next") continue
     for (const label of source.labels) {
       const key = edge.actionId === null ? label : `${label}.${edge.actionId}`
       byKey.set(key, byKey.has(key) ? null : branchTargets)
@@ -230,13 +232,27 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
       object: put("snapshot", canonicalBytes({ cells: node.cells })),
     }
     const decl = node.decl
-    const out = graph.edges.filter((e) => e.source === node.id)
-    nodes[node.id] =
-      decl.kind === "root"
-        ? { snapshot, on: Object.fromEntries(out.map((e) => [e.actionId!, e.id])) }
-        : decl.kind === "next"
-          ? { snapshot, next: out[0]!.id }
-          : { snapshot, stop: true }
+    let policy: NodePolicy
+    switch (decl.kind) {
+      case "root": {
+        const on: Record<string, Sha> = {}
+        for (const edge of graph.edges) {
+          if (edge.source === node.id && edge.actionId !== null) on[edge.actionId] = edge.id
+        }
+        policy = node.randomTicks ? { on, randomTicks: node.randomTicks } : { on }
+        break
+      }
+      case "next":
+        policy = { next: graph.edges.find((edge) => edge.source === node.id)!.id }
+        break
+      case "stop":
+        policy = node.randomTicks ? { stop: true, randomTicks: node.randomTicks } : { stop: true }
+        break
+      case "random":
+        policy = { random: decl.branches }
+        break
+    }
+    nodes[node.id] = { snapshot, ...policy }
   }
   const track = (t: TrackResult): Track => {
     const core = put("core", canonicalBytes(t.core))

@@ -1,8 +1,8 @@
 import { SimError } from "../errors"
 import { AIR, type StateId } from "../rules"
-import { checkHopperTransfer } from "../rules/containers"
 import {
   blockTags,
+  fuelTime,
   itemMaxCounts,
   MaterialField,
   MaterialFlag,
@@ -10,6 +10,7 @@ import {
 } from "../rules/materials"
 import type { Inventory } from "../rules/registry"
 import type { ItemStack, Pos } from "../wire"
+import { JavaHashMap } from "../world/java"
 import { type SimContext, World } from "../world/world"
 import type { Blueprint, PaletteEntry } from "./litematic"
 import { canonicalItemTag, type NbtCompound, nbtNumber } from "./nbt"
@@ -23,6 +24,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
   const { min, max } = ctx.bounds
   const offset = ctx.placementOffset
   const placed: Pos[] = []
+  const tileEntities = new JavaHashMap<Parameters<World["placeInventory"]>[1] | null>()
   for (const region of blueprint.regions) {
     const origin: Pos = [
       region.min[0] + offset[0],
@@ -37,7 +39,6 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
         nbtPath: `.Regions.${region.name}.PendingBlockTicks`,
       })
     }
-    const cellsBefore = placed.length
     const resolved = new Map<number, StateId>()
     for (let y = lo[1]!; y <= hi[1]!; y++) {
       for (let z = lo[2]!; z <= hi[2]!; z++) {
@@ -83,6 +84,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
           )
         }
         world.placeComparatorOutput(p, output)
+        tileEntities.set(p, null)
       } else {
         const expectedId = blockTags.shulkerBoxes.has(type.id) ? "minecraft:shulker_box" : type.id
         const id = te.nbt.get("id")
@@ -97,25 +99,57 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
             },
           )
         }
-        world.placeInventory(
-          p,
-          readInventory(te.nbt, p, te.nbtPath, type.blockEntity.inventorySize),
-        )
+        const inventory = readInventory(te.nbt, p, te.nbtPath, type.blockEntity.inventorySize)
+        const { nbt } = te
+        switch (type.blockEntity.ticker) {
+          case "hopper":
+            tileEntities.set(p, [
+              "hopper",
+              inventory,
+              {
+                cooldown: (nbtNumber(nbt.get("TransferCooldown")) ?? -1) | 0,
+                lastTickTime: null,
+              },
+            ])
+            break
+          case "furnace": {
+            const fuel = inventory[1]
+            const duration = fuel ? fuelTime(fuel.id) : 0
+            tileEntities.set(p, [
+              "furnace",
+              inventory,
+              {
+                burnTime: ((nbtNumber(nbt.get("BurnTime")) ?? 0) << 16) >> 16,
+                cookTime: ((nbtNumber(nbt.get("CookTime")) ?? 0) << 16) >> 16,
+                cookTimeTotal: ((nbtNumber(nbt.get("CookTimeTotal")) ?? 0) << 16) >> 16,
+                fuelTime:
+                  type.id === "minecraft:smoker" || type.id === "minecraft:blast_furnace"
+                    ? Math.trunc(duration / 2)
+                    : duration,
+              },
+            ])
+            break
+          }
+          default:
+            tileEntities.set(p, ["inventory", inventory])
+        }
       }
     }
-    for (const p of placed.slice(cellsBefore)) {
-      const { blockEntity } = ctx.states.typeOf(world.getState(p))
-      if (blockEntity && !world.hasPlacedData(p)) {
-        const block = blockEntity === "comparator" ? "comparator" : "container"
-        throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${block} without block entity data`, {
-          pos: p,
-        })
-      }
+  }
+  for (const [p, data] of tileEntities) {
+    if (data) world.placeInventory(p, data)
+  }
+  for (const p of placed) {
+    const { blockEntity } = ctx.states.typeOf(world.getState(p))
+    if (blockEntity && !world.hasPlacedData(p)) {
+      const block = blockEntity === "comparator" ? "comparator" : "container"
+      throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${block} without block entity data`, {
+        pos: p,
+      })
     }
   }
   for (const p of placed) {
     const state = world.getState(p)
-    if (ctx.states.typeOf(state).id === "minecraft:hopper") checkHopperTransfer(world, p, state)
     const reason = ctx.states.typeOf(state).behavior.checkCold?.(world, p, state)
     if (reason) {
       throw new SimError("E_INITIAL_STATE_INCOMPLETE", reason, {

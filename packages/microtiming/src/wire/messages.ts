@@ -56,6 +56,14 @@ export type Catalog = {
   }>
 }
 
+const transferZh = { push: "漏斗输出 →", pull: "漏斗吸入 ←", insert: "投掷器送入 →" }
+const transferEn = {
+  push: "Hopper pushes to",
+  pull: "Hopper pulls from",
+  insert: "Dropper inserts into",
+}
+const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 })
+
 export const ZH: Catalog = {
   nodes: {
     "action.begin": ({ actionId, half }) => `玩家操作开始：${actionId}${half ? ` (${half})` : ""}`,
@@ -124,8 +132,28 @@ export const ZH: Catalog = {
     "ticker.remove": ({ reason }) => `移除方块实体刻：${ZH.fragments.tickerReasons[reason]}`,
     "ticker.skip": () => "跳过方块实体刻：方块状态无效",
     "ticker.execute.begin": ({ progress }, _, { mode }) =>
-      mode === "compact" ? "活塞到位" : `执行方块实体刻 @方块实体刻（进度 ${progress}）`,
+      progress === null
+        ? "方块实体刻"
+        : mode === "compact"
+          ? "活塞到位"
+          : `执行方块实体刻 @方块实体刻（进度 ${progress}）`,
     "torch.burnout": () => "记录红石火把烧毁",
+    "transfer.begin": ({ mode, moved }, node, ctx) => {
+      const item = moved ? `转移 ${stackText(moved, ZH, ctx.mode)}` : "未转移"
+      return `${transferZh[mode]} ${displayLabel(node, ctx)}：${item}`
+    },
+    "random.pick": ({ site, outcome, probability }) => {
+      const result = outcome === 1 ? "成功" : "失败"
+      const text =
+        site === "dispenseSlot"
+          ? "随机选择槽位"
+          : `${site === "composter" ? "堆肥" : "骨粉催熟"}${result}`
+      return `${text}（${percent.format(probability)}）`
+    },
+    "random.sample": ({ sample, samples }) => `树形抽样 ${sample + 1}/${samples}`,
+    "randomTick.begin": () => "随机刻",
+    "counter.add": ({ color, item }) =>
+      `计数器（${color}）+${item.count} ${item.id.replace(/^minecraft:/, "")}`,
     noteParticle: ({ note }) => `发出音符粒子：note=${note}`,
     "pp.group": ({ pos }, _, ctx) => `发出 PP 更新：更新核 ${formatTracePosition(pos, ctx)}`,
     "update.direction": directionText,
@@ -246,10 +274,28 @@ export const EN: Catalog = {
       `block entity tick removed: ${EN.fragments.tickerReasons[reason]}`,
     "ticker.skip": () => "block entity tick skipped: invalid block state",
     "ticker.execute.begin": ({ progress }, _, { mode }) =>
-      mode === "compact"
-        ? "piston landed"
-        : `execute block entity tick @block-entity-tick (progress ${progress})`,
+      progress === null
+        ? "Block entity tick"
+        : mode === "compact"
+          ? "piston landed"
+          : `execute block entity tick @block-entity-tick (progress ${progress})`,
     "torch.burnout": () => "redstone torch burnout recorded",
+    "transfer.begin": ({ mode, moved }, node, ctx) => {
+      const item = moved ? `Moved ${stackText(moved, EN, ctx.mode)}` : "Nothing moved"
+      return `${transferEn[mode]} ${displayLabel(node, ctx)}: ${item}`
+    },
+    "random.pick": ({ site, outcome, probability }) => {
+      const result = outcome === 1 ? "succeeds" : "fails"
+      const text =
+        site === "dispenseSlot"
+          ? "Random slot"
+          : `${site === "composter" ? "Composting" : "Bone meal"} ${result}`
+      return `${text} (${percent.format(probability)})`
+    },
+    "random.sample": ({ sample, samples }) => `Tree shape sample ${sample + 1}/${samples}`,
+    "randomTick.begin": () => "Random tick",
+    "counter.add": ({ color, item }) =>
+      `Counter (${color}) +${item.count} ${item.id.replace(/^minecraft:/, "")}`,
     noteParticle: ({ note }) => `note particle emitted: note=${note}`,
     "pp.group": ({ pos }, _, ctx) => `PP update sent: update core ${formatTracePosition(pos, ctx)}`,
     "update.direction": directionText,

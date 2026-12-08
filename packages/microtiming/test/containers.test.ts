@@ -7,7 +7,7 @@ import { createRuleset, StateTable } from "../src/rules"
 import { isReceivingPower } from "../src/rules/redstone"
 import { canonicalJson, type Pos } from "../src/wire"
 import { offset } from "../src/world/geometry"
-import { World } from "../src/world/world"
+import { type Randomness, World } from "../src/world/world"
 import {
   blueprintOf,
   BOUNDS,
@@ -257,6 +257,7 @@ it.each([
     const branch = branchFor(pub, pub.manifest.defaultRootNodeId, "press")
     expect(branch.targetNodeId).toBe(branch.sourceNodeId)
     const firing = trackOf(pub, branch).events.frames[3]!
+    // DropperBlock.java:43–59: a rejected transfer writes back the original and marks the source dirty.
     expect(
       firing.filter((e) => e.kind === "nc.call" && e.callSite === "update_comparators"),
     ).toMatchObject([{ targetPos: pos, neighborPos: SOURCE }])
@@ -386,52 +387,32 @@ it("records empty dispenser firing without inventory writes or comparator notifi
   expect(events.frames[3]![2]).toMatchObject({ slot: -1, targetPos: SOURCE })
 })
 
-it.each([
-  ["east", false, [7, 3]],
-  ["press", false, [7, 5]],
-  ["east", true, [3, 5]],
-] satisfies [string, boolean, number[]][])(
-  "uses the edge seed and successive draws (%s, extra stone: %s)",
-  (actionId, extraStone, slots) => {
-    const other: Pos = [6, 65, 6]
-    const button = TARGET
-    const unusedButton: Pos = [5, 65, 6]
-    const buttonState = "minecraft:stone_button[face=floor,facing=north,powered=false]"
-    const cells: Cells = [
-      [SOURCE, DROPPER.replace("east", "north")],
-      [other, DROPPER.replace("east", "south")],
-      [button, buttonState],
-      [unusedButton, buttonState],
-      [offset(button, "down"), STONE],
-      [offset(unusedButton, "down"), STONE],
-    ]
-    if (extraStone) cells.push([offset(SOURCE, "down"), STONE])
-    const Items = [1, 3, 5, 7].map((slot) => item(slot, 3))
-    const pub = compileWith(
-      cells,
-      {
-        defaultRoot: "ready",
-        actions: { [actionId]: { type: "button", at: button } },
-        nodes: { ready: { on: { [actionId]: { to: "done" } } }, done: { stop: true } },
-      },
-      [
-        [SOURCE, { Items }],
-        [other, { Items }],
-      ],
-    )
-    const track = trackOf(pub, branchFor(pub, pub.manifest.defaultRootNodeId, actionId))
-    // Two independent Mulberry32 draws from SHA-256(start state, edge ID), in scheduled tick order.
-    expect(
-      track.events.frames[3]!.filter((e) => e.kind === "dispense").map((e) => [
-        e.targetPos,
-        e.slot,
-      ]),
-    ).toEqual([
-      [SOURCE, slots[0]],
-      [other, slots[1]],
-    ])
-  },
-)
+it("uses equal weights over nonempty slots and writes back the selected physical slot", () => {
+  const slots = [1, 3, 5, 7]
+  const cold = placed(pulseCells(DROPPER), [
+    [SOURCE, { Items: slots.map((slot) => item(slot, slot)) }],
+  ])
+  const randomness: Randomness = {
+    pick: () => 2,
+    sample() {
+      throw new Error("slot selection does not open a random stream")
+    },
+  }
+  const world = World.restore(cold.ctx, cold.record(), randomness)
+  world.entry({ type: "button", at: SWITCH, id: "press" })
+  for (let tick = 1; tick < 4; tick++) world.step()
+  const { events } = world.step()
+  // DispenserBlockEntity.java:32–44: reservoir selection gives each occupied slot probability 1/N.
+  expect(
+    events.filter(
+      (e) => e.kind === "random.pick" || e.kind === "dispense" || e.kind === "world.inventory",
+    ),
+  ).toMatchObject([
+    { kind: "random.pick", site: "dispenseSlot", weights: [0.25, 0.25, 0.25, 0.25], outcome: 2 },
+    { kind: "dispense", slot: 5, targetPos: SOURCE },
+    { kind: "world.inventory", slot: 5, before: { count: 5 }, after: { count: 4 } },
+  ])
+})
 
 it("rejects a registered dispenser behavior only when its stack is selected", () => {
   const tiles: Tiles = [[SOURCE, { Items: [item(0, 1, "minecraft:arrow")] }]]
@@ -441,28 +422,16 @@ it("rejects a registered dispenser behavior only when its stack is selected", ()
   ).toMatchObject({ pos: SOURCE, item: "minecraft:arrow" })
 })
 
-it("rebuilds an identical seeded slot choice and keeps inventory-only node differences", () => {
-  const run = () =>
-    compilePulse(pulseCells(DROPPER), [
-      [SOURCE, { Items: [item(1, 3), item(7, 4, "minecraft:granite")] }],
-    ])
-  const first = run()
-  expect(run().manifestRef).toEqual(first.manifestRef)
-  const { branch, core, events } = pressed(first)
+it("keeps inventory-only node differences", () => {
+  const pub = compilePulse(pulseCells(DROPPER), [[SOURCE, { Items: [item(7, 4)] }]])
+  const { branch, core, events } = pressed(pub)
   expect(branch.targetNodeId).not.toBe(branch.sourceNodeId)
-  const slot = events.frames[3]!.find((e) => e.kind === "dispense")?.slot
-  expect([1, 7]).toContain(slot)
   expect(events.frames[3]!.filter((e) => e.kind === "world.inventory")).toMatchObject([
-    {
-      targetPos: SOURCE,
-      slot,
-      before: { count: slot === 1 ? 3 : 4 },
-      after: { count: slot === 1 ? 2 : 3 },
-    },
+    { targetPos: SOURCE, slot: 7, before: { count: 4 }, after: { count: 3 } },
   ])
   expect(core.frames[3]!.delta).toEqual([])
-  const source = first.manifest.nodes[branch.sourceNodeId]!.snapshot
-  const target = first.manifest.nodes[branch.targetNodeId]!.snapshot
+  const source = pub.manifest.nodes[branch.sourceNodeId]!.snapshot
+  const target = pub.manifest.nodes[branch.targetNodeId]!.snapshot
   if (source.kind !== "snapshot" || target.kind !== "snapshot") {
     throw new Error("expected snapshot refs")
   }
@@ -505,7 +474,7 @@ it("round-trips inventory tags through a checkpoint without aliasing mutable slo
   expect(World.restore(world.ctx, record).getInventory(SOURCE)?.[26]?.count).toBe(12)
 })
 
-describe("inert hoppers and cold import", () => {
+describe("container cold import", () => {
   it("rejects pending loot, unknown items and missing block entities", () => {
     expect(
       expectCode(
@@ -540,73 +509,6 @@ describe("inert hoppers and cold import", () => {
     ).toEqual(SOURCE)
   })
 
-  it("rejects an enabled hopper with an upper inventory or with items and an output inventory", () => {
-    expectCode(
-      () =>
-        placed(
-          [
-            [SOURCE, HOPPER],
-            [[5, 66, 5], BARREL],
-          ],
-          [
-            [SOURCE, {}],
-            [[5, 66, 5], {}],
-          ],
-        ),
-      "E_UNSUPPORTED_MECHANISM",
-    )
-    expectCode(
-      () =>
-        placed(
-          [
-            [SOURCE, HOPPER],
-            [TARGET, BARREL],
-          ],
-          [
-            [SOURCE, { Items: [item(0, 1)] }],
-            [TARGET, {}],
-          ],
-        ),
-      "E_UNSUPPORTED_MECHANISM",
-    )
-  })
-
-  it("rejects activation by losing power and by receiving a stack while enabled", () => {
-    const lock = placed(
-      [
-        [SOURCE, HOPPER.replace("true", "false")],
-        [TARGET, BARREL],
-        [SWITCH, LEVER.replace("false", "true")],
-        [offset(SWITCH, "down"), STONE],
-      ],
-      [
-        [SOURCE, { Items: [item(0, 1)] }],
-        [TARGET, {}],
-      ],
-    )
-    expect(
-      expectCode(
-        () => lock.entry({ type: "lever", id: "flip", at: SWITCH }),
-        "E_UNSUPPORTED_MECHANISM",
-      ).details.pos,
-    ).toEqual(SOURCE)
-    const cells = pulseCells(DROPPER, [
-      [TARGET, HOPPER],
-      [[7, 65, 5], BARREL],
-    ])
-    expect(
-      expectCode(
-        () =>
-          compilePulse(cells, [
-            [SOURCE, { Items: [item(0, 1)] }],
-            [TARGET, {}],
-            [[7, 65, 5], {}],
-          ]),
-        "E_UNSUPPORTED_MECHANISM",
-      ).details.pos,
-    ).toEqual(TARGET)
-  })
-
   it("locks using flag 4 and supports wire on its top without a full face", () => {
     const wire = [5, 66, 5] satisfies Pos
     const world = placed(
@@ -626,6 +528,71 @@ describe("inert hoppers and cold import", () => {
         .events.find((e) => e.kind === "world.write" && e.targetPos?.join() === SOURCE.join()),
     ).toMatchObject({ flags: 4, after: { state: HOPPER.replace("true", "false") } })
   })
+})
+
+it("pushes into an empty hopper before the receiver's ticker decrements its cooldown", () => {
+  const world = placed(pulseCells(DROPPER, [[TARGET, HOPPER]]), [
+    [SOURCE, { Items: [item(0, 1)] }],
+    [TARGET, {}],
+  ])
+  world.entry({ type: "button", at: SWITCH, id: "press" })
+  for (let tick = 1; tick < 4; tick++) world.step()
+  const { events } = world.step()
+  // DropperBlock.java:43–59; HopperBlockEntity.java:90–97,268–277: non-hopper source sets 8, followed by the tick.
+  expect(
+    events.filter((e) => e.kind === "transfer.begin" || e.kind === "transfer.end"),
+  ).toMatchObject([
+    {
+      kind: "transfer.begin",
+      phase: "blockTicks.run",
+      mode: "insert",
+      sourcePos: SOURCE,
+      targetPos: TARGET,
+    },
+    { kind: "transfer.end", moved: { id: STONE, count: 1 } },
+  ])
+  expect(world.getInventory(SOURCE)?.[0]).toBeNull()
+  expect(world.getInventory(TARGET)?.[0]).toEqual({ id: STONE, count: 1, tag: null })
+  expect(world.getHopperTimer(TARGET)).toEqual({ cooldown: 7, lastTickTime: 4 })
+})
+
+it.each([0, 1])("consumes bone meal after an accepted sapling application (roll %i)", (outcome) => {
+  const cold = placed(
+    pulseCells(DISPENSER, [
+      [TARGET, "minecraft:birch_sapling[stage=0]"],
+      [offset(TARGET, "down"), "minecraft:dirt"],
+    ]),
+    [[SOURCE, { Items: [item(0, 1, "minecraft:bone_meal")] }]],
+  )
+  const world = World.restore(cold.ctx, cold.record(), {
+    pick: () => outcome,
+    sample() {
+      throw new Error("stage zero does not generate a tree")
+    },
+  })
+  world.entry({ type: "button", at: SWITCH, id: "press" })
+  for (let tick = 1; tick < 4; tick++) world.step()
+  const { events } = world.step()
+  // BoneMealItem.java:59–76; DispenserBehavior.java:457–471: the grow write precedes write-back,
+  // and even a failed growth roll consumes one on a fertilizable sapling.
+  expect(
+    events
+      .filter(
+        (e) =>
+          e.kind === "dispense" ||
+          e.kind === "random.pick" ||
+          e.kind === "world.write" ||
+          e.kind === "world.inventory",
+      )
+      .map((e) => e.kind),
+  ).toEqual([
+    "dispense",
+    "random.pick",
+    ...(outcome === 1 ? ["world.write"] : []),
+    "world.inventory",
+  ])
+  expect(world.getInventory(SOURCE)?.[0]).toBeNull()
+  expect(world.states.prop(world.getState(TARGET), "stage")).toBe(String(outcome))
 })
 
 it.each([CHEST, BARREL, HOPPER, DROPPER, DISPENSER, SHULKER])(

@@ -79,23 +79,28 @@ function observedState(e: TraceEvent): State | undefined {
     case "tileTick.skip":
     case "blockEvent.execute.begin":
     case "blockEvent.skip":
+    case "randomTick.begin":
       return e.state
     case "pp.respond.begin":
       return e.mode === "queued" ? e.state : undefined
     case "ticker.register":
-    case "ticker.execute.begin":
       return "minecraft:moving_piston"
+    case "ticker.execute.begin":
+      return e.motion === null ? undefined : "minecraft:moving_piston"
     case "world.comparatorOutput":
       return "minecraft:comparator"
   }
 }
 
 function blockAt(e: TraceEvent): [Pos, State | undefined] | undefined {
-  if ("item" in e) return [e.item.pos, e.item.block]
+  if ("item" in e && "pos" in e.item) return [e.item.pos, e.item.block]
   if ("key" in e) return [e.key.pos, e.key.block]
   // The neighbor position is not necessarily occupied by the block type passed as the sender.
   if (e.kind === "nc.call") return [e.neighborPos, undefined]
-  const pos = e.targetPos ?? (e.kind === "update.enqueue" ? e.updateCore : e.sourcePos)
+  const pos =
+    e.kind === "transfer.begin" && e.mode === "pull"
+      ? e.sourcePos
+      : (e.targetPos ?? (e.kind === "update.enqueue" ? e.updateCore : e.sourcePos))
   if (!pos) return undefined
   const state =
     e.kind === "world.write"
@@ -114,6 +119,9 @@ function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): b
     case "ticker.register":
     case "ticker.remove":
     case "torch.burnout":
+    case "random.pick":
+    case "random.sample":
+    case "counter.add":
     case "noteParticle":
       return true
     case "world.inventory":
@@ -128,6 +136,7 @@ function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): b
       return (
         begin?.event.kind === "ticker.execute.begin" &&
         e.motion !== null &&
+        begin.event.motion !== null &&
         (e.motion.progress !== begin.event.motion.progress ||
           e.motion.lastProgress !== begin.event.motion.lastProgress)
       )
@@ -193,6 +202,7 @@ export function buildTrace(
     const owners = new Map<TraceRow, TraceRow>()
     const endings = new Map<TraceRow, TraceRow>()
     const stack: TraceRow[] = []
+    let transferEffects: Set<TraceRow> | undefined
     const deliveries = new Map<TraceRow, Map<Dir | null, TraceRow>>()
     const queued = new Map<number, Extract<TraceEvent, { kind: "update.enqueue" }>>()
     for (const e of log) {
@@ -258,8 +268,13 @@ export function buildTrace(
       let displayBlock: TraceBlock | null = null
       if (block) {
         const [pos, state] = block
-        const known = state === undefined ? states.get(pos.join()) : state
+        const observed = state === undefined ? states.get(pos.join()) : state
         const indexed = indexedLabels?.get(`${pos[0] - x},${pos[1] - y},${pos[2] - z}`)
+        const known =
+          observed === undefined &&
+          (e.kind === "transfer.begin" || (e.kind === "ticker.execute.begin" && e.motion === null))
+            ? indexed?.type
+            : observed
         if (known !== undefined) eventLabel = blockLabel(known, pos, coordinates)
         const type = known === undefined ? null : registryId(known)
         const match = indexed && (type === null || indexed.type === type) ? indexed : undefined
@@ -300,12 +315,29 @@ export function buildTrace(
       const row = append(e, owner, label)
       row.indexedLabel = inherited ? parent.indexedLabel : indexedLabel
       row.block = inherited ? parent.block : displayBlock
+      if (e.kind === "transfer.begin") transferEffects ??= new Set()
       if (e.kind.endsWith(".begin")) stack.push(row)
     }
 
-    // Effective means a world change beyond consuming one queue entry, or any such causal descendant.
+    // Effective rows carry their causal scope, except that transfer attempts can roll back slot writes.
     for (let i = rows.length - 1, row = rows[i]; row; row = rows[--i]) {
+      const { event } = row
+      if (event.kind === "transfer.begin") {
+        const end = row.closing?.event
+        row.effective =
+          (end?.kind === "transfer.end" && end.moved !== null) || transferEffects?.has(row) === true
+      }
       const owner = owners.get(row)
+      if (
+        owner &&
+        transferEffects &&
+        (event.kind === "world.write" ||
+          event.kind === "random.pick" ||
+          event.kind === "random.sample" ||
+          transferEffects.has(row))
+      ) {
+        transferEffects.add(owner)
+      }
       if (!row.effective) continue
       if (owner) owner.effective = true
       const begin = endings.get(row)

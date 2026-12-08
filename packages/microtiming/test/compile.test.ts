@@ -286,7 +286,7 @@ describe("build diagnostics", () => {
       {
         position: [5, 64, 5],
         size: [1, 1, 1],
-        palette: ["minecraft:air", "minecraft:composter[level=0]"],
+        palette: ["minecraft:air", "minecraft:jukebox[has_record=false]"],
         block: () => 1,
       },
     ])

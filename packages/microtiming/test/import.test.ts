@@ -88,8 +88,27 @@ describe("sidecar parsing", () => {
     expect(s.actions.get("p")!.at).toEqual([11, 1, -9])
   })
 
+  it("defaults to vanilla rules and four samples", () => {
+    const sidecar = parseSidecar(json(valid))
+    expect(Object.values(sidecar.carpet)).toEqual([false, false, false, false, false])
+    expect(sidecar.randomSamples).toBe(4)
+  })
+
+  it("preserves explicit rule switches and the sample count", () => {
+    const sidecar = parseSidecar(
+      json({ ...valid, rules: { hopperCounters: true }, randomSamples: 16 }),
+    )
+    expect(sidecar.carpet).toMatchObject({ hopperCounters: true, hopperNoItemCost: false })
+    expect(sidecar.randomSamples).toBe(16)
+  })
+
   it.each([
     ["unknown field", { ...valid, extra: 1 }, "E_INTERACTION_SCHEMA"],
+    ["unknown Carpet rule", { ...valid, rules: { foo: true } }, "E_INTERACTION_SCHEMA"],
+    ["non-boolean Carpet rule", { ...valid, rules: { hopperCounters: 1 } }, "E_INTERACTION_SCHEMA"],
+    ["empty sample set", { ...valid, randomSamples: 0 }, "E_INTERACTION_SCHEMA"],
+    ["too many samples", { ...valid, randomSamples: 17 }, "E_INTERACTION_SCHEMA"],
+    ["fractional sample count", { ...valid, randomSamples: 1.5 }, "E_INTERACTION_SCHEMA"],
     [
       "automatic quiet edge",
       {

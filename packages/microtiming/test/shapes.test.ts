@@ -368,3 +368,22 @@ it("rejects a cold leaf distance that would change in its next scheduled tick", 
   const error = expectCode(() => loadWorld([[BASE, leaf(1)]]), "E_INITIAL_STATE_INCOMPLETE")
   expect(error.details.pos).toEqual(BASE)
 })
+
+it("offers a random decay tick only for unsupported nonpersistent leaves", () => {
+  const persistent: Pos = [11, 65, 11]
+  const world = loadWorld([
+    [BASE, leaf(7)],
+    [persistent, "minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]"],
+    [[10, 65, 4], "minecraft:oak_log[axis=y]"],
+    [[10, 66, 4], leaf(1)],
+  ])
+  expect(world.randomTickCandidates()).toEqual([{ pos: BASE, chance: 1 }])
+  expect(world.step(BASE).core.writes).toEqual([{ pos: BASE, state: null }])
+})
+
+it("rejects waterlogged leaves before simulation", () => {
+  expectCode(
+    () => loadWorld([[BASE, "minecraft:oak_leaves[distance=7,persistent=false,waterlogged=true]"]]),
+    "E_UNSUPPORTED_MECHANISM",
+  )
+})

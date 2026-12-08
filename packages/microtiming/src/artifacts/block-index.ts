@@ -48,7 +48,7 @@ export function indexTraceBlocks(graph: Graph, blueprint: Blueprint, [x, y, z]: 
         mentionB(e.targetPos)
         mentionB(e.sourcePos)
         if ("neighborPos" in e) mentionB(e.neighborPos)
-        if ("item" in e) mentionB(e.item.pos)
+        if ("item" in e && "pos" in e.item) mentionB(e.item.pos)
         if ("key" in e) mentionB(e.key.pos)
         if ("updateCore" in e) mentionB(e.updateCore)
         if ("targets" in e) for (const target of e.targets) mentionB(target)

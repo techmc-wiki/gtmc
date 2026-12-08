@@ -5,8 +5,11 @@ import {
   type Dir,
   type ItemStack,
   type NcCallSite,
+  type PickSite,
   type Pos,
   type Priority,
+  type SampleSite,
+  type TransferMode,
 } from "../wire"
 import { type Material, type MaterialBlock, materialBlocks } from "./materials"
 
@@ -35,6 +38,38 @@ export interface PistonMotion {
   lastProgress: 0 | 1 | 2
   /** Absolute game time of the last ticker run; `null` before the first one. */
   savedWorldTime: number | null
+}
+
+/** `HopperBlockEntity` timing fields; `lastTickTime` is absolute local time, `null` before the first tick. */
+export interface HopperTimer {
+  readonly cooldown: number
+  readonly lastTickTime: number | null
+}
+
+/** `AbstractFurnaceBlockEntity` timing fields. */
+export interface FurnaceTimer {
+  readonly burnTime: number
+  readonly fuelTime: number
+  readonly cookTime: number
+  readonly cookTimeTotal: number
+}
+
+export const CARPET_RULES = [
+  "hopperCounters",
+  "hopperCountersUnlimitedSpeed",
+  "hopperNoItemCost",
+  "dispenserNoItemCost",
+  "dropperNoItemCost",
+] as const
+export type CarpetRule = (typeof CARPET_RULES)[number]
+export type CarpetRules = Readonly<Record<CarpetRule, boolean>>
+
+/** `net.minecraft.util.math.random.CheckedRandom`: Java's 48-bit LCG and its bounded draws. */
+export interface JavaRandom {
+  nextInt(bound: number): number
+  nextFloat(): number
+  nextDouble(): number
+  nextBoolean(): boolean
 }
 
 /**
@@ -80,7 +115,39 @@ export interface RuleWorld {
   getInventory(pos: Pos): Inventory | undefined
   writeInventorySlot(pos: Pos, slot: number, stack: ItemStack | null): void
   updateComparators(pos: Pos, sourceType: BlockType): void
-  chooseDispenseSlot(pos: Pos): number
+  /**
+   * One enumerated vanilla draw at `pos`. `weights` sum to 1; a single weight returns 0 without
+   * branching. The graph builder decides the outcome; rules only act on it.
+   */
+  pick(site: PickSite, pos: Pos, weights: readonly number[]): number
+  /** The draw stream for one sampled site (e.g. a whole tree); the graph builder seeds it. */
+  sample(site: SampleSite, pos: Pos): JavaRandom
+  /** Carpet rules declared by the interaction file; all false is vanilla. */
+  readonly carpet: CarpetRules
+  /** `BlockEntity#markDirty`: `updateComparators` with the cell's current block; air does nothing. */
+  markDirty(pos: Pos): void
+  getHopperTimer(pos: Pos): HopperTimer
+  setHopperTimer(pos: Pos, timer: HopperTimer): void
+  getFurnaceTimer(pos: Pos): FurnaceTimer
+  setFurnaceTimer(pos: Pos, timer: FurnaceTimer): void
+  /** Opens a `transfer.begin` scope; inventory writes and comparator updates until `endTransfer` nest in it. */
+  beginTransfer(mode: TransferMode, source: Pos, target: Pos): void
+  endTransfer(moved: ItemStack | null): void
+  /** Logs `counter.add`; counter totals never enter the world state. */
+  addToCounter(color: string, item: ItemStack): void
+  /** Logs `dispense {slot}` for the slot `chooseNonEmptySlot` returned; -1 when the inventory is empty. */
+  logDispense(pos: Pos, slot: number): void
+  /**
+   * One direct PP (`pp.call` mode `direct`): `getStateForNeighborUpdate` of `state` as if at
+   * `target`, not queued and not written; `direction` points from `target` toward `neighborPos`.
+   */
+  directNeighborUpdate(
+    target: Pos,
+    state: StateId,
+    direction: Dir,
+    neighborState: StateId,
+    neighborPos: Pos,
+  ): StateId
   pruneBurnouts(): void
   isBurnedOut(pos: Pos, addNew: boolean): boolean
   logBurnout(pos: Pos): void
@@ -137,6 +204,15 @@ export interface BlockBehavior {
   strongPower?(w: RuleWorld, pos: Pos, state: StateId, direction: Dir): number
   /** `getComparatorOutput`; present only on blocks with `hasComparatorOutput`. */
   comparatorOutput?(w: RuleWorld, pos: Pos, state: StateId): number
+  /** `BlockEntityTicker#tick`, run in the block-entity phase in ticker-list order. */
+  tick?(w: RuleWorld, pos: Pos, state: StateId): void
+  /**
+   * Probability that one random tick of this state changes the world, with light assumed bright;
+   * 0 or absent means the state never takes part in random ticks.
+   */
+  randomTickChance?(w: RuleWorld, pos: Pos, state: StateId): number
+  /** `randomTick`, called only for the outcome that changes the world (the chance is already taken). */
+  randomTick?(w: RuleWorld, pos: Pos, state: StateId): void
 }
 
 export interface BlockTypeDef {
@@ -144,8 +220,8 @@ export interface BlockTypeDef {
   behavior?: BlockBehavior
   /** The author action this block accepts, if any. */
   action?: ActionType
-  /** Block entity data the engine keeps for this type. */
-  blockEntity?: "comparator" | { inventorySize: number }
+  /** Block entity data the engine keeps for this type; `ticker` names the timer it carries. */
+  blockEntity?: "comparator" | { inventorySize: number; ticker?: "hopper" | "furnace" }
 }
 
 export interface BlockType extends Required<Omit<BlockTypeDef, "action" | "blockEntity">> {

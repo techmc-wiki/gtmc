@@ -1,4 +1,5 @@
 import { SimError } from "../errors"
+import { CARPET_RULES, type CarpetRules } from "../rules/registry"
 import {
   ACTION_TYPES,
   type ActionType,
@@ -29,6 +30,8 @@ export interface ActionDecl {
 export interface Sidecar {
   bounds: { min: Pos; max: Pos }
   placementOffset: Pos
+  carpet: CarpetRules
+  randomSamples: number
   defaultRoot: string
   actions: Map<string, ActionDecl>
   nodes: Map<string, NodeDecl>
@@ -202,8 +205,26 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     readStrictJson(bytes, "interaction"),
     "",
     ["bounds", "defaultRoot"],
-    ["actions", "placementOffset", "nodes", "explore"],
+    ["actions", "placementOffset", "nodes", "explore", "rules", "randomSamples"],
   )
+  const carpet: Record<(typeof CARPET_RULES)[number], boolean> = {
+    hopperCounters: false,
+    hopperCountersUnlimitedSpeed: false,
+    hopperNoItemCost: false,
+    dispenserNoItemCost: false,
+    dropperNoItemCost: false,
+  }
+  if (root.rules !== undefined) {
+    const rules = fields(root.rules, "/rules", [], [...CARPET_RULES])
+    for (const key of CARPET_RULES) {
+      const value = rules[key]
+      if (value === undefined) continue
+      if (typeof value !== "boolean") schema(`/rules/${key}`, "expected boolean")
+      carpet[key] = value
+    }
+  }
+  const randomSamples =
+    root.randomSamples === undefined ? 4 : intIn(root.randomSamples, "/randomSamples", 1, 16)
   const offset: Pos =
     root.placementOffset === undefined
       ? [0, 0, 0]
@@ -307,6 +328,8 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
   return {
     bounds: { min, max },
     placementOffset: offset,
+    carpet,
+    randomSamples,
     defaultRoot,
     actions,
     nodes,

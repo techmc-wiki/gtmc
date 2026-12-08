@@ -236,6 +236,13 @@ const leaves: BlockBehavior = {
   scheduledTick(w, pos, state) {
     w.setBlockState(pos, w.states.with(state, "distance", leafDistance(w, pos)), NOTIFY_ALL)
   },
+  randomTickChance(w, _pos, state) {
+    const { distance, persistent } = w.states.get(state).props
+    return distance === "7" && persistent === "false" ? 1 : 0
+  },
+  randomTick(w, pos) {
+    w.removeBlock(pos, false)
+  },
 }
 
 const SHAPE_RULES: Record<string, BlockBehavior> = {

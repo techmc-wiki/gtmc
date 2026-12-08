@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import {
   blockLabel,
+  buildSteps,
   buildTrace,
   buildTraceView,
   formatTraceJsonl,
@@ -520,4 +521,149 @@ describe("interaction trace", () => {
         "* 执行计划刻事件完成 *\n",
     )
   })
+})
+
+const ingot = { id: "minecraft:iron_ingot", count: 1, tag: null }
+
+it("nests hopper transfer inventory writes and comparator NC in both languages", () => {
+  const { rows, add } = log(1)
+  const left: Pos = [1, 3, 4]
+  const right: Pos = [3, 3, 4]
+  const clock = { phase: "blockEntities" } as const
+  const transfer = {
+    ...clock,
+    sourcePos: pos,
+    targetPos: left,
+    parent: [1, 0],
+  } satisfies Partial<EventBase>
+  const moved = { ...clock, parent: [1, 1] } satisfies Partial<EventBase>
+  const callback = { ...clock, targetPos: right, parent: [1, 4] } satisfies Partial<EventBase>
+  const neighbor = { ...ncDelivery, sourceBlock: "minecraft:chest", neighborPos: right }
+  add({ kind: "ticker.execute.begin", motion: null }, clock)
+  add({ kind: "transfer.begin", mode: "push" }, transfer)
+  add({ kind: "world.inventory", slot: 0, before: ingot, after: null }, moved)
+  add(
+    { kind: "world.inventory", slot: 0, before: null, after: ingot },
+    { ...moved, targetPos: left },
+  )
+  add({ kind: "nc.call", ...neighbor, except: null }, { ...moved, targetPos: right })
+  add({ kind: "nc.respond.begin", ...neighbor, state: comparator }, callback)
+  add({ kind: "world.comparatorOutput", before: 0, after: 1 }, { ...callback, parent: [1, 5] })
+  add({ kind: "nc.respond.end", ...neighbor }, callback)
+  add({ kind: "transfer.end", moved: ingot }, transfer)
+  add({ kind: "ticker.execute.end", motion: null }, clock)
+  const empty = { delta: [], writes: [], effects: [] }
+  const view = buildTraceView(
+    buildTrace(
+      { entryFrame: empty, frames: [empty] },
+      { entryFrame: [], frames: [rows] },
+      { blockIndexes: { "minecraft:chest": [left], "minecraft:hopper": [pos] } },
+    ),
+  )
+
+  expect(formatTraceText(view, { effectiveOnly: true })).toBe(
+    "[游戏刻 1]\n" +
+      "[Hopper (2,3,4)] 方块实体刻：\n" +
+      "└── 漏斗输出 → Chest (1,3,4)：转移 minecraft:iron_ingot×1\n" +
+      "    ├── [方块 (2,3,4)] 库存 槽0：minecraft:iron_ingot×1 → 空\n" +
+      "    ├── [方块 (1,3,4)] 库存 槽0：空 → minecraft:iron_ingot×1\n" +
+      "    └── [Comparator (3,3,4)] 发出 NC 更新：目标 (3,3,4)，来自 Chest\n" +
+      "        └── 比较器输出 0 → 1\n",
+  )
+  expect(formatTraceText(view, { lang: "en", effectiveOnly: true })).toBe(
+    "[tick 1]\n" +
+      "[Hopper (2,3,4)] Block entity tick:\n" +
+      "└── Hopper pushes to Chest (1,3,4): Moved minecraft:iron_ingot×1\n" +
+      "    ├── [Block (2,3,4)] inventory slot 0: minecraft:iron_ingot×1 → empty\n" +
+      "    ├── [Block (1,3,4)] inventory slot 0: empty → minecraft:iron_ingot×1\n" +
+      "    └── [Comparator (3,3,4)] NC update sent: target (3,3,4), from Chest\n" +
+      "        └── comparator output 0 → 1\n",
+  )
+})
+
+it("retains draws, sampled random ticks with mutations, and counter additions", () => {
+  const { rows, add } = log(1)
+  const phase = { phase: "randomTicks" } as const
+  const sapling = "minecraft:oak_sapling[stage=1]"
+  add({ kind: "randomTick.begin", state: sapling }, phase)
+  const growth = { ...phase, parent: [1, 0] } satisfies Partial<EventBase>
+  add(
+    {
+      kind: "world.write",
+      before: { state: sapling },
+      after: { state: "minecraft:oak_log" },
+      flags: 19,
+    },
+    growth,
+  )
+  add({ kind: "randomTick.end" }, phase)
+  add({ kind: "random.sample", site: "tree", sample: 1, samples: 4 }, phase)
+  add({ kind: "random.pick", site: "dispenseSlot", weights: [1 / 3, 1 / 3, 1 / 3], outcome: 2 })
+  add({ kind: "random.pick", site: "composter", weights: [0.35, 0.65], outcome: 1 })
+  add({ kind: "random.pick", site: "boneMeal", weights: [0.55, 0.45], outcome: 0 })
+  add({ kind: "counter.add", color: "red", item: { ...ingot, count: 3 } })
+  const view = buildTraceView(trace([], rows))
+  expect(formatTraceText(view, { effectiveOnly: true })).toBe(
+    "[游戏刻 1]\n" +
+      "[OakSapling (2,3,4)] 随机刻：\n" +
+      "└── [OakLog (2,3,4)] 状态改变：minecraft:oak_sapling → minecraft:oak_log\n" +
+      "[OakLog (2,3,4)] 树形抽样 2/4\n" +
+      "[OakLog (2,3,4)] 随机选择槽位（33.33%）\n" +
+      "[OakLog (2,3,4)] 堆肥成功（65%）\n" +
+      "[OakLog (2,3,4)] 骨粉催熟失败（55%）\n" +
+      "[OakLog (2,3,4)] 计数器（red）+3 iron_ingot\n",
+  )
+  expect(formatTraceText(view, { lang: "en", effectiveOnly: true })).toBe(
+    "[tick 1]\n" +
+      "[OakSapling (2,3,4)] Random tick:\n" +
+      "└── [OakLog (2,3,4)] state changed: minecraft:oak_sapling → minecraft:oak_log\n" +
+      "[OakLog (2,3,4)] Tree shape sample 2/4\n" +
+      "[OakLog (2,3,4)] Random slot (33.33%)\n" +
+      "[OakLog (2,3,4)] Composting succeeds (65%)\n" +
+      "[OakLog (2,3,4)] Bone meal fails (55%)\n" +
+      "[OakLog (2,3,4)] Counter (red) +3 iron_ingot\n",
+  )
+})
+
+it("hides a rolled-back hopper pull but keeps a failed insert with a nested random draw", () => {
+  const { rows, add } = log(1)
+  const links = { sourcePos: [2, 4, 4] } satisfies Partial<EventBase>
+  add({ kind: "transfer.begin", mode: "pull" }, links)
+  const rollback = {
+    ...links,
+    parent: [1, 0],
+    targetPos: links.sourcePos,
+  } satisfies Partial<EventBase>
+  add({ kind: "world.inventory", slot: 0, before: ingot, after: null }, rollback)
+  add({ kind: "world.inventory", slot: 0, before: null, after: ingot }, rollback)
+  add({ kind: "transfer.end", moved: null }, links)
+  add({ kind: "transfer.begin", mode: "insert" }, links)
+  add(
+    { kind: "random.pick", site: "composter", weights: [0.4, 0.6], outcome: 0 },
+    { parent: [1, 4] },
+  )
+  add({ kind: "transfer.end", moved: null }, links)
+  const frames = trace([], rows)
+  expect(
+    buildSteps(frames)
+      .filter((step) => step.kind === "transfer.begin" || step.kind === "transfer.end")
+      .map((step) => [step.pos, step.effective]),
+  ).toEqual([
+    [links.sourcePos, false],
+    [links.sourcePos, false],
+    [pos, true],
+    [pos, true],
+  ])
+
+  expect(fullText(frames)).toContain("漏斗吸入 ← 方块 (2,4,4)：未转移： [无效]\n")
+  expect(fullText(frames, { lang: "en" })).toContain(
+    "Hopper pulls from Block (2,4,4): Nothing moved: [ineffective]\n",
+  )
+  const view = buildTraceView(frames)
+  expect(formatTraceText(view, { effectiveOnly: true })).toBe(
+    "[游戏刻 1]\n投掷器送入 → 方块 (2,3,4)：未转移：\n└── [方块 (2,3,4)] 堆肥失败（40%）\n",
+  )
+  expect(formatTraceText(view, { lang: "en", effectiveOnly: true })).toBe(
+    "[tick 1]\nDropper inserts into Block (2,3,4): Nothing moved:\n└── [Block (2,3,4)] Composting fails (40%)\n",
+  )
 })

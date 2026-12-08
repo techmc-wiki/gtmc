@@ -4,8 +4,13 @@ import { HORIZONTAL } from "../rules/redstone"
 import {
   AIR,
   type BlockType,
+  type CarpetRules,
+  CARPET_RULES,
   FaceSupport,
+  type FurnaceTimer,
+  type HopperTimer,
   type Inventory,
+  type JavaRandom,
   type PistonMotion,
   type Ruleset,
   type RuleWorld,
@@ -26,12 +31,15 @@ import {
   type ItemStack,
   type LocalOrigin,
   type NcCallSite,
+  type PickSite,
   type Pos,
   type PistonRender,
   type Pp,
   type Priority,
+  type SampleSite,
   type Scheduled,
   type TraceEvent,
+  type TransferMode,
 } from "../wire"
 import { NC_ORDER, offset, OPPOSITE, PP_ORDER } from "./geometry"
 import { Recorder } from "./recorder"
@@ -60,6 +68,27 @@ export interface SimContext {
   readonly states: StateTable
   readonly bounds: { readonly min: Pos; readonly max: Pos }
   readonly placementOffset: Pos
+  /** Absent means vanilla (every rule off). */
+  readonly carpet?: CarpetRules
+}
+
+/**
+ * Outcome source for a run's draws. The graph builder's implementation may throw to abandon the
+ * run (a draw it has not scripted); the world is then discarded.
+ */
+export interface Randomness {
+  pick(site: PickSite, pos: Pos, weights: readonly number[]): number
+  /** The stream plus which of `samples` seeded samples it is (logged by `random.sample`). */
+  sample(
+    site: SampleSite,
+    pos: Pos,
+  ): JavaRandom & { readonly sample: number; readonly samples: number }
+}
+
+/** A cell that can take a world-changing random tick, with that tick's probability. */
+export interface RandomTickCandidate {
+  readonly pos: Pos
+  readonly chance: number
 }
 
 export interface ActionInput {
@@ -132,6 +161,14 @@ export type CellData =
   | ["comparator", number]
   | ["piston", PistonRecord]
   | ["inventory", Inventory]
+  | ["hopper", Inventory, HopperRecord]
+  | ["furnace", Inventory, FurnaceTimer]
+
+/** A hopper block entity in a checkpoint; `lastTickTime` is relative to the sampling tick. */
+export interface HopperRecord {
+  cooldown: number
+  lastTickTime: number | null
+}
 
 /** A piston block entity in a checkpoint; `savedWorldTime` is relative to the sampling tick. */
 export interface PistonRecord {
@@ -144,16 +181,23 @@ export interface PistonRecord {
   savedWorldTime: number | null
 }
 
-/** `WorldChunk.WrappedBlockEntityTickInvoker`; `motion` is `null` once unbound (the empty invoker). */
+/** `WorldChunk.WrappedBlockEntityTickInvoker`; `null` is the empty piston invoker. */
 interface TickerSlot {
   readonly cell: number
   list: "active" | "pending"
-  motion: PistonMotion | null
+  binding: PistonMotion | BlockType | null
   origin: LocalOrigin
 }
 
 const MOVING_PISTON = "minecraft:moving_piston"
 const PISTON_PROGRESS = [0, 0.5, 1] as const
+const VANILLA_CARPET: CarpetRules = {
+  [CARPET_RULES[0]]: false,
+  [CARPET_RULES[1]]: false,
+  [CARPET_RULES[2]]: false,
+  [CARPET_RULES[3]]: false,
+  [CARPET_RULES[4]]: false,
+}
 
 /** Restorable state at a tick boundary, with relative clocks and all block properties. */
 export interface CheckpointRecord {
@@ -175,6 +219,7 @@ export interface CheckpointRecord {
  */
 export class World implements RuleWorld {
   readonly states: StateTable
+  readonly carpet: CarpetRules
   private readonly min: Pos
   private readonly size: Pos
   private readonly grid: Uint32Array
@@ -201,6 +246,10 @@ export class World implements RuleWorld {
   private readonly outputs = new Map<number, number>()
   /** Copy on write: checkpoints can share immutable inventory versions. */
   private readonly inventories = new Map<number, Inventory>()
+  private readonly hopperTimers = new Map<number, HopperTimer>()
+  private readonly furnaceTimers = new Map<number, FurnaceTimer>()
+  private changed = false
+  private settled = false
   /** `RedstoneTorchBlock.BURNOUT_MAP` for this world, oldest first. */
   private burnouts: { pos: Pos; time: number }[] = []
   /** Live `PistonBlockEntity`s by cell; a removed one leaves the map. */
@@ -216,9 +265,10 @@ export class World implements RuleWorld {
 
   constructor(
     readonly ctx: SimContext,
-    private readonly randomSlot?: (bound: number) => number,
+    private readonly randomness?: Randomness,
   ) {
     this.states = ctx.states
+    this.carpet = ctx.carpet ?? VANILLA_CARPET
     this.min = ctx.bounds.min
     this.size = ctx.bounds.max.map((c, a) => c - this.min[a]! + 1) as Pos
     this.grid = new Uint32Array(this.size[0] * this.size[1] * this.size[2])
@@ -311,9 +361,16 @@ export class World implements RuleWorld {
     this.outputs.set(this.cellOf(p), value)
   }
 
-  /** Cold import only: installs the block entity's slots without sending notifications. */
-  placeInventory(p: Pos, inventory: Inventory) {
-    this.inventories.set(this.cellOf(p), inventory)
+  /** Cold import only: installs inventory and registers its ticker, if any. */
+  placeInventory(p: Pos, data: Extract<CellData, [string, Inventory, ...unknown[]]>) {
+    const cell = this.cellOf(p)
+    this.inventories.set(cell, data[1])
+    if (data[0] === "inventory") return
+    if (data[0] === "hopper") this.hopperTimers.set(cell, data[2])
+    else this.furnaceTimers.set(cell, data[2])
+    this.registerTicker(cell, "active", this.states.typeOf(this.getState(p)), {
+      origin: "checkpoint",
+    })
   }
 
   hasPlacedData(p: Pos): boolean {
@@ -339,6 +396,7 @@ export class World implements RuleWorld {
     }
     const old = this.grid[cell]!
     if (old === state) return false
+    this.changed = true
     const before = this.displayAt(cell)
     this.touch(cell, before)
     this.grid[cell] = state
@@ -355,6 +413,9 @@ export class World implements RuleWorld {
     if (oldType !== newType) {
       this.outputs.delete(cell)
       this.inventories.delete(cell)
+      if (this.hopperTimers.delete(cell) || this.furnaceTimers.delete(cell)) {
+        this.unbindTicker(cell)
+      }
     }
     if (this.states.typeOf(this.grid[cell]!) !== newType) return false
     newType.behavior.onBlockAdded?.(this, p, state, old, moved)
@@ -425,20 +486,34 @@ export class World implements RuleWorld {
       { targetPos: p },
     )
     if (slot) {
-      slot.motion = motion
+      slot.binding = motion
       slot.origin = origin
     } else {
-      const next = { cell, list, motion, origin }
-      this.tickers[list].push(next)
-      this.tickers.byCell.set(cell, next)
+      this.registerTicker(cell, list, motion, origin)
     }
+  }
+
+  private registerTicker(
+    cell: number,
+    list: TickerSlot["list"],
+    binding: NonNullable<TickerSlot["binding"]>,
+    origin: LocalOrigin,
+  ) {
+    const slot = { cell, list, binding, origin }
+    this.tickers[list].push(slot)
+    this.tickers.byCell.set(cell, slot)
+  }
+
+  private unbindTicker(cell: number) {
+    // Every live timed block entity has a ticker slot.
+    this.tickers.byCell.get(cell)!.binding = null
+    this.tickers.byCell.delete(cell)
   }
 
   private removeBlockEntity(cell: number, p: Pos, reason: "finish" | "landed") {
     this.touch(cell)
     this.pistons.delete(cell)
-    this.tickers.byCell.get(cell)!.motion = null
-    this.tickers.byCell.delete(cell)
+    this.unbindTicker(cell)
     this.rec.emit({ kind: "ticker.remove", reason }, { targetPos: p })
   }
 
@@ -468,6 +543,7 @@ export class World implements RuleWorld {
     const cell = this.cellOf(p)
     const before = this.outputs.get(cell) ?? 0
     if (before === value) return
+    this.changed = true
     this.outputs.set(cell, value)
     this.rec.emit({ kind: "world.comparatorOutput", before, after: value }, { targetPos: p })
   }
@@ -480,29 +556,95 @@ export class World implements RuleWorld {
     const cell = this.cellOf(p)
     const inventory = this.inventories.get(cell)!
     const before = inventory[slot]!
-    const next = [...inventory]
-    next[slot] = stack
-    this.inventories.set(cell, next)
+    if (before?.id !== stack?.id || before?.count !== stack?.count || before?.tag !== stack?.tag) {
+      this.changed = true
+      const next = [...inventory]
+      next[slot] = stack
+      this.inventories.set(cell, next)
+    }
     this.rec.emit({ kind: "world.inventory", slot, before, after: stack }, { targetPos: p })
   }
 
-  chooseDispenseSlot(p: Pos): number {
-    const inventory = this.getInventory(p)!
-    let count = 0
-    let slot = -1
-    for (let i = 0; i < inventory.length; i++) {
-      if (inventory[i] !== null) {
-        count++
-        slot = i
-      }
-    }
-    if (count > 1) {
-      if (!this.randomSlot) throw new SimError("E_ENGINE_FAULT", "missing edge PRNG", { pos: p })
-      let n = this.randomSlot(count)
-      slot = inventory.findIndex((stack) => stack !== null && n-- === 0)
-    }
+  pick(site: PickSite, p: Pos, weights: readonly number[]): number {
+    if (weights.length === 1) return 0
+    if (!this.randomness) throw new SimError("E_ENGINE_FAULT", "missing randomness", { pos: p })
+    const outcome = this.randomness.pick(site, p, weights)
+    this.rec.emit({ kind: "random.pick", site, weights: [...weights], outcome }, { targetPos: p })
+    return outcome
+  }
+
+  sample(site: SampleSite, p: Pos): JavaRandom {
+    if (!this.randomness) throw new SimError("E_ENGINE_FAULT", "missing randomness", { pos: p })
+    const stream = this.randomness.sample(site, p)
+    const { sample, samples } = stream
+    this.rec.emit({ kind: "random.sample", site, sample, samples }, { targetPos: p })
+    return stream
+  }
+
+  logDispense(p: Pos, slot: number) {
     this.rec.emit({ kind: "dispense", slot }, { targetPos: p })
-    return slot
+  }
+
+  markDirty(p: Pos) {
+    const state = this.getState(p)
+    if (state !== AIR) this.updateComparators(p, this.states.typeOf(state))
+  }
+
+  getHopperTimer(p: Pos): HopperTimer {
+    const timer = this.hopperTimers.get(this.cellOf(p))
+    if (!timer) throw new SimError("E_ENGINE_FAULT", "missing hopper timer", { pos: p })
+    return timer
+  }
+
+  setHopperTimer(p: Pos, timer: HopperTimer) {
+    const cell = this.cellOf(p)
+    const before = this.hopperTimers.get(cell)
+    if (!before) throw new SimError("E_ENGINE_FAULT", "missing hopper timer", { pos: p })
+    const { cooldown, lastTickTime } = timer
+    if (before.cooldown === cooldown && before.lastTickTime === lastTickTime) return
+    // Advancing the timestamp with the clock leaves its checkpoint-relative value unchanged.
+    if (
+      before.cooldown !== cooldown ||
+      (before.lastTickTime !== lastTickTime &&
+        !(before.lastTickTime === this.gameTime - 1 && lastTickTime === this.gameTime))
+    ) {
+      this.changed = true
+    }
+    this.hopperTimers.set(cell, timer)
+  }
+
+  getFurnaceTimer(p: Pos): FurnaceTimer {
+    const timer = this.furnaceTimers.get(this.cellOf(p))
+    if (!timer) throw new SimError("E_ENGINE_FAULT", "missing furnace timer", { pos: p })
+    return timer
+  }
+
+  setFurnaceTimer(p: Pos, timer: FurnaceTimer) {
+    const cell = this.cellOf(p)
+    const before = this.furnaceTimers.get(cell)
+    if (!before) throw new SimError("E_ENGINE_FAULT", "missing furnace timer", { pos: p })
+    if (
+      before.burnTime === timer.burnTime &&
+      before.fuelTime === timer.fuelTime &&
+      before.cookTime === timer.cookTime &&
+      before.cookTimeTotal === timer.cookTimeTotal
+    ) {
+      return
+    }
+    this.changed = true
+    this.furnaceTimers.set(cell, timer)
+  }
+
+  beginTransfer(mode: TransferMode, source: Pos, target: Pos) {
+    this.rec.begin({ kind: "transfer.begin", mode }, { sourcePos: source, targetPos: target })
+  }
+
+  endTransfer(moved: ItemStack | null) {
+    this.rec.end({ kind: "transfer.end", moved })
+  }
+
+  addToCounter(color: string, item: ItemStack) {
+    this.rec.emit({ kind: "counter.add", color, item }, { targetPos: this.contextPos() })
   }
 
   /** Drops burnout entries older than 60 gt from the front, as each torch tick does first. */
@@ -617,23 +759,32 @@ export class World implements RuleWorld {
   /** `Block#postProcessState`: the same prospective state receives every direction in turn. */
   private postProcess(state: StateId, p: Pos): StateId {
     for (const dir of PP_ORDER) {
-      this.spend()
       const neighbor = offset(p, dir)
-      const neighborState = this.getState(neighbor)
-      const fields: Pp = {
-        mode: "direct",
-        updateCore: null,
-        neighborPos: neighbor,
-        neighborState: this.states.get(neighborState).name,
-        directionFromCore: null,
-        callbackDirection: dir,
-        flags: null,
-        updateDepth: null,
-      }
-      const call = this.rec.emit({ kind: "pp.call", ...fields }, { targetPos: p })
-      state = this.ppCallback(state, neighborState, fields, { parent: call, targetPos: p })
+      state = this.directNeighborUpdate(p, state, dir, this.getState(neighbor), neighbor)
     }
     return state
+  }
+
+  directNeighborUpdate(
+    target: Pos,
+    state: StateId,
+    direction: Dir,
+    neighborState: StateId,
+    neighborPos: Pos,
+  ): StateId {
+    this.spend()
+    const fields: Pp = {
+      mode: "direct",
+      updateCore: null,
+      neighborPos,
+      neighborState: this.states.get(neighborState).name,
+      directionFromCore: null,
+      callbackDirection: direction,
+      flags: null,
+      updateDepth: null,
+    }
+    const call = this.rec.emit({ kind: "pp.call", ...fields }, { targetPos: target })
+    return this.ppCallback(state, neighborState, fields, { parent: call, targetPos: target })
   }
 
   /** `World#replaceWithStateForNeighborUpdate`: one queued PP to `target`, from `neighborPos`. */
@@ -905,6 +1056,7 @@ export class World implements RuleWorld {
       )
       return
     }
+    this.changed = true
     const origin = this.rec.nextId()
     this.ticks.schedule({
       cell,
@@ -975,6 +1127,7 @@ export class World implements RuleWorld {
       )
       return
     }
+    this.changed = true
     this.blockEventKeys.add(k)
     this.blockEvents.push({ cell, type, eventType, data, origin: this.rec.nextId() })
     this.rec.emit({ kind: "blockEvent.enqueue", key }, { targetPos: p })
@@ -1010,18 +1163,44 @@ export class World implements RuleWorld {
     return this.commit()
   }
 
-  /** One full game tick: block ticks, block events, block entities. */
-  step(): Frame {
+  /** One full game tick: scheduled ticks, random ticks, block events, block entities. */
+  step(randomTick?: Pos): Frame {
+    this.changed = false
     this.gameTime++
     this.rec.tick = this.gameTime
     this.inBlockTick = true
     this.runBlockTicks()
+    this.rec.phase = "randomTicks"
+    if (randomTick !== undefined) {
+      this.spend()
+      const state = this.getState(randomTick)
+      const { name, type } = this.states.get(state)
+      this.rec.begin({ kind: "randomTick.begin", state: name }, { targetPos: randomTick })
+      type.behavior.randomTick?.(this, randomTick, state)
+      this.rec.end({ kind: "randomTick.end" })
+    }
     this.rec.phase = "blockEvents"
     this.runBlockEvents()
     this.inBlockTick = false
     this.rec.phase = "blockEntities"
     this.tickBlockEntities()
-    return this.commit()
+    const frame = this.commit()
+    this.settled = !this.changed
+    return frame
+  }
+
+  randomTickCandidates(): RandomTickCandidate[] {
+    const candidates: RandomTickCandidate[] = []
+    for (let cell = 0; cell < this.grid.length; cell++) {
+      const state = this.grid[cell]!
+      const chanceAt = this.states.typeOf(state).behavior.randomTickChance
+      if (!chanceAt) continue
+      const pos = this.posOf(cell)
+      const chance = chanceAt(this, pos, state)
+      if (chance > 0) candidates.push({ pos, chance })
+    }
+    candidates.sort((a, b) => comparePos(a.pos, b.pos))
+    return candidates
   }
 
   isQuiet(): boolean {
@@ -1029,7 +1208,8 @@ export class World implements RuleWorld {
       this.ticks.size === 0 &&
       this.ready.length === 0 &&
       this.blockEvents.length === 0 &&
-      this.pistons.size === 0
+      this.pistons.size === 0 &&
+      (this.settled || (this.hopperTimers.size === 0 && this.furnaceTimers.size === 0))
     )
   }
 
@@ -1133,12 +1313,24 @@ export class World implements RuleWorld {
     pending.length = 0
     let keep = 0
     for (const slot of active) {
-      const { cell, motion } = slot
-      if (!motion) continue
+      const { cell, binding } = slot
+      if (!binding) continue
       active[keep++] = slot
       this.spend()
       const p = this.posOf(cell)
       const links = { parent: null, sourcePos: null, targetPos: p, fromEventId: slot.origin }
+      if ("behavior" in binding) {
+        const state = this.grid[cell]!
+        if (this.states.typeOf(state) !== binding) {
+          this.rec.emit({ kind: "ticker.skip", reason: "invalid_state" }, links)
+          continue
+        }
+        this.rec.begin({ kind: "ticker.execute.begin", motion: null }, links)
+        binding.behavior.tick?.(this, p, state)
+        this.rec.end({ kind: "ticker.execute.end", motion: null })
+        continue
+      }
+      const motion = binding
       if (!this.isMovingPiston(cell)) {
         this.rec.emit({ kind: "ticker.skip", reason: "invalid_state" }, links)
         continue
@@ -1149,9 +1341,10 @@ export class World implements RuleWorld {
       motion.lastProgress = motion.progress
       if (motion.lastProgress === 2) this.landPiston(cell, p, motion.pushed)
       else motion.progress = motion.lastProgress === 0 ? 1 : 2
+      const end = slot.binding
       this.rec.end({
         kind: "ticker.execute.end",
-        motion: slot.motion && this.renderPiston(slot.motion),
+        motion: end && !("behavior" in end) ? this.renderPiston(end) : null,
       })
     }
     active.length = keep
@@ -1271,8 +1464,24 @@ export class World implements RuleWorld {
         ]
       } else if (type.blockEntity === "comparator") {
         data = ["comparator", this.outputs.get(cell) ?? 0]
-      } else if (type.blockEntity) {
-        data = ["inventory", this.inventories.get(cell)!]
+      } else {
+        const inventory = this.inventories.get(cell)
+        if (inventory) {
+          const hopper = this.hopperTimers.get(cell)
+          const furnace = this.furnaceTimers.get(cell)
+          if (hopper) {
+            const { cooldown, lastTickTime } = hopper
+            data = [
+              "hopper",
+              inventory,
+              { cooldown, lastTickTime: lastTickTime === null ? null : lastTickTime - t },
+            ]
+          } else if (furnace) {
+            data = ["furnace", inventory, furnace]
+          } else {
+            data = ["inventory", inventory]
+          }
+        }
       }
       cells.push([this.posOf(cell), name, data])
     }
@@ -1304,22 +1513,22 @@ export class World implements RuleWorld {
   private liveTickerPositions(slots: TickerSlot[]): Pos[] {
     const positions: Pos[] = []
     for (const slot of slots) {
-      if (slot.motion) positions.push(this.posOf(slot.cell))
+      if (slot.binding) positions.push(this.posOf(slot.cell))
     }
     return positions
   }
 
-  static restore(
-    ctx: SimContext,
-    record: CheckpointRecord,
-    randomSlot?: (bound: number) => number,
-  ): World {
-    const w = new World(ctx, randomSlot)
+  static restore(ctx: SimContext, record: CheckpointRecord, randomness?: Randomness): World {
+    const w = new World(ctx, randomness)
     for (const [p, name, data] of record.cells) {
       const cell = w.cellOf(p)
       w.grid[cell] = ctx.states.parse(name)
       if (data?.[0] === "comparator") w.outputs.set(cell, data[1])
-      if (data?.[0] === "inventory") w.inventories.set(cell, data[1])
+      if (data?.[0] === "inventory" || data?.[0] === "hopper" || data?.[0] === "furnace") {
+        w.inventories.set(cell, data[1])
+        if (data[0] === "hopper") w.hopperTimers.set(cell, data[2])
+        if (data[0] === "furnace") w.furnaceTimers.set(cell, data[2])
+      }
       if (data?.[0] === "piston") {
         const motion = data[1]
         w.pistons.set(cell, {
@@ -1355,14 +1564,8 @@ export class World implements RuleWorld {
     ] as const) {
       for (const p of positions) {
         const cell = w.cellOf(p)
-        const slot: TickerSlot = {
-          cell,
-          list,
-          motion: w.pistons.get(cell)!,
-          origin: { origin: "checkpoint" },
-        }
-        w.tickers[list].push(slot)
-        w.tickers.byCell.set(cell, slot)
+        const binding = w.pistons.get(cell) ?? ctx.states.typeOf(w.getState(p))
+        w.registerTicker(cell, list, binding, { origin: "checkpoint" })
       }
     }
     return w

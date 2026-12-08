@@ -9,8 +9,6 @@ import {
 } from "lucide-react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
-import { useTheme } from "@/lib/theme"
-
 const TOASTER_ICONS = {
   success: <CircleCheckIcon className="size-4" />,
   info: <InfoIcon className="size-4" />,
@@ -24,18 +22,13 @@ const TOASTER_OPTIONS: ToasterProps["toastOptions"] = {
     "font-mono text-xs rounded-none border-tech-main/40 bg-surface-overlay text-tech-main-dark",
 }
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const { resolvedTheme } = useTheme()
-
-  return (
-    <Sonner
-      theme={resolvedTheme}
-      className="toaster group"
-      icons={TOASTER_ICONS}
-      toastOptions={TOASTER_OPTIONS}
-      {...props}
-    />
-  )
-}
+const Toaster = ({ ...props }: ToasterProps) => (
+  <Sonner
+    className="toaster group"
+    icons={TOASTER_ICONS}
+    toastOptions={TOASTER_OPTIONS}
+    {...props}
+  />
+)
 
 export { Toaster }

@@ -4,11 +4,11 @@ import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import * as React from "react"
 
+import { HookSidebar, type HookSidebarItem } from "@/components/articles/hook-sidebar"
 import { ArticleOutlineNavigation } from "@/components/articles/outline-navigation"
 import { ResizableReader } from "@/components/articles/resizable-reader"
 import { IconButton } from "@/components/ui/icon-button"
 import { Button } from "@/components/ui/shadcn/button"
-import { HookSidebar, type HookSidebarItem } from "@/components/ui/shadcn/hook-sidebar"
 import { ScrollArea } from "@/components/ui/shadcn/scroll-area"
 import {
   Sheet,

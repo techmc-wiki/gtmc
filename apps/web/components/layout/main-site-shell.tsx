@@ -5,10 +5,10 @@ import { AuthAwareDesktopNav, AuthAwareMobileNav } from "@/components/layout/aut
 import { AuthIsland } from "@/components/layout/auth-island"
 import { AuthSessionProvider } from "@/components/layout/auth-session-provider"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
+import { Logo } from "@/components/layout/logo"
 import { SiteHeader } from "@/components/layout/nav"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { SearchCommand } from "@/components/search/search-command"
-import { Logo } from "@/components/ui/logo"
 import { Toaster } from "@/components/ui/shadcn/sonner"
 
 function buildNavLinks(t: Awaited<ReturnType<typeof getTranslations<"Nav">>>) {

@@ -1,4 +1,4 @@
-// Adapted from Rare UI. Copyright (c) 2026 Swami Malode. See RARE-UI-LICENSE.
+// Adapted from Rare UI. Copyright (c) 2026 Swami Malode. See components/ui/shadcn/RARE-UI-LICENSE.
 "use client"
 
 import Link from "next/link"

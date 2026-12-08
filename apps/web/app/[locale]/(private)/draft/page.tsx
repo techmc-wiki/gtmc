@@ -5,6 +5,7 @@ import { Suspense } from "react"
 
 import { deleteDraftAction } from "@/actions/article-draft"
 import { deleteGlossaryDraftAction } from "@/actions/glossary-draft"
+import { DraftStatusBadge } from "@/components/editor/draft-status-badge"
 import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader, SectionTitle } from "@/components/ui/headings"
 import { IconButton } from "@/components/ui/icon-button"
@@ -17,7 +18,6 @@ import {
   CollapsibleTrigger,
   CollapsibleContent,
 } from "@/components/ui/shadcn/collapsible"
-import { DraftStatusBadge } from "@/components/ui/status"
 import { Link } from "@/i18n/navigation"
 import { getArticlePullRequest } from "@/lib/articles/pr"
 import { guardUser } from "@/lib/auth/guards"

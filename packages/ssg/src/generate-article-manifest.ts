@@ -6,7 +6,6 @@ import {
   parseSourceFrontMatter,
   parseTranslationReadmeFrontMatter,
   parseTranslationFrontMatter,
-  shouldSkipArticleFile,
   type SourceReadmeFrontMatter,
   type SourceFrontMatter,
   type TranslationReadmeFrontMatter,
@@ -19,6 +18,7 @@ import {
   getArticleDates,
   getTranslationProvenance,
 } from "./articles/git-metadata"
+import { shouldSkipArticleFile } from "./articles/skip-flag"
 import type { ArticleEntry } from "./articles/types"
 import type { BuildLogger } from "./logger"
 import { buildManifestPreview } from "./manifest-preview"

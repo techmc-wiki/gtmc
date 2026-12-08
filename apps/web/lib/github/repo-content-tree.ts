@@ -1,4 +1,4 @@
-import { shouldSkipArticleFile } from "@gtmc/ssg/articles/frontmatter-parser"
+import { shouldSkipArticleFile } from "@gtmc/ssg/articles/skip-flag"
 
 import type { ArticleTreeNode } from "@/lib/articles/article-tree-types"
 import { ARTICLES_SOURCE_BRANCH } from "@/lib/articles/source"

@@ -291,9 +291,6 @@ importers:
       diff:
         specifier: ^9.0.0
         version: 9.0.0
-      gray-matter:
-        specifier: ^4.0.3
-        version: 4.0.3
       gsap:
         specifier: ^3.15.0
         version: 3.15.1
@@ -455,9 +452,6 @@ importers:
 
   packages/ssg:
     dependencies:
-      gray-matter:
-        specifier: ^4.0.3
-        version: 4.0.3
       js-yaml:
         specifier: ^5.5.0
         version: 5.5.0
@@ -516,6 +510,9 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
+      gray-matter:
+        specifier: ^4.0.3
+        version: 4.0.3
 
 packages:
 

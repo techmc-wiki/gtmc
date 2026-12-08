@@ -114,11 +114,6 @@ function parseFrontMatter(content: string, variant: keyof typeof ALLOWED_KEYS) {
   return { raw, content: extractBody(content, parsed) }
 }
 
-export function shouldSkipArticleFile(content: string): boolean {
-  const { data } = matter(content)
-  return (data as Record<string, unknown>).skip === true
-}
-
 export function parseSourceFrontMatter(content: string): ParsedFrontMatter<SourceFrontMatter> {
   const { raw, content: body } = parseFrontMatter(content, "source")
   const slug = raw.slug

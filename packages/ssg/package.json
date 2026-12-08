@@ -11,7 +11,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "gray-matter": "^4.0.3",
     "js-yaml": "^5.5.0",
     "pangu": "^10.4.0",
     "rehype-katex": "^7.0.1",
@@ -32,6 +31,7 @@
   "devDependencies": {
     "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",
-    "@types/node": "^26.6.11"
+    "@types/node": "^26.6.11",
+    "gray-matter": "^4.0.3"
   }
 }

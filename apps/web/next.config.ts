@@ -51,7 +51,7 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_APP_VERSION: appVersion,
     NEXT_PUBLIC_BUILD_SHA: buildSha,
   },
-  serverExternalPackages: ["gray-matter", "papaparse"],
+  serverExternalPackages: ["papaparse"],
   experimental: {
     // Standard Vercel builders have four cores; don't oversubscribe smaller hosts.
     cpus: Math.min(4, availableParallelism()),

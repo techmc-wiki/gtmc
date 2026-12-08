@@ -77,6 +77,7 @@ The `cf` CLI manages Cloudflare edge resources (DNS for `techmc.wiki`, R2 bucket
 
 - Never bypass types with `as any`, `@ts-ignore`, or `@ts-expect-error`; fix root types.
 - Use existing shadcn/ui components (`components/ui/shadcn/`) before creating custom primitives. Follow `DESIGN.md` for styling, tokens, and geometry.
+- `components/ui/` holds app-agnostic primitives: they may import only other `components/ui` modules, `@/lib/cn`, and `@/hooks/use-copy-to-clipboard`, never `next/*`, `next-intl`, `next-auth`, or other app code (lint-enforced in the root `vite.config.ts`). Inject app behavior via props or keep the component beside its feature.
 - Imports use `@/*`, resolving to `apps/web`. Server actions in `actions/`; route handlers in `app/api/`; middleware in `proxy.ts`.
 
 ## Git

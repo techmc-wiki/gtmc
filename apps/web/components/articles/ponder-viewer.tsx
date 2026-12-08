@@ -26,7 +26,7 @@ import { PonderItemIcon } from "@/components/articles/ponder-item-icon"
 import { PonderOverlay } from "@/components/articles/ponder-overlay"
 import { PonderTimeline } from "@/components/articles/ponder-timeline"
 import { IconButton } from "@/components/ui/icon-button"
-import { getAtlasTexture, getSharedGpu } from "@/lib/ponder/render/gpu"
+import { getAtlasTexture, getSharedGpu } from "@/lib/gpu/shared"
 import { loadPonderModule, loadPonderResources } from "@/lib/ponder/render/loader"
 import { PonderPlayer } from "@/lib/ponder/render/player"
 import type { PonderPlayerSnapshot } from "@/lib/ponder/render/player"
@@ -176,7 +176,7 @@ function usePonderSceneLoad(src: string, locale: string) {
         }
         if (cancelled) return
 
-        const atlas = getAtlasTexture(gpu, loaded.atlas)
+        const atlas = getAtlasTexture(gpu, "ponder", loaded.atlas)
         created = new PonderPlayer({
           canvas,
           storyBoards: loadedScene.storyBoards,

@@ -1,6 +1,23 @@
-import * as THREE from "three"
+/// <reference types="@webgpu/types" />
 
-import { SHEET_FRAG, SHEET_VERT } from "@/components/canvasui/peel-shaders"
+import {
+  type Draw,
+  draw,
+  frame as renderFrame,
+  type Geometry,
+  geometry,
+  type Gpu,
+  type SharedUniforms,
+  sampler,
+  type Surface,
+  surface,
+  type Texture,
+  texture,
+  uniforms,
+} from "vgpu"
+
+import peelShader from "@/components/canvasui/peel.wgsl"
+import { getSharedGpu, onGpuLost } from "@/lib/gpu/shared"
 
 /** A live peel surface. `setOpen` drives the page turn; `dispose` releases the GPU. */
 export interface PeelScene {
@@ -15,11 +32,33 @@ interface PeelSceneOptions {
   onOpenChange: (opened: boolean) => void
 }
 
+type SheetUniforms = {
+  uRes: number[]
+  uSide: number
+  uPeel: number
+  uReveal: number
+  uCurl: number
+  uBow: number
+  uFocal: number
+  uZone: number
+  uBulge: number
+  uPointer: number[]
+  uShade: number
+  uMaxX: number
+  uShine: number
+  uShineColor: number[]
+  uCross: number
+  uSpan: number
+}
+
+// Two triangles matching the plane winding the peel geometry has always used.
+const QUAD = new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0])
+
 /**
  * Builds the peel scene around an already-rendered root/canvas/image triplet,
  * where `root` sits inside the button that owns the interaction. Returns null
- * when the markup is incomplete or WebGL is unavailable, leaving the plain
- * image as the complete fallback.
+ * when the markup is incomplete; otherwise the plain image stays complete until
+ * the GPU texture is ready, and remains the fallback when the GPU is unavailable.
  */
 export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
   const { canvas: canvasEl, image: imageEl, root: rootEl, onOpenChange } = options
@@ -30,69 +69,34 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
   const canvas: HTMLCanvasElement = canvasEl
   const image: HTMLImageElement = imageEl
   const target: HTMLButtonElement = button
-
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
-  let renderer: THREE.WebGLRenderer
-  try {
-    renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-    })
-  } catch {
-    return null
-  }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  const texture = new THREE.Texture(image)
-  texture.flipY = false
-  texture.minFilter = THREE.LinearFilter
-  texture.generateMipmaps = false
-  const geometry = new THREE.PlaneGeometry(1, 1, 96, 96)
-  geometry.setAttribute("aGrid", geometry.getAttribute("uv"))
-  const uniforms = {
-    uContent: { value: texture },
-    uRes: { value: new THREE.Vector2() },
-    uSide: { value: 1 },
-    uPeel: { value: 0 },
-    uReveal: { value: 0 },
-    uCurl: { value: 0 },
-    uBow: { value: 0 },
-    uFocal: { value: 1600 },
-    uZone: { value: 0 },
-    uBulge: { value: 0 },
-    uShade: { value: 0.65 },
-    uMaxX: { value: 1 },
-    uShine: { value: 0.18 },
-    uShineColor: { value: new THREE.Vector3(1, 1, 1) },
-    uCross: { value: 0 },
-    uSpan: { value: 0 },
-    uPointer: { value: new THREE.Vector2(10000, 0) },
-  }
-  const material = new THREE.RawShaderMaterial({
-    glslVersion: THREE.GLSL3,
-    vertexShader: SHEET_VERT,
-    fragmentShader: SHEET_FRAG,
-    uniforms,
-    side: THREE.DoubleSide,
-    transparent: true,
-    forceSinglePass: true,
-  })
-  const scene = new THREE.Scene()
-  const mesh = new THREE.Mesh(geometry, material)
-  mesh.frustumCulled = false
-  scene.add(mesh)
-  const camera = new THREE.Camera()
+
+  let gpu: Gpu | undefined
+  let sheetSurface: Surface | undefined
+  let sheetUniforms: SharedUniforms<SheetUniforms> | undefined
+  let quadGeometry: Geometry | undefined
+  let sheetDraw: Draw | undefined
+  let contentTexture: Texture | undefined
+  let contentSampler: GPUSampler | undefined
+  let releaseLost: (() => void) | undefined
+
   let width = 1
   let height = 1
   let ready = false
   let visible = true
   let disposed = false
   let contextLost = false
+  let unavailable = false
+  let initializing = false
+  let uploading = false
   let frameId = 0
   let previous = 0
   let amount = 0
   let desired = 0
   let pinned = false
+  let pointerX = 10000
+  let pointerY = 0
+  const pointer = { x: 10000, y: 0 }
   let touch: {
     id: number
     x: number
@@ -100,65 +104,243 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
     dragging: boolean
   } | null = null
   let suppressClickUntil = 0
-  const pointer = new THREE.Vector2(10000, 0)
 
-  function frame(now: number) {
+  function render() {
+    const activeGpu = gpu
+    const activeSurface = sheetSurface
+    const activeDraw = sheetDraw
+    if (disposed || contextLost || !activeGpu || !activeSurface || !activeDraw) return
+    renderFrame(activeGpu, (frame) => {
+      frame.pass(activeSurface, activeDraw)
+    })
+  }
+
+  function tick(now: number) {
     frameId = 0
-    if (disposed || !ready || !visible || document.hidden || contextLost) {
-      return
-    }
+    if (disposed || !ready || !visible || document.hidden || contextLost) return
     const delta = Math.min((now - previous) / 1000, 0.05)
     previous = now
     amount += (desired - amount) * (1 - Math.exp(-delta / 0.18))
-    uniforms.uPointer.value.lerp(pointer, 1 - Math.exp(-delta / 0.1))
+    const follow = 1 - Math.exp(-delta / 0.1)
+    pointerX += (pointer.x - pointerX) * follow
+    pointerY += (pointer.y - pointerY) * follow
     const settled =
-      Math.abs(desired - amount) < 0.0005 && uniforms.uPointer.value.distanceTo(pointer) < 0.1
+      Math.abs(desired - amount) < 0.0005 &&
+      Math.hypot(pointer.x - pointerX, pointer.y - pointerY) < 0.1
     if (settled) {
       amount = desired
-      uniforms.uPointer.value.copy(pointer)
+      pointerX = pointer.x
+      pointerY = pointer.y
     }
-    uniforms.uPeel.value = amount
-    renderer.render(scene, camera)
-    if (!settled) frameId = requestAnimationFrame(frame)
+    sheetUniforms?.set({ uPeel: amount, uPointer: [pointerX, pointerY] })
+    render()
+    if (!settled) frameId = requestAnimationFrame(tick)
   }
 
   function wake() {
-    if (frameId || !ready || !visible || document.hidden || contextLost || disposed) {
+    if (disposed) return
+    if (!gpu) {
+      if (!initializing && !unavailable) void startGpu()
       return
     }
+    if (contextLost || frameId || !ready || !visible || document.hidden) return
     previous = performance.now()
-    frameId = requestAnimationFrame(frame)
+    frameId = requestAnimationFrame(tick)
+  }
+
+  function applySize() {
+    width = root.clientWidth
+    height = root.clientHeight
+    sheetUniforms?.set({
+      uRes: [width, height],
+      uReveal: width * 0.57,
+      uCurl: width * 0.13,
+      uBow: height * 0.045,
+      uZone: width * 0.7,
+      uBulge: width * 0.07,
+      uCross: height,
+      uSpan: width,
+    })
   }
 
   function resize() {
-    width = root.clientWidth
-    height = root.clientHeight
-    renderer.setSize(width, height, false)
-    uniforms.uRes.value.set(width, height)
-    uniforms.uReveal.value = width * 0.57
-    uniforms.uCurl.value = width * 0.13
-    uniforms.uBow.value = height * 0.045
-    uniforms.uZone.value = width * 0.7
-    uniforms.uBulge.value = width * 0.07
-    uniforms.uCross.value = height
-    uniforms.uSpan.value = width
+    applySize()
     wake()
   }
 
-  function load() {
-    if (disposed || !image.naturalWidth) return
-    texture.needsUpdate = true
-    resize()
-    renderer.render(scene, camera)
-    ready = true
-    root.dataset.peelReady = String(!motion.matches)
-    wake()
+  function releaseResources() {
+    ready = false
+    releaseLost?.()
+    releaseLost = undefined
+    sheetDraw?.dispose()
+    sheetDraw = undefined
+    quadGeometry?.destroy()
+    quadGeometry = undefined
+    contentTexture?.dispose()
+    contentTexture = undefined
+    sheetUniforms = undefined
+    sheetSurface?.dispose()
+    sheetSurface = undefined
+    contentSampler = undefined
+  }
+
+  function loseDevice() {
+    if (disposed) return
+    cancelAnimationFrame(frameId)
+    frameId = 0
+    contextLost = true
+    unavailable = false
+    root.dataset.peelReady = "false"
+    releaseResources()
+    gpu = undefined
+  }
+
+  function buildScene(activeGpu: Gpu): boolean {
+    try {
+      sheetSurface = surface(activeGpu, canvas, {
+        alphaMode: "premultiplied",
+        clearColor: [0, 0, 0, 0],
+        depth: false,
+        dpr: [1, 2],
+      })
+      sheetUniforms = uniforms<SheetUniforms>(activeGpu, {
+        uRes: [1, 1],
+        uSide: 1,
+        uPeel: 0,
+        uReveal: 0,
+        uCurl: 0,
+        uBow: 0,
+        uFocal: 1600,
+        uZone: 0,
+        uBulge: 0,
+        uPointer: [10000, 0],
+        uShade: 0.65,
+        uMaxX: 1,
+        uShine: 0.18,
+        uShineColor: [1, 1, 1],
+        uCross: 0,
+        uSpan: 0,
+      })
+      quadGeometry = geometry(activeGpu, {
+        buffers: [{ data: QUAD, attributes: { grid: "float32x2" }, stride: 8 }],
+        vertexCount: 6,
+      })
+      contentSampler = sampler(activeGpu, { magFilter: "linear", minFilter: "linear" })
+      return true
+    } catch {
+      releaseResources()
+      return false
+    }
+  }
+
+  async function startGpu() {
+    if (disposed || initializing || gpu) return
+    initializing = true
+    try {
+      const next = await getSharedGpu()
+      if (disposed) return
+      gpu = next
+      releaseLost = onGpuLost((_info, lost) => {
+        if (lost === next) loseDevice()
+      })
+      if (!buildScene(next)) {
+        gpu = undefined
+        unavailable = true
+        return
+      }
+      contextLost = false
+      resize()
+      if (image.complete) await load()
+    } catch {
+      unavailable = true
+    } finally {
+      initializing = false
+    }
+  }
+
+  async function load() {
+    const activeGpu = gpu
+    if (disposed || !activeGpu || !sheetSurface || !quadGeometry || !sheetUniforms) return
+    if (!image.naturalWidth || uploading) return
+    uploading = true
+    let bitmap: ImageBitmap | undefined
+    let uploaded: Texture | undefined
+    try {
+      const decoded = await createImageBitmap(image, { premultiplyAlpha: "none" })
+      bitmap = decoded
+      if (disposed || gpu !== activeGpu || !contentSampler) {
+        decoded.close()
+        return
+      }
+      const size: [number, number] = [decoded.width, decoded.height]
+      uploaded = texture(activeGpu, {
+        kind: "2d",
+        size,
+        format: "rgba8unorm",
+        // copyExternalImageToTexture requires COPY_DST and RENDER_ATTACHMENT.
+        usage: ["texture_binding", "copy_dst", "render_attachment"],
+      })
+      activeGpu.gpu.queue.copyExternalImageToTexture(
+        { source: decoded },
+        { texture: uploaded.gpu },
+        size,
+      )
+      void activeGpu.gpu.queue.onSubmittedWorkDone().then(
+        () => decoded.close(),
+        () => decoded.close(),
+      )
+
+      const currentGeometry = quadGeometry
+      const currentUniforms = sheetUniforms
+      const currentSampler = contentSampler
+      if (
+        disposed ||
+        gpu !== activeGpu ||
+        !currentGeometry ||
+        !currentUniforms ||
+        !currentSampler
+      ) {
+        uploaded.dispose()
+        return
+      }
+      const stale = contentTexture
+      contentTexture = uploaded
+      if (sheetDraw) {
+        sheetDraw.set({ uContent: uploaded, uContentSampler: currentSampler })
+        stale?.dispose()
+      } else {
+        sheetDraw = draw(activeGpu, {
+          shader: peelShader,
+          geometry: currentGeometry,
+          cull: "none",
+          blend: "premultiplied",
+          depth: false,
+          set: {
+            sheet: currentUniforms,
+            uContent: uploaded,
+            uContentSampler: currentSampler,
+          },
+        })
+      }
+
+      resize()
+      render()
+      ready = true
+      root.dataset.peelReady = String(!motion.matches)
+      wake()
+    } catch {
+      bitmap?.close()
+      if (uploaded && uploaded !== contentTexture) uploaded.dispose()
+    } finally {
+      uploading = false
+    }
   }
 
   function setOpen(open: boolean) {
     pinned = open
     desired = open ? 1 : 0
-    pointer.set(width * 0.05, height * 0.55)
+    pointer.x = width * 0.05
+    pointer.y = height * 0.55
     if (motion.matches) {
       // An immediate page swap keeps the preview available without motion.
       return
@@ -180,11 +362,13 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
       touch.dragging = true
       target.setPointerCapture(event.pointerId)
       desired = Math.max(0, Math.min(1, touch.amount + dx / (width * 0.65)))
-      pointer.set(width * (1 - desired), event.clientY - rect.top)
+      pointer.x = width * (1 - desired)
+      pointer.y = event.clientY - rect.top
     } else {
       if (motion.matches || pinned) return
       const distance = Math.max(0, rect.right - event.clientX)
-      pointer.set(distance, event.clientY - rect.top)
+      pointer.x = distance
+      pointer.y = event.clientY - rect.top
       desired = Math.max(0, Math.min(1, 1 - distance / (width * 0.85)))
     }
     wake()
@@ -223,19 +407,8 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
   function motionChange() {
     root.dataset.peelReady = String(ready && !motion.matches && !contextLost)
     amount = desired = pinned ? 1 : 0
-    uniforms.uPeel.value = amount
+    sheetUniforms?.set({ uPeel: amount })
     wake()
-  }
-
-  function loseContext(event: Event) {
-    event.preventDefault()
-    contextLost = true
-    root.dataset.peelReady = "false"
-  }
-
-  function restoreContext() {
-    contextLost = false
-    load()
   }
 
   const resizeObserver = new ResizeObserver(resize)
@@ -254,15 +427,14 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
   target.addEventListener("click", click, true)
   motion.addEventListener("change", motionChange)
   document.addEventListener("visibilitychange", wake)
-  canvas.addEventListener("webglcontextlost", loseContext)
-  canvas.addEventListener("webglcontextrestored", restoreContext)
-  if (image.complete) load()
+  void startGpu()
 
   return {
     setOpen,
     dispose() {
       disposed = true
       cancelAnimationFrame(frameId)
+      frameId = 0
       root.dataset.peelReady = "false"
       resizeObserver.disconnect()
       intersection.disconnect()
@@ -275,12 +447,8 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
       target.removeEventListener("click", click, true)
       motion.removeEventListener("change", motionChange)
       document.removeEventListener("visibilitychange", wake)
-      canvas.removeEventListener("webglcontextlost", loseContext)
-      canvas.removeEventListener("webglcontextrestored", restoreContext)
-      texture.dispose()
-      geometry.dispose()
-      material.dispose()
-      renderer.dispose()
+      releaseResources()
+      gpu = undefined
     },
   }
 }

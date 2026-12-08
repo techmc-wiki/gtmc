@@ -1,7 +1,6 @@
 import type * as Nucleation from "nucleation"
-import * as THREE from "three"
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"
 
+import type { MeshData } from "./mesh-data"
 import { layerFilterKey, layerSliceBox, type BlockBox, type LayerFilter } from "./viewer-geometry"
 
 type NucleationModule = typeof Nucleation
@@ -9,12 +8,34 @@ type Schematic = InstanceType<NucleationModule["Schematic"]>
 type ResourcePack = InstanceType<NucleationModule["ResourcePack"]>
 
 const MESH_CACHE_LIMIT = 24
+const EMPTY_FLOAT32 = new Float32Array(0)
 
 /**
- * Nucleation's GLB centers block (x, y, z) on (x, y, z), spanning [x - 0.5, x + 0.5].
- * Shifting the mesh by this amount puts block boundaries on integer coordinates,
- * the convention of `viewer-geometry`. `MeshResult.bounds()` does not reflect the
- * centering, so never derive placement from it.
+ * `RawMeshExport` declares its copy targets as `Array<number>`, but the
+ * diplomat wrapper only reads `.length` and `.set(...)`, then copies the
+ * result back into the passed array. Passing typed arrays avoids a
+ * `number[]` round trip per vertex stream.
+ */
+type StreamTarget = Float32Array | Uint32Array | Uint8Array
+
+interface RawMeshStreams {
+  vertexCount(): number
+  triangleCount(): number
+  textureWidth(): number
+  textureHeight(): number
+  textureRgbaLen(): number
+  copyPositions(out: StreamTarget): number
+  copyNormals(out: StreamTarget): number
+  copyUvs(out: StreamTarget): number
+  copyColors(out: StreamTarget): number
+  copyIndices(out: StreamTarget): number
+  copyTextureRgba(out: StreamTarget): number
+}
+
+/**
+ * Nucleation's raw mesh centers block (x, y, z) on (x, y, z), spanning
+ * [x - 0.5, x + 0.5]. Shifting the mesh by this amount puts block boundaries
+ * on integer coordinates, the convention of `viewer-geometry`.
  */
 export const MESH_BLOCK_OFFSET = 0.5
 
@@ -33,15 +54,15 @@ export function schematicBox(schematic: Schematic): BlockBox | null {
 }
 
 /**
- * Meshes layer slices of one schematic and keeps recent GLBs, so scrubbing
- * back over visited layers costs only a GLB parse.
+ * Meshes layer slices of one schematic and keeps recent meshes, so scrubbing
+ * back over visited layers costs only a cache lookup.
  *
  * Meshing is synchronous WASM; exhausting the mesher (very complex
  * schematics) surfaces as a trap rather than a regular Error, so callers
  * must treat any throw from `mesh` as "too detailed".
  */
 export class SchematicMesher {
-  private readonly cache = new Map<string, Uint8Array>()
+  private readonly cache = new Map<string, MeshData>()
   /** Duration of the last uncached mesh, used to decide whether live scrubbing is affordable. */
   lastMeshMs = 0
 
@@ -56,8 +77,8 @@ export class SchematicMesher {
     return this.cache.has(layerFilterKey(filter))
   }
 
-  /** GLB bytes for the filtered layers; `null` when the slice holds no blocks. */
-  mesh(filter: LayerFilter): Uint8Array | null {
+  /** Renderer mesh for the filtered layers; `null` when the slice holds no blocks. */
+  mesh(filter: LayerFilter): MeshData | null {
     const key = layerFilterKey(filter)
     const cached = this.cache.get(key)
     if (cached) {
@@ -69,16 +90,51 @@ export class SchematicMesher {
     const startedAt = performance.now()
     const target = filter ? this.slice(filter) : this.schematic
     if (!target) return null
-    const result = this.nuc.MeshResult.create(target, this.pack, this.nuc.MeshConfig.create())
-    const glb = base64ToBytes(result.glbDataB64())
+
+    const raw = this.nuc.RawMeshExport.create(
+      target,
+      this.pack,
+      this.nuc.MeshConfig.create(),
+    ) as unknown as RawMeshStreams
+
+    const vertexCount = raw.vertexCount()
+    const triangleCount = raw.triangleCount()
+    const width = raw.textureWidth()
+    const height = raw.textureHeight()
+
+    const positions = new Float32Array(vertexCount * 3)
+    const normals = new Float32Array(vertexCount * 3)
+    const uvs = new Float32Array(vertexCount * 2)
+    const colors = new Float32Array(vertexCount * 4)
+    const indices = new Uint32Array(triangleCount * 3)
+    const rgba = new Uint8Array(raw.textureRgbaLen())
+    raw.copyPositions(positions)
+    raw.copyNormals(normals)
+    raw.copyUvs(uvs)
+    raw.copyColors(colors)
+    raw.copyIndices(indices)
+    raw.copyTextureRgba(rgba)
+
+    const split = splitByAtlasAlpha(indices, uvs, positions, rgba, width, height)
+
+    const mesh: MeshData = {
+      positions,
+      normals,
+      uvs,
+      colors,
+      indices: split.indices,
+      opaqueIndexCount: split.opaqueIndexCount,
+      translucentCenters: split.translucentCenters,
+      atlas: { width, height, rgba },
+    }
     this.lastMeshMs = performance.now() - startedAt
 
-    this.cache.set(key, glb)
+    this.cache.set(key, mesh)
     if (this.cache.size > MESH_CACHE_LIMIT) {
       const oldest = this.cache.keys().next().value
       if (oldest !== undefined) this.cache.delete(oldest)
     }
-    return glb
+    return mesh
   }
 
   private slice(filter: Exclude<LayerFilter, null>): Schematic | null {
@@ -102,30 +158,90 @@ export class SchematicMesher {
   }
 }
 
-function base64ToBytes(base64: string): Uint8Array {
-  const binary = atob(base64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
+interface IndexSplit {
+  indices: Uint32Array
+  opaqueIndexCount: number
+  translucentCenters: Float32Array
 }
 
-export async function parseGlb(bytes: Uint8Array): Promise<THREE.Group> {
-  // GLTFLoader.parse wants a standalone ArrayBuffer covering only the GLB.
-  const buffer = new Uint8Array(bytes).buffer
-  const gltf = await new GLTFLoader().parseAsync(buffer, "")
-  return gltf.scene
-}
+/**
+ * Order triangles opaque first, blended second, so the renderer can draw two
+ * ranges without reading the atlas. A triangle is blended when its most opaque
+ * atlas sample is partially transparent; fully transparent and fully opaque
+ * triangles stay in the opaque pass.
+ */
+function splitByAtlasAlpha(
+  indices: Uint32Array,
+  uvs: Float32Array,
+  positions: Float32Array,
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+): IndexSplit {
+  const triangleCount = indices.length / 3
+  if (triangleCount === 0) {
+    return { indices, opaqueIndexCount: 0, translucentCenters: EMPTY_FLOAT32 }
+  }
 
-export function disposeObject(root: THREE.Object3D) {
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments)) return
-    object.geometry.dispose()
-    const materials: THREE.Material[] = Array.isArray(object.material)
-      ? object.material
-      : [object.material]
-    for (const material of materials) {
-      if ("map" in material && material.map instanceof THREE.Texture) material.map.dispose()
-      material.dispose()
+  const sampleable = width > 0 && height > 0
+  const blended = new Uint8Array(triangleCount)
+  let blendedCount = 0
+  for (let triangle = 0; triangle < triangleCount; triangle++) {
+    let maxAlpha = 0
+    for (let corner = 0; corner < 3; corner++) {
+      const vertex = indices[triangle * 3 + corner]
+      const alpha = sampleable
+        ? sampleAlpha(rgba, width, height, uvs[vertex * 2], uvs[vertex * 2 + 1])
+        : 0
+      if (alpha > maxAlpha) maxAlpha = alpha
     }
-  })
+    if (maxAlpha > 0.01 && maxAlpha < 0.99) {
+      blended[triangle] = 1
+      blendedCount++
+    }
+  }
+
+  if (blendedCount === 0) {
+    return { indices, opaqueIndexCount: indices.length, translucentCenters: EMPTY_FLOAT32 }
+  }
+
+  const ordered = new Uint32Array(indices.length)
+  const centers = new Float32Array(blendedCount * 3)
+  const opaqueIndexCount = (triangleCount - blendedCount) * 3
+  let opaqueWrite = 0
+  let blendedWrite = opaqueIndexCount
+  let centerWrite = 0
+  for (let triangle = 0; triangle < triangleCount; triangle++) {
+    const a = indices[triangle * 3]
+    const b = indices[triangle * 3 + 1]
+    const c = indices[triangle * 3 + 2]
+    if (blended[triangle]) {
+      ordered[blendedWrite++] = a
+      ordered[blendedWrite++] = b
+      ordered[blendedWrite++] = c
+      centers[centerWrite++] = (positions[a * 3] + positions[b * 3] + positions[c * 3]) / 3
+      centers[centerWrite++] =
+        (positions[a * 3 + 1] + positions[b * 3 + 1] + positions[c * 3 + 1]) / 3
+      centers[centerWrite++] =
+        (positions[a * 3 + 2] + positions[b * 3 + 2] + positions[c * 3 + 2]) / 3
+    } else {
+      ordered[opaqueWrite++] = a
+      ordered[opaqueWrite++] = b
+      ordered[opaqueWrite++] = c
+    }
+  }
+  return { indices: ordered, opaqueIndexCount, translucentCenters: centers }
+}
+
+/** Alpha at the atlas texel under a UV coordinate, in `[0, 1]`. */
+function sampleAlpha(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  u: number,
+  v: number,
+): number {
+  const x = Math.min(width - 1, Math.max(0, Math.floor(u * width)))
+  const y = Math.min(height - 1, Math.max(0, Math.floor(v * height)))
+  return rgba[(y * width + x) * 4 + 3] / 255
 }

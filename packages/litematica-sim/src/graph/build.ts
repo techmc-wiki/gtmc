@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { SimError } from "../errors"
-import type { EdgeDecl, NodeDecl, Sidecar } from "../import/sidecar"
+import { type EdgeDecl, NODE_LABEL, type NodeDecl, type Sidecar } from "../import/sidecar"
 import { doorHalves } from "../rules/openable"
 import {
   canonicalJson,
@@ -29,7 +29,7 @@ export interface GraphNode {
   record: CheckpointRecord
   /** Canonical identity bytes, not the checkpoint used to resume simulation. */
   text: string
-  /** Every declared label bound to this state, in binding order; the first one owns the policy. */
+  /** Every label bound to this state, in binding order; the first one owns the policy. */
   labels: string[]
   decl: NodeDecl
   cells: Change[]
@@ -50,6 +50,7 @@ export interface Graph {
   defaultRootId: Sha
   coldCells: Change[]
   nodes: Map<Sha, GraphNode>
+  labelToNode: Map<string, Sha>
   edges: GraphEdge[]
 }
 
@@ -100,28 +101,58 @@ function policy(decl: NodeDecl): string {
   return canonicalJson({ stop: true })
 }
 
-/**
- * Compiles the declared graph: every reachable node's declared edges run exactly once from the
- * node's own checkpoint, so the work is bounded by the declaration whatever cycles it has.
- */
+/** Compiles the reachable graph, including missing quiet edges at explored roots. */
 export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Graph {
   const nodes = new Map<Sha, GraphNode>()
   const labelToNode = new Map<string, Sha>()
-  const queue: Sha[] = []
   const edges: GraphEdge[] = []
   let graphGt = 0
+  const explore = sidecar.explore
+  const exploredRoot: NodeDecl = { kind: "root", on: new Map() }
+
+  const addNode = (
+    label: string,
+    id: Sha,
+    record: CheckpointRecord,
+    text: string,
+    decl: NodeDecl,
+  ) => {
+    if (nodes.size >= GRAPH_LIMITS.nodes) {
+      throw new SimError("E_GRAPH_NODE_LIMIT", "too many nodes", {
+        completed: nodes.size,
+        limit: GRAPH_LIMITS.nodes,
+      })
+    }
+    nodes.set(id, {
+      id,
+      record,
+      text,
+      labels: [label],
+      decl,
+      cells: World.restore(ctx, record).displayCells(),
+    })
+    labelToNode.set(label, id)
+  }
+
+  const matchIdentity = (id: Sha, text: string, pointer: string) => {
+    const node = nodes.get(id)
+    if (node && node.text !== text) {
+      throw new SimError("E_STATE_HASH_COLLISION", "equal hashes, different states", { pointer })
+    }
+    return node
+  }
 
   const bind = (
     label: string,
     record: CheckpointRecord,
     pointer: string,
-    text = canonicalJson(checkpointIdentity(record)),
+    text: string,
+    id: Sha,
   ) => {
     const bound = labelToNode.get(label)
     if (bound !== undefined) {
       const existing = nodes.get(bound)!
       if (existing.text === text) return bound
-      const id = sha256(text)
       if (bound === id) {
         throw new SimError("E_STATE_HASH_COLLISION", "equal hashes, different states", { pointer })
       }
@@ -132,13 +163,9 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         firstDifference: firstDifference(JSON.parse(existing.text), JSON.parse(text)),
       })
     }
-    const id = sha256(text)
     const decl = sidecar.nodes.get(label)!
-    const merged = nodes.get(id)
+    const merged = matchIdentity(id, text, pointer)
     if (merged) {
-      if (merged.text !== text) {
-        throw new SimError("E_STATE_HASH_COLLISION", "equal hashes, different states", { pointer })
-      }
       if (policy(merged.decl) !== policy(decl)) {
         throw new SimError(
           "E_NODE_POLICY_CONFLICT",
@@ -149,24 +176,10 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         )
       }
       merged.labels.push(label)
+      labelToNode.set(label, id)
     } else {
-      if (nodes.size >= GRAPH_LIMITS.nodes) {
-        throw new SimError("E_GRAPH_NODE_LIMIT", "too many nodes", {
-          completed: nodes.size,
-          limit: GRAPH_LIMITS.nodes,
-        })
-      }
-      nodes.set(id, {
-        id,
-        record,
-        text,
-        labels: [label],
-        decl,
-        cells: World.restore(ctx, record).displayCells(),
-      })
-      queue.push(id)
+      addNode(label, id, record, text, decl)
     }
-    labelToNode.set(label, id)
     return id
   }
 
@@ -232,91 +245,150 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     return which.map((half) => ({ id: actionId, type: "door", at: halves[half], half }))
   }
 
-  const checkActions = (node: GraphNode, on: Map<string, unknown>) => {
-    const world = World.restore(ctx, node.record)
-    const claimed = new Map<string, string>()
-    for (const actionId of on.keys()) {
-      const action = sidecar.actions.get(actionId)!
-      const pointer = `/actions/${actionId}`
-      if (world.cellOf(action.at) < 0) {
-        throw new SimError("E_ACTION_OUTSIDE", `action ${actionId} targets outside the domain`, {
-          pointer,
-          pos: action.at,
-        })
-      }
-      const state = world.getState(action.at)
-      const type = ctx.states.typeOf(state)
-      const reason =
-        type.action !== action.type
-          ? "type_mismatch"
-          : type.behavior.checkAction?.(world, action.at, state)
-      if (reason) {
-        throw new SimError("E_ACTION_TARGET", `action ${actionId}: ${reason}`, {
-          pointer,
-          reason,
-          node: node.labels[0],
-          pos: action.at,
-          state: ctx.states.get(state).name,
-        })
-      }
-      for (const input of inputsFor(world, actionId)) {
-        const key = input.at.join(",")
-        const other = claimed.get(key)
-        if (other) {
-          throw new SimError(
-            "E_INTERACTION_SCHEMA",
-            `actions ${other} and ${actionId} share a position`,
-            { pointer: `/nodes/${node.labels[0]}/on/${actionId}` },
-          )
-        }
-        claimed.set(key, actionId)
-      }
+  const validateAction = (
+    node: GraphNode,
+    world: World,
+    actionId: string,
+    claimed: Map<string, string>,
+    generated: boolean,
+  ) => {
+    const action = sidecar.actions.get(actionId)!
+    const pointer = `/actions/${actionId}`
+    if (world.cellOf(action.at) < 0) {
+      throw new SimError("E_ACTION_OUTSIDE", `action ${actionId} targets outside the domain`, {
+        pointer,
+        pos: action.at,
+      })
     }
+    const state = world.getState(action.at)
+    const type = ctx.states.typeOf(state)
+    const reason =
+      type.action !== action.type
+        ? "type_mismatch"
+        : type.behavior.checkAction?.(world, action.at, state)
+    if (reason) {
+      if (generated) return
+      throw new SimError("E_ACTION_TARGET", `action ${actionId}: ${reason}`, {
+        pointer,
+        reason,
+        node: node.labels[0],
+        pos: action.at,
+        state: ctx.states.get(state).name,
+      })
+    }
+    const inputs = inputsFor(world, actionId)
+    for (const input of inputs) {
+      const key = input.at.join(",")
+      const other = claimed.get(key)
+      if (other) {
+        throw new SimError(
+          "E_INTERACTION_SCHEMA",
+          `actions ${other} and ${actionId} share a position`,
+          { pointer: `/nodes/${node.labels[0]}/on/${actionId}` },
+        )
+      }
+      claimed.set(key, actionId)
+    }
+    return inputs
   }
 
-  const defaultRootId = bind(sidecar.defaultRoot, cold.record(), "/defaultRoot")
-  while (queue.length > 0) {
-    const node = nodes.get(queue.shift()!)!
-    const decl = node.decl
-    const label = node.labels[0]!
-    const out: [string | null, EdgeDecl][] =
-      decl.kind === "root"
-        ? [...decl.on].toSorted(([a], [b]) => (a < b ? -1 : 1))
-        : decl.kind === "next"
-          ? [[null, decl.next]]
-          : []
-    if (decl.kind === "root") checkActions(node, decl.on)
-    for (const [actionId, e] of out) {
-      if (edges.length >= GRAPH_LIMITS.edges) {
-        throw new SimError("E_GRAPH_EDGE_LIMIT", "too many edges", {
-          completed: edges.length,
-          limit: GRAPH_LIMITS.edges,
-        })
-      }
-      const pointer = actionId === null ? `/nodes/${label}/next` : `/nodes/${label}/on/${actionId}`
-      const identity = edgeId(node.id, actionId)
-      const inputs =
-        actionId === null ? [null] : inputsFor(World.restore(ctx, node.record), actionId)
-      const runs = inputs.map((input) => runTrack(node, input, e.ticks, pointer, identity))
-      const [first, second] = runs
-      const endText = canonicalJson(checkpointIdentity(first!.end))
-      const otherEndText = second && canonicalJson(checkpointIdentity(second.end))
-      if (otherEndText !== undefined && endText !== otherEndText) {
-        throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
-          pointer,
-          firstDifference: firstDifference(JSON.parse(endText), JSON.parse(otherEndText)),
-        })
-      }
-      const target = bind(e.to, first!.end, `${pointer}/to`, endText)
-      edges.push({
-        id: identity,
-        source: node.id,
-        target,
-        actionId,
-        end: e.ticks === "quiet" ? "quiet" : "fixed",
-        maxLaps: e.maxLaps,
-        tracks: second ? { lower: first!.track, upper: second.track } : { track: first!.track },
+  const runEdge = (
+    node: GraphNode,
+    actionId: string | null,
+    inputs: (ActionInput | null)[],
+    declared?: EdgeDecl,
+  ) => {
+    if (edges.length >= GRAPH_LIMITS.edges) {
+      throw new SimError("E_GRAPH_EDGE_LIMIT", "too many edges", {
+        completed: edges.length,
+        limit: GRAPH_LIMITS.edges,
       })
+    }
+    const label = node.labels[0]!
+    const pointer = declared?.pointer ?? `/nodes/${label}/on/${actionId}`
+    const identity = edgeId(node.id, actionId)
+    const ticks = declared?.ticks ?? "quiet"
+    const [first, second] = inputs.map((input) => runTrack(node, input, ticks, pointer, identity))
+    const end = first!.end
+    const text = canonicalJson(checkpointIdentity(end))
+    const otherEndText = second && canonicalJson(checkpointIdentity(second.end))
+    if (otherEndText !== undefined && text !== otherEndText) {
+      throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
+        pointer,
+        firstDifference: firstDifference(JSON.parse(text), JSON.parse(otherEndText)),
+      })
+    }
+    const id = sha256(text)
+    let target: Sha
+    if (declared) {
+      target = bind(declared.to, end, `${pointer}/to`, text, id)
+    } else {
+      target = id
+      if (!matchIdentity(id, text, pointer)) {
+        const generated = `${label}.${actionId}`
+        if (!NODE_LABEL.test(generated)) {
+          throw new SimError(
+            "E_INTERACTION_SCHEMA",
+            `generated label "${generated}" exceeds 128 characters`,
+            {
+              pointer,
+            },
+          )
+        }
+        addNode(generated, id, end, text, exploredRoot)
+      }
+    }
+    edges.push({
+      id: identity,
+      source: node.id,
+      target,
+      actionId,
+      end: ticks === "quiet" ? "quiet" : "fixed",
+      maxLaps: declared?.maxLaps,
+      tracks: second ? { lower: first!.track, upper: second.track } : { track: first!.track },
+    })
+  }
+
+  for (const actionId of explore ?? []) {
+    const { at } = sidecar.actions.get(actionId)!
+    if (cold.cellOf(at) < 0) {
+      throw new SimError("E_ACTION_OUTSIDE", `action ${actionId} targets outside the domain`, {
+        pointer: `/actions/${actionId}`,
+        pos: at,
+      })
+    }
+  }
+  const record = cold.record()
+  const text = canonicalJson(checkpointIdentity(record))
+  const defaultRootId = sha256(text)
+  addNode(
+    sidecar.defaultRoot,
+    defaultRootId,
+    record,
+    text,
+    explore ? exploredRoot : sidecar.nodes.get(sidecar.defaultRoot)!,
+  )
+  // Map iteration consumes newly bound states in insertion order (FIFO).
+  for (const node of nodes.values()) {
+    const { decl } = node
+    if (decl.kind === "next") runEdge(node, null, [null], decl.next)
+    if (decl.kind !== "root") continue
+    const actionIds = explore ?? [...decl.on.keys()].toSorted()
+    const world = World.restore(ctx, node.record)
+    const claimed = new Map<string, string>()
+    // Validate all picks against the same source state before running any branch.
+    const uses = actionIds.flatMap((actionId) => {
+      const inputs = validateAction(node, world, actionId, claimed, explore !== undefined)
+      return inputs ? [{ actionId, inputs }] : []
+    })
+    for (const { actionId, inputs } of uses) runEdge(node, actionId, inputs, decl.on.get(actionId))
+    if (!uses.length) {
+      if (node.id === defaultRootId) {
+        throw new SimError("E_INTERACTION_SCHEMA", "default root has no usable actions", {
+          pointer: "/defaultRoot",
+        })
+      }
+      node.decl = { kind: "stop" }
     }
   }
 
@@ -332,7 +404,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     }
   }
   assignLaps(nodes, edges)
-  return { defaultRootId, coldCells: cold.displayCells(), nodes, edges }
+  return { defaultRootId, coldCells: cold.displayCells(), nodes, labelToNode, edges }
 }
 
 /**

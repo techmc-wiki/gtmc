@@ -26,9 +26,12 @@ export interface Sidecar {
   defaultRoot: string
   actions: Map<string, ActionDecl>
   nodes: Map<string, NodeDecl>
+  explore?: string[]
+  source: Record<string, unknown>
 }
 
-const LABEL = /^[a-z][a-z0-9-]{0,47}$/
+const ACTION_ID = /^[a-z][a-z0-9-]{0,47}$/
+export const NODE_LABEL = /^[a-z][a-z0-9.-]{0,127}$/
 const WORLD_XZ = 30_000_000
 const WORLD_MIN_Y = -64
 const WORLD_MAX_Y = 320
@@ -55,7 +58,7 @@ export function parseStrictJson(text: string): unknown {
     const c = text[at]
     if (c === "{") {
       at++
-      const out: Record<string, unknown> = {}
+      const out: Record<string, unknown> = Object.create(null)
       ws()
       if (text[at] === "}") return (at++, out)
       for (;;) {
@@ -138,8 +141,10 @@ function triple(v: unknown, pointer: string): Pos {
 
 const add = (a: Pos, b: Pos): Pos => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 
-function label(key: string, pointer: string) {
-  if (!LABEL.test(key)) schema(pointer, `"${key}" does not match [a-z][a-z0-9-]{0,47}`)
+function label(key: unknown, pointer: string, pattern: RegExp): string {
+  if (typeof key !== "string" || !pattern.test(key)) {
+    return schema(pointer, `expected label matching ${pattern.source}`)
+  }
   return key
 }
 
@@ -153,13 +158,17 @@ function edge(v: unknown, pointer: string, manual: boolean): EdgeDecl {
   let ticks: EdgeDecl["ticks"]
   if (manual && (e.ticks === undefined || e.ticks === "quiet")) ticks = "quiet"
   else ticks = intIn(e.ticks, `${pointer}/ticks`, 1, MAX_EDGE_GT)
-  if (typeof e.to !== "string") return schema(`${pointer}/to`, "expected node label")
-  const out: EdgeDecl = { ticks, to: e.to, pointer }
+  const out: EdgeDecl = { ticks, to: label(e.to, `${pointer}/to`, NODE_LABEL), pointer }
   if (e.maxLaps !== undefined) out.maxLaps = intIn(e.maxLaps, `${pointer}/maxLaps`, 1, 16)
   return out
 }
 
-export function parseSidecar(bytes: Uint8Array): Sidecar {
+export interface ExploreOptions {
+  actions?: string[]
+  fresh?: boolean
+}
+
+export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidecar {
   if (bytes.length > LIMITS.sidecarBytes) {
     throw new SimError("E_IMPORT_INPUT_LIMIT", "interaction file too large", {
       completed: bytes.length,
@@ -175,8 +184,8 @@ export function parseSidecar(bytes: Uint8Array): Sidecar {
   const root = fields(
     parseStrictJson(text),
     "",
-    ["version", "bounds", "defaultRoot", "nodes"],
-    ["actions", "placementOffset"],
+    ["version", "bounds", "defaultRoot"],
+    ["actions", "placementOffset", "nodes", "explore"],
   )
   if (root.version !== 1) schema("/version", "expected 1")
   const offset =
@@ -193,7 +202,7 @@ export function parseSidecar(bytes: Uint8Array): Sidecar {
     if (!isRecord(root.actions)) schema("/actions", "expected object")
     for (const [id, raw] of Object.entries(root.actions as Record<string, unknown>)) {
       const p = `/actions/${id}`
-      label(id, p)
+      label(id, p, ACTION_ID)
       const a = fields(raw, p, ["type", "at"], ["half"])
       if (!ACTION_TYPES.includes(a.type as ActionType)) {
         schema(`${p}/type`, `expected one of ${ACTION_TYPES.join("|")}`)
@@ -211,11 +220,29 @@ export function parseSidecar(bytes: Uint8Array): Sidecar {
     }
   }
 
-  if (!isRecord(root.nodes)) return schema("/nodes", "expected object")
+  const exploreFields =
+    root.explore === undefined ? undefined : fields(root.explore, "/explore", [], ["actions"])
+  if (exploreFields && root.nodes !== undefined) {
+    schema("/nodes", "nodes and explore are mutually exclusive")
+  }
+  if (options && !exploreFields && !options.fresh) {
+    schema("/explore", "expected explore; use --fresh to regenerate a nodes sidecar")
+  }
+  const declared = exploreFields || options?.fresh ? undefined : root.nodes
+  if (!exploreFields && !isRecord(root.nodes)) return schema("/nodes", "expected object")
+  const defaultRoot = root.defaultRoot
+  if (typeof defaultRoot !== "string") {
+    throw new SimError("E_UNKNOWN_NODE", "defaultRoot names no node", { pointer: "/defaultRoot" })
+  }
   const nodes = new Map<string, NodeDecl>()
-  for (const [name, raw] of Object.entries(root.nodes)) {
+  const explore =
+    declared === undefined
+      ? exploreActions(options?.actions ?? exploreFields?.actions, actions)
+      : undefined
+  if (explore) label(defaultRoot, "/defaultRoot", NODE_LABEL)
+  for (const [name, raw] of Object.entries(declared ?? {})) {
     const p = `/nodes/${name}`
-    label(name, p)
+    label(name, p, NODE_LABEL)
     if (isRecord(raw) && "on" in raw) {
       const n = fields(raw, p, ["on"])
       if (!isRecord(n.on) || Object.keys(n.on).length === 0) {
@@ -223,7 +250,10 @@ export function parseSidecar(bytes: Uint8Array): Sidecar {
       }
       const on = new Map<string, EdgeDecl>()
       for (const [actionId, e] of Object.entries(n.on as Record<string, unknown>)) {
-        on.set(label(actionId, `${p}/on/${actionId}`), edge(e, `${p}/on/${actionId}`, true))
+        on.set(
+          label(actionId, `${p}/on/${actionId}`, ACTION_ID),
+          edge(e, `${p}/on/${actionId}`, true),
+        )
       }
       nodes.set(name, { kind: "root", on })
     } else if (isRecord(raw) && "next" in raw) {
@@ -235,6 +265,13 @@ export function parseSidecar(bytes: Uint8Array): Sidecar {
       if (fields(raw, p, ["stop"]).stop !== true) schema(`${p}/stop`, "expected true")
       nodes.set(name, { kind: "stop" })
     }
+  }
+  if (declared) {
+    const node = nodes.get(defaultRoot)
+    if (!node) {
+      throw new SimError("E_UNKNOWN_NODE", "defaultRoot names no node", { pointer: "/defaultRoot" })
+    }
+    if (node.kind !== "root") schema("/defaultRoot", "default root must declare on")
   }
 
   for (const [name, n] of nodes) {
@@ -252,20 +289,31 @@ export function parseSidecar(bytes: Uint8Array): Sidecar {
       }
     }
   }
-  if (typeof root.defaultRoot !== "string" || !nodes.has(root.defaultRoot)) {
-    throw new SimError("E_UNKNOWN_NODE", "defaultRoot names no node", { pointer: "/defaultRoot" })
-  }
-  if (nodes.get(root.defaultRoot)!.kind !== "root") {
-    schema("/defaultRoot", "default root must declare on")
-  }
 
   return {
     bounds: { min, max },
     placementOffset: offset,
-    defaultRoot: root.defaultRoot,
+    defaultRoot,
     actions,
     nodes,
+    explore,
+    source: root,
   }
+}
+
+function exploreActions(value: unknown, actions: Map<string, ActionDecl>) {
+  if (value === undefined) return [...actions.keys()].toSorted()
+  if (!Array.isArray(value)) return schema("/explore/actions", "expected array")
+  const selected = new Set<string>()
+  for (const [i, entry] of value.entries()) {
+    const pointer = `/explore/actions/${i}`
+    const id = label(entry, pointer, ACTION_ID)
+    if (!actions.has(id)) {
+      throw new SimError("E_UNKNOWN_ACTION", `unknown action "${id}"`, { pointer })
+    }
+    selected.add(id)
+  }
+  return [...selected].toSorted()
 }
 
 const inWorld = (c: number, axis: number) =>

@@ -1,13 +1,8 @@
 import { OBJECT_EXTENSION, objectPath, type Publication, publish } from "./artifacts/publish"
-import { buildGraph } from "./graph/build"
-import { coldWorld } from "./import/cold"
-import { decodeLitematic } from "./import/litematic"
-import { parseSidecar } from "./import/sidecar"
-import { createRuleset, StateTable } from "./rules"
-import type { SimContext } from "./world/world"
+import { loadGraph } from "./graph/load"
 
 /** Identifies this compiler build in manifests; bump with any engine change. */
-export const ENGINE_VERSION = "0.1.4"
+export const ENGINE_VERSION = "0.1.5"
 
 export interface CompileInput {
   /** Raw `.litematic` bytes, published unchanged. */
@@ -18,16 +13,7 @@ export interface CompileInput {
 
 /** Compiles one blueprint and its interaction declaration. Throws `SimError` on the first problem. */
 export function compile(input: CompileInput): Publication {
-  const sidecar = parseSidecar(input.sidecar)
-  const blueprint = decodeLitematic(input.blueprint)
-  const ruleset = createRuleset()
-  const ctx: SimContext = {
-    ruleset,
-    states: new StateTable(ruleset),
-    bounds: sidecar.bounds,
-    placementOffset: sidecar.placementOffset,
-  }
-  const graph = buildGraph(ctx, sidecar, coldWorld(ctx, blueprint))
+  const { sidecar, blueprint, ruleset, graph } = loadGraph(input)
   return publish(graph, {
     sidecar,
     blueprint,

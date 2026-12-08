@@ -41,6 +41,17 @@ Trace files are written directly into the trace directory, one pair per branch:
 
 `<branch-id>` is the branch ID from the manifest.
 
+### Explore
+
+```sh
+vpx packages/litematica-sim/src/cli.ts explore \
+  --blueprint farm.litematic --interaction farm.interaction.json [--write] [--fresh]
+```
+
+The command prints the expanded sidecar JSON, or replaces the input sidecar with `--write`.
+The output replaces `explore` with ordinary `nodes`. Use `--actions <id,...>` to choose
+which actions to try. To start over from the blueprint, `--fresh` discards all existing nodes.
+
 ## Interaction sidecar
 
 ```json
@@ -64,15 +75,16 @@ Trace files are written directly into the trace directory, one pair per branch:
 | `version` | `1`. |
 | `bounds` | Inclusive simulation domain in schematic coordinates. Reads outside it are air; writes outside it are an error. The layer below `min.y` counts as a solid floor, so blocks on the bottom layer have support. |
 | `placementOffset` | Optional `[x, y, z]` added to bounds and action positions. Default `[0, 0, 0]`. |
-| `defaultRoot` | Label of the node that holds the schematic's own state. It must be an `on` node. |
+| `defaultRoot` | Label assigned to the schematic's initial state. It must declare `on` or be expanded by `explore`. |
 | `actions` | Action ID → `{ type, at, half? }`. `type` is `button`, `lever`, `note_block`, `door`, or `fence_gate`. `half` (`lower` / `upper`) is for doors only; without it, both halves are simulated and must reach the same state. |
 | `nodes` | Label → exactly one of the forms below. |
+| `explore` | Optional `{ "actions": ["<id>", ...] }`, instead of `nodes`. Use `{}` to try every declared action. Actions run to `quiet` in ID order. A new state is named `<source>.<action>`; unavailable actions are skipped. A generated node with no usable action is a stop. |
 
 - `{ "on": { "<action>": { "to": "<node>", "ticks": "quiet" } } }`: a root that offers interactions. `ticks` is `"quiet"` (default: run until no scheduled tick, block event, or moving piston remains) or a fixed `1…1200`.
 - `{ "next": { "to": "<node>", "ticks": 8, "maxLaps": 4 } }`: an automatic branch with fixed `ticks`. Cycles are formed by pointing back to an earlier node. Playback repeats a cycle at most `maxLaps` times (`1…16`, default 8; one marker per cycle). The build simulates each branch once, so cycles never loop at build time.
 - `{ "stop": true }`: a terminal node.
 
-Labels and action IDs match `^[a-z][a-z0-9-]{0,47}$`. Nodes are identified by world state: two labels that reach the same state are the same node, and every arrival at a label must produce the same state. Note-block pitch is ignored for identity. Interactions are available only at `on` roots; a running branch is never interrupted by another interaction.
+Node labels match `^[a-z][a-z0-9.-]{0,127}$`; action IDs match `^[a-z][a-z0-9-]{0,47}$`. Nodes are identified by world state: two labels that reach the same state are the same node, and every arrival at a label must produce the same state. Note-block pitch is ignored for identity. Interactions are available only at `on` roots; a running branch is never interrupted by another interaction.
 
 Validation errors use codes such as `E_INTERACTION_SCHEMA`, `E_UNKNOWN_ACTION`, `E_UNKNOWN_NODE`, `E_UNREACHABLE_NODE`, `E_ACTION_TARGET` (with `details.reason`, e.g. `already_powered`, `invalid_support`, `cannot_open_by_hand`), `E_TARGET_STATE_MISMATCH`, and `E_UNSUPPORTED_MECHANISM`. See `src/errors.ts` for the full list.
 

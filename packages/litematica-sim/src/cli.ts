@@ -2,6 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
+import { loadGraph } from "./graph/load"
+import { expandedSidecar } from "./graph/sidecar-output"
 import { compile, objectPath, SimError } from "./index"
 import {
   buildTrace,
@@ -13,42 +15,70 @@ import {
   type Track,
 } from "./wire"
 
-// Usage: vpx packages/litematica-sim/src/cli.ts --blueprint a.litematic --interaction a.interaction.json --out dir [--trace dir]
-const { values } = parseArgs({
-  options: {
-    blueprint: { type: "string" },
-    interaction: { type: "string" },
-    out: { type: "string" },
-    trace: { type: "string" },
-    "trace-effective-only": { type: "boolean" },
-    "trace-indexed-labels": { type: "boolean" },
-    "trace-style": { type: "string" },
-    "trace-mode": { type: "string" },
-  },
-})
-const style = values["trace-style"]
-const mode = values["trace-mode"]
-if (
-  !values.blueprint ||
-  !values.interaction ||
-  !values.out ||
-  ((values["trace-effective-only"] ||
-    values["trace-indexed-labels"] ||
-    style !== undefined ||
-    mode !== undefined) &&
-    !values.trace) ||
-  (style !== undefined && style !== "tree" && style !== "indent") ||
-  (mode !== undefined && mode !== "compact" && mode !== "full")
-) {
-  console.error(
-    "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--trace <dir> [--trace-style tree|indent] [--trace-mode compact|full] [--trace-effective-only] [--trace-indexed-labels]]",
+function runExplore(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      blueprint: { type: "string" },
+      interaction: { type: "string" },
+      write: { type: "boolean" },
+      fresh: { type: "boolean" },
+      actions: { type: "string", multiple: true },
+    },
+  })
+  if (!values.blueprint || !values.interaction) {
+    console.error(
+      "usage: cli.ts explore --blueprint <file> --interaction <file> [--write] [--fresh] [--actions <id,...>]",
+    )
+    process.exit(2)
+  }
+  const { graph, sidecar } = loadGraph(
+    { blueprint: readFileSync(values.blueprint), sidecar: readFileSync(values.interaction) },
+    {
+      fresh: values.fresh,
+      actions: values.actions?.flatMap((value) => value.split(",")),
+    },
   )
-  process.exit(2)
+  const output = expandedSidecar(graph, sidecar)
+  if (values.write) writeFileSync(values.interaction, output)
+  else process.stdout.write(output)
 }
-const traceStyle = style
-const traceMode = mode
 
-try {
+function runCompile() {
+  const { values } = parseArgs({
+    options: {
+      blueprint: { type: "string" },
+      interaction: { type: "string" },
+      out: { type: "string" },
+      trace: { type: "string" },
+      "trace-effective-only": { type: "boolean" },
+      "trace-indexed-labels": { type: "boolean" },
+      "trace-style": { type: "string" },
+      "trace-mode": { type: "string" },
+    },
+  })
+  const style = values["trace-style"]
+  const mode = values["trace-mode"]
+  if (
+    !values.blueprint ||
+    !values.interaction ||
+    !values.out ||
+    ((values["trace-effective-only"] ||
+      values["trace-indexed-labels"] ||
+      style !== undefined ||
+      mode !== undefined) &&
+      !values.trace) ||
+    (style !== undefined && style !== "tree" && style !== "indent") ||
+    (mode !== undefined && mode !== "compact" && mode !== "full")
+  ) {
+    console.error(
+      "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--trace <dir> [--trace-style tree|indent] [--trace-mode compact|full] [--trace-effective-only] [--trace-indexed-labels]]",
+    )
+    process.exit(2)
+  }
+  const traceStyle = style
+  const traceMode = mode
+
   const publication = compile({
     blueprint: readFileSync(values.blueprint),
     sidecar: readFileSync(values.interaction),
@@ -108,6 +138,11 @@ try {
     }
   }
   console.log(objectPath({ kind: "manifest", sha256: publication.manifestRef.sha256 }))
+}
+
+try {
+  if (process.argv[2] === "explore") runExplore(process.argv.slice(3))
+  else runCompile()
 } catch (error) {
   if (!(error instanceof SimError)) throw error
   console.error(JSON.stringify({ code: error.code, message: error.message, ...error.details }))

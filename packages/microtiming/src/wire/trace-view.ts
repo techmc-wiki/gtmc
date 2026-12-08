@@ -1,48 +1,137 @@
 import {
-  blockLabel,
-  formatTracePosition,
   registryId,
-  traceBlockName,
   type TraceBlock,
   type TraceCoordinates,
   type TraceFrame,
   type TraceRow,
 } from "./trace"
-import type { BlockEventFailure, Dir, EventId, ItemStack, Pos, State } from "./types"
+import type {
+  BlockEventFailure,
+  Dir,
+  DoorHalf,
+  EventId,
+  ItemStack,
+  Pos,
+  Priority,
+  Progress,
+  Reject,
+  Skip,
+  State,
+  Step,
+  UpdateEntryKind,
+} from "./types"
 
-export type TraceViewOptions = TraceCoordinates & {
-  baseTick?: number
-  mode?: "compact" | "full"
-  effectiveOnly?: boolean
+export type TraceViewOptions = TraceCoordinates & { baseTick?: number }
+export type EventOrigin = EventId | "checkpoint"
+
+type Origin = { origin?: EventOrigin }
+
+/** Parameters behind one node key; every value the reader interpolates. */
+export type TraceParamsMap = {
+  "action.begin": Origin & { actionId: string; half?: DoorHalf }
+  "tileTick.query": Origin & { query: "isQueued" | "isTicking"; result: boolean }
+  "tileTick.enqueue": Origin & { dueTick: number; delay: number; priority: Priority }
+  "tileTick.duplicate": Origin & { dueTick: number; delay: number; priority: Priority }
+  "tileTick.reject": Origin & { dueTick: number; delay: number; priority: Priority }
+  "tileTick.dequeue": Origin
+  "tileTick.limit": Origin & { completed: number; limit: number }
+  "update.enqueue": Origin & { entryKind: UpdateEntryKind }
+  "tileTick.execute.begin": Origin & { endProgress?: Progress }
+  "tileTick.skip": Origin & { reason: Skip }
+  "blockEvent.enqueue": Origin & { eventType: number; data: number }
+  "blockEvent.duplicate": Origin & { eventType: number; data: number }
+  "blockEvent.dequeue": Origin & { eventType: number; data: number }
+  "blockEvent.reject": Origin & { eventType: number; data: number; reason: Reject }
+  "blockEvent.skip": Origin & { eventType: number; data: number; reason: Skip }
+  "blockEvent.execute.begin": Origin & {
+    eventType: number
+    data: number
+    handled?: boolean
+    reason?: BlockEventFailure
+  }
+  "nc.call": Origin & {
+    pos?: Pos
+    source: string
+    core?: true
+    from?: EventOrigin
+  }
+  "nc.dispatch": Origin & { directionFromCore?: Dir }
+  "nc.respond.begin": Origin
+  "nc.drop": Origin & { reason: Reject }
+  "pp.call": Origin & {
+    mode: "queued" | "direct"
+    neighborPos: Pos
+    neighborState: State
+    changed?: string
+    from?: EventOrigin
+  }
+  "pp.respond.begin": Origin & { callbackDirection: Dir; returned?: State }
+  "pp.drop": Origin & { reason: Reject }
+  "world.write": Origin & {
+    before: State
+    after: State
+    changed: string
+    player?: true
+  }
+  "world.comparatorOutput": Origin & { before: number; after: number }
+  "world.inventory": Origin & {
+    slot: number
+    before: ItemStack | null
+    after: ItemStack | null
+  }
+  dispense: Origin & { slot: number }
+  "ticker.register": Origin & { list: "active" | "pending"; replaced: boolean }
+  "ticker.remove": Origin & { reason: "replaced" | "finish" | "landed" }
+  "ticker.skip": Origin & { reason: "invalid_state" }
+  "ticker.execute.begin": Origin & { progress: Progress; endProgress?: Progress }
+  "torch.burnout": Origin
+  noteParticle: Origin & { note: number }
+  "pp.group": { pos: Pos }
+  "update.direction": { direction: Dir; changed?: string; outside?: true }
+  "update.run": { directions: Dir[] }
 }
 
-type Line = { text: string; treeText?: string }
-export type TraceViewNode = Line & {
+export type TraceViewKey = keyof TraceParamsMap
+export type TraceViewParams = TraceParamsMap[TraceViewKey]
+
+type NodeBase = {
   kind: TraceRow["event"]["kind"] | "pp.group" | "update.direction" | "update.run"
   block: TraceBlock | null
   label: string | null
+  /** English form of a localized label; neutral labels leave it unset. */
+  labelEn?: string | null
   indexedLabel?: string
   effective: boolean
   eventIds: EventId[]
   children: TraceViewNode[]
-  /** Alternate grouping for the indent layout, when registration details wrap the directions. */
-  indentChildren?: TraceViewNode[]
-  closing?: Line
+  /** Alternate grouping for the indent layout: the first child owns the rest. */
+  indent?: true
   direction?: Dir
   directions?: Dir[]
+  /** Rendered only by the compact (summary) layout. */
+  summary?: true
+  /** Hidden by the compact layout, with its children shown in its place. */
+  prunable?: true
   reason?: BlockEventFailure
-  changed?: string
+  /** A completion row exists for this node. */
+  closing?: true
   /** Explicit diagnostics that survive compact pruning, without becoming world changes. */
   failure?: true
   /** Propagates failure visibility through otherwise inert enclosing scopes. */
   containsFailure?: true
 }
+
+export type TraceViewNode = {
+  [K in TraceViewKey]: { key: K; params: TraceParamsMap[K] } & NodeBase
+}[TraceViewKey]
+
 export type TraceViewFrame = {
   tick: number
   action?: {
     id: string
     block: TraceBlock | null
     label: string | null
+    labelEn?: string | null
     indexedLabel?: string
     eventIds: EventId[]
   }
@@ -50,21 +139,65 @@ export type TraceViewFrame = {
   roots: TraceViewNode[]
 }
 
-const FAILURE_TEXT: Record<BlockEventFailure, string> = {
-  extend_unpowered: "活塞已失去信号，取消伸出",
-  retract_powered: "活塞重新得电，取消收回",
-  push_failed: "推动受阻或超出推动上限",
-  missing_custom_sound: "缺少自定义音效",
-  no_handler: "方块未处理此事件",
+const KEY_TABLE: Record<TraceViewKey, true> = {
+  "action.begin": true,
+  "tileTick.query": true,
+  "tileTick.enqueue": true,
+  "tileTick.duplicate": true,
+  "tileTick.reject": true,
+  "tileTick.dequeue": true,
+  "tileTick.limit": true,
+  "update.enqueue": true,
+  "tileTick.execute.begin": true,
+  "tileTick.skip": true,
+  "blockEvent.enqueue": true,
+  "blockEvent.duplicate": true,
+  "blockEvent.dequeue": true,
+  "blockEvent.reject": true,
+  "blockEvent.skip": true,
+  "blockEvent.execute.begin": true,
+  "nc.call": true,
+  "nc.dispatch": true,
+  "nc.respond.begin": true,
+  "nc.drop": true,
+  "pp.call": true,
+  "pp.respond.begin": true,
+  "pp.drop": true,
+  "world.write": true,
+  "world.comparatorOutput": true,
+  "world.inventory": true,
+  dispense: true,
+  "ticker.register": true,
+  "ticker.remove": true,
+  "ticker.skip": true,
+  "ticker.execute.begin": true,
+  "torch.burnout": true,
+  noteParticle: true,
+  "pp.group": true,
+  "update.direction": true,
+  "update.run": true,
 }
-const DIRECTION: Record<Dir, string> = {
-  west: "西",
-  east: "东",
-  north: "北",
-  south: "南",
-  up: "上",
-  down: "下",
-}
+
+export const TRACE_VIEW_KEYS = Object.keys(KEY_TABLE) as readonly TraceViewKey[]
+
+const PRUNABLE: ReadonlySet<string> = new Set<TraceViewKey>([
+  "tileTick.query",
+  "tileTick.dequeue",
+  "tileTick.reject",
+  "tileTick.limit",
+  "blockEvent.dequeue",
+  "blockEvent.reject",
+  "ticker.skip",
+  "ticker.remove",
+  "dispense",
+  "nc.drop",
+  "pp.drop",
+  "nc.respond.begin",
+  "pp.respond.begin",
+  "nc.dispatch",
+  "update.enqueue",
+])
+
 const PP_ORDER: readonly Dir[] = ["west", "east", "north", "south", "down", "up"]
 
 function properties(state: State): string[] {
@@ -81,136 +214,141 @@ function changes(before: State, after: State): string {
   return next.join(", ")
 }
 
-function stackText(stack: ItemStack | null, compact: boolean): string {
-  const space = compact ? "" : " "
-  return stack
-    ? `${stack.id}${space}×${stack.count}${stack.tag === null ? "" : ` ${stack.tag}`}`
-    : "空"
+function originOf(e: TraceRow["event"], baseTick: number): EventOrigin | null {
+  if (!("fromEventId" in e) || e.fromEventId === null) return null
+  if (Array.isArray(e.fromEventId)) return [e.fromEventId[0] + baseTick, e.fromEventId[1]]
+  return "checkpoint"
 }
 
-function describe(e: TraceRow["event"], options: TraceViewOptions, compact: boolean): string {
+function paramsOf(e: TraceRow["event"], baseTick: number, closing?: TraceRow["event"]) {
+  const p: Record<string, unknown> = {}
   switch (e.kind) {
     case "action.begin":
-      return `玩家操作开始：${e.actionId}${e.half ? ` (${e.half})` : ""}`
+      p.actionId = e.actionId
+      if (e.half) p.half = e.half
+      break
     case "action.end":
-      return "玩家操作结束"
+      p.actionId = e.actionId
+      p.result = e.result
+      break
     case "tileTick.query":
-      return `查询计划刻事件：${e.query}=${e.result}`
+      p.query = e.query
+      p.result = e.result
+      break
     case "tileTick.enqueue":
     case "tileTick.duplicate":
-    case "tileTick.reject": {
-      const due = e.item.triggerTick + (options.baseTick ?? 0)
-      if (compact) {
-        return e.kind === "tileTick.duplicate"
-          ? `添加计划刻事件失败：已在队列（请求到期刻 ${due}）`
-          : `添加计划刻事件（到期刻 ${due}，+${e.delay}）`
-      }
-      const verb =
-        e.kind === "tileTick.enqueue"
-          ? "添加"
-          : e.kind === "tileTick.duplicate"
-            ? "重复添加"
-            : "拒绝添加"
-      return `${verb}计划刻事件（${e.kind === "tileTick.duplicate" ? "请求" : ""}到期刻 ${due}，延迟 ${e.delay}，优先级 ${e.item.priority}）${e.kind === "tileTick.reject" ? "：仿真域外" : ""}`
-    }
+    case "tileTick.reject":
+      p.dueTick = e.item.triggerTick + baseTick
+      p.delay = e.delay
+      p.priority = e.item.priority
+      break
     case "tileTick.dequeue":
-      return "计划刻事件出队"
+      break
     case "tileTick.limit":
-      return `达到计划刻执行上限（${e.completed}/${e.limit}）`
+      p.completed = e.completed
+      p.limit = e.limit
+      break
     case "tileTick.execute.begin":
-      return "执行计划刻事件 @计划刻"
-    case "tileTick.execute.end":
-      return "执行计划刻事件结束"
+      break
     case "tileTick.skip":
-      return compact ? "执行计划刻事件失败：方块类型不符" : "跳过计划刻事件：方块类型不符"
+      p.reason = e.reason
+      break
     case "blockEvent.enqueue":
     case "blockEvent.duplicate":
-    case "blockEvent.reject":
     case "blockEvent.dequeue":
+    case "blockEvent.reject":
     case "blockEvent.skip":
-    case "blockEvent.execute.begin": {
-      const name = `方块事件（类型 ${e.key.eventType}，数据 ${e.key.data}）`
-      switch (e.kind) {
-        case "blockEvent.enqueue":
-          return `添加${name}`
-        case "blockEvent.duplicate":
-          return compact ? `添加${name}失败：已在队列` : `重复添加${name}`
-        case "blockEvent.reject":
-          return `拒绝添加${name}：仿真域外`
-        case "blockEvent.dequeue":
-          return `${name}出队`
-        case "blockEvent.skip":
-          return compact ? `执行${name}失败：方块类型不符` : `跳过${name}：方块类型不符`
-        case "blockEvent.execute.begin":
-          return `执行${name} @方块事件`
-      }
+    case "blockEvent.execute.begin":
+      p.eventType = e.key.eventType
+      p.data = e.key.data
+      if (e.kind === "blockEvent.reject" || e.kind === "blockEvent.skip") p.reason = e.reason
+      break
+    case "update.enqueue":
+      p.entryKind = e.entryKind
+      break
+    case "nc.call": {
+      const at = e.updateCore ?? e.targetPos
+      if (at) p.pos = at
+      p.source = e.sourceBlock
+      if (e.updateCore) p.core = true
       break
     }
-    case "blockEvent.execute.end":
-      return e.handled
-        ? "执行方块事件结束"
-        : `执行方块事件结束：未处理（${FAILURE_TEXT[e.reason]}）`
-    case "update.enqueue":
-      return `登记更新器条目：${e.entryKind}`
-    case "nc.call": {
-      const source = traceBlockName(e.sourceBlock)
-      const pos = e.updateCore ?? e.targetPos
-      if (!pos) return `发出 NC 更新：来自 ${source}`
-      const where = e.updateCore ? "更新核" : "目标"
-      return `发出 NC 更新：${where} ${formatTracePosition(pos, options)}${compact && e.updateCore ? "" : `，来自 ${source}`}`
-    }
     case "nc.dispatch":
-      return `派发 NC 更新${e.directionFromCore ? `：${e.directionFromCore}` : ""}`
-    case "nc.respond.begin":
-      return "响应 NC 更新开始"
-    case "nc.respond.end":
-      return "响应 NC 更新结束"
+      if (e.directionFromCore) p.directionFromCore = e.directionFromCore
+      break
     case "nc.drop":
-      return "丢弃 NC 更新：目标在仿真域外"
+      p.reason = e.reason
+      break
     case "pp.call":
-      return `发出 PP 更新${e.mode === "direct" ? "（直接调用）" : ""}：来自 ${blockLabel(e.neighborState, e.neighborPos, options)}`
+      p.mode = e.mode
+      p.neighborPos = e.neighborPos
+      p.neighborState = e.neighborState
+      break
     case "pp.respond.begin":
-      return `响应 PP 更新开始：${e.callbackDirection}`
-    case "pp.respond.end":
-      return `响应 PP 更新结束：返回 ${e.returned ?? "minecraft:air"}`
+      p.callbackDirection = e.callbackDirection
+      break
     case "pp.drop":
-      return "丢弃 PP 更新：目标在仿真域外"
-    case "world.write": {
-      const difference = changes(e.before.state, e.after.state)
-      return (
-        (difference ? `状态改变：${difference}` : "状态未改变") +
-        (!compact && e.phase === "between_ticks" ? " @玩家操作" : "")
-      )
-    }
+      p.reason = e.reason
+      break
+    case "world.write":
+      p.before = e.before.state
+      p.after = e.after.state
+      p.changed = changes(e.before.state, e.after.state)
+      if (e.phase === "between_ticks") p.player = true
+      break
     case "world.comparatorOutput":
-      return `${compact ? "比较器输出 " : "输出能量等级改变："}${e.before} → ${e.after}`
+      p.before = e.before
+      p.after = e.after
+      break
     case "world.inventory":
-      return `${compact ? `库存 槽${e.slot}：` : `库存改变：槽位 ${e.slot}，`}${stackText(e.before, compact)} → ${stackText(e.after, compact)}`
+      p.slot = e.slot
+      p.before = e.before
+      p.after = e.after
+      break
     case "dispense":
-      return e.slot < 0 ? "发射：库存为空" : `发射：选中槽位 ${e.slot}`
+      p.slot = e.slot
+      break
     case "ticker.register":
-      return compact
-        ? "活塞运动开始"
-        : `登记方块实体刻：${e.list === "active" ? "运行队列" : "待处理队列"}${e.replaced ? "（替换）" : ""}`
+      p.list = e.list
+      p.replaced = e.replaced
+      break
     case "ticker.remove":
-      return `移除方块实体刻：${{ replaced: "替换", finish: "提前到位", landed: "到位" }[e.reason]}`
+      p.reason = e.reason
+      break
     case "ticker.skip":
-      return "跳过方块实体刻：方块状态无效"
+      p.reason = e.reason
+      break
     case "ticker.execute.begin":
-      return compact ? "活塞到位" : `执行方块实体刻 @方块实体刻（进度 ${e.motion.progress}）`
-    case "ticker.execute.end":
-      return `执行方块实体刻结束${e.motion ? `（进度 ${e.motion.progress}）` : ""}`
+      p.progress = e.motion.progress
+      break
     case "torch.burnout":
-      return "记录红石火把烧毁"
+      break
     case "noteParticle":
-      return `发出音符粒子：note=${e.note}`
+      p.note = e.note
+      break
+    default:
+      break
   }
+  const origin = originOf(e, baseTick)
+  if (origin !== null) {
+    p.origin = origin
+    if (e.kind === "nc.call" || e.kind === "pp.call") p.from = origin
+  }
+  if (closing) {
+    if (closing.kind === "pp.respond.end") p.returned = closing.returned
+    if (closing.kind === "blockEvent.execute.end") {
+      p.handled = closing.handled
+      if (!closing.handled) p.reason = closing.reason
+    }
+    if (closing.kind === "ticker.execute.end" && closing.motion) {
+      p.endProgress = closing.motion.progress
+    }
+  }
+  return p as unknown as TraceViewParams
 }
 
-function originText(e: TraceRow["event"], baseTick: number): string {
-  const origin = "fromEventId" in e && e.fromEventId
-  if (!origin) return ""
-  return Array.isArray(origin) ? `（来自刻 ${origin[0] + baseTick} 的登记）` : "（入口已有）"
+function make(key: TraceViewKey, params: TraceViewParams, base: NodeBase): TraceViewNode {
+  return { key, params, ...base } as TraceViewNode
 }
 
 function diffPp(response: TraceRow): string {
@@ -257,46 +395,43 @@ function rowIds(row: TraceRow): EventId[] {
 
 const visible = (node: TraceViewNode) => node.effective || node.failure || node.containsFailure
 
-/** Projects causal rows into the shared, serializable log model. JSONL uses the causal rows directly. */
+/** Builds the full, flag-annotated view tree. Layouts decide what to hide or fold. */
 export function buildTraceView(
   frames: readonly TraceFrame[],
   options: TraceViewOptions = {},
 ): TraceViewFrame[] {
-  const compact = options.mode !== "full"
   const baseTick = options.baseTick ?? 0
-  const keep = (n: TraceViewNode) =>
-    n.effective || (compact && Boolean(n.failure || n.containsFailure))
 
   function base(row: TraceRow, children: TraceViewNode[]): TraceViewNode {
-    const { event, label, indexedLabel, block, closing } = row
-    const text = describe(event, options, compact) + (compact ? "" : originText(event, baseTick))
-    const node: TraceViewNode = {
+    const { event, label, labelEn, indexedLabel, block, closing } = row
+    const key = event.kind as TraceViewKey
+    const node = make(key, paramsOf(event, baseTick, closing?.event), {
       kind: event.kind,
       block,
       label,
+      labelEn,
       indexedLabel,
-      text,
       effective: row.effective,
       eventIds: rowIds(row),
       children,
+    })
+    if (PRUNABLE.has(key)) node.prunable = true
+    if (closing || !PRUNABLE.has(key)) node.closing = true
+    if (
+      event.kind === "tileTick.duplicate" ||
+      event.kind === "blockEvent.duplicate" ||
+      event.kind === "tileTick.skip" ||
+      event.kind === "blockEvent.skip"
+    ) {
+      node.failure = true
     }
-    if (!compact) {
-      if (event.kind === "nc.respond.begin") node.treeText = "响应 NC 更新"
-      if (event.kind === "pp.respond.begin") {
-        node.treeText = `响应 PP 更新：${event.callbackDirection}`
-      }
-      if (closing) {
-        const end = describe(closing.event, options, false)
-        node.closing = {
-          text: end + originText(closing.event, baseTick),
-          treeText: end.replace("结束", "完成"),
-        }
-      } else if (event.kind === "nc.call" || event.kind === "pp.call") {
-        node.closing = {
-          text: event.kind === "nc.call" && event.updateCore ? "发出更新结束" : "",
-          treeText: event.kind === "nc.call" ? "NC 更新完成" : "PP 更新完成",
-        }
-      }
+    if (
+      event.kind === "blockEvent.execute.begin" &&
+      closing?.event.kind === "blockEvent.execute.end" &&
+      !closing.event.handled
+    ) {
+      node.failure = true
+      node.reason = closing.event.reason
     }
     if (children.some((child) => child.failure || child.containsFailure)) {
       node.containsFailure = true
@@ -304,29 +439,41 @@ export function buildTraceView(
     return node
   }
 
-  function collapse(directions: TraceViewNode[]): TraceViewNode[] {
+  /** Folds a run of invisible directions into one compact summary node. */
+  function fold(directions: TraceViewNode[]): TraceViewNode[] {
     const result: TraceViewNode[] = []
     for (const node of directions) {
-      if (!compact || visible(node)) {
-        if (!options.effectiveOnly || keep(node)) result.push(node)
-      } else if (!options.effectiveOnly) {
-        const prev = result.at(-1)
-        if (prev?.kind === "update.run") {
-          prev.text = `${prev.text.slice(0, -1)}, ${node.text}]`
-          prev.eventIds.push(...node.eventIds)
-          prev.directions!.push(node.direction!)
-        } else {
-          result.push({
-            kind: "update.run",
-            text: `[${node.text}]`,
-            block: null,
-            label: null,
-            effective: false,
-            eventIds: node.eventIds,
-            directions: [node.direction!],
-            children: [],
-          })
-        }
+      if (visible(node)) {
+        result.push(node)
+        continue
+      }
+      const last = result.at(-1)
+      const run =
+        last?.summary && last.key === "update.run"
+          ? (last as Extract<TraceViewNode, { key: "update.run" }>)
+          : undefined
+      if (run) {
+        run.directions!.push(node.direction!)
+        run.eventIds.push(...node.eventIds)
+        run.children.push(node)
+      } else {
+        const dirs = [node.direction!]
+        result.push(
+          make(
+            "update.run",
+            { directions: dirs },
+            {
+              kind: "update.run",
+              block: null,
+              label: null,
+              effective: false,
+              eventIds: [...node.eventIds],
+              children: [node],
+              directions: dirs,
+              summary: true,
+            },
+          ),
+        )
       }
     }
     return result
@@ -347,31 +494,26 @@ export function buildTraceView(
     const endpoint =
       response ?? (entry ?? row).children.find((child) => child.event.kind === "pp.drop") ?? row
     const difference = pp && response ? diffPp(response) : ""
-    const details = siblings(compact ? (response?.children ?? []) : row.children, projected)
-    if (compact && pp) {
-      details.push(
-        ...siblings(
-          row.children.filter((child) => child !== entry && child !== response),
-          projected,
-        ),
-      )
+    const details = siblings(row.children, projected)
+    const params: TraceParamsMap["update.direction"] = { direction: dir }
+    if (difference) params.changed = difference
+    if (row.event.kind === "nc.drop" || row.event.kind === "pp.drop") params.outside = true
+    const node = make("update.direction", params, {
+      kind: "update.direction",
+      block: endpoint.block,
+      label: endpoint.label,
+      labelEn: endpoint.labelEn,
+      indexedLabel: endpoint.indexedLabel,
+      effective: row.effective,
+      eventIds: rowIds(row),
+      children: details,
+      direction: dir,
+    })
+    if (entry) {
+      node.eventIds.push(...rowIds(entry))
+      for (const child of entry.children) node.eventIds.push(...rowIds(child))
     }
-    const node = base(row, details)
-    node.kind = "update.direction"
-    node.direction = dir
-    node.block = endpoint.block
-    node.label = endpoint.label
-    node.indexedLabel = endpoint.indexedLabel
-    node.text = DIRECTION[dir]
-    if (!compact && (row.event.kind === "nc.drop" || row.event.kind === "pp.drop")) {
-      node.text = `${DIRECTION[dir]}（目标在仿真域外）`
-    }
-    if (compact && difference) node.changed = difference
-    if (compact) {
-      const folded = entry ? [entry, ...entry.children] : row.children
-      for (const child of folded) node.eventIds.push(...rowIds(child))
-    }
-    delete node.closing
+    if (details.some((child) => child.failure || child.containsFailure)) node.containsFailure = true
     return node
   }
 
@@ -388,20 +530,20 @@ export function buildTraceView(
       }
       const dirs = PP_ORDER.map((dir, offset) => direction(rows[i + offset]!, dir, true, projected))
       i += PP_ORDER.length - 1
-      if (compact && !dirs.some(visible)) continue
-      const effective = dirs.some((d) => d.effective)
-      const children = collapse(dirs)
-      if (!children.length) continue
-      const group: TraceViewNode = {
-        kind: "pp.group",
-        text: `发出 PP 更新：更新核 ${formatTracePosition(core, options)}`,
-        block: null,
-        label: null,
-        effective,
-        eventIds: dirs.flatMap((d) => d.eventIds),
-        children,
-        closing: { text: "PP 更新完成" },
-      }
+      const children = fold(dirs)
+      const group = make(
+        "pp.group",
+        { pos: core },
+        {
+          kind: "pp.group",
+          block: null,
+          label: null,
+          effective: dirs.some((d) => d.effective),
+          eventIds: dirs.flatMap((d) => d.eventIds),
+          children,
+          closing: true,
+        },
+      )
       if (dirs.some((d) => d.failure || d.containsFailure)) group.containsFailure = true
       nodes.push(group)
     }
@@ -421,7 +563,7 @@ export function buildTraceView(
       }
       const children = siblings(row.children, projected)
       const node = base(row, children)
-      const end = row.closing?.event
+      if (e.kind === "ticker.execute.begin" && !hasWrite.has(row)) node.prunable = true
       if (e.kind === "nc.call" && e.updateCore) {
         const entry = row.children.find(
           (child) =>
@@ -437,105 +579,56 @@ export function buildTraceView(
               ? [direction(child, event.directionFromCore, false, projected)]
               : []
           })
-          const updates = collapse(dirs)
-          if (compact) {
-            node.label = null
-            node.block = null
-            delete node.indexedLabel
-            node.children = updates
-            node.eventIds.push(...rowIds(entry))
-            node.closing = { text: "NC 更新完成" }
-          } else {
-            const registration = base(entry, [])
-            node.children = [registration, ...updates]
-            if (updates.length) node.indentChildren = [{ ...registration, children: updates }]
-          }
+          const updates = fold(dirs)
+          const registration = base(entry, [])
+          node.children = [registration, ...updates]
+          node.eventIds.push(...rowIds(entry))
+          if (updates.length) node.indent = true
           if (dirs.some((d) => d.failure || d.containsFailure)) node.containsFailure = true
         }
       }
-      if (compact) {
-        if (
-          e.kind === "tileTick.duplicate" ||
-          e.kind === "blockEvent.duplicate" ||
-          e.kind === "tileTick.skip" ||
-          e.kind === "blockEvent.skip"
-        ) {
-          node.failure = true
-        }
-        if (end?.kind === "blockEvent.execute.end" && !end.handled) {
-          node.failure = true
-          node.reason = end.reason
-          node.closing = { text: `执行失败：${FAILURE_TEXT[end.reason]}` }
-        }
-        switch (e.kind) {
-          case "tileTick.query":
-          case "tileTick.dequeue":
-          case "tileTick.reject":
-          case "tileTick.limit":
-          case "blockEvent.dequeue":
-          case "blockEvent.reject":
-          case "ticker.skip":
-          case "ticker.remove":
-          case "dispense":
-          case "nc.drop":
-          case "pp.drop":
-            projected.set(row, children)
-            continue
-          case "ticker.execute.begin":
-            if (!hasWrite.has(row)) {
-              projected.set(row, children)
-              continue
-            }
-            break
-          case "nc.respond.begin":
-          case "pp.respond.begin":
-          case "nc.dispatch":
-          case "update.enqueue":
-            projected.set(row, children)
-            continue
-          case "pp.call": {
-            const registration = row.children.find((child) => child.event.kind === "update.enqueue")
-            const response = (registration ?? row).children.find(
-              (child) => child.event.kind === "pp.respond.begin",
-            )
-            const diff = response && diffPp(response)
-            if (response) {
-              if (registration) node.eventIds.push(...rowIds(registration))
-              node.eventIds.push(...rowIds(response))
-            }
-            if (diff) {
-              node.text += ` → 改为 ${diff}`
-            }
-            break
-          }
-        }
-        if (!keep(node)) {
-          projected.set(row, [])
-          continue
-        }
-      } else if (options.effectiveOnly && !node.effective) {
-        projected.set(row, [])
-        continue
-      }
       projected.set(row, [node])
     }
-    let roots = siblings(frame.roots, projected)
+    const roots = siblings(frame.roots, projected)
     const action = frame.roots.find((row) => row.event.kind === "action.begin")
     const e = action?.event
     let header: TraceViewFrame["action"]
-    if (compact && action && e?.kind === "action.begin") {
+    if (action && e?.kind === "action.begin") {
       header = {
         id: e.actionId,
         block: action.block,
         label: action.label,
+        labelEn: action.labelEn,
         indexedLabel: action.indexedLabel,
         eventIds: rowIds(action),
       }
-      roots = roots.flatMap((node) => (node.kind === "action.begin" ? node.children : [node]))
     }
     if (roots.length) {
       view.push({ tick: frame.tick + baseTick, player: Boolean(action), action: header, roots })
     }
   }
   return view
+}
+
+/** Flattens the causal rows into playback steps, counting block writes cumulatively. */
+export function buildSteps(frames: readonly TraceFrame[]): Step[] {
+  const steps: Step[] = []
+  let writes = 0
+  for (const frame of frames) {
+    for (const row of frame.rows) {
+      const event = row.event
+      if (event.kind === "world.write") writes++
+      steps.push({
+        tick: event.tick,
+        seq: event.seq,
+        kind: event.kind,
+        block: row.block?.type ?? null,
+        effective: row.effective,
+        pos: "targetPos" in event ? event.targetPos : event.pos,
+        parent: "parent" in event ? event.parent : null,
+        writes,
+      })
+    }
+  }
+  return steps
 }

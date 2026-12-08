@@ -123,7 +123,7 @@ export function parseStrictJson(text: string): unknown {
   return result
 }
 
-function fields(v: unknown, pointer: string, required: string[], optional: string[] = []) {
+export function fields(v: unknown, pointer: string, required: string[], optional: string[] = []) {
   if (!isRecord(v)) return schema(pointer, "expected object")
   for (const key of Object.keys(v)) {
     if (!required.includes(key) && !optional.includes(key)) {
@@ -142,7 +142,7 @@ function intIn(v: unknown, pointer: string, min: number, max: number): number {
 
 const i32 = (v: unknown, pointer: string) => intIn(v, pointer, -(2 ** 31), 2 ** 31 - 1)
 
-function triple(v: unknown, pointer: string): Pos {
+export function triple(v: unknown, pointer: string): Pos {
   if (!Array.isArray(v) || v.length !== 3) return schema(pointer, "expected [x, y, z]")
   return [i32(v[0], `${pointer}/0`), i32(v[1], `${pointer}/1`), i32(v[2], `${pointer}/2`)]
 }

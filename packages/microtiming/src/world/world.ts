@@ -1160,13 +1160,30 @@ export class World implements RuleWorld {
   }
 
   private commit(): Frame {
+    const events = this.rec.take()
     const delta: Change[] = []
     for (const [cell, before] of this.touched) {
       const now = this.displayAt(cell)
       if (JSON.stringify(now) !== before) delta.push({ pos: this.posOf(cell), ...now })
     }
     delta.sort((a, b) => comparePos(a.pos, b.pos))
-    const frame: Frame = { core: { delta, effects: this.effects }, events: this.rec.take() }
+    // The display log of the frame: writes in trace order, with moving pistons resolved to their
+    // landed state so a reader can replay cells one write at a time.
+    const renderByPos = new Map<string, PistonRender>()
+    for (const change of delta) {
+      if (change.renderData) renderByPos.set(change.pos.join(), change.renderData)
+    }
+    const writes: Change[] = []
+    for (const event of events) {
+      if (event.kind !== "world.write" || !event.targetPos) continue
+      const render = renderByPos.get(event.targetPos.join())
+      const moving = event.after.state?.startsWith("minecraft:moving_piston[")
+      writes.push({
+        pos: event.targetPos,
+        ...(moving && render ? { state: render.pushedState } : event.after),
+      })
+    }
+    const frame: Frame = { core: { delta, writes, effects: this.effects }, events }
     this.touched.clear()
     this.effects = []
     this.work = 0

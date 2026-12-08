@@ -133,7 +133,7 @@ describe("a fixed cut that carries the pending release", () => {
     expect(branches).toHaveLength(2)
     expect(auto.targetNodeId).toBe(manifest.defaultRootNodeId)
     const { core, events } = trackOf(pub, auto)
-    expect(core.entryFrame).toEqual({ delta: [], effects: [] })
+    expect(core.entryFrame).toEqual({ delta: [], writes: [], effects: [] })
     expect(events.entryFrame).toEqual([])
     expect(core.frames[18]!.delta).toEqual([{ pos: B, state: BUTTON }])
     const dequeue = events.frames[18]![0]!

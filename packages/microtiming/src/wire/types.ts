@@ -23,12 +23,31 @@ export type ItemStack = { readonly id: string; readonly count: number; readonly 
 export type Cell = { state: State; renderData?: PistonRender }
 export type Change = Cell & { pos: Pos }
 export type SnapshotRef = { kind: "snapshot"; object: Ref } | { kind: "litematic" }
-export type Track = { durationGt: number; core: Ref; events: Ref }
+export type Track = {
+  durationGt: number
+  core: Ref
+  events: Ref
+  steps: Ref
+  view: Ref
+}
+export type LocalizedInline = { readonly en: string; readonly zh: string }
+export type CameraCue = { yaw: number; pitch: number; ticks: number }
+export type IntroAddition = { camera: CameraCue } | { text: LocalizedInline }
+export type PresentationAddition = { writes: number } & (
+  | { camera: CameraCue }
+  | { text: LocalizedInline; ticks: number }
+  | { outline: { pos: Pos; color?: string } }
+)
+export type BranchAdditions = {
+  intro: IntroAddition[]
+  presentation: PresentationAddition[]
+}
 export type Branch = {
   sourceNodeId: Sha
   targetNodeId: Sha
   end: "quiet" | "fixed"
   maxLaps?: number
+  additions?: BranchAdditions
 } & ({ track: Track } | { doorTracks: { lower: Track; upper: Track } })
 export type Action = { at: Pos } & (
   | { type: Exclude<ActionType, "door"> }
@@ -53,9 +72,21 @@ export type EventId = [tick: number, seq: number]
 export type CheckpointOrigin = { origin: "checkpoint" }
 export type LocalOrigin = EventId | CheckpointOrigin
 export type Effect = { type: "noteParticle"; pos: Pos; note: number; sourceEventId: EventId }
-export type CoreFrame = { delta: Change[]; effects: Effect[] }
+export type CoreFrame = { delta: Change[]; writes: Change[]; effects: Effect[] }
 export type Core = { entryFrame: CoreFrame; frames: CoreFrame[] }
 export type Events = { entryFrame: TraceEvent[]; frames: TraceEvent[][] }
+/** One causally ordered event, with the cumulative number of block writes before its end. */
+export type Step = {
+  tick: number
+  seq: number
+  kind: TraceEventKind | "noteParticle"
+  /** Registry id of the event's block, or null when no block is attached. */
+  block: string | null
+  effective: boolean
+  pos: Pos | null
+  parent: EventId | null
+  writes: number
+}
 
 export type Phase =
   | "between_ticks"

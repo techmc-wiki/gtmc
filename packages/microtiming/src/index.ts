@@ -16,4 +16,12 @@ export function compile(input: CompileInput): Publication {
 
 export { OBJECT_EXTENSION, objectPath, type Publication } from "./artifacts/publish"
 export { SimError, type ErrorCode } from "./errors"
+export {
+  type Anchor,
+  type IntroCue,
+  parsePresentation,
+  type PresentationCue,
+  type PresentationFile,
+  resolveAnchor,
+} from "./import/presentation"
 export type { ObjectKind, PublishedObject } from "./artifacts/publish"

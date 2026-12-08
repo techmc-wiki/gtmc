@@ -4,6 +4,9 @@ import type { Blueprint } from "../import/litematic"
 import type { Sidecar } from "../import/sidecar"
 import {
   type Branch,
+  buildSteps,
+  buildTrace,
+  buildTraceView,
   canonicalBytes,
   canonicalJson,
   type Change,
@@ -14,13 +17,22 @@ import {
   type Ref,
   type Sha,
   type SnapshotRef,
+  type Step,
   type Track,
+  type TraceViewFrame,
 } from "../wire"
 import { indexTraceBlocks } from "./block-index"
 
 export const GRAPH_BYTE_LIMIT = 32 * 1024 * 1024
 
-export type ObjectKind = "manifest" | "blueprint" | "snapshot" | "core" | "events"
+export type ObjectKind =
+  | "manifest"
+  | "blueprint"
+  | "snapshot"
+  | "core"
+  | "events"
+  | "steps"
+  | "view"
 
 export interface PublishedObject {
   kind: ObjectKind
@@ -36,6 +48,8 @@ export interface Publication {
   /** Track payloads by object hash, so consumers never re-read bytes. */
   cores: Map<Sha, Core>
   events: Map<Sha, Events>
+  steps: Map<Sha, Step[]>
+  views: Map<Sha, TraceViewFrame[]>
   /** Display cells of each node, by node ID. */
   cells: Map<Sha, Change[]>
 }
@@ -46,6 +60,8 @@ export const OBJECT_EXTENSION: Record<ObjectKind, string> = {
   snapshot: "json",
   core: "json",
   events: "json",
+  steps: "json",
+  view: "json",
 }
 
 /** `<sha256>/<kind>.<ext>`, relative to the publication root. */
@@ -63,7 +79,11 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   const objects = new Map<Sha, PublishedObject>()
   const cores = new Map<Sha, Core>()
   const events = new Map<Sha, Events>()
+  const steps = new Map<Sha, Step[]>()
+  const views = new Map<Sha, TraceViewFrame[]>()
   const cells = new Map<Sha, Change[]>()
+  const { sidecar } = meta
+  const blockIndexes = indexTraceBlocks(graph, meta.blueprint, sidecar.placementOffset)
   let total = 0
   const put = (kind: ObjectKind, bytes: Uint8Array): Ref => {
     const sha = sha256(bytes)
@@ -103,7 +123,23 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
     const log = put("events", canonicalBytes(t.events))
     cores.set(core.sha256, t.core)
     events.set(log.sha256, t.events)
-    return { durationGt: t.durationGt, core, events: log }
+    const frames = buildTrace(t.core, t.events, {
+      placementOffset: sidecar.placementOffset,
+      blockIndexes,
+    })
+    const runSteps = buildSteps(frames)
+    const value = buildTraceView(frames)
+    const stepRef = put("steps", canonicalBytes(runSteps))
+    const viewRef = put("view", canonicalBytes(value))
+    steps.set(stepRef.sha256, runSteps)
+    views.set(viewRef.sha256, value)
+    return {
+      durationGt: t.durationGt,
+      core,
+      events: log,
+      steps: stepRef,
+      view: viewRef,
+    }
   }
   const branches: Record<Sha, Branch> = {}
   for (const edge of graph.edges) {
@@ -118,7 +154,6 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
         : { doorTracks: { lower: track(t.lower), upper: track(t.upper) } }),
     }
   }
-  const { sidecar } = meta
   const actions: InteractionManifest["actions"] = {}
   for (const [id, { type, at, half }] of sidecar.actions) {
     actions[id] = type === "door" ? { type, at, half } : { type, at }
@@ -126,7 +161,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   const manifest: InteractionManifest = {
     blueprint: { ...blueprint, format: "litematic" },
     placementOffset: sidecar.placementOffset,
-    blockIndexes: indexTraceBlocks(graph, meta.blueprint, sidecar.placementOffset),
+    blockIndexes,
     bounds: sidecar.bounds,
     defaultRootNodeId: graph.defaultRootId,
     actions,
@@ -134,5 +169,5 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
     branches,
   }
   const manifestRef = put("manifest", canonicalBytes(manifest))
-  return { manifest, manifestRef, objects, cores, events, cells }
+  return { manifest, manifestRef, objects, cores, events, steps, views, cells }
 }

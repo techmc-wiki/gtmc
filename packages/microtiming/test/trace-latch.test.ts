@@ -53,10 +53,11 @@ it("matches the RS latch set log in order and nesting, including effective detai
   const { core, events } = trackOf(fixture, branchFor(fixture, manifest.defaultRootNodeId, "set"))
   const options = { placementOffset: manifest.placementOffset, style: "indent" } as const
   const frames = buildTrace(core, events, options)
-  const text = formatTraceText(
-    buildTraceView(frames, { ...options, mode: "full", effectiveOnly: true }),
-    options,
-  )
+  const text = formatTraceText(buildTraceView(frames), {
+    ...options,
+    mode: "full",
+    effectiveOnly: true,
+  })
   // Keep every line: the golden expands the reference's collapsed action and NC/PP scopes.
   // A no-op comparator callback, an empty dropper callback and a duplicate request appear only in the unfiltered log.
   expect(text).toMatchInlineSnapshot(`
@@ -156,7 +157,7 @@ it("matches the RS latch set log in order and nesting, including effective detai
     "
   `)
 
-  const full = formatTraceText(buildTraceView(frames, { ...options, mode: "full" }), options)
+  const full = formatTraceText(buildTraceView(frames), { ...options, mode: "full" })
   expect(
     full.match(/\[Dropper \(0,6,0\)\] 发出 NC 更新：目标 \(0,6,2\)，来自 Dropper[^\n]*/g),
   ).toEqual([
@@ -173,8 +174,9 @@ it("matches the RS latch set log in order and nesting, including effective detai
 it("renders the compact RS latch set trace with runs and failures", () => {
   const { manifest } = fixture
   const { core, events } = trackOf(fixture, branchFor(fixture, manifest.defaultRootNodeId, "set"))
-  const view = buildTraceView(buildTrace(core, events, manifest), manifest)
-  expect(formatTraceText(view)).toMatchInlineSnapshot(`
+  const view = buildTraceView(buildTrace(core, events, manifest))
+  const shown = formatTraceText(view, { placementOffset: manifest.placementOffset })
+  expect(shown).toMatchInlineSnapshot(`
     "[游戏刻 0] 玩家操作：set @ NoteBlock (0,2,1)
     [NoteBlock (0,2,1)] 状态改变：note=4
     发出 PP 更新：更新核 (0,2,1)：
@@ -246,15 +248,21 @@ it("renders the compact RS latch set trace with runs and failures", () => {
     └── 状态改变：powered=true
     "
   `)
-  const nc = view.find((frame) => frame.tick === 6)?.roots[0]?.children.at(-1)
-  expect(nc?.children[1]).toMatchObject({
+  const frame = view.find((candidate) => candidate.tick === 6)
+  const north = frame?.roots
+    .filter((root) => root.key === "tileTick.execute.begin")
+    .flatMap((root) => root.children)
+    .filter((child) => child.key === "nc.call")
+    .flatMap((child) => child.children)
+    .find((child) => child.key === "update.direction" && child.params.direction === "north")
+  expect(north).toMatchObject({
     kind: "update.direction",
     block: { type: "minecraft:dropper", index: 2 },
     eventIds: expect.arrayContaining([[6, expect.any(Number)]]),
   })
 })
 
-it("publishes per-type indexes in first-appearance order and uses them only for indexed text", () => {
+it("publishes per-type indexes in first-appearance order and uses them only for indexed labels", () => {
   const { manifest } = fixture
   expect(manifest.blockIndexes["minecraft:note_block"]).toEqual([
     [0, 0, 1],
@@ -269,9 +277,9 @@ it("publishes per-type indexes in first-appearance order and uses them only for 
   expect(manifest.blockIndexes["minecraft:comparator"]).toEqual([[0, 6, 2]])
   const { core, events } = trackOf(fixture, branchFor(fixture, manifest.defaultRootNodeId, "set"))
   const frames = buildTrace(core, events, manifest)
-  const view = buildTraceView(frames, { ...manifest, mode: "full", effectiveOnly: true })
-  expect(formatTraceText(view, { indexedLabels: true })).toContain(
-    "[NoteBlock#2] 玩家操作开始：set：\n├── 状态改变：note=4 @玩家操作\n",
-  )
+  const view = buildTraceView(frames)
+  expect(
+    formatTraceText(view, { indexedLabels: true, mode: "full", effectiveOnly: true }),
+  ).toContain("[NoteBlock#2] 玩家操作开始：set：\n├── 状态改变：note=4 @玩家操作\n")
   expect(formatTraceText(view, { style: "indent" })).toContain("[Observer (0,3,1)] 添加计划刻事件")
 })

@@ -47,10 +47,12 @@ function runCompile() {
       "trace-indexed-labels": { type: "boolean" },
       "trace-style": { type: "string" },
       "trace-mode": { type: "string" },
+      lang: { type: "string" },
     },
   })
   const style = values["trace-style"]
   const mode = values["trace-mode"]
+  const lang = values.lang
   if (
     !values.blueprint ||
     !values.interaction ||
@@ -58,18 +60,21 @@ function runCompile() {
     ((values["trace-effective-only"] ||
       values["trace-indexed-labels"] ||
       style !== undefined ||
-      mode !== undefined) &&
+      mode !== undefined ||
+      lang !== undefined) &&
       !values.trace) ||
     (style !== undefined && style !== "tree" && style !== "indent") ||
-    (mode !== undefined && mode !== "compact" && mode !== "full")
+    (mode !== undefined && mode !== "compact" && mode !== "full") ||
+    (lang !== undefined && lang !== "zh" && lang !== "en")
   ) {
     console.error(
-      "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--trace <dir> [--trace-style tree|indent] [--trace-mode compact|full] [--trace-effective-only] [--trace-indexed-labels]]",
+      "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--trace <dir> [--trace-style tree|indent] [--trace-mode compact|full] [--lang zh|en] [--trace-effective-only] [--trace-indexed-labels]]",
     )
     process.exit(2)
   }
-  const traceStyle = style
-  const traceMode = mode
+  const traceStyle = style === "indent" ? "indent" : "tree"
+  const traceMode = mode === "compact" || mode === "full" ? mode : undefined
+  const traceLang = lang === "en" ? "en" : "zh"
 
   const publication = compile({
     blueprint: readFileSync(values.blueprint),
@@ -81,6 +86,11 @@ function runCompile() {
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, object.bytes)
   }
+  // Stable entry point for loaders that only know the output directory.
+  writeFileSync(
+    path.join(values.out, "manifest.json"),
+    publication.objects.get(publication.manifestRef.sha256)!.bytes,
+  )
   if (values.trace) {
     const dir = values.trace
     const { manifest } = publication
@@ -94,24 +104,24 @@ function runCompile() {
     function writeTrace(name: string, track: Track) {
       const core = publication.cores.get(track.core.sha256)!
       const events = publication.events.get(track.events.sha256)!
-      const coordinates = { placementOffset: manifest.placementOffset }
       const indexedLabels = values["trace-indexed-labels"]
+      const blockIndexes = indexedLabels ? manifest.blockIndexes : undefined
       const frames = buildTrace(core, events, {
-        ...coordinates,
-        blockIndexes: indexedLabels ? manifest.blockIndexes : undefined,
+        placementOffset: manifest.placementOffset,
+        blockIndexes,
       })
-      writeFileSync(
-        path.join(dir, `${name}.txt`),
-        formatTraceText(
-          buildTraceView(frames, {
-            ...coordinates,
-            mode: traceMode,
-            effectiveOnly: values["trace-effective-only"],
-          }),
-          { style: traceStyle, indexedLabels },
-        ),
-      )
+      const view = buildTraceView(frames)
+      const text = formatTraceText(view, {
+        placementOffset: manifest.placementOffset,
+        style: traceStyle,
+        lang: traceLang,
+        mode: traceMode,
+        effectiveOnly: values["trace-effective-only"],
+        indexedLabels,
+      })
+      writeFileSync(path.join(dir, `${name}.txt`), text)
       writeFileSync(path.join(dir, `${name}.jsonl`), formatTraceJsonl(frames))
+      writeFileSync(path.join(dir, `${name}.view.json`), `${JSON.stringify(view, null, 2)}\n`)
     }
     for (const [id, branch] of Object.entries(manifest.branches)) {
       const name = `${actions.get(id) ?? "auto"}-${id}`

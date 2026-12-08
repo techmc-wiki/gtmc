@@ -20,7 +20,10 @@ function fullText(
   frames: readonly TraceFrame[],
   options: TraceTextOptions & TraceViewOptions = {},
 ) {
-  return formatTraceText(buildTraceView(frames, { ...options, mode: "full" }), options)
+  return formatTraceText(buildTraceView(frames, { baseTick: options.baseTick }), {
+    ...options,
+    mode: "full",
+  })
 }
 
 const pos: Pos = [2, 3, 4]
@@ -67,8 +70,8 @@ function log(tick = 0) {
 
 function trace(entryFrame: TraceEvent[], ...frames: TraceEvent[][]) {
   const core: Core = {
-    entryFrame: { delta: [], effects: [] },
-    frames: frames.map(() => ({ delta: [], effects: [] })),
+    entryFrame: { delta: [], writes: [], effects: [] },
+    frames: frames.map(() => ({ delta: [], writes: [], effects: [] })),
   }
   return buildTrace(core, { entryFrame, frames })
 }
@@ -257,9 +260,13 @@ describe("interaction trace", () => {
     tick.add({ kind: "blockEvent.execute.begin", key, state: key.block }, links)
     tick.add({ kind: "blockEvent.execute.end", key, handled: true }, links)
     const core: Core = {
-      entryFrame: { delta: [], effects: [] },
+      entryFrame: { delta: [], writes: [], effects: [] },
       frames: [
-        { delta: [], effects: [{ type: "noteParticle", pos, note: 4, sourceEventId: [1, 1] }] },
+        {
+          delta: [],
+          writes: [],
+          effects: [{ type: "noteParticle", pos, note: 4, sourceEventId: [1, 1] }],
+        },
       ],
     }
     const frames = buildTrace(core, { entryFrame: [], frames: [tick.rows] })
@@ -295,10 +302,8 @@ describe("interaction trace", () => {
     )
     const rejected = log(3)
     rejected.add({ kind: "blockEvent.reject", key, reason: "outside_simulation" })
-    const view = buildTraceView(trace([], tick.rows, failure.rows, rejected.rows), {
-      effectiveOnly: true,
-    })
-    expect(formatTraceText(view)).toBe(
+    const view = buildTraceView(trace([], tick.rows, failure.rows, rejected.rows))
+    expect(formatTraceText(view, { effectiveOnly: true })).toBe(
       "[游戏刻 1]\n" +
         "[Comparator (2,3,4)] 执行计划刻事件失败：方块类型不符 [无效]\n" +
         "[Piston (2,3,4)] 添加方块事件（类型 0，数据 5）\n" +
@@ -381,7 +386,7 @@ describe("interaction trace", () => {
     add({ kind: "pp.call", ...fields })
     add({ kind: "pp.respond.begin", ...fields, state: off }, links)
     add({ kind: "pp.respond.end", ...fields, returned: `${comparator}[powered=true]` }, links)
-    expect(buildTraceView(trace(rows))).toEqual([])
+    expect(formatTraceText(buildTraceView(trace(rows)))).toBe("")
   })
 
   it("draws causal branches, prunes ineffective nodes, and closes pairs below their children", () => {

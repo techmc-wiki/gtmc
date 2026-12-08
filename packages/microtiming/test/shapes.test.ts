@@ -106,9 +106,9 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
     { entryFrame: entryFrame.core, frames: preceding.map((f) => f.core) },
     { entryFrame: entryFrame.events, frames: preceding.map((f) => f.events) },
   )
-  const full = buildTraceView(trace.slice(3), { mode: "full" })
+  const view = buildTraceView(trace.slice(3))
   for (const style of ["indent", "tree"] as const) {
-    const rows = formatTraceText(full, { style }).split("\n")
+    const rows = formatTraceText(view, { style, mode: "full" }).split("\n")
     const result = rows.findIndex((line) => line.includes(`返回 ${corner}`))
     const replacement = rows.findIndex((line) => line.includes("状态改变：shape=outer_left"))
     const group = rows.findIndex((line) => line.includes("发出 PP 更新：更新核 (7,65,6)"))
@@ -124,10 +124,11 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
     ).toEqual(["* 西 →", "* 东 →", "* 北 →", "* 南 →", "* 下 →", "* 上 →"])
     expect(rows[group + 1]).toMatch(/\* 西 → \w+ \(6,65,6\)/)
   }
-  const filtered = formatTraceText(
-    buildTraceView(trace.slice(3), { mode: "full", effectiveOnly: true }),
-    { style: "indent" },
-  )
+  const filtered = formatTraceText(view, {
+    style: "indent",
+    mode: "full",
+    effectiveOnly: true,
+  })
   expect(filtered).toContain("发出 PP 更新：更新核 (7,65,6)")
   expect(filtered).toContain("* 南 → Observer (7,65,7)")
   expect(filtered).not.toMatch(/\* 西 → \w+ \(6,65,6\)/)

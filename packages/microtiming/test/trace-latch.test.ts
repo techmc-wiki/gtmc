@@ -262,7 +262,6 @@ it("renders the compact RS latch set trace with runs and failures", () => {
     .flatMap((child) => child.children)
     .find((child) => child.key === "update.direction" && child.params.direction === "north")
   expect(north).toMatchObject({
-    kind: "update.direction",
     block: { type: "minecraft:dropper", index: 2 },
     eventIds: expect.arrayContaining([[6, expect.any(Number)]]),
   })

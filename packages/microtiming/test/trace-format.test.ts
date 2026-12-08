@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test"
 
 import { formatTraceText, type NodeBase, type TraceViewFrame } from "../src/wire"
 
-const node: Omit<NodeBase, "kind"> = {
+const node: NodeBase = {
   block: null,
   label: null,
   effective: true,
@@ -19,14 +19,12 @@ it("omits ineffective direction runs in compact effective-only traces", () => {
         {
           ...node,
           key: "pp.group",
-          kind: "pp.group",
           params: { pos: [0, 1, 0] },
           closing: true,
           children: [
             {
               ...node,
               key: "update.run",
-              kind: "update.run",
               params: { directions: ["west", "east"] },
               effective: false,
               summary: true,
@@ -38,7 +36,6 @@ it("omits ineffective direction runs in compact effective-only traces", () => {
             {
               ...node,
               key: "update.direction",
-              kind: "update.direction",
               params: { direction: "up", changed: "powered=true" },
               label: "Observer (0,2,0)",
               eventIds: [[0, 3]],
@@ -62,7 +59,6 @@ it("renders a full English tree including door half, indexed and unknown labels,
         {
           ...node,
           key: "action.begin",
-          kind: "action.begin",
           params: { actionId: "open", half: "upper" },
           label: "OakDoor (0,1,0)",
           indexedLabel: "OakDoor#1",
@@ -71,7 +67,6 @@ it("renders a full English tree including door half, indexed and unknown labels,
             {
               ...node,
               key: "nc.call",
-              kind: "nc.call",
               params: { pos: [10, 61, -40], source: "minecraft:oak_door", origin: "checkpoint" },
               block: { pos: [10, 61, -40], type: null },
               effective: false,
@@ -81,7 +76,6 @@ it("renders a full English tree including door half, indexed and unknown labels,
             {
               ...node,
               key: "blockEvent.execute.begin",
-              kind: "blockEvent.execute.begin",
               params: {
                 eventType: 0,
                 data: 5,

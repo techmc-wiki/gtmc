@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import { renderNode, translate, type NodeBase, type RenderContext } from "../src/wire"
 
-const node: Omit<NodeBase, "kind"> = {
+const node: NodeBase = {
   block: null,
   label: null,
   effective: true,
@@ -18,7 +18,6 @@ describe("renderNode", () => {
         {
           ...node,
           key: "pp.call",
-          kind: "pp.call",
           params: {
             mode: "direct",
             neighborPos: [20, 60, -40],
@@ -37,7 +36,6 @@ describe("renderNode", () => {
         {
           ...node,
           key: "ticker.register",
-          kind: "ticker.register",
           params: { list: "pending", replaced: true },
         },
         compact,
@@ -51,7 +49,6 @@ describe("renderNode", () => {
         {
           ...node,
           key: "world.write",
-          kind: "world.write",
           params: {
             before: "minecraft:stone",
             after: "minecraft:stone",
@@ -71,7 +68,6 @@ it("renders the article log panel text in simulation coordinates without indexed
       {
         ...node,
         key: "update.direction",
-        kind: "update.direction",
         block: { pos: [20, 60, -40], type: null },
         indexedLabel: "Observer#1",
         params: { direction: "up", outside: true, changed: "powered=true" },

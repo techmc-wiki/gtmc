@@ -53,7 +53,6 @@ export type TraceParamsMap = {
     pos?: Pos
     source: string
     core?: true
-    from?: EventOrigin
   }
   "nc.dispatch": Origin & { directionFromCore?: Dir }
   "nc.respond.begin": Origin
@@ -63,7 +62,6 @@ export type TraceParamsMap = {
     neighborPos: Pos
     neighborState: State
     changed?: string
-    from?: EventOrigin
   }
   "pp.respond.begin": Origin & { callbackDirection: Dir; returned?: State }
   "pp.drop": Origin & { reason: Reject }
@@ -94,24 +92,18 @@ export type TraceParamsMap = {
 export type TraceViewKey = keyof TraceParamsMap
 
 export type NodeBase = {
-  kind: TraceRow["event"]["kind"] | "pp.group" | "update.direction" | "update.run"
   block: TraceBlock | null
   label: string | null
-  /** English form of a localized label; neutral labels leave it unset. */
-  labelEn?: string | null
   indexedLabel?: string
   effective: boolean
   eventIds: EventId[]
   children: TraceViewNode[]
   /** Six-way NC registration owns the directions in the full indent layout. */
   indent?: true
-  direction?: Dir
-  directions?: Dir[]
   /** Rendered only by the compact (summary) layout. */
   summary?: true
   /** Hidden by the compact layout, with its children shown in its place. */
   prunable?: true
-  reason?: BlockEventFailure
   /** Set on rows with a completion, non-prunable rows, and synthetic PP groups. */
   closing?: true
   /** Explicit diagnostics that survive compact pruning, without becoming world changes. */
@@ -130,7 +122,6 @@ export type TraceViewFrame = {
     id: string
     block: TraceBlock | null
     label: string | null
-    labelEn?: string | null
     indexedLabel?: string
     eventIds: EventId[]
   }
@@ -315,7 +306,7 @@ export function buildTraceView(
   const baseTick = options.baseTick ?? 0
 
   function buildNode(row: TraceRow, children: TraceViewNode[]): TraceViewNode | undefined {
-    const { event: e, label, labelEn, indexedLabel, block } = row
+    const { event: e, label, indexedLabel, block } = row
     const key = e.kind
     if (
       key === "action.end" ||
@@ -330,10 +321,8 @@ export function buildTraceView(
 
     const end = row.closing?.event
     const base: NodeBase = {
-      kind: key,
       block,
       label,
-      labelEn,
       indexedLabel,
       effective: row.effective,
       eventIds: rowIds(row),
@@ -343,9 +332,8 @@ export function buildTraceView(
     if (end || !base.prunable) base.closing = true
     if (children.some(hasFailure)) base.containsFailure = true
 
-    const origin: Origin = {}
-    const from = originOf(e, baseTick)
-    if (from !== undefined) origin.origin = from
+    const eventOrigin = originOf(e, baseTick)
+    const origin: Origin = eventOrigin === undefined ? {} : { origin: eventOrigin }
     switch (key) {
       case "action.begin":
         return {
@@ -418,10 +406,7 @@ export function buildTraceView(
         const handled = end?.kind === "blockEvent.execute.end" ? end.handled : undefined
         const reason =
           end?.kind === "blockEvent.execute.end" && !end.handled ? end.reason : undefined
-        if (handled === false) {
-          base.failure = true
-          base.reason = reason
-        }
+        if (handled === false) base.failure = true
         const { eventType, data } = e.key
         return {
           key,
@@ -434,7 +419,6 @@ export function buildTraceView(
           ...origin,
           pos: e.updateCore ?? e.targetPos ?? undefined,
           source: e.sourceBlock,
-          from,
         }
         if (e.updateCore) params.core = true
         return { key, params, ...base } satisfies TraceViewNode
@@ -457,7 +441,7 @@ export function buildTraceView(
         const { mode, neighborPos, neighborState } = e
         return {
           key,
-          params: { ...origin, mode, neighborPos, neighborState, changed, from },
+          params: { ...origin, mode, neighborPos, neighborState, changed },
           ...base,
         } satisfies TraceViewNode
       }
@@ -540,17 +524,14 @@ export function buildTraceView(
         last.eventIds.push(...node.eventIds)
         last.children.push(node)
       } else {
-        const directions = [node.params.direction]
         result.push({
-          kind: "update.run",
           key: "update.run",
-          params: { directions },
+          params: { directions: [node.params.direction] },
           block: null,
           label: null,
           effective: false,
           eventIds: [...node.eventIds],
           children: [node],
-          directions,
           summary: true,
         } satisfies TraceViewNode)
       }
@@ -579,16 +560,13 @@ export function buildTraceView(
     if (row.event.kind === "nc.drop" || row.event.kind === "pp.drop") params.outside = true
     const node: DirectionNode = {
       key: "update.direction",
-      kind: "update.direction",
       params,
       block: endpoint.block,
       label: endpoint.label,
-      labelEn: endpoint.labelEn,
       indexedLabel: endpoint.indexedLabel,
       effective: row.effective,
       eventIds: rowIds(row),
       children: details,
-      direction: dir,
     } satisfies TraceViewNode
     if (entry) {
       node.eventIds.push(...rowIds(entry))
@@ -616,7 +594,6 @@ export function buildTraceView(
       next = i + PP_ORDER.length
       const node: TraceViewNode = {
         key: "pp.group",
-        kind: "pp.group",
         params: { pos: group },
         block: null,
         label: null,
@@ -682,7 +659,6 @@ export function buildTraceView(
         id: e.actionId,
         block: action.block,
         label: action.label,
-        labelEn: action.labelEn,
         indexedLabel: action.indexedLabel,
         eventIds: rowIds(action),
       }

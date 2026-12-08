@@ -310,12 +310,11 @@ function stackText(stack: ItemStack | null, catalog: Catalog, mode: RenderContex
 }
 
 function displayLabel(
-  node: Pick<NodeBase, "block" | "label" | "labelEn" | "indexedLabel">,
+  node: Pick<NodeBase, "block" | "label" | "indexedLabel">,
   ctx: RenderContext,
 ): string {
   if (ctx.indexedLabels && node.indexedLabel !== undefined) return node.indexedLabel
-  const label = ctx.lang === "en" ? (node.labelEn ?? node.label) : node.label
-  if (label !== null) return label
+  if (node.label !== null) return node.label
   const { unknownBlock, scheduledQueue } = (ctx.lang === "zh" ? ZH : EN).fragments
   return node.block ? `${unknownBlock} ${formatTracePosition(node.block.pos, ctx)}` : scheduledQueue
 }

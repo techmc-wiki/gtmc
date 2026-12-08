@@ -26,9 +26,7 @@ export type TraceParticle = Effect & { kind: "noteParticle"; tick: number; seq: 
 export type TraceBlock = { pos: Pos; type: string | null; index?: number }
 export type TraceRow = {
   event: TraceEvent | TraceParticle
-  label: string
-  /** English form of a localized label; neutral labels leave it unset. */
-  labelEn?: string
+  label: string | null
   effective: boolean
   indexedLabel?: string
   block: TraceBlock | null
@@ -201,7 +199,7 @@ export function buildTrace(
       if (e.kind === "update.enqueue" && e.parent?.[0] === tick) queued.set(e.parent[1], e)
     }
 
-    function append(event: TraceRow["event"], owner: TraceRow | undefined, label: string) {
+    function append(event: TraceRow["event"], owner: TraceRow | undefined, label: string | null) {
       const row: TraceRow = {
         event,
         label,
@@ -229,7 +227,6 @@ export function buildTrace(
         const row: TraceRow = {
           event: e,
           label: begin.label,
-          labelEn: begin.labelEn,
           block: begin.block,
           indexedLabel: begin.indexedLabel,
           depth: begin.depth,
@@ -256,21 +253,14 @@ export function buildTrace(
         continue
       }
       const block = blockAt(e)
-      let eventLabel = "计划刻队列"
-      let eventLabelEn: string | undefined = "Scheduled queue"
+      let eventLabel: string | null = null
       let indexedLabel: string | undefined
       let displayBlock: TraceBlock | null = null
       if (block) {
         const [pos, state] = block
         const known = state === undefined ? states.get(pos.join()) : state
         const indexed = indexedLabels?.get(`${pos[0] - x},${pos[1] - y},${pos[2] - z}`)
-        if (known === undefined) {
-          eventLabel = `方块 ${formatTracePosition(pos, coordinates)}`
-          eventLabelEn = `Block ${formatTracePosition(pos, coordinates)}`
-        } else {
-          eventLabel = blockLabel(known, pos, coordinates)
-          eventLabelEn = undefined
-        }
+        if (known !== undefined) eventLabel = blockLabel(known, pos, coordinates)
         const type = known === undefined ? null : registryId(known)
         const match = indexed && (type === null || indexed.type === type) ? indexed : undefined
         displayBlock = { pos, type, index: match?.index }
@@ -297,7 +287,6 @@ export function buildTrace(
           owner =
             e.kind === "nc.respond.begin" ? (directions.get(e.directionFromCore) ?? entry) : entry
           const row = append(e, owner, eventLabel)
-          row.labelEn = eventLabelEn
           row.indexedLabel = indexedLabel
           row.block = displayBlock
           directions.set(e.directionFromCore, row)
@@ -309,7 +298,6 @@ export function buildTrace(
       const inherited = e.kind === "update.enqueue" && e.entryKind === "SixWayEntry" && parent
       const label = inherited ? parent.label : eventLabel
       const row = append(e, owner, label)
-      row.labelEn = inherited ? parent.labelEn : eventLabelEn
       row.indexedLabel = inherited ? parent.indexedLabel : indexedLabel
       row.block = inherited ? parent.block : displayBlock
       if (e.kind.endsWith(".begin")) stack.push(row)

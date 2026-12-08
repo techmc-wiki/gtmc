@@ -2,7 +2,7 @@
 
 import { autocompletion, type CompletionContext, snippetCompletion } from "@codemirror/autocomplete"
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown"
-import { languages } from "@codemirror/language-data"
+import { LanguageDescription, LanguageSupport, StreamLanguage } from "@codemirror/language"
 import { linter } from "@codemirror/lint"
 import { getJavaFenceDiagnostics } from "@gtmc/ssg/markdown/code-provenance"
 import CodeMirror, { EditorView, type ReactCodeMirrorRef } from "@uiw/react-codemirror"
@@ -44,6 +44,69 @@ const editorBasicSetup = {
   foldGutter: false,
   highlightActiveLine: false,
 }
+
+// Fence languages the draft editor highlights. Kept to the set authors
+// actually use so every other CodeMirror grammar stays out of the build.
+const draftFenceLanguages = [
+  LanguageDescription.of({
+    name: "Java",
+    alias: ["java"],
+    extensions: ["java"],
+    load: () => import("@codemirror/lang-java").then((module) => module.java()),
+  }),
+  LanguageDescription.of({
+    name: "JavaScript",
+    alias: ["javascript", "js", "jsx"],
+    extensions: ["js", "mjs", "cjs", "jsx"],
+    load: () =>
+      import("@codemirror/lang-javascript").then((module) => module.javascript({ jsx: true })),
+  }),
+  LanguageDescription.of({
+    name: "JSON",
+    alias: ["json", "jsonc"],
+    extensions: ["json"],
+    load: () => import("@codemirror/lang-json").then((module) => module.json()),
+  }),
+  LanguageDescription.of({
+    name: "Markdown",
+    alias: ["markdown", "md"],
+    extensions: ["md", "markdown"],
+    load: () => Promise.resolve(new LanguageSupport(markdownLanguage)),
+  }),
+  LanguageDescription.of({
+    name: "Perl",
+    alias: ["perl", "pl"],
+    extensions: ["pl", "pm"],
+    load: () =>
+      import("@codemirror/legacy-modes/mode/perl").then((module) =>
+        Promise.resolve(new LanguageSupport(StreamLanguage.define(module.perl))),
+      ),
+  }),
+  LanguageDescription.of({
+    name: "Properties",
+    alias: ["properties", "ini"],
+    extensions: ["properties", "ini"],
+    load: () =>
+      import("@codemirror/legacy-modes/mode/properties").then((module) =>
+        Promise.resolve(new LanguageSupport(StreamLanguage.define(module.properties))),
+      ),
+  }),
+  LanguageDescription.of({
+    name: "Shell",
+    alias: ["shell", "sh", "bash", "zsh"],
+    extensions: ["sh", "bash", "zsh"],
+    load: () =>
+      import("@codemirror/legacy-modes/mode/shell").then((module) =>
+        Promise.resolve(new LanguageSupport(StreamLanguage.define(module.shell))),
+      ),
+  }),
+  LanguageDescription.of({
+    name: "YAML",
+    alias: ["yaml", "yml"],
+    extensions: ["yaml", "yml"],
+    load: () => import("@codemirror/lang-yaml").then((module) => module.yaml()),
+  }),
+]
 
 interface EditorTextareaProps {
   value: string
@@ -199,7 +262,7 @@ export function EditorTextarea({
 
   const editorExtensions = React.useMemo(
     () => [
-      markdown({ base: markdownLanguage, codeLanguages: languages }),
+      markdown({ base: markdownLanguage, codeLanguages: draftFenceLanguages }),
       techTheme,
       ...(enableSyntaxHints
         ? [

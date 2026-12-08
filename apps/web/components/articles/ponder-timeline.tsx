@@ -1,12 +1,6 @@
 "use client"
 
-import {
-  Slider,
-  SliderControl,
-  SliderIndicator,
-  SliderThumb,
-  SliderTrack,
-} from "@ui-sdk/react/slider"
+import { Slider } from "radix-ui"
 import { useCallback, useEffect, useRef } from "react"
 
 export interface PonderTimelineProps {
@@ -50,30 +44,28 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
   )
 
   return (
-    <Slider
-      value={time}
+    <Slider.Root
+      value={[time]}
       min={0}
       max={max}
       step={1}
       onValueChange={handleValueChange}
-      className="relative flex-1">
-      <SliderControl className="flex h-6 flex-1 items-center">
-        <SliderTrack className="bg-tech-line relative h-1 w-full">
-          <SliderIndicator className="bg-tech-signal h-full" />
-          {keyframes.map((keyframe, index) => (
-            <span
-              key={`${index}-${keyframe}`}
-              aria-hidden
-              className="bg-tech-main absolute top-1/2 h-2.5 w-px -translate-y-1/2"
-              style={{ left: `${(keyframe / max) * 100}%` }}
-            />
-          ))}
-          <SliderThumb
-            aria-label={label}
-            className="bg-tech-signal ring-tech-signal size-3 has-[:focus-visible]:ring-2"
+      className="relative flex h-6 flex-1 touch-none items-center select-none">
+      <Slider.Track className="bg-tech-line relative h-1 w-full">
+        <Slider.Range className="bg-tech-signal absolute h-full" />
+        {keyframes.map((keyframe, index) => (
+          <span
+            key={`${index}-${keyframe}`}
+            aria-hidden
+            className="bg-tech-main absolute top-1/2 h-2.5 w-px -translate-y-1/2"
+            style={{ left: `${(keyframe / max) * 100}%` }}
           />
-        </SliderTrack>
-      </SliderControl>
-    </Slider>
+        ))}
+      </Slider.Track>
+      <Slider.Thumb
+        aria-label={label}
+        className="bg-tech-signal ring-tech-signal block size-3 focus-visible:ring-2"
+      />
+    </Slider.Root>
   )
 }

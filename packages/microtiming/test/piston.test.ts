@@ -260,7 +260,10 @@ describe("vanilla piston movement", () => {
       { pos: FRONT, state: STONE },
     ])
     expect(back.targetNodeId).toBe(root)
-    expect(cycle.manifest.nodes[root]!.snapshot).toEqual({ kind: "litematic" })
+    expect(cycle.manifest.nodes[root]!.snapshot).toEqual({
+      kind: "snapshot",
+      object: { sha256: expect.any(String), bytes: expect.any(Number) },
+    })
   })
 })
 

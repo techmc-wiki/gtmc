@@ -41,6 +41,7 @@ function runCompile() {
     options: {
       blueprint: { type: "string" },
       interaction: { type: "string" },
+      presentation: { type: "string" },
       out: { type: "string" },
       trace: { type: "string" },
       "trace-effective-only": { type: "boolean" },
@@ -68,7 +69,7 @@ function runCompile() {
     (lang !== undefined && lang !== "zh" && lang !== "en")
   ) {
     console.error(
-      "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--trace <dir> [--trace-style tree|indent] [--trace-mode compact|full] [--lang zh|en] [--trace-effective-only] [--trace-indexed-labels]]",
+      "usage: cli.ts --blueprint <file> --interaction <file> --out <dir> [--presentation <file>] [--trace <dir> [--trace-style tree|indent] [--trace-mode compact|full] [--lang zh|en] [--trace-effective-only] [--trace-indexed-labels]]",
     )
     process.exit(2)
   }
@@ -79,6 +80,7 @@ function runCompile() {
   const publication = compile({
     blueprint: readFileSync(values.blueprint),
     sidecar: readFileSync(values.interaction),
+    presentation: values.presentation ? readFileSync(values.presentation) : undefined,
   })
   for (const object of publication.objects.values()) {
     const file = path.join(values.out, objectPath(object))

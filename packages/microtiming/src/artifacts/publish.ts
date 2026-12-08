@@ -1,6 +1,7 @@
 import { SimError } from "../errors"
 import { type Graph, sha256, type TrackResult } from "../graph/build"
 import type { Blueprint } from "../import/litematic"
+import { type PresentationCue, type PresentationFile, resolveAnchor } from "../import/presentation"
 import type { Sidecar } from "../import/sidecar"
 import {
   type Branch,
@@ -8,12 +9,12 @@ import {
   buildTrace,
   buildTraceView,
   canonicalBytes,
-  canonicalJson,
   type Change,
   type Core,
   type Events,
   type InteractionManifest,
   type ManifestNode,
+  type PresentationAddition,
   type Ref,
   type Sha,
   type SnapshotRef,
@@ -73,6 +74,14 @@ export interface PublishMeta {
   sidecar: Sidecar
   blueprint: Blueprint
   blueprintBytes: Uint8Array
+  /** Author camera, text and outline cues, already validated by `parsePresentation`. */
+  presentation?: PresentationFile
+}
+
+function additionOf(cue: PresentationCue, writes: number): PresentationAddition {
+  if ("camera" in cue) return { writes, camera: cue.camera }
+  if ("text" in cue) return { writes, text: cue.text, ticks: cue.ticks }
+  return { writes, outline: cue.outline }
 }
 
 export function publish(graph: Graph, meta: PublishMeta): Publication {
@@ -101,14 +110,13 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   }
 
   const blueprint = put("blueprint", meta.blueprintBytes)
-  const coldKey = canonicalJson(graph.coldCells)
   const nodes: Record<Sha, ManifestNode> = {}
   for (const node of graph.nodes.values()) {
     cells.set(node.id, node.cells)
-    const snapshot: SnapshotRef =
-      canonicalJson(node.cells) === coldKey
-        ? { kind: "litematic" }
-        : { kind: "snapshot", object: put("snapshot", canonicalBytes({ cells: node.cells })) }
+    const snapshot: SnapshotRef = {
+      kind: "snapshot",
+      object: put("snapshot", canonicalBytes({ cells: node.cells })),
+    }
     const decl = node.decl
     const out = graph.edges.filter((e) => e.source === node.id)
     nodes[node.id] =
@@ -152,6 +160,64 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
       ...("track" in t
         ? { track: track(t.track) }
         : { doorTracks: { lower: track(t.lower), upper: track(t.upper) } }),
+    }
+  }
+  const { presentation } = meta
+  if (presentation) {
+    for (const cue of presentation.cues) {
+      if (!("outline" in cue)) continue
+      const { pos } = cue.outline
+      const { bounds } = sidecar
+      if (!pos.every((value, axis) => value >= bounds.min[axis]! && value <= bounds.max[axis]!)) {
+        throw new SimError(
+          "E_PRESENTATION_BOUNDS",
+          "presentation outline is outside the schematic bounds",
+          { pos, bounds },
+        )
+      }
+    }
+    const resolved = new Map<Sha, PresentationAddition[]>(
+      Object.keys(branches).map((id) => [id, []]),
+    )
+    for (const cue of presentation.cues) {
+      let attached = false
+      for (const [id, branch] of Object.entries(branches)) {
+        const tracks =
+          "track" in branch ? [branch.track] : [branch.doorTracks.lower, branch.doorTracks.upper]
+        let writes: number | null = null
+        for (const track of tracks) {
+          try {
+            writes = resolveAnchor(cue.at, steps.get(track.steps.sha256)!)
+          } catch (error) {
+            // A cue anchored in one door half simply does not exist in the other.
+            if (
+              error instanceof SimError &&
+              error.code === "E_PRESENTATION_ANCHOR" &&
+              error.details.matches === 0
+            ) {
+              continue
+            }
+            throw error
+          }
+          break
+        }
+        if (writes === null) continue
+        resolved.get(id)!.push(additionOf(cue, writes))
+        attached = true
+      }
+      if (!attached) {
+        throw new SimError("E_PRESENTATION_ANCHOR", "anchor matches no step in any branch", {
+          pointer: "/at",
+          kind: cue.at.kind,
+          block: cue.at.block,
+          pos: cue.at.pos,
+          matches: 0,
+        })
+      }
+    }
+    for (const [id, entries] of resolved) {
+      if (entries.length === 0 && presentation.intro.length === 0) continue
+      branches[id]!.additions = { intro: [...presentation.intro], presentation: entries }
     }
   }
   const actions: InteractionManifest["actions"] = {}

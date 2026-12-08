@@ -22,7 +22,7 @@ export type PistonRender = {
 export type ItemStack = { readonly id: string; readonly count: number; readonly tag: string | null }
 export type Cell = { state: State; renderData?: PistonRender }
 export type Change = Cell & { pos: Pos }
-export type SnapshotRef = { kind: "snapshot"; object: Ref } | { kind: "litematic" }
+export type SnapshotRef = { kind: "snapshot"; object: Ref }
 export type Track = {
   durationGt: number
   core: Ref

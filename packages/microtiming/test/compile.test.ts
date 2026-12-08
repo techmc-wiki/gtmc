@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
 import { compile, type Publication } from "../src/index"
+import { canonicalJson, type Sha } from "../src/wire"
 import { childrenOf, expectCode, trackOf } from "./helpers"
 import { json, litematic } from "./litematic"
 
@@ -40,7 +41,10 @@ describe("button press cycle (USE-01)", () => {
     expect(Object.keys(manifest.nodes)).toEqual([manifest.defaultRootNodeId])
     expect(branch!.sourceNodeId).toBe(manifest.defaultRootNodeId)
     expect(branch!.targetNodeId).toBe(manifest.defaultRootNodeId)
-    expect(manifest.nodes[manifest.defaultRootNodeId]!.snapshot).toEqual({ kind: "litematic" })
+    expect(manifest.nodes[manifest.defaultRootNodeId]!.snapshot).toEqual({
+      kind: "snapshot",
+      object: { sha256: expect.any(String), bytes: expect.any(Number) },
+    })
     expect(durationGt).toBe(20)
   })
 
@@ -146,6 +150,31 @@ describe("a fixed cut that carries the pending release", () => {
     const pressed = manifest.nodes[auto.sourceNodeId]!
     expect(pressed.snapshot.kind).toBe("snapshot")
     expect("next" in pressed).toBe(true)
+  })
+
+  it("publishes every state as a snapshot object, one per distinct state", () => {
+    const groups = new Map<string, Set<Sha>>()
+    for (const [id, node] of Object.entries(manifest.nodes)) {
+      const snapshot = node.snapshot
+      expect(snapshot.kind).toBe("snapshot")
+      if (snapshot.kind !== "snapshot") throw new Error("expected a snapshot")
+      const state = canonicalJson(pub.cells.get(id)!)
+      const group = groups.get(state) ?? new Set<Sha>()
+      group.add(snapshot.object.sha256)
+      groups.set(state, group)
+    }
+    expect(groups.size).toBeGreaterThan(1)
+    for (const group of groups.values()) expect(group.size).toBe(1)
+    const cold = canonicalJson(pub.cells.get(manifest.defaultRootNodeId)!)
+    const coldShas = new Set<Sha>(
+      Object.entries(manifest.nodes)
+        .filter(([id]) => canonicalJson(pub.cells.get(id)!) === cold)
+        .map(([, node]) => {
+          if (node.snapshot.kind !== "snapshot") throw new Error("expected a snapshot")
+          return node.snapshot.object.sha256
+        }),
+    )
+    expect(coldShas.size).toBe(1)
   })
 })
 

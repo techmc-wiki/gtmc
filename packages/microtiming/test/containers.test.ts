@@ -461,8 +461,14 @@ it("rebuilds an identical seeded slot choice and keeps inventory-only node diffe
     },
   ])
   expect(core.frames[3]!.delta).toEqual([])
-  expect(first.manifest.nodes[branch.sourceNodeId]?.snapshot).toEqual({ kind: "litematic" })
-  expect(first.manifest.nodes[branch.targetNodeId]?.snapshot).toEqual({ kind: "litematic" })
+  const source = first.manifest.nodes[branch.sourceNodeId]!.snapshot
+  const target = first.manifest.nodes[branch.targetNodeId]!.snapshot
+  if (source.kind !== "snapshot" || target.kind !== "snapshot") {
+    throw new Error("expected snapshot refs")
+  }
+  expect(source.object).toMatchObject({ sha256: expect.any(String) })
+  // The two nodes differ only by a consumed inventory stack, so both publish the one cold snapshot.
+  expect(source.object.sha256).toBe(target.object.sha256)
 })
 
 it("rejects a declared return to a node that differs only by a consumed stack", () => {

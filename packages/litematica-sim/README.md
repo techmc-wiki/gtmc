@@ -1,0 +1,189 @@
+# @gtmc/litematica-sim
+
+A lightweight Minecraft 1.20.1 redstone simulator for interactive schematic previews. At build time it loads a `.litematic` file and an interaction sidecar, simulates every declared interaction branch into a finite state graph, and publishes content-addressed JSON objects. The browser plays those objects back and does not run the simulator.
+
+The package entry `@gtmc/litematica-sim` (`compile`) is Node-side. `@gtmc/litematica-sim/wire` is browser-safe: it holds the artifact decoders and the trace view used by the CLI text export and the article log panel.
+
+## CLI
+
+```sh
+# from the workspace root
+vpx packages/litematica-sim/src/cli.ts \
+  --blueprint farm.litematic \
+  --interaction farm.interaction.json \
+  --out dist/sim \
+  [--trace traces] [--trace-mode compact|full] [--trace-style tree|indent] \
+  [--trace-effective-only] [--trace-indexed-labels]
+```
+
+| Flag | Default | Effect |
+| --- | --- | --- |
+| `--blueprint <file>` | required | Input `.litematic` (Litematica format 5 or 6, data version 3465). |
+| `--interaction <file>` | required | Interaction sidecar JSON. |
+| `--out <dir>` | required | Output root for publication objects. Existing objects are not rewritten. |
+| `--trace <dir>` | off | Also write a readable trace and a JSONL trace per branch. |
+| `--trace-mode` | `compact` | `compact` folds update plumbing and hides no-op events; `full` shows every queue, updater, and callback step. |
+| `--trace-style` | `tree` | `tree` draws branch glyphs; `indent` uses two-space nesting. |
+| `--trace-effective-only` | off | Drop lines that changed nothing. Compact mode keeps failure diagnostics. |
+| `--trace-indexed-labels` | off | Label blocks as `Observer#2` instead of `Observer (0,5,1)` where an index exists. |
+
+The trace flags require `--trace` and affect only the `.txt` files; JSONL output is the same in every mode.
+
+On success the CLI prints the manifest path relative to `--out` (`<sha256>/manifest.json`) and exits 0. Invalid flags print the usage line and exit 2. A simulation or validation error prints one JSON line `{ code, message, ...details }` to stderr and exits 1.
+
+Trace files are written directly into the trace directory, one pair per branch:
+
+| Branch | Files |
+| --- | --- |
+| Action at a root | `<action-id>-<branch-id>.txt`, `.jsonl` |
+| Door without a declared half | `<action-id>-<branch-id>-lower.*` and `-upper.*` |
+| Automatic (`next`) | `auto-<branch-id>.txt`, `.jsonl` |
+
+`<branch-id>` is the branch ID from the manifest.
+
+## Interaction sidecar
+
+```json
+{
+  "version": 1,
+  "bounds": { "min": [-3, -3, -3], "max": [3, 9, 5] },
+  "defaultRoot": "cold",
+  "actions": {
+    "reset": { "type": "note_block", "at": [0, 0, 1] },
+    "set": { "type": "note_block", "at": [0, 2, 1] }
+  },
+  "nodes": {
+    "cold": { "on": { "set": { "to": "set" }, "reset": { "to": "cold" } } },
+    "set": { "on": { "set": { "to": "set" }, "reset": { "to": "cold" } } }
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `version` | `1`. |
+| `bounds` | Inclusive simulation domain in schematic coordinates. Reads outside it are air; writes outside it are an error. The layer below `min.y` counts as a solid floor, so blocks on the bottom layer have support. |
+| `placementOffset` | Optional `[x, y, z]` added to bounds and action positions. Default `[0, 0, 0]`. |
+| `defaultRoot` | Label of the node that holds the schematic's own state. It must be an `on` node. |
+| `actions` | Action ID → `{ type, at, half? }`. `type` is `button`, `lever`, `note_block`, `door`, or `fence_gate`. `half` (`lower` / `upper`) is for doors only; without it, both halves are simulated and must reach the same state. |
+| `nodes` | Label → exactly one of the forms below. |
+
+- `{ "on": { "<action>": { "to": "<node>", "ticks": "quiet" } } }`: a root that offers interactions. `ticks` is `"quiet"` (default: run until no scheduled tick, block event, or moving piston remains) or a fixed `1…1200`.
+- `{ "next": { "to": "<node>", "ticks": 8, "maxLaps": 4 } }`: an automatic branch with fixed `ticks`. Cycles are formed by pointing back to an earlier node. Playback repeats a cycle at most `maxLaps` times (`1…16`, default 8; one marker per cycle). The build simulates each branch once, so cycles never loop at build time.
+- `{ "stop": true }`: a terminal node.
+
+Labels and action IDs match `^[a-z][a-z0-9-]{0,47}$`. Nodes are identified by world state: two labels that reach the same state are the same node, and every arrival at a label must produce the same state. Note-block pitch is ignored for identity. Interactions are available only at `on` roots; a running branch is never interrupted by another interaction.
+
+Validation errors use codes such as `E_INTERACTION_SCHEMA`, `E_UNKNOWN_ACTION`, `E_UNKNOWN_NODE`, `E_UNREACHABLE_NODE`, `E_ACTION_TARGET` (with `details.reason`, e.g. `already_powered`, `invalid_support`, `cannot_open_by_hand`), `E_TARGET_STATE_MISMATCH`, and `E_UNSUPPORTED_MECHANISM`. See `src/errors.ts` for the full list.
+
+## Simulation model
+
+Each game tick runs scheduled ticks, then block events, then block-entity tickers (moving pistons). Scheduled ticks keep vanilla ordering by trigger tick, priority, and registration order within one shared scheduler; a schematic counts as one chunk. Neighbor updates (NC) and post-placement updates (PP) go through a model of vanilla's chained neighbor updater, so the trace can rebuild the causal tree from the flattened updater stack.
+
+Randomness (dropper and dispenser slot choice) uses a fixed seed per branch, not Java's world RNG. Sounds and game events are not simulated; note-block particles are recorded.
+
+Supported mechanics: buttons, levers, note blocks, doors, fence gates; redstone dust, blocks, lamps, torches (including burnout), repeaters, comparators, observers; pistons, sticky pistons, slime and honey; powered and activator rails; chests, trapped chests, barrels, shulker boxes, hoppers (as comparator sources), droppers, and dispensers with default behavior; stairs, fences, panes, walls, and leaf distance. Passive blocks come from the checked-in material table `src/rules/data/materials-1.20.1.json` (regenerate with `tools/material-dump`). Entities, fluids, item drops, hopper transfer, special dispenser behaviors, and waterlogged blocks are rejected or not modeled.
+
+Build limits: 64 nodes, 128 branches, 1,200 game ticks per branch, 8,192 ticks in total, 1,048,576 cells in the domain, and 32 MiB of published objects.
+
+## Published objects
+
+Every object is stored at `<sha256>/<kind>.<ext>` and deduplicated by content. JSON objects are canonical: sorted keys, no whitespace, trailing LF.
+
+| Object | Content |
+| --- | --- |
+| `manifest.json` | Versions (`version`, `minecraft`, `engineVersion`, `ruleset`), `blueprint` ref, `bounds`, `placementOffset`, `actions`, `defaultRootNodeId`, `nodes` (node ID → snapshot plus `on` / `next` / `stop`), `branches` (branch ID → source, target, end kind, `maxLaps?`, and one `track` or door `doorTracks`), and `blockIndexes`. |
+| `blueprint.litematic` | The input schematic, unchanged. |
+| `snapshot.json` | Display cells of a node that differs from the schematic. |
+| `core.json` | Per frame (entry frame + one per game tick): the net block changes and note particles. Moving pistons carry render data with progress. |
+| `events.json` | Per frame: the ordered event log used for traces and event-level playback. |
+
+`blockIndexes` maps a block ID to the schematic positions of blocks mentioned in any event, in order of first mention; `Observer#2` is the second entry under `minecraft:observer`.
+
+Decode with the `wire` subpath:
+
+```ts
+import {
+  decodeManifest, decodeSnapshot, decodeCore, decodeEvents, checkTrackPair,
+} from "@gtmc/litematica-sim/wire"
+
+const manifest = decodeManifest(json)
+const track = manifest.branches[id].track // or .doorTracks.lower / .upper
+const core = decodeCore(coreJson, track.durationGt)
+const events = decodeEvents(eventsJson, track.durationGt)
+checkTrackPair(core, events)
+```
+
+Decoders reject unknown fields and broken references with `ArtifactInvalidError` (`code: "E_ARTIFACT_INVALID"`).
+
+## Traces
+
+```ts
+import { buildTrace, buildTraceView, formatTraceText, formatTraceJsonl } from "@gtmc/litematica-sim/wire"
+
+const frames = buildTrace(core, events, { placementOffset, blockIndexes: manifest.blockIndexes })
+const jsonl = formatTraceJsonl(frames)
+const view = buildTraceView(frames, { mode: "compact", effectiveOnly: false })
+const text = formatTraceText(view, { style: "tree", indexedLabels: true })
+```
+
+`buildTraceView` returns a serializable tree (`TraceViewFrame[]`) shared by the text renderers and the frontend log panel. Each node carries its `kind`, `text`, `block`, `label`, `effective`, the source `eventIds` (`[tick, seq]`), and `children`.
+
+### Text
+
+Compact tree output:
+
+```text
+[游戏刻 6]
+[Observer (0,5,1)] 执行计划刻事件 @计划刻：
+├── 状态改变：powered=true
+├── 添加计划刻事件（到期刻 8，+2）
+└── 发出 NC 更新：更新核 (0,6,1)
+    * [西, 东, 上] [无效]
+    * 北 → Dropper (0,6,0)
+      ├── 添加计划刻事件（到期刻 10，+4）
+      └── 状态改变：triggered=true
+    * 南 → Comparator (0,6,2)
+      └── 添加计划刻事件（到期刻 8，+2）
+    * NC 更新完成 *
+```
+
+- An NC or PP update with several directions is one node; its directions are `*` lines without branch glyphs. Consecutive ineffective directions collapse into one `[无效]` run, in vanilla order; an effective direction expands its consequences as a tree.
+- Compact mode puts the player action in the tick header, hides queue queries and dequeues, updater registrations, no-op callbacks, piston progress steps, and updates where no direction had an effect. It keeps registration and execution failures: duplicate scheduled ticks or block events, callbacks skipped because the block changed, and block events whose callback returned false (`extend_unpowered`, `retract_powered`, `push_failed`, …).
+- Ticks with nothing left to show are omitted.
+
+### JSONL
+
+One event per line, in recorded order. Every row has `tick` (0 is the entry frame, before the first game tick), `seq`, `kind`, `label`, `effective`, and `depth` (causal nesting). Ordinary events also have `phase`, `parent`, `updateEntryId`, `fromEventId`, `sourcePos`, and `targetPos`. Positions are simulation coordinates.
+
+| `kind` group | Events |
+| --- | --- |
+| Player | `action.begin`, `action.end` |
+| Scheduled tick | `tileTick.enqueue`, `tileTick.duplicate`, `tileTick.reject`, `tileTick.dequeue`, `tileTick.query`, `tileTick.limit`, `tileTick.execute.begin`, `tileTick.execute.end`, `tileTick.skip` |
+| Block event | `blockEvent.enqueue`, `.duplicate`, `.reject`, `.dequeue`, `.skip`, `.execute.begin`, `.execute.end` (`handled`, `reason` when false) |
+| Updates | `update.enqueue`; `nc.call`, `nc.dispatch`, `nc.respond.begin`, `nc.respond.end`, `nc.drop`; `pp.call`, `pp.respond.begin`, `pp.respond.end`, `pp.drop` |
+| World | `world.write`, `world.comparatorOutput`, `world.inventory`, `dispense`, `torch.burnout` |
+| Moving piston | `ticker.register`, `.remove`, `.skip`, `.execute.begin`, `.execute.end` |
+| Effect | `noteParticle` |
+
+A row is effective when it changes the world (block, inventory, comparator output, piston progress, particle) or registers a scheduled tick, block event, or ticker, or when any of its descendants is effective. The field set of each kind is defined in `src/wire/types.ts`.
+
+## Node API
+
+```ts
+import { compile, objectPath } from "@gtmc/litematica-sim"
+
+const publication = compile({ blueprint, sidecar }) // Uint8Array inputs, synchronous
+for (const object of publication.objects.values()) write(objectPath(object), object.bytes)
+```
+
+`compile` throws `SimError` with a `code` and `details`. It returns bytes only; writing them is up to the caller.
+
+## Development
+
+```sh
+pnpm --filter @gtmc/litematica-sim run test
+pnpm --filter @gtmc/litematica-sim run typecheck
+```
+
+Tests build their schematics in memory and do not need the Minecraft source checkout or files outside the repository.

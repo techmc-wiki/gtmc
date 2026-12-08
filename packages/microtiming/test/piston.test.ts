@@ -65,6 +65,11 @@ const pistonRender = (pushedState: string, extending: boolean, source: boolean) 
   extending,
   source,
 })
+const landing = (pushedState: string, extending: boolean, source: boolean) => ({
+  ...pistonRender(pushedState, extending, source),
+  progress: 0,
+  lastProgress: 0,
+})
 
 function motionLabels(frame: TraceEvent[]) {
   return frame.flatMap((e) =>
@@ -114,8 +119,8 @@ describe("vanilla piston movement", () => {
       },
     ])
     expect(core.frames[0]!.writes).toEqual([
-      { pos: FAR, state: STONE },
-      { pos: FRONT, state: HEAD },
+      { pos: FAR, state: MOVING, renderData: landing(STONE, true, false) },
+      { pos: FRONT, state: MOVING, renderData: landing(HEAD, true, true) },
       { pos: BASE, state: EXTENDED },
     ])
     expect(motionLabels(events.frames[0]!)).toEqual([
@@ -235,7 +240,7 @@ describe("vanilla piston movement", () => {
       { pos: FRONT, state: null },
     ])
     expect(retract.core.frames[0]!.writes).toEqual([
-      { pos: BASE, state: PISTON },
+      { pos: BASE, state: MOVING, renderData: landing(PISTON, false, true) },
       { pos: FRONT, state: null },
     ])
     expect(retract.core.frames[2]!.delta).toEqual([{ pos: BASE, state: PISTON }])
@@ -907,8 +912,8 @@ it("keeps both pushed states when a moving piston is replaced within one frame",
   })
 
   expect(world.entry(null).core.writes).toEqual([
-    { pos: BASE, state: STONE },
-    { pos: BASE, state: STICKY },
+    { pos: BASE, state: MOVING, renderData: landing(STONE, true, false) },
+    { pos: BASE, state: MOVING_STICKY, renderData: landing(STICKY, false, true) },
   ])
 })
 

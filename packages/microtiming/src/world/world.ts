@@ -343,7 +343,7 @@ export class World implements RuleWorld {
     this.touch(cell, before)
     this.grid[cell] = state
     const after = this.displayAt(cell)
-    const write = { pos: p, state: after.state }
+    const write: Change = { pos: p, state: after.state }
     this.writes.push(write)
     this.rec.emit({ kind: "world.write", before, after, flags }, { targetPos: p })
 
@@ -411,7 +411,8 @@ export class World implements RuleWorld {
     const renderData = this.renderPiston(motion)
     const write = this.pendingPistonWrites.get(cell)
     if (write) {
-      write.state = renderData.pushedState
+      // The block entity is created after the state write; attach its motion to that write.
+      write.renderData = renderData
       this.pendingPistonWrites.delete(cell)
     }
     const origin = this.rec.emit(

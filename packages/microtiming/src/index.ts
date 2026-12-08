@@ -7,7 +7,7 @@ export interface CompileInput {
   blueprint: Uint8Array
   /** Raw `.interaction.json` bytes. */
   sidecar: Uint8Array
-  /** Raw `.presentation.json` bytes; author cues are resolved onto branch additions. */
+  /** Raw `.presentation.json` bytes; cues are resolved onto tracks, the intro onto the manifest. */
   presentation?: Uint8Array
 }
 

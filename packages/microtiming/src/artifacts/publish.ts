@@ -79,7 +79,7 @@ export interface PublishMeta {
   presentation?: PresentationFile
 }
 
-type CueTarget = { branch: Branch; track: Track; half?: DoorHalf }
+type CueTarget = { track: Track; half?: DoorHalf }
 type EdgeTargets = [CueTarget] | [CueTarget & { half: "lower" }, CueTarget & { half: "upper" }]
 
 function anchorError(pointer: string, message: string): never {
@@ -109,7 +109,7 @@ function applyCues(
     }
     let attached = false
     let inRange = false
-    for (const { branch, track, half } of targets) {
+    for (const { track } of targets) {
       if (at.gameTick !== undefined && at.gameTick > track.durationGt) continue
       inRange = true
       const runSteps = steps.get(track.steps.sha256)! // Each track publishes its steps before cues are resolved.
@@ -133,9 +133,7 @@ function applyCues(
         if (step === undefined) continue
         addition = { tick: step.tick, event: [step.tick, step.seq], writes: step.writes, ...body }
       }
-      if (half !== undefined) addition.half = half
-      const additions = (branch.additions ??= { intro: [], presentation: [] })
-      additions.presentation.push(addition)
+      ;(track.presentation ??= []).push(addition)
       attached = true
     }
     if (!attached) {
@@ -161,15 +159,12 @@ function applyPresentation(
   const byKey = new Map<string, EdgeTargets | null>()
   for (const edge of graph.edges) {
     const branch = branches[edge.id]! // Each edge was published before cues are resolved.
-    if (presentation.intro.length) {
-      branch.additions = { intro: [...presentation.intro], presentation: [] }
-    }
     const branchTargets: EdgeTargets =
       "track" in branch
-        ? [{ branch, track: branch.track }]
+        ? [{ track: branch.track }]
         : [
-            { branch, track: branch.doorTracks.lower, half: "lower" },
-            { branch, track: branch.doorTracks.upper, half: "upper" },
+            { track: branch.doorTracks.lower, half: "lower" },
+            { track: branch.doorTracks.upper, half: "upper" },
           ]
     if (presentation.cues.length) targets.push(...branchTargets)
     if (scoped.length === 0) continue
@@ -294,6 +289,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
     actions,
     nodes,
     branches,
+    ...(presentation?.intro.length ? { intro: presentation.intro } : {}),
   }
   const manifestRef = put("manifest", canonicalBytes(manifest))
   return { manifest, manifestRef, objects, cores, events, steps, views, cells }

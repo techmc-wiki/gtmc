@@ -29,30 +29,27 @@ export type Track = {
   events: Ref
   steps: Ref
   view: Ref
+  /** Author cues resolved onto this run, ordered as declared. */
+  presentation?: PresentationAddition[]
 }
 export type LocalizedInline = { readonly en: string; readonly zh: string }
 export type CameraCue = { yaw: number; pitch: number; ticks: number }
 export type IntroAddition = { camera: CameraCue } | { text: LocalizedInline }
+/** `tick`: frame index in the track; `event`: the matched step, null for a tick-only anchor; `writes`: cumulative writes at the anchor. */
 export type PresentationAddition = {
   tick: number
   event: EventId | null
   writes: number
-  half?: DoorHalf
 } & (
   | { camera: CameraCue }
   | { text: LocalizedInline; ticks: number }
   | { outline: { pos: Pos; color?: string } }
 )
-export type BranchAdditions = {
-  intro: IntroAddition[]
-  presentation: PresentationAddition[]
-}
 export type Branch = {
   sourceNodeId: Sha
   targetNodeId: Sha
   end: "quiet" | "fixed"
   maxLaps?: number
-  additions?: BranchAdditions
 } & ({ track: Track } | { doorTracks: { lower: Track; upper: Track } })
 export type Action = { at: Pos } & (
   | { type: Exclude<ActionType, "door"> }
@@ -71,6 +68,8 @@ export type InteractionManifest = {
   actions: Record<string, Action>
   nodes: Record<Sha, ManifestNode>
   branches: Record<Sha, Branch>
+  /** Shown once at the start of every branch. */
+  intro?: IntroAddition[]
 }
 
 export type EventId = [tick: number, seq: number]

@@ -73,7 +73,7 @@ const tickCue = { at: { gameTick: 0 }, camera }
 const missedCue = { at: { event: "blockEvent.execute.end", pos: B }, camera }
 
 describe("presentation compilation", () => {
-  it("keeps each branch intro and attaches global cues to every matching branch", () => {
+  it("publishes the intro once and attaches global cues to every matching branch", () => {
     const intro = [{ text: { en: "Flip the lever", zh: "拨动拉杆" } }]
     const pub = compileWithPresentation(leverCells, leverSidecar, {
       intro,
@@ -83,11 +83,9 @@ describe("presentation compilation", () => {
     const off = branchFor(pub, pub.manifest.defaultRootNodeId, "flip")
     const on = branchFor(pub, off.targetNodeId, "flip")
     const actionCue = { tick: 0, event: [0, 0], writes: 0, camera }
-    expect(off.additions).toEqual({
-      intro,
-      presentation: [actionCue, { ...actionCue, event: null }],
-    })
-    expect(on.additions).toEqual({ intro, presentation: [actionCue] })
+    expect(pub.manifest.intro).toEqual(intro)
+    expect(singleTrack(off).presentation).toEqual([actionCue, { ...actionCue, event: null }])
+    expect(singleTrack(on).presentation).toEqual([actionCue])
   })
 
   it("resolves nth within the requested game tick and counts only earlier writes at tick start", () => {
@@ -106,7 +104,7 @@ describe("presentation compilation", () => {
           step.tick === 20 && step.kind === "world.write" && step.block === buttonWrite.block,
       )
     if (!release) throw new Error("expected the button release event")
-    expect(branch.additions?.presentation).toEqual([
+    expect(track.presentation).toEqual([
       { tick: 20, event: [20, release.seq], writes: 2, camera },
       { tick: 20, event: null, writes: 1, camera },
     ])
@@ -128,8 +126,8 @@ describe("presentation compilation", () => {
     const auto = Object.values(pub.manifest.branches).find(
       (edge) => edge.sourceNodeId === press.targetNodeId,
     )
-    expect(press.additions).toBeUndefined()
-    expect(auto?.additions?.presentation).toEqual([
+    expect(singleTrack(press).presentation).toBeUndefined()
+    expect(singleTrack(auto).presentation).toEqual([
       { tick: 2, event: null, writes: 0, camera },
       { tick: 0, event: null, writes: 0, camera },
     ])
@@ -150,17 +148,13 @@ describe("presentation compilation", () => {
     const ajar = branchFor(pub, shut.targetNodeId, "open")
     if (!("doorTracks" in shut) || !("doorTracks" in ajar)) throw new Error("expected door tracks")
     const actionCue = { tick: 0, event: [0, 0], writes: 0, camera }
-    expect(shut.additions?.presentation).toEqual([
-      { ...actionCue, half: "upper" },
-      { ...actionCue, event: null, half: "lower" },
-      { tick: 0, event: null, writes: 0, half: "upper", outline: { pos: upper } },
+    expect(shut.doorTracks.upper.presentation).toEqual([
+      actionCue,
+      { tick: 0, event: null, writes: 0, outline: { pos: upper } },
     ])
-    expect(ajar.additions?.presentation).toEqual([
-      { ...actionCue, half: "upper" },
-      { ...actionCue, event: null, half: "lower" },
-      { ...actionCue, event: null, half: "upper" },
-      { ...actionCue, half: "lower" },
-    ])
+    expect(shut.doorTracks.lower.presentation).toEqual([{ ...actionCue, event: null }])
+    expect(ajar.doorTracks.upper.presentation).toEqual([actionCue, { ...actionCue, event: null }])
+    expect(ajar.doorTracks.lower.presentation).toEqual([{ ...actionCue, event: null }, actionCue])
   })
 
   it.each([

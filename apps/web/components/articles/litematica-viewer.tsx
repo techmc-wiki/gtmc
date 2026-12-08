@@ -123,10 +123,24 @@ function useStage(
 
     let cancelled = false
     let stage: Stage | null = null
-    let unsubscribeLost: (() => void) | null = null
-    let resizeObserver: ResizeObserver | null = null
     let frameId = 0
     let paused = false
+
+    const resize = () => {
+      if (!stage) return
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
+      if (width === 0 || height === 0) return
+      stage.controls.setAspect(width / height)
+      stage.invalidate()
+      onResizeRef.current(stage)
+    }
+    const resizeObserver = new ResizeObserver(resize)
+    resizeObserver.observe(canvas)
+    const unsubscribeLost = onGpuLost(() => {
+      stage?.setPaused(true)
+      onDeviceLostRef.current()
+    })
 
     void (async () => {
       if (!navigator.gpu) {
@@ -179,24 +193,7 @@ function useStage(
       }
       stage = { renderer, controls, invalidate, setPaused }
       stageRef.current = stage
-
-      const resize = () => {
-        const width = canvas.clientWidth
-        const height = canvas.clientHeight
-        if (width === 0 || height === 0) return
-        controls.setAspect(width / height)
-        invalidate()
-        onResizeRef.current(stage as Stage)
-      }
-      resizeObserver = new ResizeObserver(resize)
-      resizeObserver.observe(canvas)
       resize()
-
-      unsubscribeLost = onGpuLost(() => {
-        setPaused(true)
-        onDeviceLostRef.current()
-      })
-
       frameId = requestAnimationFrame(loop)
       setReady(true)
     })()
@@ -204,8 +201,8 @@ function useStage(
     return () => {
       cancelled = true
       cancelAnimationFrame(frameId)
-      resizeObserver?.disconnect()
-      unsubscribeLost?.()
+      resizeObserver.disconnect()
+      unsubscribeLost()
       stage?.controls.dispose()
       stage?.renderer.dispose()
       stageRef.current = null
@@ -662,7 +659,6 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     swipeHint,
     wheelHint,
   } = useSchematicViewer(props)
-  const t = useTranslations("IconActions")
   const hints = useTranslations("LitematicaViewer")
   const layerCount = box ? box.maxY - box.minY + 1 : 0
   const [fullscreen, setFullscreen] = useState(false)
@@ -721,7 +717,13 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
             flyEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
           )}
           style={fullscreen ? { height: "100%" } : canvasStyle}
+          tabIndex={0}
           onClick={onCanvasClick}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return
+            event.preventDefault()
+            onCanvasClick()
+          }}
           onContextMenu={(event) => event.preventDefault()}
         />
 
@@ -731,44 +733,19 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           </span>
         ) : null}
 
-        {/* Actions float over the model; a touch viewport gets the gesture hint instead. */}
-        <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 hidden items-center border backdrop-blur-md md:flex">
-          <IconButton className="size-7" label={t("resetView")} onClick={resetView} disabled={!box}>
-            <Focus aria-hidden />
-          </IconButton>
-          {layerCount > 1 ? (
-            <IconButton
-              className="relative size-7"
-              label={t("layerFilter")}
-              aria-expanded={panelOpen}
-              aria-pressed={filter !== null}
-              onClick={() => setPanelOpen(!panelOpen)}
-              disabled={flyEnabled}>
-              <Layers aria-hidden />
-              {filter ? (
-                <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
-              ) : null}
-            </IconButton>
-          ) : null}
-          {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
-          {isTouch ? null : (
-            <IconButton
-              className="size-7"
-              label={flyEnabled ? t("exitFly") : t("enterFly")}
-              aria-pressed={flyEnabled}
-              onClick={toggleFly}
-              disabled={!box}>
-              {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
-            </IconButton>
-          )}
-          <IconButton
-            className="size-7"
-            label={fullscreen ? t("exitFullscreen") : t("enterFullscreen")}
-            aria-pressed={fullscreen}
-            onClick={toggleFullscreen}>
-            {fullscreen ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
-          </IconButton>
-        </div>
+        <ViewerActions
+          box={box}
+          filter={filter}
+          flyEnabled={flyEnabled}
+          fullscreen={fullscreen}
+          isTouch={isTouch}
+          layerCount={layerCount}
+          panelOpen={panelOpen}
+          onReset={resetView}
+          onToggleFly={toggleFly}
+          onToggleFullscreen={toggleFullscreen}
+          onTogglePanel={() => setPanelOpen(!panelOpen)}
+        />
 
         {panelOpen && box && !flyEnabled ? (
           <div className="absolute top-14 right-3 z-20">
@@ -786,23 +763,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           </div>
         ) : null}
 
-        {load.status !== "ready" ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div
-              className={cn(
-                "border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
-                load.status === "loading" && "animate-pulse",
-              )}>
-              {load.status === "loading"
-                ? "LOADING_SCHEMATIC_"
-                : load.reason === "TOO_DETAILED"
-                  ? "SCHEMATIC TOO DETAILED — MESH LIMIT REACHED"
-                  : load.reason === "EMPTY"
-                    ? "SCHEMATIC IS EMPTY"
-                    : "SCHEMATIC LOAD FAILED"}
-            </div>
-          </div>
-        ) : null}
+        <ViewerStatus load={load} />
 
         {wheelHint ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
@@ -821,6 +782,99 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           onExit={exitInteraction}
         />
       </div>
+    </div>
+  )
+}
+
+type VisibleLoadState = Exclude<LoadState, { status: "unsupported" } | { status: "device-lost" }>
+
+function statusLabel(load: Exclude<VisibleLoadState, { status: "ready" }>): string {
+  if (load.status === "loading") return "LOADING_SCHEMATIC_"
+  if (load.reason === "TOO_DETAILED") return "SCHEMATIC TOO DETAILED — MESH LIMIT REACHED"
+  if (load.reason === "EMPTY") return "SCHEMATIC IS EMPTY"
+  return "SCHEMATIC LOAD FAILED"
+}
+
+function ViewerStatus({ load }: { load: VisibleLoadState }) {
+  if (load.status === "ready") return null
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div
+        className={cn(
+          "border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
+          load.status === "loading" && "animate-pulse",
+        )}>
+        {statusLabel(load)}
+      </div>
+    </div>
+  )
+}
+
+interface ViewerActionsProps {
+  box: BlockBox | null
+  filter: LayerFilter
+  flyEnabled: boolean
+  fullscreen: boolean
+  isTouch: boolean
+  layerCount: number
+  panelOpen: boolean
+  onReset: () => void
+  onToggleFly: () => void
+  onToggleFullscreen: () => void
+  onTogglePanel: () => void
+}
+
+function ViewerActions({
+  box,
+  filter,
+  flyEnabled,
+  fullscreen,
+  isTouch,
+  layerCount,
+  panelOpen,
+  onReset,
+  onToggleFly,
+  onToggleFullscreen,
+  onTogglePanel,
+}: ViewerActionsProps) {
+  const t = useTranslations("IconActions")
+  return (
+    <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 hidden items-center border backdrop-blur-md md:flex">
+      <IconButton className="size-7" label={t("resetView")} onClick={onReset} disabled={!box}>
+        <Focus aria-hidden />
+      </IconButton>
+      {layerCount > 1 ? (
+        <IconButton
+          className="relative size-7"
+          label={t("layerFilter")}
+          aria-expanded={panelOpen}
+          aria-pressed={filter !== null}
+          onClick={onTogglePanel}
+          disabled={flyEnabled}>
+          <Layers aria-hidden />
+          {filter ? (
+            <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
+          ) : null}
+        </IconButton>
+      ) : null}
+      {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
+      {isTouch ? null : (
+        <IconButton
+          className="size-7"
+          label={flyEnabled ? t("exitFly") : t("enterFly")}
+          aria-pressed={flyEnabled}
+          onClick={onToggleFly}
+          disabled={!box}>
+          {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
+        </IconButton>
+      )}
+      <IconButton
+        className="size-7"
+        label={fullscreen ? t("exitFullscreen") : t("enterFullscreen")}
+        aria-pressed={fullscreen}
+        onClick={onToggleFullscreen}>
+        {fullscreen ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+      </IconButton>
     </div>
   )
 }

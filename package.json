@@ -34,11 +34,12 @@
     "glossary:update": "git submodule update --remote content/glossary",
     "lint:fix": "vp lint --fix",
     "lint": "vp lint",
-    "test": "pnpm --filter @gtmc/web run test",
-    "typecheck": "pnpm --filter @gtmc/ssg run typecheck && pnpm --filter @gtmc/web run typecheck",
+    "test": "pnpm --filter @gtmc/ponder run test && pnpm --filter @gtmc/web run test",
+    "typecheck": "pnpm --filter @gtmc/ssg run typecheck && pnpm --filter @gtmc/ponder run typecheck && pnpm --filter @gtmc/web run typecheck",
     "prepare": "vp config"
   },
   "devDependencies": {
+    "@gtmc/ponder": "workspace:*",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

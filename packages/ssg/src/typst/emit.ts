@@ -470,6 +470,8 @@ export class BodyEmitter {
         return this.iframe(el)
       case "litematicaviewer":
         return this.litematica(el)
+      case "ponderviewer":
+        return this.ponder(el)
       default:
         throw this.fail(el, "inline element is not in the vocabulary")
     }
@@ -532,5 +534,9 @@ export class BodyEmitter {
 
   litematica(el: Element): string {
     return `#online("litematica", ${stringLiteral(attr(el, "url") ?? "")})`
+  }
+
+  ponder(el: Element): string {
+    return `#online("ponder", ${stringLiteral(attr(el, "src") ?? "")})`
   }
 }

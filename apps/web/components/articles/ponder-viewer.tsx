@@ -1,0 +1,477 @@
+"use client"
+
+import {
+  collectTranscript,
+  createScene,
+  type PonderResources,
+  type PonderStoryBoard,
+  type OverlaySnapshot,
+  type SceneTranscript,
+  type StructureTemplate,
+} from "@gtmc/ponder"
+import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react"
+import { useLocale, useTranslations } from "next-intl"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react"
+import type { Gpu } from "vgpu"
+
+import { PonderItemIcon } from "@/components/articles/ponder-item-icon"
+import { PonderOverlay } from "@/components/articles/ponder-overlay"
+import { PonderTimeline } from "@/components/articles/ponder-timeline"
+import { IconButton } from "@/components/ui/icon-button"
+import { getAtlasTexture, getSharedGpu } from "@/lib/ponder/render/gpu"
+import { loadPonderModule, loadPonderResources } from "@/lib/ponder/render/loader"
+import { PonderPlayer } from "@/lib/ponder/render/player"
+import type { PonderPlayerSnapshot } from "@/lib/ponder/render/player"
+
+export interface PonderViewerProps {
+  src: string
+}
+
+type LoadedScene = {
+  storyBoards: PonderStoryBoard[]
+  templates: StructureTemplate[]
+  resources: PonderResources
+}
+
+type LoadMode = "loading" | "ready" | "unsupported" | "failed"
+
+type TranscriptResult =
+  | { ok: true; transcripts: SceneTranscript[] }
+  | { ok: false; message: string }
+
+const EMPTY_SUBSCRIBE = () => () => {}
+const NULL_SNAPSHOT = () => null
+
+function formatTime(ticks: number): string {
+  const seconds = Math.floor(Math.max(ticks, 0) / 20)
+  const minutes = Math.floor(seconds / 60)
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`
+}
+
+function collectTranscripts(scene: LoadedScene, locale: string): SceneTranscript[] {
+  return scene.storyBoards.map((storyBoard, index) => {
+    const template = scene.templates[index]
+    if (!template) return { title: "", steps: [] }
+    return collectTranscript(createScene(storyBoard, template, scene.resources), locale)
+  })
+}
+
+export default function PonderViewer({ src }: PonderViewerProps) {
+  const t = useTranslations("PonderViewer")
+  const locale = useLocale()
+  const scene = usePonderSceneLoad(src, locale)
+  usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
+  const snapshot = usePlayerSnapshot(scene.player)
+  const actions = usePlayerActions(scene.player, snapshot)
+  const collectTranscripts = scene.collectTranscripts
+  const deviceLost = snapshot?.status === "device-lost"
+  const lostTranscripts = useMemo(
+    () => (deviceLost ? collectTranscripts() : null),
+    [deviceLost, collectTranscripts],
+  )
+
+  if (scene.mode === "failed") {
+    return <PonderFailure message={scene.loadError} label={t("loadFailed")} />
+  }
+  if (lostTranscripts && !lostTranscripts.ok) {
+    return <PonderFailure message={lostTranscripts.message} label={t("loadFailed")} />
+  }
+  if (scene.mode === "unsupported" || deviceLost) {
+    return (
+      <PonderTranscript
+        transcripts={
+          scene.transcripts ?? (lostTranscripts?.ok ? lostTranscripts.transcripts : null)
+        }
+        notice={t(scene.mode === "unsupported" ? "webgpuUnavailable" : "deviceLost")}
+      />
+    )
+  }
+
+  return (
+    <PonderReadyView
+      ready={scene.mode === "ready"}
+      snapshot={snapshot}
+      containerRef={scene.containerRef}
+      canvasRef={scene.canvasRef}
+      onPlayPause={actions.playPause}
+      onReplay={actions.replay}
+      onSeek={actions.seek}
+      onPrevious={() => actions.goToScene(-1)}
+      onNext={() => actions.goToScene(1)}
+    />
+  )
+}
+
+function usePonderSceneLoad(src: string, locale: string) {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const autoPlayedRef = useRef(false)
+
+  const [mode, setMode] = useState<LoadMode>("loading")
+  const [loadError, setLoadError] = useState("")
+  const [transcripts, setTranscripts] = useState<SceneTranscript[] | null>(null)
+  const [player, setPlayer] = useState<PonderPlayer | null>(null)
+  const loadedSceneRef = useRef<LoadedScene | null>(null)
+
+  const collectLoadedTranscripts = useCallback((): TranscriptResult => {
+    const loadedScene = loadedSceneRef.current
+    if (!loadedScene) return { ok: false, message: "The scene is not loaded" }
+    try {
+      return { ok: true, transcripts: collectTranscripts(loadedScene, locale) }
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+  }, [locale])
+
+  const showTranscript = useCallback(() => {
+    const result = collectLoadedTranscripts()
+    if (!result.ok) {
+      setLoadError(result.message)
+      setMode("failed")
+      return
+    }
+    setTranscripts(result.transcripts)
+    setMode("unsupported")
+  }, [collectLoadedTranscripts])
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    let cancelled = false
+    let created: PonderPlayer | null = null
+
+    const fail = (message: string) => {
+      if (cancelled) return
+      setLoadError(message)
+      setMode("failed")
+    }
+
+    void (async () => {
+      try {
+        const loaded = await loadPonderResources()
+        const sceneModule = await loadPonderModule(src, loaded.resources)
+        if (cancelled) return
+        const loadedScene: LoadedScene = { ...sceneModule, resources: loaded.resources }
+        loadedSceneRef.current = loadedScene
+
+        if (typeof navigator === "undefined" || !navigator.gpu) {
+          showTranscript()
+          return
+        }
+
+        let gpu: Gpu
+        try {
+          gpu = await getSharedGpu()
+        } catch {
+          showTranscript()
+          return
+        }
+        if (cancelled) return
+
+        const atlas = getAtlasTexture(gpu, loaded.atlas)
+        created = new PonderPlayer({
+          canvas,
+          storyBoards: loadedScene.storyBoards,
+          templates: loadedScene.templates,
+          resources: loadedScene.resources,
+          gpuAssets: { gpu, texture: atlas.texture, sampler: atlas.sampler },
+          locale,
+        })
+        if (cancelled) {
+          created.dispose()
+          created = null
+          return
+        }
+        setPlayer(created)
+        setMode("ready")
+      } catch (error) {
+        fail(error instanceof Error ? error.message : String(error))
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      loadedSceneRef.current = null
+      const disposed = created
+      created = null
+      disposed?.dispose()
+      setPlayer((current) => (current === disposed ? null : current))
+    }
+  }, [src, locale, showTranscript])
+
+  return {
+    containerRef,
+    canvasRef,
+    autoPlayedRef,
+    mode,
+    loadError,
+    transcripts,
+    collectTranscripts: collectLoadedTranscripts,
+    player,
+  }
+}
+
+function usePonderVisibility(
+  containerRef: RefObject<HTMLDivElement | null>,
+  autoPlayedRef: RefObject<boolean>,
+  player: PonderPlayer | null,
+): void {
+  useEffect(() => {
+    if (!player) return
+    const container = containerRef.current
+    if (!container) return
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (!entry) return
+        player.setVisible(entry.isIntersecting)
+        if (entry.intersectionRatio < 0.5 || autoPlayedRef.current) return
+        autoPlayedRef.current = true
+        if (!reduceMotion) player.play()
+      },
+      { threshold: [0, 0.5] },
+    )
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [autoPlayedRef, containerRef, player])
+}
+
+function usePlayerSnapshot(player: PonderPlayer | null): PonderPlayerSnapshot | null {
+  return useSyncExternalStore(
+    player ? player.subscribe : EMPTY_SUBSCRIBE,
+    player ? player.getSnapshot : NULL_SNAPSHOT,
+    NULL_SNAPSHOT,
+  )
+}
+
+function usePlayerActions(player: PonderPlayer | null, snapshot: PonderPlayerSnapshot | null) {
+  const seek = useCallback(
+    (tick: number) => {
+      player?.seek(tick)
+    },
+    [player],
+  )
+
+  const replay = useCallback(() => {
+    if (!player) return
+    player.seek(0)
+    player.play()
+  }, [player])
+
+  const goToScene = useCallback(
+    (delta: number) => {
+      if (!player || !snapshot) return
+      const next = snapshot.index + delta
+      if (next < 0 || next >= snapshot.count) return
+      player.setIndex(next)
+    },
+    [player, snapshot],
+  )
+
+  const playPause = useCallback(() => {
+    if (!player) return
+    if (snapshot?.playing) player.pause()
+    else player.play()
+  }, [player, snapshot])
+
+  return { seek, replay, goToScene, playPause }
+}
+
+function PonderFailure({ message, label }: { message: string; label: string }) {
+  return (
+    <figure className="border-tech-line my-8 w-full border">
+      <div className="px-4 py-6">
+        <p className="text-tech-main-dark text-sm font-semibold">{label}</p>
+        <p className="text-tech-main/70 mt-2 font-mono text-xs whitespace-pre-wrap">{message}</p>
+      </div>
+    </figure>
+  )
+}
+
+function PonderTranscript({
+  transcripts,
+  notice,
+}: {
+  transcripts: SceneTranscript[] | null
+  notice: string
+}) {
+  return (
+    <figure className="border-tech-line my-8 w-full border">
+      <div className="px-4 py-6">
+        <p className="text-tech-main/70 text-sm">{notice}</p>
+        {transcripts?.map((transcript) => (
+          <div key={transcript.title}>
+            <h3 className="display-title text-tech-main-dark mt-4 text-lg tracking-tight">
+              {transcript.title}
+            </h3>
+            <ol className="text-tech-main mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
+              {transcript.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </figure>
+  )
+}
+
+function PonderReadyView({
+  ready,
+  snapshot,
+  containerRef,
+  canvasRef,
+  onPlayPause,
+  onReplay,
+  onSeek,
+  onPrevious,
+  onNext,
+}: {
+  ready: boolean
+  snapshot: PonderPlayerSnapshot | null
+  containerRef: RefObject<HTMLDivElement | null>
+  canvasRef: RefObject<HTMLCanvasElement | null>
+  onPlayPause: () => void
+  onReplay: () => void
+  onSeek: (tick: number) => void
+  onPrevious: () => void
+  onNext: () => void
+}) {
+  const title = snapshot?.title ?? ""
+
+  return (
+    <figure
+      className="border-tech-line bg-surface-overlay my-8 w-full border"
+      aria-busy={ready ? undefined : true}>
+      {ready ? (
+        <PonderHeader
+          title={title}
+          component={snapshot?.component ?? null}
+          index={snapshot?.index ?? 0}
+          count={snapshot?.count ?? 0}
+          onPrevious={onPrevious}
+          onNext={onNext}
+        />
+      ) : null}
+
+      <div ref={containerRef} className="relative aspect-video w-full">
+        <canvas ref={canvasRef} aria-hidden className="bg-tech-bg block size-full" />
+        <span className="sr-only">{title}</span>
+        <div className="pointer-events-none absolute inset-0">
+          {ready ? <PonderOverlay snapshot={snapshot?.overlay ?? EMPTY_OVERLAY} /> : null}
+        </div>
+      </div>
+
+      {ready ? (
+        <PonderControls
+          snapshot={snapshot}
+          onPlayPause={onPlayPause}
+          onReplay={onReplay}
+          onSeek={onSeek}
+        />
+      ) : null}
+    </figure>
+  )
+}
+
+function PonderHeader({
+  title,
+  component,
+  index,
+  count,
+  onPrevious,
+  onNext,
+}: {
+  title: string
+  component: string | null
+  index: number
+  count: number
+  onPrevious: () => void
+  onNext: () => void
+}) {
+  const t = useTranslations("PonderViewer")
+
+  return (
+    <div className="border-tech-line flex items-center gap-2 border-b px-3 py-2">
+      {component ? <PonderItemIcon item={component} className="size-8" /> : null}
+      <h3 className="display-title text-tech-main-dark min-w-0 flex-1 truncate text-lg tracking-tight">
+        {title}
+      </h3>
+      <span className="text-tech-main/70 font-mono text-xs tracking-wider">
+        {index + 1} / {count}
+      </span>
+      {count > 1 ? (
+        <div className="flex items-center">
+          <IconButton
+            className="size-7"
+            label={t("previousScene")}
+            onClick={onPrevious}
+            disabled={index <= 0}>
+            <ChevronLeft aria-hidden />
+          </IconButton>
+          <IconButton
+            className="size-7"
+            label={t("nextScene")}
+            onClick={onNext}
+            disabled={index >= count - 1}>
+            <ChevronRight aria-hidden />
+          </IconButton>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const EMPTY_OVERLAY: OverlaySnapshot = { texts: [], inputs: [] }
+
+function PonderControls({
+  snapshot,
+  onPlayPause,
+  onReplay,
+  onSeek,
+}: {
+  snapshot: PonderPlayerSnapshot | null
+  onPlayPause: () => void
+  onReplay: () => void
+  onSeek: (tick: number) => void
+}) {
+  const t = useTranslations("PonderViewer")
+  const playing = snapshot?.playing ?? false
+  const finished = snapshot?.finished ?? false
+  const time = snapshot?.time ?? 0
+  const totalTime = snapshot?.totalTime ?? 0
+
+  const playLabel = finished ? t("replay") : playing ? t("pause") : t("play")
+  const PlayIcon = finished ? RotateCcw : playing ? Pause : Play
+
+  return (
+    <div className="border-tech-line flex items-center gap-2 border-t px-3 py-2">
+      <IconButton className="size-7" label={playLabel} onClick={onPlayPause}>
+        <PlayIcon aria-hidden />
+      </IconButton>
+      <IconButton className="size-7" label={t("replay")} onClick={onReplay}>
+        <RotateCcw aria-hidden />
+      </IconButton>
+      <PonderTimeline
+        time={time}
+        totalTime={totalTime}
+        keyframes={snapshot?.keyframes ?? []}
+        label={t("timeline")}
+        onSeek={onSeek}
+      />
+      <span className="text-tech-main/70 shrink-0 font-mono text-xs tabular-nums">
+        {formatTime(time)} / {formatTime(totalTime)}
+      </span>
+    </div>
+  )
+}

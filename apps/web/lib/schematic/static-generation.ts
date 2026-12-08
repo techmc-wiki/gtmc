@@ -3,6 +3,12 @@ import path from "node:path"
 
 import { collectLitematicaReferences } from "@gtmc/ssg/markdown/litematica-references"
 
+import {
+  isContained,
+  isFile,
+  listArtifactFiles,
+  readArtifactContent,
+} from "../content/artifact-files"
 import { normalizeSchematicRepoPath } from "./assets"
 import { isSchematicFileName } from "./formats"
 
@@ -83,51 +89,4 @@ export function generateSchematicAssets({
   }
 
   return { referenceCount: references.size, copiedCount, issues }
-}
-
-function listArtifactFiles(directory: string): string[] {
-  const files: string[] = []
-  const pending = [directory]
-
-  while (pending.length > 0) {
-    const current = pending.pop()
-    if (!current) continue
-
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const entryPath = path.join(current, entry.name)
-      if (entry.isDirectory()) {
-        pending.push(entryPath)
-      } else if (entry.isFile() && entry.name.endsWith(".json")) {
-        files.push(entryPath)
-      }
-    }
-  }
-
-  return files.toSorted()
-}
-
-function readArtifactContent(filePath: string): string | null {
-  const artifact: unknown = JSON.parse(fs.readFileSync(filePath, "utf-8"))
-  if (typeof artifact !== "object" || artifact === null) return null
-  if (!("content" in artifact)) return null
-
-  return typeof artifact.content === "string" ? artifact.content : null
-}
-
-function isContained(root: string, target: string): boolean {
-  const relative = path.relative(root, target)
-  return (
-    relative.length > 0 &&
-    relative !== ".." &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative)
-  )
-}
-
-function isFile(filePath: string): boolean {
-  try {
-    return fs.statSync(filePath).isFile()
-  } catch {
-    return false
-  }
 }

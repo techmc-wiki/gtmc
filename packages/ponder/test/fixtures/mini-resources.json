@@ -1,0 +1,598 @@
+{
+  "version": 1,
+  "atlas": {
+    "width": 64,
+    "height": 64
+  },
+  "textures": {
+    "minecraft:block/stone": [0.0, 0.0, 0.25, 0.25],
+    "minecraft:block/red_stained_glass": [0.25, 0.0, 0.5, 0.25],
+    "minecraft:block/redstone_lamp": [0.5, 0.0, 0.75, 0.25],
+    "minecraft:block/redstone_lamp_on": [0.75, 0.0, 1.0, 0.25],
+    "minecraft:block/lever": [0.0, 0.25, 0.25, 0.5],
+    "minecraft:block/cobblestone": [0.25, 0.25, 0.5, 0.5],
+    "minecraft:block/water_still": [0.5, 0.25, 0.75, 0.5],
+    "minecraft:block/destroy_stage_0": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_1": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_2": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_3": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_4": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_5": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_6": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_7": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:block/destroy_stage_8": [0.75, 0.25, 1.0, 0.5]
+  },
+  "blockstates": {
+    "minecraft:stone": {
+      "variants": {
+        "": [
+          {
+            "model": "minecraft:block/stone"
+          },
+          {
+            "model": "minecraft:block/stone_mirrored"
+          },
+          {
+            "model": "minecraft:block/stone",
+            "y": 180
+          },
+          {
+            "model": "minecraft:block/stone_mirrored",
+            "y": 180
+          }
+        ]
+      }
+    },
+    "minecraft:red_stained_glass": {
+      "variants": {
+        "": {
+          "model": "minecraft:block/red_stained_glass"
+        }
+      }
+    },
+    "minecraft:redstone_lamp": {
+      "variants": {
+        "lit=false": {
+          "model": "minecraft:block/redstone_lamp"
+        },
+        "lit=true": {
+          "model": "minecraft:block/redstone_lamp_on"
+        }
+      }
+    },
+    "minecraft:lever": {
+      "variants": {
+        "face=ceiling,facing=east,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 180,
+          "y": 270
+        },
+        "face=ceiling,facing=east,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 180,
+          "y": 270
+        },
+        "face=ceiling,facing=north,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 180,
+          "y": 180
+        },
+        "face=ceiling,facing=north,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 180,
+          "y": 180
+        },
+        "face=ceiling,facing=south,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 180
+        },
+        "face=ceiling,facing=south,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 180
+        },
+        "face=ceiling,facing=west,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 180,
+          "y": 90
+        },
+        "face=ceiling,facing=west,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 180,
+          "y": 90
+        },
+        "face=floor,facing=east,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "y": 90
+        },
+        "face=floor,facing=east,powered=true": {
+          "model": "minecraft:block/lever",
+          "y": 90
+        },
+        "face=floor,facing=north,powered=false": {
+          "model": "minecraft:block/lever_on"
+        },
+        "face=floor,facing=north,powered=true": {
+          "model": "minecraft:block/lever"
+        },
+        "face=floor,facing=south,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "y": 180
+        },
+        "face=floor,facing=south,powered=true": {
+          "model": "minecraft:block/lever",
+          "y": 180
+        },
+        "face=floor,facing=west,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "y": 270
+        },
+        "face=floor,facing=west,powered=true": {
+          "model": "minecraft:block/lever",
+          "y": 270
+        },
+        "face=wall,facing=east,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 90,
+          "y": 90
+        },
+        "face=wall,facing=east,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 90,
+          "y": 90
+        },
+        "face=wall,facing=north,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 90
+        },
+        "face=wall,facing=north,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 90
+        },
+        "face=wall,facing=south,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 90,
+          "y": 180
+        },
+        "face=wall,facing=south,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 90,
+          "y": 180
+        },
+        "face=wall,facing=west,powered=false": {
+          "model": "minecraft:block/lever_on",
+          "x": 90,
+          "y": 270
+        },
+        "face=wall,facing=west,powered=true": {
+          "model": "minecraft:block/lever",
+          "x": 90,
+          "y": 270
+        }
+      }
+    }
+  },
+  "models": {
+    "minecraft:block/block": {
+      "gui_light": "side",
+      "display": {
+        "gui": {
+          "rotation": [30, 225, 0],
+          "translation": [0, 0, 0],
+          "scale": [0.625, 0.625, 0.625]
+        },
+        "ground": {
+          "rotation": [0, 0, 0],
+          "translation": [0, 3, 0],
+          "scale": [0.25, 0.25, 0.25]
+        },
+        "fixed": {
+          "rotation": [0, 0, 0],
+          "translation": [0, 0, 0],
+          "scale": [0.5, 0.5, 0.5]
+        },
+        "thirdperson_righthand": {
+          "rotation": [75, 45, 0],
+          "translation": [0, 2.5, 0],
+          "scale": [0.375, 0.375, 0.375]
+        },
+        "firstperson_righthand": {
+          "rotation": [0, 45, 0],
+          "translation": [0, 0, 0],
+          "scale": [0.4, 0.4, 0.4]
+        },
+        "firstperson_lefthand": {
+          "rotation": [0, 225, 0],
+          "translation": [0, 0, 0],
+          "scale": [0.4, 0.4, 0.4]
+        }
+      }
+    },
+    "minecraft:block/cube": {
+      "parent": "block/block",
+      "elements": [
+        {
+          "from": [0, 0, 0],
+          "to": [16, 16, 16],
+          "faces": {
+            "down": {
+              "texture": "#down",
+              "cullface": "down"
+            },
+            "up": {
+              "texture": "#up",
+              "cullface": "up"
+            },
+            "north": {
+              "texture": "#north",
+              "cullface": "north"
+            },
+            "south": {
+              "texture": "#south",
+              "cullface": "south"
+            },
+            "west": {
+              "texture": "#west",
+              "cullface": "west"
+            },
+            "east": {
+              "texture": "#east",
+              "cullface": "east"
+            }
+          }
+        }
+      ]
+    },
+    "minecraft:block/cube_all": {
+      "parent": "block/cube",
+      "textures": {
+        "particle": "#all",
+        "down": "#all",
+        "up": "#all",
+        "north": "#all",
+        "east": "#all",
+        "south": "#all",
+        "west": "#all"
+      }
+    },
+    "minecraft:block/stone": {
+      "parent": "minecraft:block/cube_all",
+      "textures": {
+        "all": "minecraft:block/stone"
+      }
+    },
+    "minecraft:block/stone_mirrored": {
+      "parent": "minecraft:block/cube_mirrored_all",
+      "textures": {
+        "all": "minecraft:block/stone"
+      }
+    },
+    "minecraft:block/red_stained_glass": {
+      "parent": "minecraft:block/cube_all",
+      "textures": {
+        "all": "minecraft:block/red_stained_glass"
+      }
+    },
+    "minecraft:block/redstone_lamp": {
+      "parent": "minecraft:block/cube_all",
+      "textures": {
+        "all": "minecraft:block/redstone_lamp"
+      }
+    },
+    "minecraft:block/redstone_lamp_on": {
+      "parent": "minecraft:block/cube_all",
+      "textures": {
+        "all": "minecraft:block/redstone_lamp_on"
+      }
+    },
+    "minecraft:block/lever": {
+      "ambientocclusion": false,
+      "textures": {
+        "particle": "block/cobblestone",
+        "base": "block/cobblestone",
+        "lever": "block/lever"
+      },
+      "elements": [
+        {
+          "from": [5, -0.02, 4],
+          "to": [11, 2.98, 12],
+          "faces": {
+            "down": {
+              "uv": [5, 4, 11, 12],
+              "texture": "#base",
+              "cullface": "down"
+            },
+            "up": {
+              "uv": [5, 4, 11, 12],
+              "texture": "#base"
+            },
+            "north": {
+              "uv": [5, 0, 11, 3],
+              "texture": "#base"
+            },
+            "south": {
+              "uv": [5, 0, 11, 3],
+              "texture": "#base"
+            },
+            "west": {
+              "uv": [4, 0, 12, 3],
+              "texture": "#base"
+            },
+            "east": {
+              "uv": [4, 0, 12, 3],
+              "texture": "#base"
+            }
+          }
+        },
+        {
+          "from": [7, 1, 7],
+          "to": [9, 11, 9],
+          "rotation": {
+            "origin": [8, 1, 8],
+            "axis": "x",
+            "angle": -45
+          },
+          "faces": {
+            "up": {
+              "uv": [7, 6, 9, 8],
+              "texture": "#lever"
+            },
+            "north": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            },
+            "south": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            },
+            "west": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            },
+            "east": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            }
+          }
+        }
+      ]
+    },
+    "minecraft:block/lever_on": {
+      "ambientocclusion": false,
+      "textures": {
+        "particle": "block/cobblestone",
+        "base": "block/cobblestone",
+        "lever": "block/lever"
+      },
+      "elements": [
+        {
+          "from": [5, -0.02, 4],
+          "to": [11, 2.98, 12],
+          "faces": {
+            "down": {
+              "uv": [5, 4, 11, 12],
+              "texture": "#base",
+              "cullface": "down"
+            },
+            "up": {
+              "uv": [5, 4, 11, 12],
+              "texture": "#base"
+            },
+            "north": {
+              "uv": [5, 0, 11, 3],
+              "texture": "#base"
+            },
+            "south": {
+              "uv": [5, 0, 11, 3],
+              "texture": "#base"
+            },
+            "west": {
+              "uv": [4, 0, 12, 3],
+              "texture": "#base"
+            },
+            "east": {
+              "uv": [4, 0, 12, 3],
+              "texture": "#base"
+            }
+          }
+        },
+        {
+          "from": [7, 1, 7],
+          "to": [9, 11, 9],
+          "rotation": {
+            "origin": [8, 1, 8],
+            "axis": "x",
+            "angle": 45
+          },
+          "faces": {
+            "up": {
+              "uv": [7, 6, 9, 8],
+              "texture": "#lever"
+            },
+            "north": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            },
+            "south": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            },
+            "west": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            },
+            "east": {
+              "uv": [7, 6, 9, 16],
+              "texture": "#lever"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "items": {
+    "minecraft:stone": {
+      "model": {
+        "type": "minecraft:model",
+        "model": "minecraft:block/stone"
+      }
+    },
+    "minecraft:redstone_lamp": {
+      "model": {
+        "type": "minecraft:model",
+        "model": "minecraft:block/redstone_lamp"
+      }
+    }
+  },
+  "blocks": {
+    "minecraft:stone": {
+      "properties": {},
+      "defaults": {},
+      "flags": {
+        "opaque": true,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/stone"
+    },
+    "minecraft:red_stained_glass": {
+      "properties": {},
+      "defaults": {},
+      "flags": {
+        "opaque": false,
+        "semiTransparent": true,
+        "selfCulling": true
+      },
+      "particleTexture": "minecraft:block/red_stained_glass"
+    },
+    "minecraft:redstone_lamp": {
+      "properties": {
+        "lit": ["true", "false"]
+      },
+      "defaults": {
+        "lit": "false"
+      },
+      "flags": {
+        "opaque": true,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/redstone_lamp"
+    },
+    "minecraft:lever": {
+      "properties": {
+        "face": ["floor", "wall", "ceiling"],
+        "facing": ["north", "south", "west", "east"],
+        "powered": ["true", "false"]
+      },
+      "defaults": {
+        "face": "wall",
+        "facing": "north",
+        "powered": "false"
+      },
+      "flags": {
+        "opaque": false,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/cobblestone"
+    },
+    "minecraft:water": {
+      "properties": {
+        "level": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15"
+        ]
+      },
+      "defaults": {
+        "level": "0"
+      },
+      "flags": {
+        "opaque": false,
+        "semiTransparent": true,
+        "selfCulling": true
+      },
+      "particleTexture": "minecraft:block/water_still"
+    },
+    "minecraft:snow_block": {
+      "properties": {},
+      "defaults": {},
+      "flags": {
+        "opaque": true,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/snow"
+    },
+    "minecraft:white_concrete": {
+      "properties": {},
+      "defaults": {},
+      "flags": {
+        "opaque": true,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/white_concrete"
+    },
+    "minecraft:white_stained_glass": {
+      "properties": {},
+      "defaults": {},
+      "flags": {
+        "opaque": false,
+        "semiTransparent": true,
+        "selfCulling": true
+      },
+      "particleTexture": "minecraft:block/white_stained_glass"
+    },
+    "minecraft:barrel": {
+      "properties": {
+        "facing": ["north", "east", "south", "west", "up", "down"],
+        "open": ["true", "false"]
+      },
+      "defaults": {
+        "facing": "north",
+        "open": "false"
+      },
+      "flags": {
+        "opaque": true,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": null
+    },
+    "minecraft:lime_stained_glass": {
+      "properties": {},
+      "defaults": {},
+      "flags": {
+        "opaque": false,
+        "semiTransparent": true,
+        "selfCulling": true
+      },
+      "particleTexture": "minecraft:block/lime_stained_glass"
+    },
+    "minecraft:blue_stained_glass": {
+      "properties": {},
+      "defaults": {},
+      "flags": {
+        "opaque": false,
+        "semiTransparent": true,
+        "selfCulling": true
+      },
+      "particleTexture": "minecraft:block/blue_stained_glass"
+    }
+  },
+  "particles": {}
+}

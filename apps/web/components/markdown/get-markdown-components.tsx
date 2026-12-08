@@ -6,6 +6,7 @@ import {
 import type { ReactNode } from "react"
 
 import { LitematicaViewerDynamic } from "@/components/articles/litematica-viewer-dynamic"
+import { PonderViewerDynamic } from "@/components/articles/ponder-viewer-dynamic"
 import { MermaidDiagram } from "@/components/markdown/mermaid-diagram"
 import { PeopleMention } from "@/components/markdown/people-mention"
 import type { MarkdownComponent, MarkdownComponentProps } from "@/lib/markdown/component-types"
@@ -30,6 +31,7 @@ import { makeSpan } from "./span-component"
 import { TableComponent, TableDataCell, TableHead, TableHeaderCell } from "./table-components"
 
 const LITEMATICA_VIEWER_CONTENT_RE = /(?:<\s*litematicaviewer\b|::litematica(?=$|[\s{]))/i
+const PONDER_VIEWER_CONTENT_RE = /(?:<\s*ponderviewer\b|::ponder(?=$|[\s{]))/i
 
 const ansiColorStyles: Record<AnsiColorName, Record<string, string>> = {
   black: { color: "var(--color-ansi-black)" },
@@ -60,6 +62,7 @@ export function getMarkdownComponents(
   const aComponent = createAComponent(rawPath, locale)
   const imageComponent = createImageComponent(rawPath, assetUrls)
   const hasLitematicaViewer = LITEMATICA_VIEWER_CONTENT_RE.test(content)
+  const hasPonderViewer = PONDER_VIEWER_CONTENT_RE.test(content)
   const ansiColorComponents = Object.fromEntries(
     ANSI_COLOR_NAMES.map((color) => [
       createAnsiColorTagName(color),
@@ -114,15 +117,22 @@ export function getMarkdownComponents(
       }
     : components
 
-  if (!hasLitematicaViewer) {
+  if (!hasLitematicaViewer && !hasPonderViewer) {
     return withH1Action
   }
 
   return {
     ...withH1Action,
-    litematicaviewer: ({ url, ...rest }: MarkdownComponentProps) => (
-      <LitematicaViewerDynamic url={url as string} {...rest} />
-    ),
+    ...(hasLitematicaViewer && {
+      litematicaviewer: ({ url, ...rest }: MarkdownComponentProps) => (
+        <LitematicaViewerDynamic url={url as string} {...rest} />
+      ),
+    }),
+    ...(hasPonderViewer && {
+      ponderviewer: ({ src }: MarkdownComponentProps) => (
+        <PonderViewerDynamic src={src as string} />
+      ),
+    }),
   }
 }
 

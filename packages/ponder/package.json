@@ -1,0 +1,23 @@
+{
+  "name": "@gtmc/ponder",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./bake": "./src/bake/index.ts",
+    "./authoring": "./src/authoring/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vp test run"
+  },
+  "dependencies": {
+    "deepslate": "0.27.3",
+    "fflate": "^0.8.4",
+    "gl-matrix": "^3.4.4",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6"
+  }
+}

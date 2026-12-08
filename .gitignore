@@ -49,6 +49,8 @@ next-env.d.ts
 apps/web/data
 apps/web/public/article-assets
 apps/web/public/schematics
+apps/web/public/ponder
+apps/web/public/ponder-assets
 
 # generated PDF artifacts (tools/pdf Typst pipeline)
 /tools/pdf/fonts

@@ -114,7 +114,7 @@ function sceneFor(
     {
       schematic: "",
       program: (builder, util) =>
-        emitBranch(builder, util, core, mode, "en", undefined, BOUNDS.min, { lead }),
+        emitBranch(builder, util, core, mode, "en", [], [], BOUNDS.min, { lead }),
     },
     template,
     resources,

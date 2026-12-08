@@ -5,7 +5,7 @@ import {
   type SceneBuildingUtil,
 } from "@gtmc/ponder"
 
-import type { BranchAdditions, Change, Core, Pos, PresentationAddition } from "../wire"
+import type { Change, Core, IntroAddition, Pos, PresentationAddition } from "../wire"
 
 /** Scene ticks a branch played with the fade lead spends before its first frame. */
 export const SCENE_LEAD_TICKS = 16
@@ -68,7 +68,8 @@ export function emitBranch(
   mode: PlayMode,
   // Ponder resolves localized text at render time, so the locale is not needed here.
   _locale: string,
-  additions: BranchAdditions | undefined,
+  intro: readonly IntroAddition[],
+  presentation: readonly PresentationAddition[],
   boundsMin: Pos,
   options: EmitOptions = {},
 ): void {
@@ -76,7 +77,7 @@ export function emitBranch(
   // Ponder's platform is an authoring call; without it only the plate shadow renders.
   builder.showBasePlate()
 
-  for (const cue of additions?.intro ?? []) {
+  for (const cue of intro) {
     if ("camera" in cue) {
       // The authoring API only rotates around Y; authored pitch stays unused until
       // the renderer supports it.
@@ -86,7 +87,7 @@ export function emitBranch(
     }
   }
 
-  const presentation = [...(additions?.presentation ?? [])].sort((a, b) => a.writes - b.writes)
+  const ordered = [...presentation].sort((a, b) => a.writes - b.writes)
   let nextPresentation = 0
 
   const emitPresentation = (addition: PresentationAddition): void => {
@@ -110,11 +111,8 @@ export function emitBranch(
   }
 
   const announceThrough = (writes: number): void => {
-    while (
-      nextPresentation < presentation.length &&
-      presentation[nextPresentation]!.writes <= writes
-    ) {
-      emitPresentation(presentation[nextPresentation]!)
+    while (nextPresentation < ordered.length && ordered[nextPresentation]!.writes <= writes) {
+      emitPresentation(ordered[nextPresentation]!)
       nextPresentation += 1
     }
   }

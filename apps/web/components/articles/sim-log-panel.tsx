@@ -1,7 +1,7 @@
 "use client"
 
 import {
-  translate,
+  renderNode,
   type Pos,
   type Step,
   type TraceViewFrame,

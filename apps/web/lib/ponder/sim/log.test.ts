@@ -48,7 +48,7 @@ function nodeBase(extra: NodeExtra) {
 
 function tickEnqueue(extra: NodeExtra = {}): TraceViewNode {
   const params: Params<"tileTick.enqueue"> = { dueTick: 0, delay: 0, priority: 0 }
-  return { key: "tileTick.enqueue", params, kind: "tileTick.enqueue", ...nodeBase(extra) }
+  return { key: "tileTick.enqueue", params, ...nodeBase(extra) }
 }
 
 function tickQuery(extra: NodeExtra = {}): TraceViewNode {
@@ -57,24 +57,23 @@ function tickQuery(extra: NodeExtra = {}): TraceViewNode {
   return {
     key: "tileTick.query",
     params,
-    kind: "tileTick.query",
     ...nodeBase({ prunable: true, ...extra }),
   }
 }
 
 function tickerSkip(extra: NodeExtra = {}): TraceViewNode {
   const params: Params<"ticker.skip"> = { reason: "invalid_state" }
-  return { key: "ticker.skip", params, kind: "ticker.skip", ...nodeBase(extra) }
+  return { key: "ticker.skip", params, ...nodeBase(extra) }
 }
 
 function blockEnqueue(extra: NodeExtra = {}): TraceViewNode {
   const params: Params<"blockEvent.enqueue"> = { eventType: 0, data: 0 }
-  return { key: "blockEvent.enqueue", params, kind: "blockEvent.enqueue", ...nodeBase(extra) }
+  return { key: "blockEvent.enqueue", params, ...nodeBase(extra) }
 }
 
 function ncCall(extra: NodeExtra = {}): TraceViewNode {
   const params: Params<"nc.call"> = { source: "minecraft:stone" }
-  return { key: "nc.call", params, kind: "nc.call", ...nodeBase(extra) }
+  return { key: "nc.call", params, ...nodeBase(extra) }
 }
 
 function ppCall(extra: NodeExtra = {}): TraceViewNode {
@@ -83,7 +82,7 @@ function ppCall(extra: NodeExtra = {}): TraceViewNode {
     neighborPos: [0, 0, 0],
     neighborState: "minecraft:stone",
   }
-  return { key: "pp.call", params, kind: "pp.call", ...nodeBase(extra) }
+  return { key: "pp.call", params, ...nodeBase(extra) }
 }
 
 function worldWrite(extra: NodeExtra = {}): TraceViewNode {
@@ -92,12 +91,12 @@ function worldWrite(extra: NodeExtra = {}): TraceViewNode {
     after: "minecraft:air",
     changed: "",
   }
-  return { key: "world.write", params, kind: "world.write", ...nodeBase(extra) }
+  return { key: "world.write", params, ...nodeBase(extra) }
 }
 
 function updateRun(directions: Dir[], extra: NodeExtra = {}): TraceViewNode {
   const params: Params<"update.run"> = { directions }
-  return { key: "update.run", params, kind: "update.run", ...nodeBase(extra) }
+  return { key: "update.run", params, ...nodeBase(extra) }
 }
 
 function frame(tick: number, roots: TraceViewNode[]): TraceViewFrame {

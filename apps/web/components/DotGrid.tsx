@@ -1,6 +1,4 @@
 "use client"
-import { gsap } from "gsap"
-import { InertiaPlugin } from "gsap/InertiaPlugin"
 // Vendored from ReactBits (reactbits.dev/r/DotGrid-TS-TW), then adapted for GTMC:
 // - respects prefers-reduced-motion (single static frame, no listeners)
 // - rAF loop sleeps when the pointer is idle/away and when off-screen
@@ -9,8 +7,6 @@ import { InertiaPlugin } from "gsap/InertiaPlugin"
 import React, { useRef, useEffect, useCallback, useMemo } from "react"
 
 import { cn } from "@/lib/cn"
-
-gsap.registerPlugin(InertiaPlugin)
 
 const throttle = (func: (event: MouseEvent) => void, limit: number) => {
   let lastCall = 0
@@ -28,6 +24,8 @@ interface Dot {
   cy: number
   xOffset: number
   yOffset: number
+  vx: number
+  vy: number
   inertiaApplied: boolean
 }
 
@@ -39,7 +37,6 @@ export interface DotGridProps {
   proximity?: number
   speedTrigger?: number
   maxSpeed?: number
-  resistance?: number
   returnDuration?: number
   className?: string
   style?: React.CSSProperties
@@ -63,7 +60,6 @@ const DotGrid: React.FC<DotGridProps> = ({
   proximity = 150,
   speedTrigger = 100,
   maxSpeed = 5000,
-  resistance = 750,
   returnDuration = 1.5,
   className = "",
   style,
@@ -129,7 +125,7 @@ const DotGrid: React.FC<DotGridProps> = ({
       for (let x = 0; x < cols; x++) {
         const cx = startX + x * cell
         const cy = startY + y * cell
-        dots.push({ cx, cy, xOffset: 0, yOffset: 0, inertiaApplied: false })
+        dots.push({ cx, cy, xOffset: 0, yOffset: 0, vx: 0, vy: 0, inertiaApplied: false })
       }
     }
     dotsRef.current = dots
@@ -184,9 +180,40 @@ const DotGrid: React.FC<DotGridProps> = ({
     const hasSettledDots = () =>
       dotsRef.current.some((dot) => dot.xOffset !== 0 || dot.yOffset !== 0 || dot.inertiaApplied)
 
+    let lastFrameTime = 0
+    const stepDots = (now: number) => {
+      const dt = lastFrameTime ? Math.min((now - lastFrameTime) / 1000, 0.05) : 0
+      lastFrameTime = now
+      if (dt === 0) return
+      // Damped spring: the trigger adds an impulse, this decays it back to rest.
+      const omega = (2 * Math.PI) / (returnDuration * 0.6)
+      const stiffness = omega * omega
+      const damping = 0.9 * omega
+      for (const dot of dotsRef.current) {
+        if (!dot.inertiaApplied) continue
+        dot.vx += (-stiffness * dot.xOffset - damping * dot.vx) * dt
+        dot.vy += (-stiffness * dot.yOffset - damping * dot.vy) * dt
+        dot.xOffset += dot.vx * dt
+        dot.yOffset += dot.vy * dt
+        if (
+          Math.abs(dot.xOffset) < 0.05 &&
+          Math.abs(dot.yOffset) < 0.05 &&
+          Math.hypot(dot.vx, dot.vy) < 1
+        ) {
+          dot.xOffset = 0
+          dot.yOffset = 0
+          dot.vx = 0
+          dot.vy = 0
+          dot.inertiaApplied = false
+        }
+      }
+    }
+
     const tick = () => {
+      const now = performance.now()
+      stepDots(now)
       drawFrame()
-      const idleFor = performance.now() - lastActivity
+      const idleFor = now - lastActivity
       if (!inView || (idleFor > 400 && !hasSettledDots())) {
         running = false
         return
@@ -235,25 +262,15 @@ const DotGrid: React.FC<DotGridProps> = ({
 
       lastActivity = now
 
+      const impulse = (2 * Math.PI) / (returnDuration * 0.6)
       for (const dot of dotsRef.current) {
         const dist = Math.hypot(dot.cx - pr.x, dot.cy - pr.y)
         if (speed > speedTrigger && dist < proximity && !dot.inertiaApplied) {
           dot.inertiaApplied = true
-          gsap.killTweensOf(dot)
-          const pushX = dot.cx - pr.x + vx * 0.005
-          const pushY = dot.cy - pr.y + vy * 0.005
-          gsap.to(dot, {
-            inertia: { xOffset: pushX, yOffset: pushY, resistance },
-            onComplete: () => {
-              gsap.to(dot, {
-                xOffset: 0,
-                yOffset: 0,
-                duration: returnDuration,
-                ease: "elastic.out(1,0.75)",
-              })
-              dot.inertiaApplied = false
-            },
-          })
+          // Push along the cursor's travel vector; the spring integrator
+          // above carries the dot out and oscillates it back to rest.
+          dot.vx += (dot.cx - pr.x + vx * 0.005) * impulse
+          dot.vy += (dot.cy - pr.y + vy * 0.005) * impulse
         }
       }
 
@@ -271,10 +288,11 @@ const DotGrid: React.FC<DotGridProps> = ({
 
     const onMotionChange = () => {
       if (reducedQuery.matches) {
-        gsap.killTweensOf(dotsRef.current)
         for (const dot of dotsRef.current) {
           dot.xOffset = 0
           dot.yOffset = 0
+          dot.vx = 0
+          dot.vy = 0
           dot.inertiaApplied = false
         }
         if (running) {
@@ -325,7 +343,6 @@ const DotGrid: React.FC<DotGridProps> = ({
         document.documentElement.removeEventListener("mouseleave", onLeave)
       }
       reducedQuery.removeEventListener("change", onMotionChange)
-      gsap.killTweensOf(dotsRef.current)
     }
   }, [
     buildGrid,
@@ -333,7 +350,6 @@ const DotGrid: React.FC<DotGridProps> = ({
     proximity,
     speedTrigger,
     maxSpeed,
-    resistance,
     returnDuration,
     baseColor,
     baseRgb,

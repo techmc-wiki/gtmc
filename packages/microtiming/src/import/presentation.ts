@@ -1,25 +1,31 @@
 import { SimError } from "../errors"
-import { type CameraCue, type LocalizedInline, type Pos, type Step } from "../wire"
-import { LIMITS } from "./litematic"
-import { fields, parseStrictJson, triple } from "./sidecar"
+import {
+  type CameraCue,
+  type DoorHalf,
+  type IntroAddition,
+  isRecord,
+  type LocalizedInline,
+  type Pos,
+  type Step,
+  STEP_KINDS,
+  type StepKind,
+} from "../wire"
+import { fields, intIn, pointerKey, readStrictJson, triple } from "./sidecar"
 
-/** A block event an author cue points at, in simulation coordinates. */
-export interface Anchor {
-  kind: string
-  block: string
-  pos: Pos
-  /** 1-based occurrence of the matched step; omit when the anchor is unambiguous. */
-  nth?: number
-}
-export type IntroCue = { camera: CameraCue } | { text: LocalizedInline }
-export type PresentationCue =
-  | { at: Anchor; camera: CameraCue }
-  | { at: Anchor; text: LocalizedInline; ticks: number }
-  | { at: Anchor; outline: { pos: Pos; color?: string } }
+export type At =
+  | { gameTick: number; event?: never }
+  | { event: StepKind; pos: Pos; gameTick?: number; block?: string; nth?: number }
+export type IntroCue = IntroAddition
+export type PresentationCue = { at: At } & (
+  | { camera: CameraCue }
+  | { text: LocalizedInline; ticks: number }
+  | { outline: { pos: Pos; color?: string } }
+)
 /** A validated `.presentation.json`. */
 export interface PresentationFile {
   intro: IntroCue[]
   cues: PresentationCue[]
+  branches: Record<string, PresentationCue[] | Partial<Record<DoorHalf, PresentationCue[]>>>
 }
 
 const REGISTRY_ID = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/
@@ -28,12 +34,6 @@ const MAX_TICKS = 1200
 
 function schema(pointer: string, message: string): never {
   throw new SimError("E_INTERACTION_SCHEMA", message, { pointer })
-}
-
-function intIn(v: unknown, pointer: string, min: number, max: number): number {
-  return typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max
-    ? v
-    : schema(pointer, `expected integer in [${min}, ${max}]`)
 }
 
 function finite(v: unknown, pointer: string, min: number, max: number): number {
@@ -66,23 +66,43 @@ function camera(v: unknown, pointer: string): CameraCue {
   }
 }
 
-function anchor(v: unknown, pointer: string): Anchor {
-  const raw = fields(v, pointer, ["kind", "block", "pos"], ["nth"])
-  const out: Anchor = {
-    kind: nonEmpty(raw.kind, `${pointer}/kind`, "expected non-empty string"),
-    block: nonEmpty(raw.block, `${pointer}/block`, "expected registry id"),
-    pos: triple(raw.pos, `${pointer}/pos`),
+function isStepKind(value: unknown): value is StepKind {
+  return typeof value === "string" && Object.hasOwn(STEP_KINDS, value)
+}
+
+function anchor(v: unknown, pointer: string): At {
+  const raw = fields(v, pointer, [], ["gameTick", "event", "pos", "block", "nth"])
+  const gameTick =
+    raw.gameTick === undefined
+      ? undefined
+      : intIn(raw.gameTick, `${pointer}/gameTick`, 0, Number.MAX_SAFE_INTEGER)
+  if (raw.event === undefined) {
+    if (gameTick === undefined) schema(pointer, "expected gameTick or event")
+    for (const key of ["pos", "block", "nth"]) {
+      if (raw[key] !== undefined) schema(`${pointer}/${key}`, `${key} requires event`)
+    }
+    return { gameTick }
   }
-  if (!REGISTRY_ID.test(out.block)) schema(`${pointer}/block`, "expected registry id")
-  if (raw.nth !== undefined) out.nth = intIn(raw.nth, `${pointer}/nth`, 1, 2 ** 31 - 1)
-  return out
+  if (!isStepKind(raw.event)) schema(`${pointer}/event`, "unknown step kind")
+  const at: At = { event: raw.event, pos: triple(raw.pos, `${pointer}/pos`) }
+  if (gameTick !== undefined) at.gameTick = gameTick
+  if (raw.block !== undefined) {
+    if (typeof raw.block !== "string" || !REGISTRY_ID.test(raw.block)) {
+      schema(`${pointer}/block`, "expected registry id")
+    }
+    at.block = raw.block
+  }
+  if (raw.nth !== undefined) at.nth = intIn(raw.nth, `${pointer}/nth`, 1, Number.MAX_SAFE_INTEGER)
+  return at
 }
 
 /** The single body key of a cue or intro entry, so two bodies (or none) are rejected. */
 function bodyOf(raw: Record<string, unknown>, pointer: string, keys: readonly string[]): string {
-  const present = keys.filter((key) => raw[key] !== undefined)
-  if (present.length !== 1) schema(pointer, `expected exactly one of ${keys.join("|")}`)
-  return present[0]!
+  const [first, second] = keys.filter((key) => raw[key] !== undefined)
+  if (first === undefined || second !== undefined) {
+    schema(pointer, `expected exactly one of ${keys.join("|")}`)
+  }
+  return first
 }
 
 function intro(v: unknown, pointer: string): IntroCue {
@@ -128,64 +148,53 @@ function list<T>(v: unknown, pointer: string, parse: (value: unknown, at: string
 
 /** Parses an authored presentation file that sits next to the `.interaction.json`. */
 export function parsePresentation(bytes: Uint8Array): PresentationFile {
-  if (bytes.length > LIMITS.sidecarBytes) {
-    throw new SimError("E_IMPORT_INPUT_LIMIT", "presentation file too large", {
-      completed: bytes.length,
-      limit: LIMITS.sidecarBytes,
-    })
+  const root = fields(readStrictJson(bytes, "presentation"), "", [], ["intro", "cues", "branches"])
+  const branches: PresentationFile["branches"] = Object.create(null)
+  if (root.branches !== undefined) {
+    if (!isRecord(root.branches)) schema("/branches", "expected object")
+    for (const [key, value] of Object.entries(root.branches)) {
+      const pointer = `/branches/${pointerKey(key)}`
+      if (Array.isArray(value)) {
+        branches[key] = list(value, pointer, cue)
+      } else {
+        const halves = fields(value, pointer, [], ["lower", "upper"])
+        const split: Partial<Record<DoorHalf, PresentationCue[]>> = {}
+        for (const half of ["lower", "upper"] as const) {
+          if (halves[half] !== undefined) {
+            split[half] = list(halves[half], `${pointer}/${half}`, cue)
+          }
+        }
+        branches[key] = split
+      }
+    }
   }
-  let text: string
-  try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes)
-  } catch {
-    throw new SimError("E_INTERACTION_JSON", "presentation file is not UTF-8")
-  }
-  const root = fields(parseStrictJson(text), "", [], ["intro", "cues"])
   return {
     intro: list(root.intro, "/intro", intro),
     cues: list(root.cues, "/cues", cue),
+    branches,
   }
 }
 
-/**
- * Resolves an anchor to the cumulative write count of the step it names.
- *
- * Steps match on kind, block and exact position. An anchor with `nth` selects
- * that 1-based occurrence; one without `nth` must match exactly one step.
- */
-export function resolveAnchor(anchor: Anchor, steps: readonly Step[]): number {
-  const matches = steps.filter(
-    (step) =>
-      step.kind === anchor.kind &&
-      step.block === anchor.block &&
+/** Finds the selected event, or all candidates when a cue does not specify an occurrence. */
+export function matchAt(at: At, steps: readonly Step[], durationGt: number): Step[] {
+  if (at.event === undefined || (at.gameTick !== undefined && at.gameTick > durationGt)) return []
+  const { gameTick, event, pos, block, nth } = at
+  const matches: Step[] = []
+  let count = 0
+  for (const step of steps) {
+    if (gameTick !== undefined && step.tick > gameTick) break
+    if (
+      (gameTick === undefined || step.tick === gameTick) &&
+      step.kind === event &&
+      (block === undefined || step.block === block) &&
       step.pos !== null &&
-      step.pos[0] === anchor.pos[0] &&
-      step.pos[1] === anchor.pos[1] &&
-      step.pos[2] === anchor.pos[2],
-  )
-  const pointer = "/at"
-  const fail = (matches: number, message: string): never => {
-    throw new SimError("E_PRESENTATION_ANCHOR", message, {
-      pointer,
-      kind: anchor.kind,
-      block: anchor.block,
-      pos: anchor.pos,
-      matches,
-    })
-  }
-  if (anchor.nth === undefined) {
-    if (matches.length !== 1) {
-      fail(
-        matches.length,
-        matches.length === 0
-          ? "anchor matches no step"
-          : `anchor matches ${matches.length} steps; use nth to choose one`,
-      )
+      step.pos[0] === pos[0] &&
+      step.pos[1] === pos[1] &&
+      step.pos[2] === pos[2]
+    ) {
+      if (nth === undefined) matches.push(step)
+      else if (++count === nth) return [step]
     }
-    return matches[0]!.writes
   }
-  if (matches.length < anchor.nth) {
-    fail(matches.length, `anchor has ${matches.length} matches, nth ${anchor.nth} is out of range`)
-  }
-  return matches[anchor.nth - 1]!.writes
+  return matches
 }

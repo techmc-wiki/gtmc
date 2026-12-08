@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { compile, type Publication } from "../src/index"
+import { compile, objectPath, type Publication } from "../src/index"
 import { canonicalJson, type Sha } from "../src/wire"
 import { childrenOf, expectCode, trackOf } from "./helpers"
 import { json, litematic } from "./litematic"
@@ -176,6 +176,33 @@ describe("a fixed cut that carries the pending release", () => {
     )
     expect(coldShas.size).toBe(1)
   })
+})
+
+it("publishes separate steps and view objects when both are empty", () => {
+  const pub = build({
+    defaultRoot: "ready",
+    nodes: {
+      ready: { on: { press: { ticks: 1, to: "pressed" } } },
+      pressed: { next: { ticks: 1, to: "waiting" } },
+      waiting: { stop: true },
+    },
+  })
+  const auto = Object.values(pub.manifest.branches).find(
+    (branch) => branch.sourceNodeId !== pub.manifest.defaultRootNodeId,
+  )
+  if (!auto || !("track" in auto)) throw new Error("expected a single automatic track")
+  const { steps, view } = auto.track
+  expect(steps).toEqual(view)
+  for (const [kind, ref] of [
+    ["steps", steps],
+    ["view", view],
+  ] as const) {
+    const path = objectPath({ kind, sha256: ref.sha256 })
+    const object = pub.objects.get(path)
+    if (!object) throw new Error(`missing published object ${path}`)
+    expect(object.kind).toBe(kind)
+    expect(JSON.parse(new TextDecoder().decode(object.bytes))).toEqual([])
+  }
 })
 
 describe("build diagnostics", () => {

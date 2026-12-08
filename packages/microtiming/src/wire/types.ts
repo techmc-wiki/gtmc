@@ -33,7 +33,12 @@ export type Track = {
 export type LocalizedInline = { readonly en: string; readonly zh: string }
 export type CameraCue = { yaw: number; pitch: number; ticks: number }
 export type IntroAddition = { camera: CameraCue } | { text: LocalizedInline }
-export type PresentationAddition = { writes: number } & (
+export type PresentationAddition = {
+  tick: number
+  event: EventId | null
+  writes: number
+  half?: DoorHalf
+} & (
   | { camera: CameraCue }
   | { text: LocalizedInline; ticks: number }
   | { outline: { pos: Pos; color?: string } }
@@ -79,7 +84,7 @@ export type Events = { entryFrame: TraceEvent[]; frames: TraceEvent[][] }
 export type Step = {
   tick: number
   seq: number
-  kind: TraceEventKind | "noteParticle"
+  kind: StepKind
   /** Registry id of the event's block, or null when no block is attached. */
   block: string | null
   effective: boolean
@@ -214,6 +219,48 @@ export type TraceEventBody =
   | { kind: "torch.burnout" }
 export type TraceEvent = EventBase & TraceEventBody
 export type TraceEventKind = TraceEvent["kind"]
+export type StepKind = TraceEventKind | "noteParticle"
+export const STEP_KINDS = {
+  "action.begin": true,
+  "action.end": true,
+  "tileTick.query": true,
+  "tileTick.enqueue": true,
+  "tileTick.duplicate": true,
+  "tileTick.reject": true,
+  "tileTick.dequeue": true,
+  "tileTick.limit": true,
+  "update.enqueue": true,
+  "tileTick.execute.begin": true,
+  "tileTick.execute.end": true,
+  "tileTick.skip": true,
+  "blockEvent.enqueue": true,
+  "blockEvent.duplicate": true,
+  "blockEvent.dequeue": true,
+  "blockEvent.reject": true,
+  "blockEvent.skip": true,
+  "blockEvent.execute.begin": true,
+  "blockEvent.execute.end": true,
+  "nc.call": true,
+  "nc.dispatch": true,
+  "nc.respond.begin": true,
+  "nc.respond.end": true,
+  "nc.drop": true,
+  "pp.call": true,
+  "pp.respond.begin": true,
+  "pp.respond.end": true,
+  "pp.drop": true,
+  "world.write": true,
+  "world.comparatorOutput": true,
+  "world.inventory": true,
+  dispense: true,
+  "ticker.register": true,
+  "ticker.remove": true,
+  "ticker.skip": true,
+  "ticker.execute.begin": true,
+  "ticker.execute.end": true,
+  "torch.burnout": true,
+  noteParticle: true,
+} as const satisfies Record<StepKind, true>
 
 export const DIRS: readonly Dir[] = ["west", "east", "down", "up", "north", "south"]
 export const ACTION_TYPES: readonly ActionType[] = [

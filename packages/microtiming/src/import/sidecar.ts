@@ -46,13 +46,15 @@ function schema(pointer: string, message: string): never {
   throw new SimError("E_INTERACTION_SCHEMA", message, { pointer })
 }
 
+export const pointerKey = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1")
+
 /** JSON parser that rejects duplicate keys, which `JSON.parse` silently collapses. */
-export function parseStrictJson(text: string): unknown {
+export function parseStrictJson(text: string, file?: string): unknown {
   let at = 0
   function bad(message: string, pointer?: string): never {
     throw new SimError(
       "E_INTERACTION_JSON",
-      `${message} at offset ${at}`,
+      `${file ? `${file} file: ` : ""}${message} at offset ${at}`,
       pointer ? { pointer } : {},
     )
   }
@@ -71,7 +73,7 @@ export function parseStrictJson(text: string): unknown {
         ws()
         if (text[at] !== '"') bad("expected key")
         const key = string()
-        const child = `${pointer}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`
+        const child = `${pointer}/${pointerKey(key)}`
         if (Object.hasOwn(out, key)) bad(`duplicate key "${key}"`, child)
         ws()
         if (text[at++] !== ":") bad("expected ':'")
@@ -127,14 +129,14 @@ export function fields(v: unknown, pointer: string, required: string[], optional
   if (!isRecord(v)) return schema(pointer, "expected object")
   for (const key of Object.keys(v)) {
     if (!required.includes(key) && !optional.includes(key)) {
-      schema(`${pointer}/${key}`, "unknown field")
+      schema(`${pointer}/${pointerKey(key)}`, "unknown field")
     }
   }
   for (const key of required) if (!(key in v)) schema(`${pointer}/${key}`, "missing field")
   return v
 }
 
-function intIn(v: unknown, pointer: string, min: number, max: number): number {
+export function intIn(v: unknown, pointer: string, min: number, max: number): number {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max
     ? v
     : schema(pointer, `expected integer in [${min}, ${max}]`)
@@ -179,9 +181,9 @@ export interface ExploreOptions {
   fresh?: boolean
 }
 
-export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidecar {
+export function readStrictJson(bytes: Uint8Array, file: "interaction" | "presentation"): unknown {
   if (bytes.length > LIMITS.sidecarBytes) {
-    throw new SimError("E_IMPORT_INPUT_LIMIT", "interaction file too large", {
+    throw new SimError("E_IMPORT_INPUT_LIMIT", `${file} file too large`, {
       completed: bytes.length,
       limit: LIMITS.sidecarBytes,
     })
@@ -190,10 +192,14 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
   try {
     text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bytes)
   } catch {
-    throw new SimError("E_INTERACTION_JSON", "interaction file is not UTF-8")
+    throw new SimError("E_INTERACTION_JSON", `${file} file is not UTF-8`)
   }
+  return parseStrictJson(text, file === "presentation" ? file : undefined)
+}
+
+export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidecar {
   const root = fields(
-    parseStrictJson(text),
+    readStrictJson(bytes, "interaction"),
     "",
     ["bounds", "defaultRoot"],
     ["actions", "placementOffset", "nodes", "explore"],

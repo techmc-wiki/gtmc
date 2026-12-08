@@ -1,8 +1,8 @@
 import { SimError } from "../errors"
 import { type Graph, sha256, type TrackResult } from "../graph/build"
 import type { Blueprint } from "../import/litematic"
-import { type PresentationCue, type PresentationFile, resolveAnchor } from "../import/presentation"
-import type { Sidecar } from "../import/sidecar"
+import { matchAt, type PresentationCue, type PresentationFile } from "../import/presentation"
+import { pointerKey, type Sidecar } from "../import/sidecar"
 import {
   type Branch,
   buildSteps,
@@ -11,6 +11,7 @@ import {
   canonicalBytes,
   type Change,
   type Core,
+  type DoorHalf,
   type Events,
   type InteractionManifest,
   type ManifestNode,
@@ -44,8 +45,8 @@ export interface PublishedObject {
 export interface Publication {
   manifest: InteractionManifest
   manifestRef: Ref
-  /** Content-addressed objects, deduplicated by hash. */
-  objects: Map<Sha, PublishedObject>
+  /** Content-addressed objects, deduplicated by object path. */
+  objects: Map<string, PublishedObject>
   /** Track payloads by object hash, so consumers never re-read bytes. */
   cores: Map<Sha, Core>
   events: Map<Sha, Events>
@@ -78,14 +79,128 @@ export interface PublishMeta {
   presentation?: PresentationFile
 }
 
-function additionOf(cue: PresentationCue, writes: number): PresentationAddition {
-  if ("camera" in cue) return { writes, camera: cue.camera }
-  if ("text" in cue) return { writes, text: cue.text, ticks: cue.ticks }
-  return { writes, outline: cue.outline }
+type CueTarget = { branch: Branch; track: Track; half?: DoorHalf }
+type EdgeTargets = [CueTarget] | [CueTarget & { half: "lower" }, CueTarget & { half: "upper" }]
+
+function anchorError(pointer: string, message: string): never {
+  throw new SimError("E_PRESENTATION_ANCHOR", message, { pointer })
+}
+
+function applyCues(
+  cues: readonly PresentationCue[],
+  pointer: string,
+  targets: readonly CueTarget[],
+  steps: ReadonlyMap<Sha, Step[]>,
+  bounds: InteractionManifest["bounds"],
+) {
+  for (const [index, { at, ...body }] of cues.entries()) {
+    const cuePointer = `${pointer}/${index}`
+    const atPointer = `${cuePointer}/at`
+    if ("outline" in body) {
+      const { pos } = body.outline
+      const axes = [0, 1, 2] as const
+      if (!axes.every((axis) => pos[axis] >= bounds.min[axis] && pos[axis] <= bounds.max[axis])) {
+        throw new SimError(
+          "E_PRESENTATION_BOUNDS",
+          "presentation outline is outside the schematic bounds",
+          { pointer: `${cuePointer}/outline/pos`, pos, bounds },
+        )
+      }
+    }
+    let attached = false
+    let inRange = false
+    for (const { branch, track, half } of targets) {
+      if (at.gameTick !== undefined && at.gameTick > track.durationGt) continue
+      inRange = true
+      const runSteps = steps.get(track.steps.sha256)! // Each track publishes its steps before cues are resolved.
+      let addition: PresentationAddition
+      if (at.event === undefined) {
+        let writes = 0
+        for (const step of runSteps) {
+          if (step.tick >= at.gameTick) break
+          writes = step.writes
+        }
+        addition = { tick: at.gameTick, event: null, writes, ...body }
+      } else {
+        const matches = matchAt(at, runSteps, track.durationGt)
+        if (matches.length > 1) {
+          anchorError(
+            atPointer,
+            `anchor matches ${matches.length} steps in a track; use nth to choose one`,
+          )
+        }
+        const [step] = matches
+        if (step === undefined) continue
+        addition = { tick: step.tick, event: [step.tick, step.seq], writes: step.writes, ...body }
+      }
+      if (half !== undefined) addition.half = half
+      const additions = (branch.additions ??= { intro: [], presentation: [] })
+      additions.presentation.push(addition)
+      attached = true
+    }
+    if (!attached) {
+      anchorError(
+        atPointer,
+        targets.length > 0 && !inRange
+          ? `gameTick ${at.gameTick} is outside the target track duration`
+          : "anchor matches no step in the target tracks",
+      )
+    }
+  }
+}
+
+function applyPresentation(
+  presentation: PresentationFile,
+  graph: Graph,
+  branches: Readonly<Record<Sha, Branch>>,
+  steps: ReadonlyMap<Sha, Step[]>,
+  sidecar: Sidecar,
+) {
+  const targets: CueTarget[] = []
+  const scoped = Object.entries(presentation.branches)
+  const byKey = new Map<string, EdgeTargets | null>()
+  for (const edge of graph.edges) {
+    const branch = branches[edge.id]! // Each edge was published before cues are resolved.
+    if (presentation.intro.length) {
+      branch.additions = { intro: [...presentation.intro], presentation: [] }
+    }
+    const branchTargets: EdgeTargets =
+      "track" in branch
+        ? [{ branch, track: branch.track }]
+        : [
+            { branch, track: branch.doorTracks.lower, half: "lower" },
+            { branch, track: branch.doorTracks.upper, half: "upper" },
+          ]
+    if (presentation.cues.length) targets.push(...branchTargets)
+    if (scoped.length === 0) continue
+    const source = graph.nodes.get(edge.source)! // Each edge has a source in this graph.
+    for (const label of source.labels) {
+      const key = edge.actionId === null ? label : `${label}.${edge.actionId}`
+      byKey.set(key, byKey.has(key) ? null : branchTargets)
+    }
+  }
+  applyCues(presentation.cues, "/cues", targets, steps, sidecar.bounds)
+  for (const [key, cues] of scoped) {
+    const pointer = `/branches/${pointerKey(key)}`
+    const branchTargets = byKey.get(key)
+    if (branchTargets === undefined) anchorError(pointer, "unknown branch key")
+    if (branchTargets === null) anchorError(pointer, "ambiguous branch key")
+    if (Array.isArray(cues)) {
+      applyCues(cues, pointer, branchTargets, steps, sidecar.bounds)
+    } else {
+      if (branchTargets.length !== 2) anchorError(pointer, "door halves require a two-track branch")
+      for (const target of branchTargets) {
+        const halfCues = cues[target.half]
+        if (halfCues !== undefined) {
+          applyCues(halfCues, `${pointer}/${target.half}`, [target], steps, sidecar.bounds)
+        }
+      }
+    }
+  }
 }
 
 export function publish(graph: Graph, meta: PublishMeta): Publication {
-  const objects = new Map<Sha, PublishedObject>()
+  const objects = new Map<string, PublishedObject>()
   const cores = new Map<Sha, Core>()
   const events = new Map<Sha, Events>()
   const steps = new Map<Sha, Step[]>()
@@ -96,7 +211,9 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   let total = 0
   const put = (kind: ObjectKind, bytes: Uint8Array): Ref => {
     const sha = sha256(bytes)
-    if (!objects.has(sha)) {
+    const object = { kind, sha256: sha, bytes }
+    const path = objectPath(object)
+    if (!objects.has(path)) {
       total += bytes.length
       if (total > GRAPH_BYTE_LIMIT) {
         throw new SimError("E_GRAPH_BYTE_LIMIT", "published objects too large", {
@@ -104,7 +221,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
           limit: GRAPH_BYTE_LIMIT,
         })
       }
-      objects.set(sha, { kind, sha256: sha, bytes })
+      objects.set(path, object)
     }
     return { sha256: sha, bytes: bytes.length }
   }
@@ -163,63 +280,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
     }
   }
   const { presentation } = meta
-  if (presentation) {
-    for (const cue of presentation.cues) {
-      if (!("outline" in cue)) continue
-      const { pos } = cue.outline
-      const { bounds } = sidecar
-      if (!pos.every((value, axis) => value >= bounds.min[axis]! && value <= bounds.max[axis]!)) {
-        throw new SimError(
-          "E_PRESENTATION_BOUNDS",
-          "presentation outline is outside the schematic bounds",
-          { pos, bounds },
-        )
-      }
-    }
-    const resolved = new Map<Sha, PresentationAddition[]>(
-      Object.keys(branches).map((id) => [id, []]),
-    )
-    for (const cue of presentation.cues) {
-      let attached = false
-      for (const [id, branch] of Object.entries(branches)) {
-        const tracks =
-          "track" in branch ? [branch.track] : [branch.doorTracks.lower, branch.doorTracks.upper]
-        let writes: number | null = null
-        for (const track of tracks) {
-          try {
-            writes = resolveAnchor(cue.at, steps.get(track.steps.sha256)!)
-          } catch (error) {
-            // A cue anchored in one door half simply does not exist in the other.
-            if (
-              error instanceof SimError &&
-              error.code === "E_PRESENTATION_ANCHOR" &&
-              error.details.matches === 0
-            ) {
-              continue
-            }
-            throw error
-          }
-          break
-        }
-        if (writes === null) continue
-        resolved.get(id)!.push(additionOf(cue, writes))
-        attached = true
-      }
-      if (!attached) {
-        throw new SimError("E_PRESENTATION_ANCHOR", "anchor matches no step in any branch", {
-          pointer: "/at",
-          kind: cue.at.kind,
-          block: cue.at.block,
-          pos: cue.at.pos,
-          matches: 0,
-        })
-      }
-    }
-    for (const [id, entries] of resolved) {
-      if (entries.length === 0 && presentation.intro.length === 0) continue
-      branches[id]!.additions = { intro: [...presentation.intro], presentation: entries }
-    }
-  }
+  if (presentation) applyPresentation(presentation, graph, branches, steps, sidecar)
   const actions: InteractionManifest["actions"] = {}
   for (const [id, { type, at, half }] of sidecar.actions) {
     actions[id] = type === "door" ? { type, at, half } : { type, at }

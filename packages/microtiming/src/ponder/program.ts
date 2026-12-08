@@ -154,7 +154,10 @@ export function emitBranch(
       change.pos[1] - boundsMin[1],
       change.pos[2] - boundsMin[2],
     ]
-    builder.world().setBlock(pos, change.state ?? "minecraft:air", false)
+    // Event mode has no motion to animate, so a moving cell shows the block it carries.
+    builder
+      .world()
+      .setBlock(pos, change.renderData?.pushedState ?? change.state ?? "minecraft:air", false)
     writeIndex += 1
     announceThrough(writeIndex)
     builder.idle(1)

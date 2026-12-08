@@ -321,7 +321,14 @@ export const SimLogPanel = memo(function SimLogPanel({
                       ↩
                     </button>
                   ) : null}
-                  <span className="min-w-0 truncate">{translate(row.node, lang)}</span>
+                  <span className="min-w-0 truncate">
+                    {renderNode(row.node, {
+                      lang,
+                      style: "tree",
+                      mode: "full",
+                      indexedLabels: false,
+                    })}
+                  </span>
                   {row.continuedAt ? (
                     <button
                       type="button"

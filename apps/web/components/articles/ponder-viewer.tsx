@@ -234,14 +234,12 @@ function usePonderVisibility(
       (entries) => {
         const entry = entries[0]
         if (!entry) return
-        const visible = entry.intersectionRatio >= 0.5
-        player.setVisible(visible)
-        if (visible && !autoPlayedRef.current) {
-          autoPlayedRef.current = true
-          if (!reduceMotion) player.play()
-        }
+        player.setVisible(entry.isIntersecting)
+        if (entry.intersectionRatio < 0.5 || autoPlayedRef.current) return
+        autoPlayedRef.current = true
+        if (!reduceMotion) player.play()
       },
-      { threshold: [0.5] },
+      { threshold: [0, 0.5] },
     )
     observer.observe(container)
     return () => observer.disconnect()

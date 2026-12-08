@@ -431,7 +431,7 @@ importers:
         specifier: ^4.3.4
         version: 4.3.5
 
-  packages/litematica-sim:
+  packages/microtiming:
     devDependencies:
       '@types/node':
         specifier: ^26.6.6

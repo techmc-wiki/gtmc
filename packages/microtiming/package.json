@@ -1,5 +1,5 @@
 {
-  "name": "@gtmc/litematica-sim",
+  "name": "@gtmc/microtiming",
   "private": true,
   "type": "module",
   "exports": {

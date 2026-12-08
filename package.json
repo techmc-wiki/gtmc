@@ -34,8 +34,8 @@
     "glossary:update": "git submodule update --remote content/glossary",
     "lint:fix": "vp lint --fix",
     "lint": "vp lint",
-    "test": "pnpm --filter @gtmc/ponder run test && pnpm --filter @gtmc/web run test && pnpm --filter @gtmc/litematica-sim run test",
-    "typecheck": "pnpm --filter @gtmc/ssg run typecheck && pnpm --filter @gtmc/ponder run typecheck && pnpm --filter @gtmc/litematica-sim run typecheck && pnpm --filter @gtmc/web run typecheck",
+    "test": "pnpm --filter @gtmc/ponder run test && pnpm --filter @gtmc/web run test && pnpm --filter @gtmc/microtiming run test",
+    "typecheck": "pnpm --filter @gtmc/ssg run typecheck && pnpm --filter @gtmc/ponder run typecheck && pnpm --filter @gtmc/microtiming run typecheck && pnpm --filter @gtmc/web run typecheck",
     "prepare": "vp config"
   },
   "devDependencies": {

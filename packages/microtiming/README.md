@@ -1,14 +1,14 @@
-# @gtmc/litematica-sim
+# @gtmc/microtiming
 
 A lightweight Minecraft 1.20.1 redstone simulator for interactive schematic previews. At build time it loads a `.litematic` file and an interaction sidecar, simulates every declared interaction branch into a finite state graph, and publishes content-addressed JSON objects. The browser plays those objects back and does not run the simulator.
 
-The package entry `@gtmc/litematica-sim` (`compile`) is Node-side. `@gtmc/litematica-sim/wire` is browser-safe: it holds the artifact types and the trace builder used by the CLI text export and the article log panel.
+The package entry `@gtmc/microtiming` (`compile`) is Node-side. `@gtmc/microtiming/wire` is browser-safe: it holds the artifact types and the trace builder used by the CLI text export and the article log panel.
 
 ## CLI
 
 ```sh
 # from the workspace root
-vpx packages/litematica-sim/src/cli.ts \
+vpx packages/microtiming/src/cli.ts \
   --blueprint farm.litematic \
   --interaction farm.interaction.json \
   --out dist/sim \
@@ -44,7 +44,7 @@ Trace files are written directly into the trace directory, one pair per branch:
 ### Explore
 
 ```sh
-vpx packages/litematica-sim/src/cli.ts explore \
+vpx packages/microtiming/src/cli.ts explore \
   --blueprint farm.litematic --interaction farm.interaction.json [--write] [--fresh]
 ```
 
@@ -115,7 +115,7 @@ The `wire` subpath carries the shapes of those objects (`InteractionManifest`, `
 ## Traces
 
 ```ts
-import { buildTrace, buildTraceView, formatTraceText, formatTraceJsonl } from "@gtmc/litematica-sim/wire"
+import { buildTrace, buildTraceView, formatTraceText, formatTraceJsonl } from "@gtmc/microtiming/wire"
 
 const frames = buildTrace(core, events, { placementOffset, blockIndexes: manifest.blockIndexes })
 const jsonl = formatTraceJsonl(frames)
@@ -167,7 +167,7 @@ A row is effective when it changes the world (block, inventory, comparator outpu
 ## Node API
 
 ```ts
-import { compile, objectPath } from "@gtmc/litematica-sim"
+import { compile, objectPath } from "@gtmc/microtiming"
 
 const publication = compile({ blueprint, sidecar }) // Uint8Array inputs, synchronous
 for (const object of publication.objects.values()) write(objectPath(object), object.bytes)
@@ -178,8 +178,8 @@ for (const object of publication.objects.values()) write(objectPath(object), obj
 ## Development
 
 ```sh
-pnpm --filter @gtmc/litematica-sim run test
-pnpm --filter @gtmc/litematica-sim run typecheck
+pnpm --filter @gtmc/microtiming run test
+pnpm --filter @gtmc/microtiming run typecheck
 ```
 
 Tests build their schematics in memory and do not need the Minecraft source checkout or files outside the repository.

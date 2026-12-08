@@ -357,8 +357,3 @@ export function renderNode<K extends TraceViewKey>(
     nodes[key](params, node, ctx) + originText("origin" in params ? params.origin : undefined, ctx)
   )
 }
-
-/** Kept for the article log panel; uses the same text as renderNode. */
-export function translate(node: TraceViewNode, lang: Lang): string {
-  return renderNode(node, { lang, style: "tree", mode: "full", indexedLabels: false })
-}

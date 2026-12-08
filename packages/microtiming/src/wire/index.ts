@@ -24,12 +24,4 @@ export {
   type TraceViewOptions,
   type ViewSelection,
 } from "./trace-view"
-export {
-  EN,
-  renderNode,
-  translate,
-  ZH,
-  type Catalog,
-  type Lang,
-  type RenderContext,
-} from "./messages"
+export { EN, renderNode, ZH, type Catalog, type Lang, type RenderContext } from "./messages"

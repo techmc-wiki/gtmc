@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { renderNode, translate, type NodeBase, type RenderContext } from "../src/wire"
+import { renderNode, type NodeBase, type RenderContext } from "../src/wire"
 
 const node: NodeBase = {
   block: null,
@@ -62,9 +62,9 @@ describe("renderNode", () => {
   })
 })
 
-it("renders the article log panel text in simulation coordinates without indexed labels", () => {
+it("names an unknown block in simulation coordinates without indexed labels", () => {
   expect(
-    translate(
+    renderNode(
       {
         ...node,
         key: "update.direction",
@@ -72,7 +72,7 @@ it("renders the article log panel text in simulation coordinates without indexed
         indexedLabel: "Observer#1",
         params: { direction: "up", outside: true, changed: "powered=true" },
       },
-      "en",
+      { lang: "en", style: "tree", mode: "full", indexedLabels: false },
     ),
   ).toBe("up (target outside the simulation) → Block (20,60,-40)")
 })

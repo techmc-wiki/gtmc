@@ -4,7 +4,7 @@ import { getLocale, getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"
 
 import { ChapterEndMark } from "@/components/articles/chapter-chrome"
-import { FooterWordmark } from "@/components/layout/footer-wordmark"
+import { FooterWordmarkLazy } from "@/components/layout/footer-wordmark-lazy"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
 import { Logo } from "@/components/ui/logo"
 import { Separator } from "@/components/ui/shadcn/separator"
@@ -217,7 +217,7 @@ export default async function Footer() {
           </div>
         </div>
       </div>
-      <FooterWordmark />
+      <FooterWordmarkLazy />
     </footer>
   )
 }

@@ -68,7 +68,6 @@ describe("litematic decoding", () => {
 
 describe("sidecar parsing", () => {
   const valid = {
-    version: 1,
     bounds: { min: [0, 0, 0], max: [3, 3, 3] },
     defaultRoot: "a",
     actions: { p: { type: "button", at: [1, 1, 1] } },

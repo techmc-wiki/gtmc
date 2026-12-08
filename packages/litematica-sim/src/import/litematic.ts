@@ -123,7 +123,7 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
   for (const [name, value] of regionsTag) {
     const path = `.Regions.${name}`
     if (!(value instanceof Map)) fmt("region is not a compound", path)
-    const region = readRegion(name, value as NbtCompound, path)
+    const region = readRegion(name, value, path)
     total += region.size[0] * region.size[1] * region.size[2]
     if (total > LIMITS.totalVolume) {
       throw new SimError("E_IMPORT_INPUT_LIMIT", "regions too large in total", {

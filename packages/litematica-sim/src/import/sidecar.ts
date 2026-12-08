@@ -195,10 +195,9 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
   const root = fields(
     parseStrictJson(text),
     "",
-    ["version", "bounds", "defaultRoot"],
+    ["bounds", "defaultRoot"],
     ["actions", "placementOffset", "nodes", "explore"],
   )
-  if (root.version !== 1) schema("/version", "expected 1")
   const offset: Pos =
     root.placementOffset === undefined
       ? [0, 0, 0]

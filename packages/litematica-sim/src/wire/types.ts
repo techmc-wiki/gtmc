@@ -1,4 +1,4 @@
-// Published artifact schema (v1). Shared by the build-time engine and the browser player;
+// Published artifact schema, shared with anything that consumes a publication;
 // keep this module free of Node APIs and engine imports.
 
 export type Pos = [number, number, number]
@@ -38,13 +38,7 @@ export type NodePolicy = { on: Record<string, Sha> } | { next: Sha } | { stop: t
 export type ManifestNode = { snapshot: SnapshotRef } & NodePolicy
 /** Mentioned non-air blueprint cells, grouped by registry ID; array position + 1 is the index. */
 export type BlockIndexes = Record<string, Pos[]>
-export type InteractionManifestV1 = {
-  version: 1
-  canonicalizationVersion: typeof CANONICALIZATION_VERSION
-  clockProfile: "relative-v1"
-  minecraft: "1.20.1"
-  ruleset: string
-  engineVersion: string
+export type InteractionManifest = {
   blueprint: Ref & { format: "litematic" }
   placementOffset: Pos
   blockIndexes: BlockIndexes
@@ -60,13 +54,8 @@ export type CheckpointOrigin = { origin: "checkpoint" }
 export type LocalOrigin = EventId | CheckpointOrigin
 export type Effect = { type: "noteParticle"; pos: Pos; note: number; sourceEventId: EventId }
 export type CoreFrame = { delta: Change[]; effects: Effect[] }
-export type Core = { version: 1; kind: "core"; entryFrame: CoreFrame; frames: CoreFrame[] }
-export type Events = {
-  version: 1
-  kind: "events"
-  entryFrame: TraceEvent[]
-  frames: TraceEvent[][]
-}
+export type Core = { entryFrame: CoreFrame; frames: CoreFrame[] }
+export type Events = { entryFrame: TraceEvent[]; frames: TraceEvent[][] }
 
 export type Phase =
   | "between_ticks"
@@ -204,7 +193,6 @@ export const ACTION_TYPES: readonly ActionType[] = [
   "fence_gate",
 ]
 export const MAX_EDGE_GT = 1200
-export const CANONICALIZATION_VERSION = 2
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v)

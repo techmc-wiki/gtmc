@@ -208,8 +208,8 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     }
     const world = World.restore(ctx, source.record, randomSlot)
     const entry = world.entry(action)
-    const core: Core = { version: 1, kind: "core", entryFrame: entry.core, frames: [] }
-    const events: Events = { version: 1, kind: "events", entryFrame: entry.events, frames: [] }
+    const core: Core = { entryFrame: entry.core, frames: [] }
+    const events: Events = { entryFrame: entry.events, frames: [] }
     const more = (n: number) => (ticks === "quiet" ? !world.isQuiet() : n < ticks)
     while (more(core.frames.length)) {
       if (core.frames.length >= GRAPH_LIMITS.edgeGt) {

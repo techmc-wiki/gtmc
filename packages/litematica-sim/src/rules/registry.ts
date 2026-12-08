@@ -1,17 +1,14 @@
-import { createHash } from "node:crypto"
-
 import { SimError } from "../errors"
 import {
   type ActionType,
   type BlockEventFailure,
-  canonicalJson,
   type Dir,
   type ItemStack,
   type NcCallSite,
   type Pos,
   type Priority,
 } from "../wire"
-import { type Material, type MaterialBlock, materialBlocks, materialHash } from "./materials"
+import { type Material, type MaterialBlock, materialBlocks } from "./materials"
 
 export type StateId = number
 export const AIR: StateId = 0
@@ -246,14 +243,8 @@ export class StateTable {
 export class Ruleset {
   private readonly types = new Map<string, BlockType>()
   private readonly byIndex: BlockType[] = []
-  /** Content fingerprint over block IDs, the vanilla material table and the world profile. */
-  readonly fingerprint: string
 
-  /**
-   * @param revision Bump whenever a behavior changes; behaviors are code, so the fingerprint
-   * cannot see them otherwise.
-   */
-  constructor(defs: readonly BlockTypeDef[], revision: number) {
+  constructor(defs: readonly BlockTypeDef[]) {
     for (const def of [{ id: "minecraft:air" }, ...defs]) {
       if (this.types.has(def.id)) throw new Error(`duplicate block ${def.id}`)
       const materials = materialBlocks[def.id]!
@@ -270,14 +261,6 @@ export class Ruleset {
       this.types.set(def.id, type)
       this.byIndex.push(type)
     }
-    const profile = {
-      revision,
-      minecraft: "1.20.1",
-      world: { minY: WORLD_MIN_Y, maxY: WORLD_TOP_Y, xz: 30_000_000 },
-      materials: materialHash,
-      blocks: [...this.types.values()].map((t) => [t.id, t.action]),
-    }
-    this.fingerprint = `r1-${createHash("sha256").update(canonicalJson(profile)).digest("hex").slice(0, 16)}`
   }
 
   typeAt(index: number): BlockType {

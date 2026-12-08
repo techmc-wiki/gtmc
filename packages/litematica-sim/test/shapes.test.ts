@@ -103,13 +103,8 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
   ])
   const preceding = [extension, motion, landing]
   const trace = buildTrace(
-    { version: 1, kind: "core", entryFrame: entryFrame.core, frames: preceding.map((f) => f.core) },
-    {
-      version: 1,
-      kind: "events",
-      entryFrame: entryFrame.events,
-      frames: preceding.map((f) => f.events),
-    },
+    { entryFrame: entryFrame.core, frames: preceding.map((f) => f.core) },
+    { entryFrame: entryFrame.events, frames: preceding.map((f) => f.events) },
   )
   const full = buildTraceView(trace.slice(3), { mode: "full" })
   for (const style of ["indent", "tree"] as const) {

@@ -4,13 +4,12 @@ import type { Blueprint } from "../import/litematic"
 import type { Sidecar } from "../import/sidecar"
 import {
   type Branch,
-  CANONICALIZATION_VERSION,
   canonicalBytes,
   canonicalJson,
   type Change,
   type Core,
   type Events,
-  type InteractionManifestV1,
+  type InteractionManifest,
   type ManifestNode,
   type Ref,
   type Sha,
@@ -30,7 +29,7 @@ export interface PublishedObject {
 }
 
 export interface Publication {
-  manifest: InteractionManifestV1
+  manifest: InteractionManifest
   manifestRef: Ref
   /** Content-addressed objects, deduplicated by hash. */
   objects: Map<Sha, PublishedObject>
@@ -58,8 +57,6 @@ export interface PublishMeta {
   sidecar: Sidecar
   blueprint: Blueprint
   blueprintBytes: Uint8Array
-  ruleset: string
-  engineVersion: string
 }
 
 export function publish(graph: Graph, meta: PublishMeta): Publication {
@@ -91,13 +88,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
     const snapshot: SnapshotRef =
       canonicalJson(node.cells) === coldKey
         ? { kind: "litematic" }
-        : {
-            kind: "snapshot",
-            object: put(
-              "snapshot",
-              canonicalBytes({ version: 1, kind: "snapshot", cells: node.cells }),
-            ),
-          }
+        : { kind: "snapshot", object: put("snapshot", canonicalBytes({ cells: node.cells })) }
     const decl = node.decl
     const out = graph.edges.filter((e) => e.source === node.id)
     nodes[node.id] =
@@ -121,31 +112,24 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
       end: edge.end,
-      ...(edge.maxLaps !== undefined ? { maxLaps: edge.maxLaps } : {}),
+      maxLaps: edge.maxLaps,
       ...("track" in t
         ? { track: track(t.track) }
         : { doorTracks: { lower: track(t.lower), upper: track(t.upper) } }),
     }
   }
   const { sidecar } = meta
-  const manifest: InteractionManifestV1 = {
-    version: 1,
-    canonicalizationVersion: CANONICALIZATION_VERSION,
-    clockProfile: "relative-v1",
-    minecraft: "1.20.1",
-    ruleset: meta.ruleset,
-    engineVersion: meta.engineVersion,
+  const actions: InteractionManifest["actions"] = {}
+  for (const [id, { type, at, half }] of sidecar.actions) {
+    actions[id] = type === "door" ? { type, at, half } : { type, at }
+  }
+  const manifest: InteractionManifest = {
     blueprint: { ...blueprint, format: "litematic" },
     placementOffset: sidecar.placementOffset,
     blockIndexes: indexTraceBlocks(graph, meta.blueprint, sidecar.placementOffset),
     bounds: sidecar.bounds,
     defaultRootNodeId: graph.defaultRootId,
-    actions: Object.fromEntries(
-      [...sidecar.actions].map(([id, a]) => [
-        id,
-        a.half ? { type: a.type, at: a.at, half: a.half } : { type: a.type, at: a.at },
-      ]),
-    ) as InteractionManifestV1["actions"],
+    actions,
     nodes,
     branches,
   }

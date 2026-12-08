@@ -387,9 +387,9 @@ it("records empty dispenser firing without inventory writes or comparator notifi
 })
 
 it.each([
-  ["east", false, [3, 7]],
+  ["east", false, [7, 3]],
   ["press", false, [7, 5]],
-  ["east", true, [3, 1]],
+  ["east", true, [3, 5]],
 ] satisfies [string, boolean, number[]][])(
   "uses the edge seed and successive draws (%s, extra stone: %s)",
   (actionId, extraStone, slots) => {

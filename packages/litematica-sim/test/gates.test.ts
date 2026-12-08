@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import type { Publication } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
-import { CANONICALIZATION_VERSION, canonicalJson, type Pos, type TraceEvent } from "../src/wire"
+import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
 import { World } from "../src/world/world"
 import { branchFor, compileWith, expectCode, runs, steps, trackOf } from "./helpers"
 
@@ -229,10 +229,6 @@ describe("face-to-face observers with a pending tick (engine reference)", () => 
   }
   // A watches B and B watches A; only A has a tick, due on the first step.
   const world = World.restore(ctx, {
-    domainTag: "litematica-state-v1",
-    canonicalizationVersion: CANONICALIZATION_VERSION,
-    clockProfile: "relative-v1",
-    ruleset: ruleset.fingerprint,
     bounds: ctx.bounds,
     placementOffset: [0, 0, 0],
     gameTime: 0,

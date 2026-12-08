@@ -15,7 +15,6 @@ import {
 import {
   type ActionType,
   type BlockEventKey,
-  CANONICALIZATION_VERSION,
   type Cell,
   type Change,
   comparePos,
@@ -158,10 +157,6 @@ const PISTON_PROGRESS = [0, 0.5, 1] as const
 
 /** Restorable state at a tick boundary, with relative clocks and all block properties. */
 export interface CheckpointRecord {
-  domainTag: "litematica-state-v1"
-  canonicalizationVersion: typeof CANONICALIZATION_VERSION
-  clockProfile: "relative-v1"
-  ruleset: string
   bounds: { min: Pos; max: Pos }
   placementOffset: Pos
   gameTime: 0
@@ -1269,10 +1264,6 @@ export class World implements RuleWorld {
     }
     cells.sort(([a], [b]) => comparePos(a, b))
     return {
-      domainTag: "litematica-state-v1",
-      canonicalizationVersion: CANONICALIZATION_VERSION,
-      clockProfile: "relative-v1",
-      ruleset: this.ctx.ruleset.fingerprint,
       bounds: { min: this.ctx.bounds.min, max: this.ctx.bounds.max },
       placementOffset: this.ctx.placementOffset,
       gameTime: 0,

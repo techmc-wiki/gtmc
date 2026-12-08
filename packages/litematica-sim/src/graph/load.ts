@@ -17,5 +17,5 @@ export function loadGraph(input: CompileInput, explore?: ExploreOptions) {
     placementOffset: sidecar.placementOffset,
   }
   const graph = buildGraph(ctx, sidecar, coldWorld(ctx, blueprint))
-  return { graph, sidecar, blueprint, ruleset }
+  return { graph, sidecar, blueprint }
 }

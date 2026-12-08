@@ -5,7 +5,7 @@ import { decodeLitematic } from "../src/import/litematic"
 import { createRuleset, StateTable } from "../src/rules"
 import { emittedPower } from "../src/rules/redstone"
 import { type BlockTypeDef, Ruleset } from "../src/rules/registry"
-import { CANONICALIZATION_VERSION, canonicalJson, type Pos, type TraceEvent } from "../src/wire"
+import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
 import { type CheckpointRecord, type SimContext, World } from "../src/world/world"
 import { blueprintOf, expectCode } from "./helpers"
 
@@ -65,7 +65,7 @@ function dryUpdater(registerWhileDraining: boolean) {
       },
     },
   ]
-  const ctx = context(new Ruleset(defs, 0), [-2, -2, -2], [3, 3, 3])
+  const ctx = context(new Ruleset(defs), [-2, -2, -2], [3, 3, 3])
   const world = new World(ctx)
   const core: Pos = [0, 0, 0]
   world.place(core, ctx.states.parse("minecraft:stone"))
@@ -171,35 +171,27 @@ describe("vanilla material predicates", () => {
   })
 })
 
+const vector = (shift: number, subTickOrder: number): CheckpointRecord => ({
+  bounds: { min: [4, 65, 5], max: [5, 65, 5] },
+  placementOffset: [0, 0, 0],
+  gameTime: 0,
+  cells: [],
+  // The spec vector: T=17, item due at 16 → relative -1, plus a uniform shift of both clocks.
+  blockTicks: [[[4, 65, 5], "minecraft:stone_button", 16 + shift - (17 + shift), 0, subTickOrder]],
+  nextSubTickOrder: subTickOrder + 1,
+  blockEvents: [],
+  tickerActive: [],
+  tickerPending: [],
+  burnout: [],
+})
+
 describe("checkpoint canonicalization", () => {
   const ctx = context(createRuleset(), [4, 65, 5], [5, 65, 5])
-  const vector = (shift: number, subTickOrder: number): CheckpointRecord => ({
-    domainTag: "litematica-state-v1",
-    canonicalizationVersion: CANONICALIZATION_VERSION,
-    clockProfile: "relative-v1",
-    ruleset: ctx.ruleset.fingerprint,
-    bounds: { min: [4, 65, 5], max: [5, 65, 5] },
-    placementOffset: [0, 0, 0],
-    gameTime: 0,
-    cells: [],
-    // The spec vector: T=17, item due at 16 → relative -1, plus a uniform shift of both clocks.
-    blockTicks: [
-      [[4, 65, 5], "minecraft:stone_button", 16 + shift - (17 + shift), 0, subTickOrder],
-    ],
-    nextSubTickOrder: subTickOrder + 1,
-    blockEvents: [],
-    tickerActive: [],
-    tickerPending: [],
-    burnout: [],
-  })
 
   it("encodes the fixed vector byte for byte", () => {
     const text = canonicalJson(World.restore(ctx, vector(0, 42)).record())
     expect(text).toBe(
-      '{"blockEvents":[],"blockTicks":[[[4,65,5],"minecraft:stone_button",-1,0,0]],"bounds":{"max":[5,65,5],"min":[4,65,5]},"burnout":[],"canonicalizationVersion":2,"cells":[],"clockProfile":"relative-v1","domainTag":"litematica-state-v1","gameTime":0,"nextSubTickOrder":1,"placementOffset":[0,0,0],"ruleset":"vector","tickerActive":[],"tickerPending":[]}\n'.replace(
-        '"vector"',
-        JSON.stringify(ctx.ruleset.fingerprint),
-      ),
+      '{"blockEvents":[],"blockTicks":[[[4,65,5],"minecraft:stone_button",-1,0,0]],"bounds":{"max":[5,65,5],"min":[4,65,5]},"burnout":[],"cells":[],"gameTime":0,"nextSubTickOrder":1,"placementOffset":[0,0,0],"tickerActive":[],"tickerPending":[]}\n',
     )
     expect(canonicalJson(World.restore(ctx, vector(100, 99)).record())).toBe(text)
   })

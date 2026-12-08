@@ -11,7 +11,7 @@ import { loadGraph } from "../src/graph/load"
 import { parseSidecar } from "../src/import/sidecar"
 import { compile } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
-import { CANONICALIZATION_VERSION, type Pos } from "../src/wire"
+import type { Pos } from "../src/wire"
 import { World } from "../src/world/world"
 import { blueprintOf, branchFor, expectCode } from "./helpers"
 import { json } from "./litematic"
@@ -35,7 +35,6 @@ const blueprint = blueprintOf(
   ],
 )
 const base = {
-  version: 1,
   bounds: { min: [-2, -1, -2], max: [3, 4, 2] },
   defaultRoot: "cold",
   actions: {
@@ -143,10 +142,6 @@ it("bounds a never-quiet observer clock by the per-edge tick limit", () => {
     placementOffset: sidecar.placementOffset,
   }
   const world = World.restore(ctx, {
-    domainTag: "litematica-state-v1",
-    canonicalizationVersion: CANONICALIZATION_VERSION,
-    clockProfile: "relative-v1",
-    ruleset: ruleset.fingerprint,
     bounds: ctx.bounds,
     placementOffset: ctx.placementOffset,
     gameTime: 0,

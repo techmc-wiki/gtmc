@@ -11,9 +11,6 @@ import { shapeBlocks } from "./shapes"
 import { redstoneBlock, redstoneLamp } from "./simple"
 import { buttons, lever } from "./wall-mounted"
 
-/** Bump whenever any behavior changes, so caches and fingerprints see new rules. */
-const RULES_REVISION = 11
-
 const explicitRules: BlockTypeDef[] = [
   ...buttons,
   lever,
@@ -34,7 +31,7 @@ const staticBlocks = staticBlockIds
   .map((id) => ({ id }))
 
 export function createRuleset(): Ruleset {
-  return new Ruleset([...staticBlocks, ...explicitRules], RULES_REVISION)
+  return new Ruleset([...staticBlocks, ...explicitRules])
 }
 
 export { AIR, type BlockType, Ruleset, StateTable, type StateId } from "./registry"

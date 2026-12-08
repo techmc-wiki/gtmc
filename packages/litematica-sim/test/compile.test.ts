@@ -23,7 +23,7 @@ const press = { press: { type: "button", at: B } }
 function build(sidecar: object, bp = blueprint): Publication {
   return compile({
     blueprint: bp,
-    sidecar: json({ version: 1, bounds, actions: press, ...sidecar }),
+    sidecar: json({ bounds, actions: press, ...sidecar }),
   })
 }
 
@@ -168,7 +168,6 @@ describe("build diagnostics", () => {
         compile({
           blueprint,
           sidecar: json({
-            version: 1,
             bounds,
             defaultRoot: "a",
             actions: { press: { type: "button", at: [5, 64, 5] } },
@@ -186,7 +185,6 @@ describe("build diagnostics", () => {
         compile({
           blueprint,
           sidecar: json({
-            version: 1,
             bounds: { min: [2, 63, 2], max: [4, 69, 4] },
             defaultRoot: "a",
             actions: press,
@@ -250,7 +248,6 @@ describe("build diagnostics", () => {
     const pub = compile({
       blueprint: floating,
       sidecar: json({
-        version: 1,
         bounds,
         defaultRoot: "ready",
         actions: { press: { type: "button", at: [5, 63, 5] } },

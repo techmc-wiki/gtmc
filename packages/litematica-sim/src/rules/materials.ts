@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 
 import type { Dir } from "../wire"
@@ -61,10 +60,6 @@ const table = JSON.parse(source) as {
   blocks: Record<string, MaterialBlock>
 }
 
-// Keep the fingerprint independent of the checkout's line endings.
-export const materialHash = createHash("sha256")
-  .update(source.replaceAll("\r\n", "\n"))
-  .digest("hex")
 export const materialBlocks = table.blocks
 export const itemMaxCounts = table.itemMaxCounts
 export const specialDispenseItems = new Set(table.specialDispenseItems)

@@ -40,7 +40,7 @@ export function compileWith(
 ): Publication {
   return compile({
     blueprint: blueprintOf(cells, blockEntities),
-    sidecar: json({ version: 1, bounds: BOUNDS, ...sidecar }),
+    sidecar: json({ bounds: BOUNDS, ...sidecar }),
   })
 }
 

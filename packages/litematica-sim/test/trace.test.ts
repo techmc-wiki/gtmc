@@ -67,12 +67,10 @@ function log(tick = 0) {
 
 function trace(entryFrame: TraceEvent[], ...frames: TraceEvent[][]) {
   const core: Core = {
-    version: 1,
-    kind: "core",
     entryFrame: { delta: [], effects: [] },
     frames: frames.map(() => ({ delta: [], effects: [] })),
   }
-  return buildTrace(core, { version: 1, kind: "events", entryFrame, frames })
+  return buildTrace(core, { entryFrame, frames })
 }
 
 describe("interaction trace", () => {
@@ -259,19 +257,12 @@ describe("interaction trace", () => {
     tick.add({ kind: "blockEvent.execute.begin", key, state: key.block }, links)
     tick.add({ kind: "blockEvent.execute.end", key, handled: true }, links)
     const core: Core = {
-      version: 1,
-      kind: "core",
       entryFrame: { delta: [], effects: [] },
       frames: [
         { delta: [], effects: [{ type: "noteParticle", pos, note: 4, sourceEventId: [1, 1] }] },
       ],
     }
-    const frames = buildTrace(core, {
-      version: 1,
-      kind: "events",
-      entryFrame: [],
-      frames: [tick.rows],
-    })
+    const frames = buildTrace(core, { entryFrame: [], frames: [tick.rows] })
     expect(frames[1]!.rows.map((row) => [row.event.kind, row.effective])).toEqual([
       ["blockEvent.dequeue", false],
       ["blockEvent.execute.begin", true],

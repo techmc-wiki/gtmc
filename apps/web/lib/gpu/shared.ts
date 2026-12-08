@@ -2,7 +2,7 @@
 
 import { type Gpu, init, sampler, type Texture, texture } from "vgpu"
 
-interface AtlasTexture {
+export interface AtlasTexture {
   texture: Texture
   sampler: GPUSampler
 }
@@ -11,8 +11,15 @@ type GpuLostListener = (info: GPUDeviceLostInfo, gpu: Gpu) => void
 
 let sharedGpu: Promise<Gpu> | undefined
 const lossListeners = new Set<GpuLostListener>()
-const atlases = new WeakMap<Gpu, AtlasTexture>()
+const atlases = new WeakMap<Gpu, Map<string, AtlasTexture>>()
 
+/**
+ * One WebGPU device for every canvas on the page.
+ *
+ * A device owns a finite set of buffers and textures. Sharing it lets the
+ * article viewers and the decorative canvases reuse one pipeline cache, and a
+ * device loss reaches every consumer through {@link onGpuLost}.
+ */
 export function getSharedGpu(): Promise<Gpu> {
   sharedGpu ??= init().then((gpu) => {
     void gpu.lost.then((info) => {
@@ -36,8 +43,17 @@ export function onGpuLost(listener: GpuLostListener): () => void {
   }
 }
 
-export function getAtlasTexture(gpu: Gpu, bitmap: ImageBitmap): AtlasTexture {
-  const cached = atlases.get(gpu)
+/**
+ * Upload one atlas image per `key`, so two consumers with different atlases do
+ * not receive each other's texture.
+ */
+export function getAtlasTexture(gpu: Gpu, key: string, bitmap: ImageBitmap): AtlasTexture {
+  let byKey = atlases.get(gpu)
+  if (!byKey) {
+    byKey = new Map()
+    atlases.set(gpu, byKey)
+  }
+  const cached = byKey.get(key)
   if (cached) return cached
 
   const size: [number, number] = [bitmap.width, bitmap.height]
@@ -53,6 +69,6 @@ export function getAtlasTexture(gpu: Gpu, bitmap: ImageBitmap): AtlasTexture {
     texture: atlas,
     sampler: sampler(gpu, { magFilter: "nearest", minFilter: "nearest" }),
   }
-  atlases.set(gpu, assets)
+  byKey.set(key, assets)
   return assets
 }

@@ -19,7 +19,9 @@
     "wheelHint": "Click the viewer to zoom with the mouse wheel",
     "touchHint": "Tap to interact",
     "touchActiveHint": "One finger rotates · two fingers zoom or pan",
-    "touchExitHint": "Tap to exit"
+    "touchExitHint": "Tap to exit",
+    "webgpuUnavailable": "This browser cannot display the 3D schematic viewer.",
+    "deviceLost": "The graphics device was lost. Reload the page to view the schematic."
   },
   "About": {
     "metaDescription": "Graduate Texts in Minecraft (GTMC) is a community-written open textbook on technical Minecraft: redstone, game mechanics, chunk systems, and engine internals.",

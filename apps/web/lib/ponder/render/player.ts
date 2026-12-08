@@ -11,7 +11,8 @@ import {
 } from "@gtmc/ponder"
 import { type Frame, type FrameLoopHandle, frameLoop, type Gpu, type Texture } from "vgpu"
 
-import { onGpuLost } from "./gpu"
+import { onGpuLost } from "@/lib/gpu/shared"
+
 import { PonderRenderer } from "./renderer"
 
 const TICK_MS = 50

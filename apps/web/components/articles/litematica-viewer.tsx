@@ -22,15 +22,17 @@ import {
   type CSSProperties,
   type RefObject,
 } from "react"
-import * as THREE from "three"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/shadcn/kbd"
 import { Separator } from "@/components/ui/shadcn/separator"
 import { cn } from "@/lib/cn"
+import { getSharedGpu, onGpuLost } from "@/lib/gpu/shared"
 import { resolveSchematicAsset } from "@/lib/schematic/assets"
 import { loadSchematicByFileName } from "@/lib/schematic/formats"
+import type { MeshData } from "@/lib/schematic/mesh-data"
 import { getSharedResourcePack } from "@/lib/schematic/pack"
+import { SchematicRenderer } from "@/lib/schematic/renderer"
 import { ViewControls } from "@/lib/schematic/viewer-controls"
 import {
   clampLayer,
@@ -39,21 +41,13 @@ import {
   type BlockBox,
   type LayerFilter,
 } from "@/lib/schematic/viewer-geometry"
-import {
-  MESH_BLOCK_OFFSET,
-  SchematicMesher,
-  disposeObject,
-  parseGlb,
-  schematicBox,
-} from "@/lib/schematic/viewer-mesh"
+import { SchematicMesher, schematicBox } from "@/lib/schematic/viewer-mesh"
 import { useTheme } from "@/lib/theme"
 
 type NucleationModule = typeof Nucleation
 
 const FOV = 50
 const GRID_MARGIN = 2
-/** Grid sits just under the bottom block faces so lines never z-fight with them. */
-const GRID_DEPTH_OFFSET = 0.002
 /** Slices that meshed faster than this follow the slider live; slower ones apply on release. */
 const LIVE_REMESH_BUDGET_MS = 40
 const WHEEL_HINT_MS = 1600
@@ -62,8 +56,6 @@ const SWIPE_HINT_PX = 24
 /** A touch counts as a tap, not a drag, within this distance and duration. */
 const TAP_SLOP_PX = 10
 const TAP_MAX_MS = 400
-/** Phones ship 3× panels; rendering at full ratio triples fill cost for no visible gain here. */
-const MAX_PIXEL_RATIO = 2
 const COARSE_POINTER_QUERY = "(pointer: coarse)"
 /**
  * Hint bar when a gesture moved nothing: the border takes the colour the
@@ -77,6 +69,8 @@ const HINT_NOTICE_CLASS =
 type LoadState =
   | { status: "loading" }
   | { status: "ready" }
+  | { status: "unsupported" }
+  | { status: "device-lost" }
   | { status: "error"; reason: "FAILED" | "EMPTY" | "TOO_DETAILED" }
 
 type LayerMode = "single" | "below"
@@ -87,117 +81,145 @@ export interface LitematicaViewerProps {
 }
 
 interface Stage {
-  scene: THREE.Scene
-  camera: THREE.PerspectiveCamera
+  renderer: SchematicRenderer
   controls: ViewControls
-  meshRoot: THREE.Group
   invalidate: () => void
   setPaused: (paused: boolean) => void
 }
 
+function hexToSrgb(hex: number): [number, number, number] {
+  return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]
+}
+
 function useStage(
   canvasRef: RefObject<HTMLCanvasElement | null>,
-  backgroundColor: number,
+  clearColor: number,
   onLockChange: (locked: boolean) => void,
   onResize: (stage: Stage) => void,
+  onStart: () => void,
+  onUnavailable: () => void,
+  onDeviceLost: () => void,
 ) {
   const stageRef = useRef<Stage | null>(null)
+  const [ready, setReady] = useState(false)
+  const clearColorRef = useRef(clearColor)
+  useEffect(() => {
+    clearColorRef.current = clearColor
+  }, [clearColor])
   const onResizeRef = useRef(onResize)
+  const onStartRef = useRef(onStart)
+  const onUnavailableRef = useRef(onUnavailable)
+  const onDeviceLostRef = useRef(onDeviceLost)
   useEffect(() => {
     onResizeRef.current = onResize
-  }, [onResize])
+    onStartRef.current = onStart
+    onUnavailableRef.current = onUnavailable
+    onDeviceLostRef.current = onDeviceLost
+  }, [onResize, onStart, onUnavailable, onDeviceLost])
 
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    // three's OrbitControls calls setPointerCapture/releasePointerCapture unguarded
-    // (OrbitControls.js onPointerDown/onPointerUp); a pointercancel race makes the
-    // pointerId inactive and the throw would abort its own drag setup mid-handler.
-    const setPointerCapture = canvas.setPointerCapture.bind(canvas)
-    canvas.setPointerCapture = (pointerId: number) => {
+    let cancelled = false
+    let stage: Stage | null = null
+    let unsubscribeLost: (() => void) | null = null
+    let resizeObserver: ResizeObserver | null = null
+    let frameId = 0
+    let paused = false
+
+    void (async () => {
+      if (!navigator.gpu) {
+        onUnavailableRef.current()
+        return
+      }
+      let gpu
       try {
-        setPointerCapture(pointerId)
-      } catch {}
-    }
-    const releasePointerCapture = canvas.releasePointerCapture.bind(canvas)
-    canvas.releasePointerCapture = (pointerId: number) => {
-      try {
-        releasePointerCapture(pointerId)
-      } catch {}
-    }
+        gpu = await getSharedGpu()
+      } catch {
+        onUnavailableRef.current()
+        return
+      }
+      if (cancelled) return
 
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO))
-    const scene = new THREE.Scene()
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x22262e, 1.1))
-    const sun = new THREE.DirectionalLight(0xffffff, 1.4)
-    sun.position.set(1, 1.6, 0.8)
-    scene.add(sun)
-    const meshRoot = new THREE.Group()
-    meshRoot.position.setScalar(MESH_BLOCK_OFFSET)
-    scene.add(meshRoot)
+      const renderer = new SchematicRenderer(gpu, canvas, {
+        clearColor: [...hexToSrgb(clearColorRef.current), 1],
+      })
+      let dirty = true
+      const invalidate = () => {
+        dirty = true
+      }
+      const controls = new ViewControls(canvas, {
+        onChange: invalidate,
+        onLockChange,
+        onStart: () => onStartRef.current(),
+      })
 
-    const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 2000)
-    let dirty = true
-    const invalidate = () => {
-      dirty = true
-    }
-    const controls = new ViewControls(camera, canvas, {
-      onChange: invalidate,
-      onLockChange,
-    })
+      let lastFrame = performance.now()
+      const loop = (now: number) => {
+        frameId = requestAnimationFrame(loop)
+        const delta = Math.min((now - lastFrame) / 1000, 0.1)
+        lastFrame = now
+        controls.update(delta)
+        if (!dirty) return
+        dirty = false
+        renderer.render(controls.viewProjection, controls.position)
+      }
+      // An off-screen viewer stops waking the browser every frame, which phones feel in battery life.
+      const setPaused = (next: boolean) => {
+        if (paused === next) return
+        paused = next
+        lastFrame = performance.now()
+        if (next) {
+          cancelAnimationFrame(frameId)
+          frameId = 0
+        } else {
+          frameId = requestAnimationFrame(loop)
+        }
+      }
+      stage = { renderer, controls, invalidate, setPaused }
+      stageRef.current = stage
 
-    let lastFrame = performance.now()
-    const loop = (now: number) => {
-      const delta = Math.min((now - lastFrame) / 1000, 0.1)
-      lastFrame = now
-      controls.update(delta)
-      if (!dirty) return
-      dirty = false
-      renderer.render(scene, camera)
-    }
-    // An off-screen viewer stops waking the browser every frame, which phones feel in battery life.
-    const setPaused = (paused: boolean) => {
-      lastFrame = performance.now()
-      renderer.setAnimationLoop(paused ? null : loop)
-    }
-    renderer.setAnimationLoop(loop)
-    const stage: Stage = { scene, camera, controls, meshRoot, invalidate, setPaused }
+      const resize = () => {
+        const width = canvas.clientWidth
+        const height = canvas.clientHeight
+        if (width === 0 || height === 0) return
+        controls.setAspect(width / height)
+        invalidate()
+        onResizeRef.current(stage as Stage)
+      }
+      resizeObserver = new ResizeObserver(resize)
+      resizeObserver.observe(canvas)
+      resize()
 
-    const resize = () => {
-      const width = canvas.clientWidth
-      const height = canvas.clientHeight
-      if (width === 0 || height === 0) return
-      renderer.setSize(width, height, false)
-      camera.aspect = width / height
-      camera.updateProjectionMatrix()
-      invalidate()
-      onResizeRef.current(stage)
-    }
-    resize()
-    const resizeObserver = new ResizeObserver(resize)
-    resizeObserver.observe(canvas)
+      unsubscribeLost = onGpuLost(() => {
+        setPaused(true)
+        onDeviceLostRef.current()
+      })
 
-    stageRef.current = stage
+      frameId = requestAnimationFrame(loop)
+      setReady(true)
+    })()
+
     return () => {
+      cancelled = true
+      cancelAnimationFrame(frameId)
+      resizeObserver?.disconnect()
+      unsubscribeLost?.()
+      stage?.controls.dispose()
+      stage?.renderer.dispose()
       stageRef.current = null
-      renderer.setAnimationLoop(null)
-      resizeObserver.disconnect()
-      controls.dispose()
-      disposeObject(scene)
-      renderer.dispose()
     }
   }, [canvasRef, onLockChange])
 
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
-    stage.scene.background = new THREE.Color(backgroundColor)
+    stage.renderer.setClearColor([...hexToSrgb(clearColor), 1])
     stage.invalidate()
-  }, [backgroundColor])
+  }, [clearColor])
 
-  return stageRef
+  return { stageRef, ready }
 }
 
 function useTouchPrimary() {
@@ -212,34 +234,9 @@ function useTouchPrimary() {
   )
 }
 
-function replaceMesh(stage: Stage, next: THREE.Object3D | null) {
-  for (const child of stage.meshRoot.children) disposeObject(child)
-  stage.meshRoot.clear()
-  if (next) stage.meshRoot.add(next)
-  stage.invalidate()
-}
-
-function setGrid(stage: Stage, box: BlockBox, color: number) {
-  const previous = stage.scene.getObjectByName("schematic-grid")
-  if (previous) {
-    stage.scene.remove(previous)
-    disposeObject(previous)
-  }
-  const geometry = new THREE.BufferGeometry()
-  geometry.setAttribute("position", new THREE.BufferAttribute(gridSegments(box, GRID_MARGIN), 3))
-  const grid = new THREE.LineSegments(
-    geometry,
-    new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.55 }),
-  )
-  grid.name = "schematic-grid"
-  grid.position.y = -GRID_DEPTH_OFFSET
-  stage.scene.add(grid)
-}
-
-function frameStage(stage: Stage, box: BlockBox) {
-  const { target, position, distance } = frameBox(box, FOV, stage.camera.aspect)
-  stage.camera.far = Math.max(2000, distance * 20)
-  stage.camera.updateProjectionMatrix()
+function frameStage(stage: Stage, box: BlockBox, canvas: HTMLCanvasElement | null) {
+  const aspect = canvas && canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : 1
+  const { target, position, distance } = frameBox(box, FOV, aspect)
   stage.controls.look(target, position, distance * 6)
 }
 
@@ -253,11 +250,15 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
 
   const reframe = useCallback((stage: Stage, box: BlockBox) => {
     movedRef.current = false
-    frameStage(stage, box)
+    frameStage(stage, box, canvasRef.current)
   }, [])
 
   const onResize = useCallback((stage: Stage) => {
-    if (boxRef.current && !movedRef.current) frameStage(stage, boxRef.current)
+    if (boxRef.current && !movedRef.current) frameStage(stage, boxRef.current, canvasRef.current)
+  }, [])
+
+  const onStart = useCallback(() => {
+    movedRef.current = true
   }, [])
 
   const { resolvedTheme } = useTheme()
@@ -279,10 +280,21 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
   const [swipeHint, setSwipeHint] = useState(false)
 
   const isTouch = useTouchPrimary()
-  const stageRef = useStage(canvasRef, backgroundColor, setLocked, onResize)
+  const onUnavailable = useCallback(() => setLoad({ status: "unsupported" }), [])
+  const onDeviceLost = useCallback(() => setLoad({ status: "device-lost" }), [])
+  const { stageRef, ready: stageReady } = useStage(
+    canvasRef,
+    backgroundColor,
+    setLocked,
+    onResize,
+    onStart,
+    onUnavailable,
+    onDeviceLost,
+  )
 
   // Load, mesh the full schematic, and frame it.
   useEffect(() => {
+    if (!stageReady) return
     let cancelled = false
     const controller = new AbortController()
     const asset = resolveSchematicAsset(url)
@@ -325,23 +337,19 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       }
       if (cancelled) return
 
-      let group: THREE.Group
+      let mesh: MeshData | null
       try {
-        const glb = mesher.mesh(null)
-        if (!glb) return fail("EMPTY")
-        group = await parseGlb(glb)
+        mesh = mesher.mesh(null)
+        if (!mesh) return fail("EMPTY")
       } catch (error) {
         return fail("TOO_DETAILED", error)
       }
       const stage = stageRef.current
-      if (cancelled || !stage) {
-        disposeObject(group)
-        return
-      }
+      if (cancelled || !stage) return
 
       mesherRef.current = mesher
       boxRef.current = mesher.box
-      replaceMesh(stage, group)
+      stage.renderer.setMesh(mesh)
       reframe(stage, mesher.box)
       setBox(mesher.box)
       setDraftY(mesher.box.maxY)
@@ -354,12 +362,12 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       mesherRef.current = null
       boxRef.current = null
     }
-  }, [url, stageRef, reframe])
+  }, [url, stageRef, reframe, stageReady])
 
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || !box) return
-    setGrid(stage, box, gridColor)
+    stage.renderer.setGrid(gridSegments(box, GRID_MARGIN), hexToSrgb(gridColor))
     stage.invalidate()
   }, [box, gridColor, stageRef])
 
@@ -373,10 +381,9 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     let cancelled = false
     const frame = requestAnimationFrame(() => {
       void (async () => {
-        let group: THREE.Group | null = null
+        let mesh: MeshData | null = null
         try {
-          const glb = mesher.mesh(filter)
-          group = glb ? await parseGlb(glb) : null
+          mesh = mesher.mesh(filter)
         } catch (error) {
           // Keep the last good mesh visible; meshing failures are WASM traps.
           console.error("Litematica viewer: failed to mesh layer range:", error)
@@ -384,12 +391,9 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
           return
         }
         const stage = stageRef.current
-        if (cancelled || !stage) {
-          if (group) disposeObject(group)
-          return
-        }
+        if (cancelled || !stage) return
         meshedFilterRef.current = filter
-        replaceMesh(stage, group)
+        stage.renderer.setMesh(mesh)
         setLoad({ status: "ready" })
       })()
     })
@@ -398,17 +402,6 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       cancelAnimationFrame(frame)
     }
   }, [filter, load.status, stageRef])
-
-  // Any camera drag or zoom marks the view as the reader's own.
-  useEffect(() => {
-    const stage = stageRef.current
-    if (!stage) return
-    const onStart = () => {
-      movedRef.current = true
-    }
-    stage.controls.orbit.addEventListener("start", onStart)
-    return () => stage.controls.orbit.removeEventListener("start", onStart)
-  }, [stageRef])
 
   // Wheel zoom only while the viewer is active, so article scrolling passes through.
   // OrbitControls hard-codes `touch-action: none`; relaxing it lets a finger scroll
@@ -490,6 +483,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
 
   // Scrolling the viewer out of sight ends the interaction, handing gestures back to the page.
   useEffect(() => {
+    if (!stageReady) return
     const container = containerRef.current
     if (!container) return
     const observer = new IntersectionObserver(([entry]) => {
@@ -500,7 +494,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     })
     observer.observe(container)
     return () => observer.disconnect()
-  }, [stageRef])
+  }, [stageRef, stageReady])
 
   useEffect(() => {
     stageRef.current?.controls.setFlyEnabled(flyEnabled)
@@ -701,6 +695,16 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
       console.error("Litematica viewer: fullscreen failed:", error)
     })
   }, [containerRef])
+
+  if (load.status === "unsupported" || load.status === "device-lost") {
+    return (
+      <figure className="border-tech-line my-8 w-full border px-4 py-6">
+        <p className="text-tech-main/70 text-sm">
+          {hints(load.status === "unsupported" ? "webgpuUnavailable" : "deviceLost")}
+        </p>
+      </figure>
+    )
+  }
 
   return (
     <div

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react"
 
 import { cn } from "@/lib/cn"
-import { getAtlasTexture, getSharedGpu } from "@/lib/ponder/render/gpu"
+import { getAtlasTexture, getSharedGpu } from "@/lib/gpu/shared"
 import { loadPonderResources } from "@/lib/ponder/render/loader"
 import { PonderRenderer } from "@/lib/ponder/render/renderer"
 
@@ -24,7 +24,7 @@ export function PonderItemIcon({ item, className }: { item: string; className?: 
       try {
         const [gpu, loaded] = await Promise.all([getSharedGpu(), loadPonderResources()])
         if (cancelled) return
-        const atlas = getAtlasTexture(gpu, loaded.atlas)
+        const atlas = getAtlasTexture(gpu, "ponder", loaded.atlas)
         // The renderer owns a WebGPU context, so it gets its own scratch canvas;
         // the icon canvas stays available for renderItemIcon's 2D blit.
         const scratch = canvas.ownerDocument.createElement("canvas")

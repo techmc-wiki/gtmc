@@ -5,15 +5,7 @@ import { parseArgs } from "node:util"
 import { loadGraph } from "./graph/load"
 import { expandedSidecar } from "./graph/sidecar-output"
 import { compile, objectPath, SimError } from "./index"
-import {
-  buildTrace,
-  buildTraceView,
-  decodeCore,
-  decodeEvents,
-  formatTraceJsonl,
-  formatTraceText,
-  type Track,
-} from "./wire"
+import { buildTrace, buildTraceView, formatTraceJsonl, formatTraceText, type Track } from "./wire"
 
 function runExplore(args: string[]) {
   const { values } = parseArgs({
@@ -91,8 +83,7 @@ function runCompile() {
   }
   if (values.trace) {
     const dir = values.trace
-    const { manifest, objects } = publication
-    const decoder = new TextDecoder()
+    const { manifest } = publication
     const actions = new Map<string, string>()
     for (const node of Object.values(manifest.nodes)) {
       if ("on" in node) {
@@ -101,14 +92,8 @@ function runCompile() {
     }
     mkdirSync(dir, { recursive: true })
     function writeTrace(name: string, track: Track) {
-      const core = decodeCore(
-        JSON.parse(decoder.decode(objects.get(track.core.sha256)!.bytes)),
-        track.durationGt,
-      )
-      const events = decodeEvents(
-        JSON.parse(decoder.decode(objects.get(track.events.sha256)!.bytes)),
-        track.durationGt,
-      )
+      const core = publication.cores.get(track.core.sha256)!
+      const events = publication.events.get(track.events.sha256)!
       const coordinates = { placementOffset: manifest.placementOffset }
       const indexedLabels = values["trace-indexed-labels"]
       const frames = buildTrace(core, events, {

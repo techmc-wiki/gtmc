@@ -22,7 +22,6 @@ export type PistonRender = {
 export type ItemStack = { readonly id: string; readonly count: number; readonly tag: string | null }
 export type Cell = { state: State; renderData?: PistonRender }
 export type Change = Cell & { pos: Pos }
-export type Snapshot = { version: 1; kind: "snapshot"; cells: Change[] }
 export type SnapshotRef = { kind: "snapshot"; object: Ref } | { kind: "litematic" }
 export type Track = { durationGt: number; core: Ref; events: Ref }
 export type Branch = {
@@ -206,3 +205,12 @@ export const ACTION_TYPES: readonly ActionType[] = [
 ]
 export const MAX_EDGE_GT = 1200
 export const CANONICALIZATION_VERSION = 2
+
+export function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v)
+}
+
+/** Lexicographic `(x, y, z)` comparison used by snapshots and deltas. */
+export function comparePos(a: readonly number[], b: readonly number[]): number {
+  return a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!
+}

@@ -1,6 +1,12 @@
 import { SimError } from "../errors"
-import { ACTION_TYPES, type ActionType, type DoorHalf, MAX_EDGE_GT, type Pos } from "../wire"
-import { isRecord } from "../wire/check"
+import {
+  ACTION_TYPES,
+  type ActionType,
+  type DoorHalf,
+  isRecord,
+  MAX_EDGE_GT,
+  type Pos,
+} from "../wire"
 import { LIMITS } from "./litematic"
 
 export interface EdgeDecl {

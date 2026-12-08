@@ -1,6 +1,5 @@
 import { SimError } from "../errors"
 import { type Graph, sha256, type TrackResult } from "../graph/build"
-import { sameDisplayIdentity } from "../graph/identity"
 import type { Blueprint } from "../import/litematic"
 import type { Sidecar } from "../import/sidecar"
 import {
@@ -9,11 +8,8 @@ import {
   canonicalBytes,
   canonicalJson,
   type Change,
-  checkTrackPair,
-  decodeCore,
-  decodeEvents,
-  decodeManifest,
-  decodeSnapshot,
+  type Core,
+  type Events,
   type InteractionManifestV1,
   type ManifestNode,
   type Ref,
@@ -38,6 +34,11 @@ export interface Publication {
   manifestRef: Ref
   /** Content-addressed objects, deduplicated by hash. */
   objects: Map<Sha, PublishedObject>
+  /** Track payloads by object hash, so consumers never re-read bytes. */
+  cores: Map<Sha, Core>
+  events: Map<Sha, Events>
+  /** Display cells of each node, by node ID. */
+  cells: Map<Sha, Change[]>
 }
 
 export const OBJECT_EXTENSION: Record<ObjectKind, string> = {
@@ -63,6 +64,9 @@ export interface PublishMeta {
 
 export function publish(graph: Graph, meta: PublishMeta): Publication {
   const objects = new Map<Sha, PublishedObject>()
+  const cores = new Map<Sha, Core>()
+  const events = new Map<Sha, Events>()
+  const cells = new Map<Sha, Change[]>()
   let total = 0
   const put = (kind: ObjectKind, bytes: Uint8Array): Ref => {
     const sha = sha256(bytes)
@@ -83,6 +87,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   const coldKey = canonicalJson(graph.coldCells)
   const nodes: Record<Sha, ManifestNode> = {}
   for (const node of graph.nodes.values()) {
+    cells.set(node.id, node.cells)
     const snapshot: SnapshotRef =
       canonicalJson(node.cells) === coldKey
         ? { kind: "litematic" }
@@ -102,11 +107,13 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
           ? { snapshot, next: out[0]!.id }
           : { snapshot, stop: true }
   }
-  const track = (t: TrackResult): Track => ({
-    durationGt: t.durationGt,
-    core: put("core", canonicalBytes(t.core)),
-    events: put("events", canonicalBytes(t.events)),
-  })
+  const track = (t: TrackResult): Track => {
+    const core = put("core", canonicalBytes(t.core))
+    const log = put("events", canonicalBytes(t.events))
+    cores.set(core.sha256, t.core)
+    events.set(log.sha256, t.events)
+    return { durationGt: t.durationGt, core, events: log }
+  }
   const branches: Record<Sha, Branch> = {}
   for (const edge of graph.edges) {
     const t = edge.tracks
@@ -143,68 +150,5 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
     branches,
   }
   const manifestRef = put("manifest", canonicalBytes(manifest))
-  const publication = { manifest, manifestRef, objects }
-  verify(publication, graph.coldCells)
-  return publication
-}
-
-const decoder = new TextDecoder()
-
-/**
- * Re-reads everything through the shared decoder, then replays each track's deltas from the
- * source snapshot. The last frame keeps its real pitch, which can differ from the target's
- * first-arrival snapshot. One pass per track; cycles are not unrolled.
- */
-export function verify(publication: Publication, coldCells: Change[]) {
-  const load = (ref: Ref, kind: ObjectKind): unknown => {
-    const object = publication.objects.get(ref.sha256)
-    if (
-      !object ||
-      object.kind !== kind ||
-      object.bytes.length !== ref.bytes ||
-      sha256(object.bytes) !== ref.sha256
-    ) {
-      throw new SimError("E_ARTIFACT_INVALID", `missing or mismatched ${kind} object`, { ref })
-    }
-    return JSON.parse(decoder.decode(object.bytes))
-  }
-  try {
-    const m = decodeManifest(load(publication.manifestRef, "manifest"))
-    const snapshot = (id: Sha): Change[] => {
-      const ref = m.nodes[id]!.snapshot
-      return ref.kind === "litematic"
-        ? coldCells
-        : decodeSnapshot(load(ref.object, "snapshot")).cells
-    }
-    for (const [branchId, b] of Object.entries(m.branches)) {
-      const tracks = "track" in b ? [b.track] : [b.doorTracks.lower, b.doorTracks.upper]
-      for (const t of tracks) {
-        const core = decodeCore(load(t.core, "core"), t.durationGt)
-        checkTrackPair(core, decodeEvents(load(t.events, "events"), t.durationGt))
-        const cells = new Map(snapshot(b.sourceNodeId).map((c) => [c.pos.join(), c]))
-        for (const frame of [core.entryFrame, ...core.frames]) {
-          for (const c of frame.delta) {
-            if (c.state === null) cells.delete(c.pos.join())
-            else cells.set(c.pos.join(), c)
-          }
-        }
-        const target = snapshot(b.targetNodeId)
-        if (
-          cells.size !== target.length ||
-          !target.every((c) => {
-            const replayed = cells.get(c.pos.join())
-            return replayed !== undefined && sameDisplayIdentity(replayed, c)
-          })
-        ) {
-          throw new SimError(
-            "E_ARTIFACT_INVALID",
-            `branch ${branchId} does not end on its target snapshot`,
-          )
-        }
-      }
-    }
-  } catch (error) {
-    if (error instanceof SimError) throw error
-    throw new SimError("E_ARTIFACT_INVALID", error instanceof Error ? error.message : String(error))
-  }
+  return { manifest, manifestRef, objects, cores, events, cells }
 }

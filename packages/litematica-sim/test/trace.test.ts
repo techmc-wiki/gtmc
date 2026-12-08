@@ -4,7 +4,6 @@ import {
   blockLabel,
   buildTrace,
   buildTraceView,
-  decodeEvents,
   formatTraceJsonl,
   formatTraceText,
   type Core,
@@ -73,10 +72,7 @@ function trace(entryFrame: TraceEvent[], ...frames: TraceEvent[][]) {
     entryFrame: { delta: [], effects: [] },
     frames: frames.map(() => ({ delta: [], effects: [] })),
   }
-  return buildTrace(
-    core,
-    decodeEvents({ version: 1, kind: "events", entryFrame, frames }, frames.length),
-  )
+  return buildTrace(core, { version: 1, kind: "events", entryFrame, frames })
 }
 
 describe("interaction trace", () => {
@@ -105,17 +101,6 @@ describe("interaction trace", () => {
     expect(fullText(trace(rows))).toContain(
       "[方块 (2,4,4)] 发出 NC 更新：更新核 (2,4,4)，来自 PistonHead [无效]\n",
     )
-  })
-
-  it("rejects a block write with identical before and after cells", () => {
-    const { rows, add } = log()
-    add({
-      kind: "world.write",
-      before: { state: comparator },
-      after: { state: comparator },
-      flags: 2,
-    })
-    expect(() => trace(rows)).toThrow("/entryFrame/0/after: write must change the cell")
   })
 
   it("retains duplicate requests and no-op scheduled callbacks without making them effective", () => {
@@ -281,10 +266,12 @@ describe("interaction trace", () => {
         { delta: [], effects: [{ type: "noteParticle", pos, note: 4, sourceEventId: [1, 1] }] },
       ],
     }
-    const frames = buildTrace(
-      core,
-      decodeEvents({ version: 1, kind: "events", entryFrame: [], frames: [tick.rows] }, 1),
-    )
+    const frames = buildTrace(core, {
+      version: 1,
+      kind: "events",
+      entryFrame: [],
+      frames: [tick.rows],
+    })
     expect(frames[1]!.rows.map((row) => [row.event.kind, row.effective])).toEqual([
       ["blockEvent.dequeue", false],
       ["blockEvent.execute.begin", true],

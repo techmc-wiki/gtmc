@@ -26,7 +26,6 @@ export type ErrorCode =
   | "E_VANILLA_UPDATE_LIMIT"
   | "E_GRAPH_BYTE_LIMIT"
   | "E_ENGINE_FAULT"
-  | "E_ARTIFACT_INVALID"
 
 /** A build diagnostic. `details` carries JSON Pointers, NBT paths, positions, counts and limits. */
 export class SimError extends Error {

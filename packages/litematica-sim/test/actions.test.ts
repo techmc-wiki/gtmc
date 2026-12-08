@@ -1,16 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { decodeSnapshot, type Pos } from "../src/wire"
-import {
-  branchFor,
-  compileWith,
-  expectCode,
-  load,
-  readTrack,
-  runs,
-  steps,
-  trackOf,
-} from "./helpers"
+import type { Pos } from "../src/wire"
+import { branchFor, compileWith, expectCode, readTrack, runs, steps, trackOf } from "./helpers"
 
 const STONE = "minecraft:stone"
 const lever = (face: string, facing: string, powered = false) =>
@@ -169,9 +160,7 @@ describe("note block graph identity", () => {
       expect(core.frames[1]!.delta).toContainEqual({ pos: O, state: observer(true) })
       expect(core.frames[3]!.delta).toContainEqual({ pos: O, state: observer(false) })
     }
-    const snapshot = pub.manifest.nodes[on]!.snapshot
-    if (snapshot.kind !== "snapshot") throw new Error("expected a snapshot of the lit lamp")
-    expect(decodeSnapshot(load(pub, snapshot.object)).cells).toEqual(
+    expect(pub.cells.get(on)!).toEqual(
       expect.arrayContaining([
         { pos: N, state: note(7) },
         { pos: lamp, state: lampState(true) },

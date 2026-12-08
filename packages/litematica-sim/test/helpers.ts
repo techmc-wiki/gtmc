@@ -1,7 +1,7 @@
 import { expect } from "vite-plus/test"
 
 import { compile, type Publication, SimError } from "../src/index"
-import type { Branch, Core, Events, Pos, Ref, Track, TraceEvent } from "../src/wire"
+import type { Branch, Pos, Track, TraceEvent } from "../src/wire"
 import { type FixtureTileData, json, litematic } from "./litematic"
 
 /** The verification corpus domain: one logical chunk around `(5, 65, 5)`. */
@@ -44,14 +44,10 @@ export function compileWith(
   })
 }
 
-export function load<T>(pub: Publication, ref: Ref): T {
-  return JSON.parse(new TextDecoder().decode(pub.objects.get(ref.sha256)!.bytes)) as T
-}
-
 export function readTrack(pub: Publication, track: Track) {
   return {
-    core: load<Core>(pub, track.core),
-    events: load<Events>(pub, track.events),
+    core: pub.cores.get(track.core.sha256)!,
+    events: pub.events.get(track.events.sha256)!,
     durationGt: track.durationGt,
   }
 }

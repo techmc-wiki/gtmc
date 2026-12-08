@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test"
 
-import { buildTrace, buildTraceView, decodeManifest, formatTraceText } from "../src/wire"
-import { branchFor, compileWith, load, trackOf } from "./helpers"
+import { buildTrace, buildTraceView, formatTraceText } from "../src/wire"
+import { branchFor, compileWith, trackOf } from "./helpers"
 
 // The reference log names Observer2/3/4 at y=3/4/5; the fixture uses blueprint coordinates.
 const observer = "minecraft:observer[facing=down,powered=false]"
@@ -255,7 +255,7 @@ it("renders the compact RS latch set trace with runs and failures", () => {
 })
 
 it("publishes per-type indexes in first-appearance order and uses them only for indexed text", () => {
-  const manifest = decodeManifest(load(fixture, fixture.manifestRef))
+  const { manifest } = fixture
   expect(manifest.blockIndexes["minecraft:note_block"]).toEqual([
     [0, 0, 1],
     [0, 2, 1],

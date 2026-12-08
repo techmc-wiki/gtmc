@@ -1,7 +1,8 @@
 "use client"
 
-import { Slider } from "radix-ui"
 import { useCallback, useEffect, useRef } from "react"
+
+import { Slider, SliderRange, SliderThumb, SliderTrack } from "@/components/ui/shadcn/slider"
 
 export interface PonderTimelineProps {
   time: number
@@ -25,8 +26,8 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
   }, [onSeek])
 
   const handleValueChange = useCallback(
-    (value: number | number[]) => {
-      pendingRef.current = Array.isArray(value) ? value[0] : value
+    ([value]: number[]) => {
+      pendingRef.current = value
       if (frameRef.current === null) {
         frameRef.current = requestAnimationFrame(flush)
       }
@@ -44,15 +45,15 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
   )
 
   return (
-    <Slider.Root
+    <Slider
       value={[time]}
       min={0}
       max={max}
       step={1}
       onValueChange={handleValueChange}
-      className="relative flex h-6 flex-1 touch-none items-center select-none">
-      <Slider.Track className="bg-tech-line relative h-1 w-full">
-        <Slider.Range className="bg-tech-signal absolute h-full" />
+      className="h-6 flex-1">
+      <SliderTrack className="bg-tech-line h-1">
+        <SliderRange className="bg-tech-signal" />
         {keyframes.map((keyframe, index) => (
           <span
             key={`${index}-${keyframe}`}
@@ -61,11 +62,11 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
             style={{ left: `${(keyframe / max) * 100}%` }}
           />
         ))}
-      </Slider.Track>
-      <Slider.Thumb
+      </SliderTrack>
+      <SliderThumb
         aria-label={label}
-        className="bg-tech-signal ring-tech-signal block size-3 focus-visible:ring-2"
+        className="bg-tech-signal ring-tech-signal size-3 focus-visible:ring-2"
       />
-    </Slider.Root>
+    </Slider>
   )
 }

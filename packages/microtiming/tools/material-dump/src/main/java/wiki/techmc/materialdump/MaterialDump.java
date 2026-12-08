@@ -1,6 +1,8 @@
 package wiki.techmc.materialdump;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -10,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,17 +23,28 @@ import net.minecraft.SharedConstants;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockEntityProvider;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.ComposterBlock;
 import net.minecraft.block.DispenserBlock;
 import net.minecraft.block.FallingBlock;
 import net.minecraft.block.SideShapeType;
 import net.minecraft.block.Waterloggable;
+import net.minecraft.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
+import net.minecraft.recipe.AbstractCookingRecipe;
+import net.minecraft.recipe.RecipeSerializer;
+import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKey;
+import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.registry.tag.BlockTags;
 import net.minecraft.registry.tag.TagGroupLoader;
+import net.minecraft.registry.tag.TagKey;
 import net.minecraft.resource.LifecycledResourceManagerImpl;
+import net.minecraft.resource.ResourceFinder;
+import net.minecraft.resource.ResourceManager;
 import net.minecraft.resource.ResourceType;
 import net.minecraft.resource.VanillaDataPackProvider;
 import net.minecraft.server.world.ServerWorld;
@@ -116,15 +130,21 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         Path temp = Files.createTempFile(output.getParent(), "materials-", ".tmp");
         int stateCount = 0;
         try {
-            try (BufferedWriter writer = Files.newBufferedWriter(temp)) {
+            var pack = new VanillaDataPackProvider().getResourcePack();
+            try (var resources = new LifecycledResourceManagerImpl(ResourceType.SERVER_DATA, List.of(pack));
+                 BufferedWriter writer = Files.newBufferedWriter(temp)) {
+                bindItemTags(resources);
                 writer.write("{\n");
                 writer.write("  \"minecraftVersion\": " + GSON.toJson(SharedConstants.getGameVersion().getName()) + ",\n");
                 writer.write("  \"directions\": " + GSON.toJson(Arrays.stream(DIRECTIONS).map(Direction::asString).toList()) + ",\n");
                 writer.write("  \"flags\": " + GSON.toJson(Arrays.stream(Flag.values()).map(Flag::name).toList()) + ",\n");
                 writer.write("  \"paletteFields\": " + GSON.toJson(PALETTE_FIELDS) + ",\n");
-                writer.write("  \"blockTags\": " + GSON.toJson(blockTags()) + ",\n");
+                writer.write("  \"blockTags\": " + GSON.toJson(blockTags(resources)) + ",\n");
                 writer.write("  \"itemMaxCounts\": " + GSON.toJson(itemMaxCounts()) + ",\n");
                 writer.write("  \"specialDispenseItems\": " + GSON.toJson(specialDispenseItems()) + ",\n");
+                writer.write("  \"fuelTimes\": " + GSON.toJson(fuelTimes()) + ",\n");
+                writer.write("  \"compostChances\": " + GSON.toJson(compostChances()) + ",\n");
+                writer.write("  \"cookingRecipes\": " + GSON.toJson(cookingRecipes(resources)) + ",\n");
                 writer.write("  \"blocks\": {\n");
                 for (var entry : blocks.entrySet()) {
                     Block block = entry.getValue();
@@ -166,19 +186,81 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             .map(Registries.ITEM::getId).map(Identifier::toString).sorted().toList();
     }
 
-    private static Map<String, List<String>> blockTags() {
-        var pack = new VanillaDataPackProvider().getResourcePack();
-        try (var resources = new LifecycledResourceManagerImpl(ResourceType.SERVER_DATA, List.of(pack))) {
-            var tags = new TagGroupLoader<Block>(Registries.BLOCK::getOrEmpty, "tags/blocks").load(resources);
-            var result = new TreeMap<String, List<String>>();
-            for (var tag : List.of(BlockTags.FENCES, BlockTags.WOODEN_FENCES, BlockTags.WALLS,
-                                   BlockTags.WALL_POST_OVERRIDE, BlockTags.LOGS, BlockTags.SHULKER_BOXES)) {
-                Identifier id = tag.id();
-                result.put(id.toString(), tags.get(id).stream().map(Registries.BLOCK::getId).map(Identifier::toString).sorted().toList());
-            }
-            return result;
+    private static Map<String, List<String>> blockTags(ResourceManager resources) {
+        var tags = new TagGroupLoader<Block>(Registries.BLOCK::getOrEmpty, "tags/blocks").load(resources);
+        var result = new TreeMap<String, List<String>>();
+        for (var tag : List.of(BlockTags.FENCES, BlockTags.WOODEN_FENCES, BlockTags.WALLS,
+                               BlockTags.WALL_POST_OVERRIDE, BlockTags.LOGS, BlockTags.SHULKER_BOXES,
+                               BlockTags.DIRT, BlockTags.REPLACEABLE_BY_TREES, BlockTags.FLOWERS,
+                               BlockTags.LEAVES, BlockTags.SAPLINGS)) {
+            Identifier id = tag.id();
+            result.put(id.toString(), tags.get(id).stream().map(Registries.BLOCK::getId).map(Identifier::toString).sorted().toList());
         }
+        return result;
     }
+
+    private static void bindItemTags(ResourceManager resources) {
+        var tags = new TagGroupLoader<RegistryEntry<Item>>(
+            id -> Registries.ITEM.getEntry(RegistryKey.of(RegistryKeys.ITEM, id)), "tags/items"
+        ).load(resources);
+        var entries = new HashMap<TagKey<Item>, List<RegistryEntry<Item>>>();
+        tags.forEach((id, items) -> entries.put(TagKey.of(RegistryKeys.ITEM, id), List.copyOf(items)));
+        Registries.ITEM.populateTags(entries);
+    }
+
+    private static Map<String, Integer> fuelTimes() {
+        var result = new TreeMap<String, Integer>();
+        AbstractFurnaceBlockEntity.createFuelTimeMap().forEach(
+            (item, ticks) -> result.put(Registries.ITEM.getId(item).toString(), ticks)
+        );
+        return result;
+    }
+
+    private static Map<String, Double> compostChances() {
+        var result = new TreeMap<String, Double>();
+        for (var entry : ComposterBlock.ITEM_TO_LEVEL_INCREASE_CHANCE.object2FloatEntrySet()) {
+            result.put(Registries.ITEM.getId(entry.getKey().asItem()).toString(), (double) entry.getFloatValue());
+        }
+        return result;
+    }
+
+    private static Map<String, Map<String, CookingRecipe>> cookingRecipes(ResourceManager resources) throws IOException {
+        var serializers = Map.of(
+            "smelting", RecipeSerializer.SMELTING,
+            "smoking", RecipeSerializer.SMOKING,
+            "blasting", RecipeSerializer.BLASTING
+        );
+        var result = new TreeMap<String, Map<String, CookingRecipe>>();
+        serializers.keySet().forEach(type -> result.put(type, new TreeMap<>()));
+        var finder = ResourceFinder.json("recipes");
+        for (var entry : finder.findResources(resources).entrySet()) {
+            JsonObject json;
+            try (var reader = entry.getValue().getReader()) {
+                json = JsonParser.parseReader(reader).getAsJsonObject();
+            }
+            Identifier type = new Identifier(json.get("type").getAsString());
+            if (!type.getNamespace().equals("minecraft")) continue;
+            var serializer = serializers.get(type.getPath());
+            if (serializer == null) continue;
+
+            Identifier id = finder.toResourceId(entry.getKey());
+            AbstractCookingRecipe recipe = serializer.read(id, json);
+            var output = recipe.getOutput(DynamicRegistryManager.EMPTY).getItem();
+            var data = new CookingRecipe(Registries.ITEM.getId(output).toString(), recipe.getCookTime());
+            var byInput = result.get(type.getPath());
+            var inputs = new HashSet<Item>();
+            for (var stack : recipe.getIngredients().get(0).getMatchingStacks()) {
+                if (!inputs.add(stack.getItem())) continue;
+                String input = Registries.ITEM.getId(stack.getItem()).toString();
+                if (byInput.putIfAbsent(input, data) != null) {
+                    throw new IllegalStateException("Multiple " + type + " recipes for " + input + ": " + id);
+                }
+            }
+        }
+        return result;
+    }
+
+    private record CookingRecipe(String result, int cookTime) {}
 
     private static BlockData collect(Block block, Map<String, String> overrides) {
         var manager = block.getStateManager();

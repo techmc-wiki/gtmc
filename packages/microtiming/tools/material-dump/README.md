@@ -8,9 +8,13 @@ gradle --no-daemon runServer
 
 Loom starts the named Minecraft runtime. The Fabric entrypoint writes `../../src/rules/data/materials-1.20.1.json` after vanilla bootstrap and exits before loading a world. No EULA file or Fabric API is needed. If you need a proxy to download dependencies, set Gradle's `systemProp.http.*` and `systemProp.https.*` proxy settings in a local `gradle.properties`.
 
-`blockTags` contains the resolved members of the six vanilla tags used by shape rules. `wallCoverage` has one bit per `WallBlock` probe covered by a state's underside collision face, ordered post, north, east, south, west.
+`blockTags` contains the resolved members of the vanilla tags used by shape and tree rules. `wallCoverage` has one bit per `WallBlock` probe covered by a state's underside collision face, ordered post, north, east, south, west.
 
 `itemMaxCounts` reads the stack limits from the registry populated by vanilla `Items.java`. `specialDispenseItems` lists the item IDs with explicit entries in the vanilla dispenser behavior registry after bootstrap.
+
+`fuelTimes` maps item IDs to burn times in game ticks from the vanilla furnace fuel table, with the bundled item tags applied. `compostChances` maps item IDs to composter probabilities, preserving the exact value of each Java `float` as a double.
+
+`cookingRecipes` maps each recipe type (`smelting`, `smoking`, `blasting`) to its input items and their `{ result, cookTime }` values, in game ticks. The dump reads the bundled vanilla data pack and expands tag ingredients to individual items. It fails if two recipes of the same type accept the same item.
 
 The table is plain JSON, with one entry per block ID. Within each entry:
 

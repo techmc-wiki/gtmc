@@ -48,15 +48,32 @@ export interface MaterialBlock {
   readonly overrides: Readonly<Record<string, string>>
 }
 
+export type CookingType = "smelting" | "smoking" | "blasting"
+type CookingRecipe = { result: string; cookTime: number }
+
 const source = readFileSync(new URL("./data/materials-1.20.1.json", import.meta.url), "utf8")
 const table = JSON.parse(source) as {
   directions: Dir[]
   blockTags: Record<
-    `minecraft:${"fences" | "wooden_fences" | "walls" | "wall_post_override" | "logs" | "shulker_boxes"}`,
+    `minecraft:${
+      | "fences"
+      | "wooden_fences"
+      | "walls"
+      | "wall_post_override"
+      | "logs"
+      | "shulker_boxes"
+      | "dirt"
+      | "replaceable_by_trees"
+      | "flowers"
+      | "leaves"
+      | "saplings"}`,
     string[]
   >
   itemMaxCounts: Record<string, number>
   specialDispenseItems: string[]
+  fuelTimes: Record<string, number>
+  compostChances: Record<string, number>
+  cookingRecipes: Record<CookingType, Record<string, CookingRecipe>>
   blocks: Record<string, MaterialBlock>
 }
 
@@ -71,10 +88,28 @@ export const blockTags = {
   wallPostOverride: new Set(table.blockTags["minecraft:wall_post_override"]),
   logs: new Set(table.blockTags["minecraft:logs"]),
   shulkerBoxes: new Set(table.blockTags["minecraft:shulker_boxes"]),
+  dirt: new Set(table.blockTags["minecraft:dirt"]),
+  replaceableByTrees: new Set(table.blockTags["minecraft:replaceable_by_trees"]),
+  flowers: new Set(table.blockTags["minecraft:flowers"]),
+  leaves: new Set(table.blockTags["minecraft:leaves"]),
+  saplings: new Set(table.blockTags["minecraft:saplings"]),
 }
 export const faceBit = Object.fromEntries(
   table.directions.map((dir, i) => [dir, 1 << i]),
 ) as Record<Dir, number>
+
+export function fuelTime(item: string): number {
+  return Object.hasOwn(table.fuelTimes, item) ? table.fuelTimes[item] : 0
+}
+
+export function compostChance(item: string): number {
+  return Object.hasOwn(table.compostChances, item) ? table.compostChances[item] : -1
+}
+
+export function cookingRecipe(type: CookingType, item: string): CookingRecipe | null {
+  const recipes = table.cookingRecipes[type]
+  return Object.hasOwn(recipes, item) ? recipes[item] : null
+}
 
 export const NON_STATIC_FLAGS =
   MaterialFlag.blockEntity |

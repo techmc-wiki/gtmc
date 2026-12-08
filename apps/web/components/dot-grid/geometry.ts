@@ -64,11 +64,35 @@ export function buildDots(width: number, height: number, dotSize: number, gap: n
   return dots
 }
 
+/** Natural frequency of the return spring for a given return duration. */
+function springOmega(returnDuration: number): number {
+  return (2 * Math.PI) / (returnDuration * 0.6)
+}
+
+/**
+ * Peak displacement as a fraction of the trigger push. The previous inertia
+ * tween only travelled this far, so the spring reproduces that restraint
+ * instead of flinging dots across several grid cells.
+ */
+const PEAK_RATIO = 0.054
+
+/** Damping ratio: a light overshoot of ~10% past the rest position. */
+const DAMPING_RATIO = 0.6
+
+/**
+ * Initial velocity for a trigger. For this damping ratio the peak displacement
+ * is half of `velocity / omega`, so `2 * PEAK_RATIO * omega` lands the dot at
+ * `PEAK_RATIO * push`.
+ */
+export function springImpulse(returnDuration: number): number {
+  return 2 * PEAK_RATIO * springOmega(returnDuration)
+}
+
 /** Damped spring: the trigger adds an impulse, this decays it back to rest. */
 export function advanceSprings(dots: readonly Dot[], dt: number, returnDuration: number): void {
-  const omega = (2 * Math.PI) / (returnDuration * 0.6)
+  const omega = springOmega(returnDuration)
   const stiffness = omega * omega
-  const damping = 0.9 * omega
+  const damping = 2 * DAMPING_RATIO * omega
   for (const dot of dots) {
     if (!dot.inertiaApplied) continue
     dot.vx += (-stiffness * dot.xOffset - damping * dot.vx) * dt

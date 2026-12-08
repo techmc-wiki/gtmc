@@ -4,6 +4,7 @@ import {
   createPointer,
   drawDots,
   hasMovingDots,
+  springImpulse,
   type Dot,
   type Rgb,
 } from "./geometry"
@@ -145,7 +146,7 @@ export function createDotGridRuntime(options: DotGridRuntimeOptions): DotGridRun
 
     lastActivity = now
 
-    const impulse = (2 * Math.PI) / (returnDuration * 0.6)
+    const impulse = springImpulse(returnDuration)
     for (const dot of dots) {
       const dist = Math.hypot(dot.cx - pointer.x, dot.cy - pointer.y)
       if (speed > speedTrigger && dist < proximity && !dot.inertiaApplied) {

@@ -17,7 +17,9 @@ import { BlockPos, Selection } from "@gtmc/ponder"
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import {
+  type Dispatch,
   type RefObject,
+  type SetStateAction,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -29,7 +31,7 @@ import {
 
 import { IconButton } from "@/components/ui/icon-button"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
-import { policyOf, type NodeAction } from "@/lib/ponder/sim/graph"
+import { policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
 import {
   buildLogRows,
   copyAsText,
@@ -156,111 +158,41 @@ export default function SimPonderViewer({ root }: SimPonderViewerProps) {
   return <SimulationSession key={root} root={root} />
 }
 
-function SimulationSession({ root }: SimPonderViewerProps) {
-  const t = useTranslations("ponderPlayback")
-  const locale = useLocale()
-  const lang: "zh" | "en" = locale === "zh" ? "zh" : "en"
+interface PlaybackState {
+  nodeId: string
+  setNodeId: Dispatch<SetStateAction<string>>
+  status: Status
+  setStatus: Dispatch<SetStateAction<Status>>
+  mode: PlayMode
+  setMode: Dispatch<SetStateAction<PlayMode>>
+  laps: number
+  setLaps: Dispatch<SetStateAction<number>>
+  activeBranch: ActiveBranch | null
+  setActiveBranch: Dispatch<SetStateAction<ActiveBranch | null>>
+  activeRun: RunData | null
+  setActiveRun: Dispatch<SetStateAction<RunData | null>>
+  trail: { action: string; to: Sha }[]
+  setTrail: Dispatch<SetStateAction<{ action: string; to: Sha }[]>>
+  filter: LogFilter
+  setFilter: Dispatch<SetStateAction<LogFilter>>
+  panelRun: RunData | null
+  setPanelRun: Dispatch<SetStateAction<RunData | null>>
+  panelLoading: boolean
+  setPanelLoading: Dispatch<SetStateAction<boolean>>
+  runError: string | null
+  setRunError: Dispatch<SetStateAction<string | null>>
+  modeRef: RefObject<PlayMode>
+  finishedHandledRef: RefObject<boolean>
+  startingRef: RefObject<boolean>
+}
 
-  const label = useCallback(
-    (key: string, fallback: string, values?: Record<string, string | number>): string => {
-      let raw: string
-      try {
-        raw = values ? t(key, values) : t(key)
-      } catch {
-        raw = fallback
-      }
-      const template =
-        raw === key || raw.endsWith(`.${key}`) || raw.startsWith("ponderPlayback.") ? fallback : raw
-      if (!values) return template
-      return template.replaceAll(/\{(\w+)\}/g, (match, name: string) =>
-        name in values ? String(values[name]) : match,
-      )
-    },
-    [t],
-  )
-
+function useSimPublication(root: string) {
   const [publication, setPublication] = useState<SimPublication | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [player, setPlayer] = useState<PonderPlayer | null>(null)
-  const gpuAvailable = useSyncExternalStore(NO_SUBSCRIBE, gpuSnapshot, GPU_SERVER_SNAPSHOT)
-
-  const [nodeId, setNodeId] = useState("")
-  const [status, setStatus] = useState<Status>("waiting")
-  const [mode, setMode] = useState<PlayMode>("tick")
-  const [laps, setLaps] = useState(0)
-  const [activeBranch, setActiveBranch] = useState<ActiveBranch | null>(null)
-  const [activeRun, setActiveRun] = useState<RunData | null>(null)
-  const [trail, setTrail] = useState<{ action: string; to: Sha }[]>([])
-  const [filter, setFilter] = useState<LogFilter>(DEFAULT_LOG_FILTER)
-  const [history, setHistory] = useState<HistoryEntry[]>([])
-  const [activeHistoryId, setActiveHistoryId] = useState("")
-  const playbackRunIdRef = useRef("")
-  const [panelRun, setPanelRun] = useState<RunData | null>(null)
-  const [panelLoading, setPanelLoading] = useState(false)
-  const [runError, setRunError] = useState<string | null>(null)
-
-  const playerRef = useRef<PonderPlayer | null>(null)
   const publicationRef = useRef<SimPublication | null>(null)
-  const localeRef = useRef(locale)
-  const modeRef = useRef<PlayMode>(mode)
   const runsRef = useRef(new Map<string, RunData>())
   const inflightRef = useRef(new Map<string, Promise<RunData>>())
-  const sceneCacheRef = useRef<{ player: PonderPlayer; scenes: Map<string, number> } | null>(null)
-  const historyCountRef = useRef(0)
-  const finishedHandledRef = useRef(false)
-  const startingRef = useRef(false)
-  const wrapperRef = useRef<HTMLDivElement | null>(null)
-  const canvasEl = useWrapperCanvas(wrapperRef)
 
-  useEffect(() => {
-    localeRef.current = locale
-  }, [locale])
-
-  useEffect(() => {
-    modeRef.current = mode
-  }, [mode])
-
-  const snapshot = usePlayerSnapshot(player)
-  const deviceLost = snapshot?.status === "device-lost"
-  const source = useMemo(() => (publication ? simSceneSource(publication) : null), [publication])
-  const sourceRef = useRef<SimSceneSource | null>(null)
-
-  useEffect(() => {
-    sourceRef.current = source
-  }, [source])
-
-  // Both granularities read the player's clock, so a seek is the only writer.
-  // Event scenes hold the source state for `EVENT_LEAD_TICKS`, then one tick per write.
-  const leadOffset = mode === "event" ? EVENT_LEAD_TICKS : leadTicks(activeBranch?.lead ?? "fade")
-  const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
-  const tickIndex = activeRun
-    ? Math.min(Math.max(playTime - leadOffset, 0), activeRun.core.frames.length)
-    : 0
-  const stepIndex = activeRun
-    ? mode === "event"
-      ? stepAtWrites(activeRun.steps, Math.max(playTime - EVENT_LEAD_TICKS, -1))
-      : stepAtWrites(activeRun.steps, playTime)
-    : -1
-
-  const policy = useMemo(() => {
-    if (!publication || !nodeId) return null
-    try {
-      return policyOf(publication.manifest, nodeId)
-    } catch {
-      return null
-    }
-  }, [publication, nodeId])
-
-  const blockAt = useMemo(() => {
-    const map = new Map<string, string>()
-    if (!publication) return map
-    for (const [id, positions] of Object.entries(publication.manifest.blockIndexes)) {
-      for (const position of positions) map.set(position.join(), id)
-    }
-    return map
-  }, [publication])
-
-  // Load the publication, then resolve the source's resources through the viewer.
   useEffect(() => {
     let cancelled = false
     void loadSimPublication(root)
@@ -268,7 +200,6 @@ function SimulationSession({ root }: SimPonderViewerProps) {
         if (cancelled) return
         publicationRef.current = loaded
         setPublication(loaded)
-        setNodeId(loaded.manifest.defaultRootNodeId)
       })
       .catch((error: unknown) => {
         if (!cancelled) setLoadError(messageOf(error))
@@ -277,13 +208,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
     return () => {
       cancelled = true
     }
-  }, [root])
-
-  const handlePlayer = useCallback((next: PonderPlayer | null) => {
-    playerRef.current = next
-    if (sceneCacheRef.current && sceneCacheRef.current.player !== next) sceneCacheRef.current = null
-    setPlayer(next)
-  }, [])
+  }, [root, publicationRef, setPublication, setLoadError])
 
   const loadRun = useCallback(
     async (branchId: Sha, half: CoreHalf): Promise<RunData> => {
@@ -327,7 +252,38 @@ function SimulationSession({ root }: SimPonderViewerProps) {
         inflightRef.current.delete(key)
       }
     },
-    [root],
+    [root, publicationRef, runsRef, inflightRef],
+  )
+
+  return { publication, loadError, publicationRef, loadRun }
+}
+
+function useSceneLoader(
+  root: string,
+  publication: SimPublication | null,
+  publicationRef: RefObject<SimPublication | null>,
+  localeRef: RefObject<string>,
+  loadRun: (branchId: Sha, half: CoreHalf) => Promise<RunData>,
+) {
+  const [player, setPlayer] = useState<PonderPlayer | null>(null)
+  const playerRef = useRef<PonderPlayer | null>(null)
+  const sceneCacheRef = useRef<{ player: PonderPlayer; scenes: Map<string, number> } | null>(null)
+  const source = useMemo(() => (publication ? simSceneSource(publication) : null), [publication])
+  const sourceRef = useRef<SimSceneSource | null>(null)
+
+  useEffect(() => {
+    sourceRef.current = source
+  }, [source])
+
+  const handlePlayer = useCallback(
+    (next: PonderPlayer | null) => {
+      playerRef.current = next
+      if (sceneCacheRef.current && sceneCacheRef.current.player !== next) {
+        sceneCacheRef.current = null
+      }
+      setPlayer(next)
+    },
+    [playerRef, sceneCacheRef, setPlayer],
   )
 
   const ensureScene = useCallback(
@@ -369,19 +325,162 @@ function SimulationSession({ root }: SimPonderViewerProps) {
       cache.scenes.set(key, index)
       return { index, run }
     },
-    [loadRun, root],
+    [loadRun, root, localeRef, publicationRef, sceneCacheRef, sourceRef, playerRef],
   )
 
-  const pushHistory = useCallback((branchId: Sha, playMode: PlayMode, half: CoreHalf) => {
-    const id = `${branchId}:${playMode}:${half}:${historyCountRef.current}`
-    historyCountRef.current += 1
-    const entry: HistoryEntry = { id, label: `${branchId.slice(0, 8)} · ${playMode} · ${half}` }
-    setHistory((previous) => [entry, ...previous].slice(0, MAX_HISTORY))
-    setActiveHistoryId(id)
-    playbackRunIdRef.current = id
-    setPanelRun(null)
-    setPanelLoading(false)
-  }, [])
+  return { player, playerRef, source, handlePlayer, ensureScene }
+}
+
+function usePlaybackState(): PlaybackState {
+  const [nodeId, setNodeId] = useState("")
+  const [status, setStatus] = useState<Status>("waiting")
+  const [mode, setMode] = useState<PlayMode>("tick")
+  const [laps, setLaps] = useState(0)
+  const [activeBranch, setActiveBranch] = useState<ActiveBranch | null>(null)
+  const [activeRun, setActiveRun] = useState<RunData | null>(null)
+  const [trail, setTrail] = useState<{ action: string; to: Sha }[]>([])
+  const [filter, setFilter] = useState<LogFilter>(DEFAULT_LOG_FILTER)
+  const [panelRun, setPanelRun] = useState<RunData | null>(null)
+  const [panelLoading, setPanelLoading] = useState(false)
+  const [runError, setRunError] = useState<string | null>(null)
+  const modeRef = useRef<PlayMode>(mode)
+  const finishedHandledRef = useRef(false)
+  const startingRef = useRef(false)
+
+  useEffect(() => {
+    modeRef.current = mode
+  }, [mode, modeRef])
+
+  return {
+    nodeId,
+    setNodeId,
+    status,
+    setStatus,
+    mode,
+    setMode,
+    laps,
+    setLaps,
+    activeBranch,
+    setActiveBranch,
+    activeRun,
+    setActiveRun,
+    trail,
+    setTrail,
+    filter,
+    setFilter,
+    panelRun,
+    setPanelRun,
+    panelLoading,
+    setPanelLoading,
+    runError,
+    setRunError,
+    modeRef,
+    finishedHandledRef,
+    startingRef,
+  }
+}
+
+function usePlaybackHistory(
+  activeRun: RunData | null,
+  loadRun: (branchId: Sha, half: CoreHalf) => Promise<RunData>,
+  setPanelRun: (run: RunData | null) => void,
+  setPanelLoading: (loading: boolean) => void,
+  setRunError: (error: string | null) => void,
+) {
+  const [history, setHistory] = useState<HistoryEntry[]>([])
+  const [activeHistoryId, setActiveHistoryId] = useState("")
+  const playbackRunIdRef = useRef("")
+  const historyCountRef = useRef(0)
+
+  const pushHistory = useCallback(
+    (branchId: Sha, playMode: PlayMode, half: CoreHalf) => {
+      const id = `${branchId}:${playMode}:${half}:${historyCountRef.current}`
+      historyCountRef.current += 1
+      const entry: HistoryEntry = { id, label: `${branchId.slice(0, 8)} · ${playMode} · ${half}` }
+      setHistory((previous) => [entry, ...previous].slice(0, MAX_HISTORY))
+      setActiveHistoryId(id)
+      playbackRunIdRef.current = id
+      setPanelRun(null)
+      setPanelLoading(false)
+    },
+    [
+      setHistory,
+      setActiveHistoryId,
+      playbackRunIdRef,
+      historyCountRef,
+      setPanelRun,
+      setPanelLoading,
+    ],
+  )
+
+  const selectHistory = useCallback(
+    (id: string) => {
+      setActiveHistoryId(id)
+      if (id === playbackRunIdRef.current && activeRun) {
+        setPanelRun(null)
+        setPanelLoading(false)
+        return
+      }
+      const parts = id.split(":")
+      const branchId = parts[0]
+      const half = parts[2]
+      if (!branchId || (half !== "lower" && half !== "upper")) return
+      setPanelLoading(true)
+      void loadRun(branchId, half)
+        .then((run) => setPanelRun(run))
+        .catch((error: unknown) => setRunError(messageOf(error)))
+        .finally(() => setPanelLoading(false))
+    },
+    [
+      activeRun,
+      loadRun,
+      setActiveHistoryId,
+      playbackRunIdRef,
+      setPanelRun,
+      setPanelLoading,
+      setRunError,
+    ],
+  )
+
+  const clearHistorySelection = useCallback(() => {
+    setActiveHistoryId("")
+    playbackRunIdRef.current = ""
+  }, [setActiveHistoryId, playbackRunIdRef])
+
+  return { history, activeHistoryId, pushHistory, selectHistory, clearHistorySelection }
+}
+
+function usePlaybackTransitions(input: {
+  root: string
+  publicationRef: RefObject<SimPublication | null>
+  playerRef: RefObject<PonderPlayer | null>
+  ensureScene: (
+    branchId: Sha,
+    half: CoreHalf,
+    playMode: PlayMode,
+    lead: SceneLead,
+  ) => Promise<{ index: number; run: RunData }>
+  snapshot: PonderPlayerSnapshot | null
+  state: PlaybackState
+  pushHistory: (branchId: Sha, playMode: PlayMode, half: CoreHalf) => void
+}) {
+  const { root, publicationRef, playerRef, ensureScene, snapshot, state, pushHistory } = input
+  const {
+    activeBranch,
+    laps,
+    nodeId,
+    status,
+    setStatus,
+    setRunError,
+    setTrail,
+    setNodeId,
+    setLaps,
+    setActiveBranch,
+    setActiveRun,
+    modeRef,
+    finishedHandledRef,
+    startingRef,
+  } = state
 
   const beginAction = useCallback(
     (action: NodeAction, half: CoreHalf) => {
@@ -416,12 +515,22 @@ function SimulationSession({ root }: SimPonderViewerProps) {
           startingRef.current = false
         })
     },
-    [ensureScene, pushHistory],
+    [
+      ensureScene,
+      pushHistory,
+      modeRef,
+      finishedHandledRef,
+      startingRef,
+      playerRef,
+      setStatus,
+      setRunError,
+      setTrail,
+      setNodeId,
+      setLaps,
+      setActiveBranch,
+      setActiveRun,
+    ],
   )
-
-  const beginPickedAction = useEffectEvent((action: NodeAction, half: CoreHalf) => {
-    beginAction(action, half)
-  })
 
   const advanceRun = useCallback(async () => {
     const loaded = publicationRef.current
@@ -469,7 +578,23 @@ function SimulationSession({ root }: SimPonderViewerProps) {
       setStatus("finished")
       setRunError(messageOf(error))
     }
-  }, [activeBranch, ensureScene, laps, nodeId, pushHistory, root])
+  }, [
+    activeBranch,
+    ensureScene,
+    laps,
+    nodeId,
+    pushHistory,
+    root,
+    publicationRef,
+    playerRef,
+    modeRef,
+    setStatus,
+    setRunError,
+    setLaps,
+    setNodeId,
+    setActiveBranch,
+    setActiveRun,
+  ])
 
   // A branch ends: hand control back to the graph once per finish.
   useEffect(() => {
@@ -481,7 +606,42 @@ function SimulationSession({ root }: SimPonderViewerProps) {
     if (status !== "playing" || finishedHandledRef.current) return
     finishedHandledRef.current = true
     void advanceRun()
-  }, [snapshot, status, advanceRun])
+  }, [snapshot, status, advanceRun, finishedHandledRef])
+
+  return { beginAction }
+}
+
+function usePlaybackTransport(input: {
+  publicationRef: RefObject<SimPublication | null>
+  playerRef: RefObject<PonderPlayer | null>
+  ensureScene: (
+    branchId: Sha,
+    half: CoreHalf,
+    playMode: PlayMode,
+    lead: SceneLead,
+  ) => Promise<{ index: number; run: RunData }>
+  snapshot: PonderPlayerSnapshot | null
+  state: PlaybackState
+  clearHistorySelection: () => void
+}) {
+  const { publicationRef, playerRef, ensureScene, snapshot, state, clearHistorySelection } = input
+  const {
+    activeBranch,
+    activeRun,
+    setStatus,
+    setMode,
+    setLaps,
+    setActiveBranch,
+    setActiveRun,
+    setTrail,
+    setNodeId,
+    setPanelRun,
+    setPanelLoading,
+    setRunError,
+    modeRef,
+    finishedHandledRef,
+    startingRef,
+  } = state
 
   const reset = useCallback(() => {
     const loaded = publicationRef.current
@@ -492,91 +652,85 @@ function SimulationSession({ root }: SimPonderViewerProps) {
     setActiveRun(null)
     setPanelRun(null)
     setPanelLoading(false)
-    setActiveHistoryId("")
-    playbackRunIdRef.current = ""
+    clearHistorySelection()
     setRunError(null)
     finishedHandledRef.current = false
     startingRef.current = false
     if (loaded) setNodeId(loaded.manifest.defaultRootNodeId)
     playerRef.current?.setIndex(0)
-  }, [])
+  }, [
+    publicationRef,
+    playerRef,
+    setTrail,
+    setLaps,
+    setStatus,
+    setActiveBranch,
+    setActiveRun,
+    setPanelRun,
+    setPanelLoading,
+    clearHistorySelection,
+    setRunError,
+    finishedHandledRef,
+    startingRef,
+    setNodeId,
+  ])
 
-  // Canvas picking, only at a waiting node with declared actions.
-  useEffect(() => {
-    if (!canvasEl || !player || status !== "waiting" || !policy || policy.kind !== "actions") {
-      return
-    }
-    if (!publication) return
-    const actions = policy.actions
-    const boundsMin = publication.manifest.bounds.min
-
-    const onClick = (event: MouseEvent): void => {
-      const rect = canvasEl.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-      const hit = pickAction(
-        player.getScene(),
-        { width: rect.width, height: rect.height },
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        actions,
-        boundsMin,
-      )
-      if (hit) beginPickedAction(hit.action, hit.half)
-    }
-
-    canvasEl.addEventListener("click", onClick)
-    return () => canvasEl.removeEventListener("click", onClick)
-  }, [canvasEl, player, status, policy, publication])
-
-  const problems = useMemo(
-    () => [loadError, runError].filter((entry): entry is string => Boolean(entry)),
-    [loadError, runError],
-  )
-
-  const hoverFrameRef = useRef<number | null>(null)
-  const hoverPendingRef = useRef<readonly Pos[] | null>(null)
-
-  const flushHover = useCallback(() => {
-    hoverFrameRef.current = null
-    const positions = hoverPendingRef.current
-    hoverPendingRef.current = null
+  const playPause = useCallback(() => {
     const current = playerRef.current
-    const loaded = publicationRef.current
-    if (!current || !loaded || !positions) return
-    const min = loaded.manifest.bounds.min
-    current
-      .getScene()
-      .outliner.showCluster(
-        "input",
-        HOVER_SLOT,
-        new Selection(
-          positions.map(
-            (position) =>
-              new BlockPos(position[0] - min[0], position[1] - min[1], position[2] - min[2]),
-          ),
-        ),
-      )
-    current.invalidate()
-  }, [])
+    if (!current || !activeRun) return
+    if (snapshot?.playing) current.pause()
+    else current.play()
+  }, [activeRun, snapshot, playerRef])
 
-  const onHover = useCallback(
-    (positions: readonly Pos[]) => {
-      hoverPendingRef.current = positions
-      if (hoverFrameRef.current === null) {
-        hoverFrameRef.current = requestAnimationFrame(flushHover)
-      }
+  const switchMode = useCallback(
+    (next: PlayMode) => {
+      if (next === modeRef.current) return
+      setMode(next)
+      modeRef.current = next
+      const current = playerRef.current
+      const branch = activeBranch
+      if (!current || !branch) return
+      current.pause()
+      void ensureScene(branch.id, branch.half, next, branch.lead)
+        .then(({ index, run }) => {
+          const target = playerRef.current
+          if (!target) return
+          target.setIndex(index, { keepCamera: true })
+          // Event scenes start at their source state hold; tick scenes start at the fade.
+          target.seek(next === "event" ? EVENT_LEAD_TICKS : 0)
+          if (next === "tick") target.play()
+          setActiveRun(run)
+        })
+        .catch((error: unknown) => {
+          setRunError(messageOf(error))
+        })
     },
-    [flushHover],
+    [activeBranch, ensureScene, modeRef, playerRef, setMode, setActiveRun, setRunError],
   )
 
-  useEffect(
-    () => () => {
-      if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current)
-      hoverFrameRef.current = null
-      hoverPendingRef.current = null
-    },
-    [],
-  )
+  return { reset, playPause, switchMode }
+}
+
+function usePlaybackTimeline(
+  snapshot: PonderPlayerSnapshot | null,
+  mode: PlayMode,
+  activeBranch: ActiveBranch | null,
+  activeRun: RunData | null,
+  panelRun: RunData | null,
+  filter: LogFilter,
+  playerRef: RefObject<PonderPlayer | null>,
+  blockAt: Map<string, string>,
+) {
+  const leadOffset = mode === "event" ? EVENT_LEAD_TICKS : leadTicks(activeBranch?.lead ?? "fade")
+  const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
+  const tickIndex = activeRun
+    ? Math.min(Math.max(playTime - leadOffset, 0), activeRun.core.frames.length)
+    : 0
+  const stepIndex = activeRun
+    ? mode === "event"
+      ? stepAtWrites(activeRun.steps, Math.max(playTime - EVENT_LEAD_TICKS, -1))
+      : stepAtWrites(activeRun.steps, playTime)
+    : -1
 
   // Visible steps: the log's own filter state decides which events are steppable.
   const visibleSteps = useMemo(() => {
@@ -597,7 +751,6 @@ function SimulationSession({ root }: SimPonderViewerProps) {
   }, [activeRun, tickIndex])
 
   const position = mode === "tick" ? tickStepIndex : stepIndex
-
   const displayedRun = panelRun ?? activeRun
   const displayedPosition = panelRun ? Math.max(panelRun.steps.length - 1, 0) : position
 
@@ -630,7 +783,7 @@ function SimulationSession({ root }: SimPonderViewerProps) {
       current.pause()
       current.seek(leadTicks(activeBranch?.lead ?? "fade") + tick)
     },
-    [activeBranch],
+    [activeBranch, playerRef],
   )
 
   const seekStep = useCallback(
@@ -642,78 +795,246 @@ function SimulationSession({ root }: SimPonderViewerProps) {
       // Write `k` sits at scene time `EVENT_LEAD_TICKS + k`; the lead holds the source state.
       current.seek(EVENT_LEAD_TICKS + step.writes)
     },
-    [activeRun],
+    [activeRun, playerRef],
   )
 
-  const playPause = useCallback(() => {
+  const currentStep = activeRun?.steps[stepIndex] ?? null
+  const currentBlock = currentStep?.pos
+    ? (blockAt.get(currentStep.pos.join()) ?? currentStep.block)
+    : (currentStep?.block ?? null)
+
+  return {
+    tickIndex,
+    stepIndex,
+    visibleSteps,
+    displayedRun,
+    displayedPosition,
+    currentOrdinal,
+    previousVisible,
+    nextVisible,
+    seekTick,
+    seekStep,
+    currentStep,
+    currentBlock,
+  }
+}
+
+function useCanvasActions(
+  canvasEl: HTMLCanvasElement | null,
+  player: PonderPlayer | null,
+  status: Status,
+  policy: NodePolicy | null,
+  publication: SimPublication | null,
+  beginAction: (action: NodeAction, half: CoreHalf) => void,
+  playerRef: RefObject<PonderPlayer | null>,
+  publicationRef: RefObject<SimPublication | null>,
+) {
+  const beginPickedAction = useEffectEvent((action: NodeAction, half: CoreHalf) => {
+    beginAction(action, half)
+  })
+
+  // Canvas picking, only at a waiting node with declared actions.
+  useEffect(() => {
+    if (!canvasEl || !player || status !== "waiting" || !policy || policy.kind !== "actions") {
+      return
+    }
+    if (!publication) return
+    const actions = policy.actions
+    const boundsMin = publication.manifest.bounds.min
+
+    const onClick = (event: MouseEvent): void => {
+      const rect = canvasEl.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return
+      const hit = pickAction(
+        player.getScene(),
+        { width: rect.width, height: rect.height },
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+        actions,
+        boundsMin,
+      )
+      if (hit) beginPickedAction(hit.action, hit.half)
+    }
+
+    canvasEl.addEventListener("click", onClick)
+    return () => canvasEl.removeEventListener("click", onClick)
+  }, [canvasEl, player, status, policy, publication])
+
+  const hoverFrameRef = useRef<number | null>(null)
+  const hoverPendingRef = useRef<readonly Pos[] | null>(null)
+
+  const flushHover = useCallback(() => {
+    hoverFrameRef.current = null
+    const positions = hoverPendingRef.current
+    hoverPendingRef.current = null
     const current = playerRef.current
-    if (!current || !activeRun) return
-    if (snapshot?.playing) current.pause()
-    else current.play()
-  }, [activeRun, snapshot])
+    const loaded = publicationRef.current
+    if (!current || !loaded || !positions) return
+    const min = loaded.manifest.bounds.min
+    current
+      .getScene()
+      .outliner.showCluster(
+        "input",
+        HOVER_SLOT,
+        new Selection(
+          positions.map(
+            (position) =>
+              new BlockPos(position[0] - min[0], position[1] - min[1], position[2] - min[2]),
+          ),
+        ),
+      )
+    current.invalidate()
+  }, [hoverFrameRef, hoverPendingRef, playerRef, publicationRef])
 
-  const switchMode = useCallback(
-    (next: PlayMode) => {
-      if (next === modeRef.current) return
-      setMode(next)
-      modeRef.current = next
-      const current = playerRef.current
-      const branch = activeBranch
-      if (!current || !branch) return
-      current.pause()
-      void ensureScene(branch.id, branch.half, next, branch.lead)
-        .then(({ index, run }) => {
-          const target = playerRef.current
-          if (!target) return
-          target.setIndex(index, { keepCamera: true })
-          // Event scenes start at their source state hold; tick scenes start at the fade.
-          target.seek(next === "event" ? EVENT_LEAD_TICKS : 0)
-          if (next === "tick") target.play()
-          setActiveRun(run)
-        })
-        .catch((error: unknown) => {
-          setRunError(messageOf(error))
-        })
-    },
-    [activeBranch, ensureScene],
-  )
-
-  const selectHistory = useCallback(
-    (id: string) => {
-      setActiveHistoryId(id)
-      if (id === playbackRunIdRef.current && activeRun) {
-        setPanelRun(null)
-        setPanelLoading(false)
-        return
+  const onHover = useCallback(
+    (positions: readonly Pos[]) => {
+      hoverPendingRef.current = positions
+      if (hoverFrameRef.current === null) {
+        hoverFrameRef.current = requestAnimationFrame(flushHover)
       }
-      const parts = id.split(":")
-      const branchId = parts[0]
-      const half = parts[2]
-      if (!branchId || (half !== "lower" && half !== "upper")) return
-      setPanelLoading(true)
-      void loadRun(branchId, half)
-        .then((run) => setPanelRun(run))
-        .catch((error: unknown) => setRunError(messageOf(error)))
-        .finally(() => setPanelLoading(false))
     },
-    [activeRun, loadRun],
+    [hoverFrameRef, hoverPendingRef, flushHover],
   )
 
-  const copyLog = useCallback(() => {
-    if (!displayedRun) return
-    void navigator.clipboard.writeText(copyAsText(displayedRun.view, lang, "tree"))
-  }, [displayedRun, lang])
+  useEffect(
+    () => () => {
+      if (hoverFrameRef.current !== null) cancelAnimationFrame(hoverFrameRef.current)
+      hoverFrameRef.current = null
+      hoverPendingRef.current = null
+    },
+    [hoverFrameRef, hoverPendingRef],
+  )
+
+  return onHover
+}
+
+function useSimulationSession(root: string) {
+  const t = useTranslations("ponderPlayback")
+  const locale = useLocale()
+  const lang: "zh" | "en" = locale === "zh" ? "zh" : "en"
+  const label = useCallback(
+    (key: string, fallback: string, values?: Record<string, string | number>): string => {
+      let raw: string
+      try {
+        raw = values ? t(key, values) : t(key)
+      } catch {
+        raw = fallback
+      }
+      const template =
+        raw === key || raw.endsWith(`.${key}`) || raw.startsWith("ponderPlayback.") ? fallback : raw
+      if (!values) return template
+      return template.replaceAll(/\{(\w+)\}/g, (match, name: string) =>
+        name in values ? String(values[name]) : match,
+      )
+    },
+    [t],
+  )
+
+  const localeRef = useRef(locale)
+  useEffect(() => {
+    localeRef.current = locale
+  }, [locale, localeRef])
+
+  const wrapperRef = useRef<HTMLDivElement | null>(null)
+  const canvasEl = useWrapperCanvas(wrapperRef)
+  const gpuAvailable = useSyncExternalStore(NO_SUBSCRIBE, gpuSnapshot, GPU_SERVER_SNAPSHOT)
+
+  const publication = useSimPublication(root)
+  const scene = useSceneLoader(
+    root,
+    publication.publication,
+    publication.publicationRef,
+    localeRef,
+    publication.loadRun,
+  )
+  const state = usePlaybackState()
+  const { setNodeId } = state
+  const snapshot = usePlayerSnapshot(scene.player)
+  const deviceLost = snapshot?.status === "device-lost"
+
+  useEffect(() => {
+    if (publication.publication) setNodeId(publication.publication.manifest.defaultRootNodeId)
+  }, [publication.publication, setNodeId])
+
+  const policy = useMemo(() => {
+    if (!publication.publication || !state.nodeId) return null
+    try {
+      return policyOf(publication.publication.manifest, state.nodeId)
+    } catch {
+      return null
+    }
+  }, [publication.publication, state.nodeId])
+
+  const blockAt = useMemo(() => {
+    const map = new Map<string, string>()
+    if (!publication.publication) return map
+    for (const [id, positions] of Object.entries(publication.publication.manifest.blockIndexes)) {
+      for (const position of positions) map.set(position.join(), id)
+    }
+    return map
+  }, [publication.publication])
+
+  const history = usePlaybackHistory(
+    state.activeRun,
+    publication.loadRun,
+    state.setPanelRun,
+    state.setPanelLoading,
+    state.setRunError,
+  )
+  const transitions = usePlaybackTransitions({
+    root,
+    publicationRef: publication.publicationRef,
+    playerRef: scene.playerRef,
+    ensureScene: scene.ensureScene,
+    snapshot,
+    state,
+    pushHistory: history.pushHistory,
+  })
+  const transport = usePlaybackTransport({
+    publicationRef: publication.publicationRef,
+    playerRef: scene.playerRef,
+    ensureScene: scene.ensureScene,
+    snapshot,
+    state,
+    clearHistorySelection: history.clearHistorySelection,
+  })
+  const timeline = usePlaybackTimeline(
+    snapshot,
+    state.mode,
+    state.activeBranch,
+    state.activeRun,
+    state.panelRun,
+    state.filter,
+    scene.playerRef,
+    blockAt,
+  )
+  const onHover = useCanvasActions(
+    canvasEl,
+    scene.player,
+    state.status,
+    policy,
+    publication.publication,
+    transitions.beginAction,
+    scene.playerRef,
+    publication.publicationRef,
+  )
+
+  const problems = useMemo(
+    () =>
+      [publication.loadError, state.runError].filter((entry): entry is string => Boolean(entry)),
+    [publication.loadError, state.runError],
+  )
 
   const statusText = useMemo(() => {
-    if (status === "playing") {
-      const action = trail[trail.length - 1]?.action
+    if (state.status === "playing") {
+      const action = state.trail[state.trail.length - 1]?.action
       return action
         ? label("status.running", "Running {action}.", { action })
         : label("status.runningGeneric", "Running the simulation.")
     }
-    if (status === "finished") return label("status.finished", "The simulation has finished.")
-    if (status === "lapLimit") {
-      return label("status.lapLimit", "Stopped after {laps} laps.", { laps })
+    if (state.status === "finished") return label("status.finished", "The simulation has finished.")
+    if (state.status === "lapLimit") {
+      return label("status.lapLimit", "Stopped after {laps} laps.", { laps: state.laps })
     }
     if (!policy || policy.kind !== "actions") {
       return label("status.waitingEmpty", "Waiting for the next step.")
@@ -725,176 +1046,430 @@ function SimulationSession({ root }: SimPonderViewerProps) {
       })
       .join(", ")
     return label("status.waiting", "Click a highlighted block: {actions}", { actions: hints })
-  }, [status, trail, label, policy, laps])
+  }, [state.status, state.trail, label, policy, state.laps])
 
-  const currentStep = activeRun?.steps[stepIndex] ?? null
-  const currentBlock = currentStep?.pos
-    ? (blockAt.get(currentStep.pos.join()) ?? currentStep.block)
-    : (currentStep?.block ?? null)
-  const canRender = source !== null && gpuAvailable === true && !deviceLost
+  const copyLog = useCallback(() => {
+    if (!timeline.displayedRun) return
+    void navigator.clipboard.writeText(copyAsText(timeline.displayedRun.view, lang, "tree"))
+  }, [timeline.displayedRun, lang])
+
+  const canRender = scene.source !== null && gpuAvailable === true && !deviceLost
   const runLabel = label("controls.run", "Simulation run")
-  const canPlay = Boolean(player) && activeRun !== null
+  const canPlay = Boolean(scene.player) && state.activeRun !== null
+
+  return {
+    wrapperRef,
+    canvasEl,
+    source: scene.source,
+    canRender,
+    handlePlayer: scene.handlePlayer,
+    player: scene.player,
+    activeRun: state.activeRun,
+    mode: state.mode,
+    tickIndex: timeline.tickIndex,
+    stepIndex: timeline.stepIndex,
+    publication: publication.publication,
+    snapshot,
+    canPlay,
+    label,
+    playPause: transport.playPause,
+    reset: transport.reset,
+    switchMode: transport.switchMode,
+    seekTick: timeline.seekTick,
+    seekStep: timeline.seekStep,
+    runLabel,
+    currentOrdinal: timeline.currentOrdinal,
+    visibleSteps: timeline.visibleSteps,
+    status: state.status,
+    statusText,
+    policy,
+    beginAction: transitions.beginAction,
+    problems,
+    previousVisible: timeline.previousVisible,
+    nextVisible: timeline.nextVisible,
+    currentStep: timeline.currentStep,
+    currentBlock: timeline.currentBlock,
+    gpuAvailable,
+    deviceLost,
+    displayedRun: timeline.displayedRun,
+    displayedPosition: timeline.displayedPosition,
+    filter: state.filter,
+    setFilter: state.setFilter,
+    onHover,
+    copyLog,
+    history: history.history,
+    activeHistoryId: history.activeHistoryId,
+    selectHistory: history.selectHistory,
+    panelLoading: state.panelLoading,
+    lang,
+  }
+}
+
+interface StageViewProps {
+  source: SimSceneSource | null
+  canRender: boolean
+  handlePlayer: (next: PonderPlayer | null) => void
+  canvasEl: HTMLCanvasElement | null
+  player: PonderPlayer | null
+  activeRun: RunData | null
+  mode: PlayMode
+  tickIndex: number
+  stepIndex: number
+  publication: SimPublication | null
+}
+
+function StageView({
+  source,
+  canRender,
+  handlePlayer,
+  canvasEl,
+  player,
+  activeRun,
+  mode,
+  tickIndex,
+  stepIndex,
+  publication,
+}: StageViewProps) {
+  return (
+    <>
+      {source && canRender ? (
+        <PonderViewer source={source} onPlayer={handlePlayer} externalNavigation externalTimeline />
+      ) : null}
+      {source && canRender ? (
+        <SimParticleOverlay
+          canvas={canvasEl}
+          scene={player?.getScene() ?? null}
+          core={activeRun?.core ?? null}
+          mode={mode}
+          position={
+            activeRun === null
+              ? -1
+              : mode === "tick"
+                ? tickIndex
+                : (activeRun.steps[stepIndex]?.writes ?? 0)
+          }
+          boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function GpuNotice({
+  gpuAvailable,
+  deviceLost,
+  label,
+}: {
+  gpuAvailable: boolean | null
+  deviceLost: boolean
+  label: Translate
+}) {
+  if (!(gpuAvailable === false || deviceLost)) return null
+  return (
+    <p className="text-tech-main/70 mt-2 text-xs">
+      {deviceLost
+        ? label("notice.deviceLost", "The GPU device was lost; showing the run log instead.")
+        : label("notice.noWebGpu", "WebGPU is unavailable; showing the run log instead.")}
+    </p>
+  )
+}
+
+type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string
+
+interface TransportBarProps {
+  snapshot: PonderPlayerSnapshot | null
+  canPlay: boolean
+  label: Translate
+  playPause: () => void
+  reset: () => void
+  player: PonderPlayer | null
+  mode: PlayMode
+  switchMode: (next: PlayMode) => void
+  activeRun: RunData | null
+  tickIndex: number
+  runLabel: string
+  seekTick: (tick: number) => void
+  currentOrdinal: number
+  visibleSteps: { index: number; step: Step }[]
+  seekStep: (index: number) => void
+}
+
+function TransportBar({
+  snapshot,
+  canPlay,
+  label,
+  playPause,
+  reset,
+  player,
+  mode,
+  switchMode,
+  activeRun,
+  tickIndex,
+  runLabel,
+  seekTick,
+  currentOrdinal,
+  visibleSteps,
+  seekStep,
+}: TransportBarProps) {
+  return (
+    <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
+      <IconButton
+        className="size-7"
+        label={
+          snapshot?.playing ? label("controls.pause", "Pause") : label("controls.play", "Play")
+        }
+        onClick={playPause}
+        disabled={!canPlay}>
+        {snapshot?.playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+      </IconButton>
+      <IconButton
+        className="size-7"
+        label={label("controls.reset", "Reset")}
+        onClick={reset}
+        disabled={!player}>
+        <RotateCcw aria-hidden />
+      </IconButton>
+      <fieldset className="m-0 flex min-w-0 items-center border-0 p-0">
+        <legend className="sr-only">{label("controls.mode", "Mode")}</legend>
+        <button
+          type="button"
+          aria-pressed={mode === "tick"}
+          className="border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-bg border px-2 py-0.5 font-mono text-xs tracking-wider"
+          onClick={() => switchMode("tick")}>
+          {label("controls.tick", "Tick")}
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === "event"}
+          className="border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-bg border border-l-0 px-2 py-0.5 font-mono text-xs tracking-wider"
+          onClick={() => switchMode("event")}>
+          {label("controls.event", "Event")}
+        </button>
+      </fieldset>
+      {activeRun && mode === "tick" ? (
+        <PonderTimeline
+          time={tickIndex}
+          totalTime={Math.max(activeRun.core.frames.length, 0)}
+          keyframes={[]}
+          label={runLabel}
+          onSeek={seekTick}
+        />
+      ) : null}
+      {activeRun && mode === "event" ? (
+        <PonderTimeline
+          time={currentOrdinal}
+          totalTime={Math.max(visibleSteps.length - 1, 0)}
+          keyframes={[]}
+          label={runLabel}
+          onSeek={(ordinal) => {
+            const entry = visibleSteps[ordinal]
+            if (entry) seekStep(entry.index)
+          }}
+        />
+      ) : null}
+      <span className="text-tech-main/70 shrink-0 font-mono text-xs tabular-nums">
+        {mode === "tick"
+          ? `${tickIndex} / ${activeRun?.core.frames.length ?? 0}`
+          : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`}
+      </span>
+    </div>
+  )
+}
+
+interface StatusBarProps {
+  status: Status
+  statusText: string
+  policy: NodePolicy | null
+  beginAction: (action: NodeAction, half: CoreHalf) => void
+  problems: string[]
+  mode: PlayMode
+  previousVisible: { index: number; step: Step } | null
+  nextVisible: { index: number; step: Step } | null
+  seekStep: (index: number) => void
+  currentStep: Step | null
+  currentBlock: string | null
+  label: Translate
+}
+
+function StatusBar({
+  status,
+  statusText,
+  policy,
+  beginAction,
+  problems,
+  mode,
+  previousVisible,
+  nextVisible,
+  seekStep,
+  currentStep,
+  currentBlock,
+  label,
+}: StatusBarProps) {
+  return (
+    <>
+      {status === "waiting" ? (
+        <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
+          <span className="text-tech-main text-xs">{statusText}</span>
+          {policy?.kind === "actions"
+            ? policy.actions.map((action) => (
+                <button
+                  key={action.action}
+                  type="button"
+                  className="border-tech-line text-tech-main hover:bg-surface-overlay border px-2 py-0.5 font-mono text-xs"
+                  onClick={() => beginAction(action, action.half ?? "lower")}>
+                  {action.action}
+                </button>
+              ))
+            : null}
+        </div>
+      ) : (
+        <div className="border-tech-line border-t px-3 py-2">
+          <span className="text-tech-main text-xs">{statusText}</span>
+        </div>
+      )}
+
+      {problems.map((problem) => (
+        <p
+          key={problem}
+          className="border-tech-line text-tech-main/70 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+          {problem}
+        </p>
+      ))}
+
+      {mode === "event" ? (
+        <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
+          <IconButton
+            className="size-7"
+            label={label("event.previous", "Previous event")}
+            onClick={() => previousVisible && seekStep(previousVisible.index)}
+            disabled={!previousVisible}>
+            <ChevronLeft aria-hidden />
+          </IconButton>
+          <IconButton
+            className="size-7"
+            label={label("event.next", "Next event")}
+            onClick={() => nextVisible && seekStep(nextVisible.index)}
+            disabled={!nextVisible}>
+            <ChevronRight aria-hidden />
+          </IconButton>
+          <span className="text-tech-main min-w-0 flex-1 truncate font-mono text-xs">
+            {currentStep
+              ? [
+                  currentStep.tick,
+                  label(`event.kind.${currentStep.kind}`, currentStep.kind),
+                  currentBlock ?? label("event.noBlock", "no block"),
+                  currentStep.pos ? `@(${currentStep.pos.join(", ")})` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : label("event.empty", "No event selected")}
+          </span>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+function SimulationSession({ root }: SimPonderViewerProps) {
+  const {
+    wrapperRef,
+    canvasEl,
+    source,
+    canRender,
+    handlePlayer,
+    player,
+    activeRun,
+    mode,
+    tickIndex,
+    stepIndex,
+    publication,
+    snapshot,
+    canPlay,
+    label,
+    playPause,
+    reset,
+    switchMode,
+    seekTick,
+    seekStep,
+    runLabel,
+    currentOrdinal,
+    visibleSteps,
+    status,
+    statusText,
+    policy,
+    beginAction,
+    problems,
+    previousVisible,
+    nextVisible,
+    currentStep,
+    currentBlock,
+    gpuAvailable,
+    deviceLost,
+    displayedRun,
+    displayedPosition,
+    filter,
+    setFilter,
+    onHover,
+    copyLog,
+    history,
+    activeHistoryId,
+    selectHistory,
+    panelLoading,
+    lang,
+  } = useSimulationSession(root)
 
   return (
     <div className="my-8 w-full">
       <div className="border-tech-line bg-surface-overlay w-full border">
         <div ref={wrapperRef} className="relative">
-          {source && canRender ? (
-            <PonderViewer
-              source={source}
-              onPlayer={handlePlayer}
-              externalNavigation
-              externalTimeline
-            />
-          ) : null}
-          {source && canRender ? (
-            <SimParticleOverlay
-              canvas={canvasEl}
-              scene={player?.getScene() ?? null}
-              core={activeRun?.core ?? null}
-              mode={mode}
-              position={
-                activeRun === null
-                  ? -1
-                  : mode === "tick"
-                    ? tickIndex
-                    : (activeRun.steps[stepIndex]?.writes ?? 0)
-              }
-              boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
-            />
-          ) : null}
+          <StageView
+            source={source}
+            canRender={canRender}
+            handlePlayer={handlePlayer}
+            canvasEl={canvasEl}
+            player={player}
+            activeRun={activeRun}
+            mode={mode}
+            tickIndex={tickIndex}
+            stepIndex={stepIndex}
+            publication={publication}
+          />
         </div>
 
-        <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
-          <IconButton
-            className="size-7"
-            label={
-              snapshot?.playing ? label("controls.pause", "Pause") : label("controls.play", "Play")
-            }
-            onClick={playPause}
-            disabled={!canPlay}>
-            {snapshot?.playing ? <Pause aria-hidden /> : <Play aria-hidden />}
-          </IconButton>
-          <IconButton
-            className="size-7"
-            label={label("controls.reset", "Reset")}
-            onClick={reset}
-            disabled={!player}>
-            <RotateCcw aria-hidden />
-          </IconButton>
-          <fieldset className="m-0 flex min-w-0 items-center border-0 p-0">
-            <legend className="sr-only">{label("controls.mode", "Mode")}</legend>
-            <button
-              type="button"
-              aria-pressed={mode === "tick"}
-              className="border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-bg border px-2 py-0.5 font-mono text-xs tracking-wider"
-              onClick={() => switchMode("tick")}>
-              {label("controls.tick", "Tick")}
-            </button>
-            <button
-              type="button"
-              aria-pressed={mode === "event"}
-              className="border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-bg border border-l-0 px-2 py-0.5 font-mono text-xs tracking-wider"
-              onClick={() => switchMode("event")}>
-              {label("controls.event", "Event")}
-            </button>
-          </fieldset>
-          {activeRun && mode === "tick" ? (
-            <PonderTimeline
-              time={tickIndex}
-              totalTime={Math.max(activeRun.core.frames.length, 0)}
-              keyframes={[]}
-              label={runLabel}
-              onSeek={seekTick}
-            />
-          ) : null}
-          {activeRun && mode === "event" ? (
-            <PonderTimeline
-              time={currentOrdinal}
-              totalTime={Math.max(visibleSteps.length - 1, 0)}
-              keyframes={[]}
-              label={runLabel}
-              onSeek={(ordinal) => {
-                const entry = visibleSteps[ordinal]
-                if (entry) seekStep(entry.index)
-              }}
-            />
-          ) : null}
-          <span className="text-tech-main/70 shrink-0 font-mono text-xs tabular-nums">
-            {mode === "tick"
-              ? `${tickIndex} / ${activeRun?.core.frames.length ?? 0}`
-              : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`}
-          </span>
-        </div>
-
-        {status === "waiting" ? (
-          <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
-            <span className="text-tech-main text-xs">{statusText}</span>
-            {policy?.kind === "actions"
-              ? policy.actions.map((action) => (
-                  <button
-                    key={action.action}
-                    type="button"
-                    className="border-tech-line text-tech-main hover:bg-surface-overlay border px-2 py-0.5 font-mono text-xs"
-                    onClick={() => beginAction(action, action.half ?? "lower")}>
-                    {action.action}
-                  </button>
-                ))
-              : null}
-          </div>
-        ) : (
-          <div className="border-tech-line border-t px-3 py-2">
-            <span className="text-tech-main text-xs">{statusText}</span>
-          </div>
-        )}
-
-        {problems.map((problem) => (
-          <p
-            key={problem}
-            className="border-tech-line text-tech-main/70 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-            {problem}
-          </p>
-        ))}
-
-        {mode === "event" ? (
-          <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
-            <IconButton
-              className="size-7"
-              label={label("event.previous", "Previous event")}
-              onClick={() => previousVisible && seekStep(previousVisible.index)}
-              disabled={!previousVisible}>
-              <ChevronLeft aria-hidden />
-            </IconButton>
-            <IconButton
-              className="size-7"
-              label={label("event.next", "Next event")}
-              onClick={() => nextVisible && seekStep(nextVisible.index)}
-              disabled={!nextVisible}>
-              <ChevronRight aria-hidden />
-            </IconButton>
-            <span className="text-tech-main min-w-0 flex-1 truncate font-mono text-xs">
-              {currentStep
-                ? [
-                    currentStep.tick,
-                    label(`event.kind.${currentStep.kind}`, currentStep.kind),
-                    currentBlock ?? label("event.noBlock", "no block"),
-                    currentStep.pos ? `@(${currentStep.pos.join(", ")})` : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : label("event.empty", "No event selected")}
-            </span>
-          </div>
-        ) : null}
+        <TransportBar
+          snapshot={snapshot}
+          canPlay={canPlay}
+          label={label}
+          playPause={playPause}
+          reset={reset}
+          player={player}
+          mode={mode}
+          switchMode={switchMode}
+          activeRun={activeRun}
+          tickIndex={tickIndex}
+          runLabel={runLabel}
+          seekTick={seekTick}
+          currentOrdinal={currentOrdinal}
+          visibleSteps={visibleSteps}
+          seekStep={seekStep}
+        />
+        <StatusBar
+          status={status}
+          statusText={statusText}
+          policy={policy}
+          beginAction={beginAction}
+          problems={problems}
+          mode={mode}
+          previousVisible={previousVisible}
+          nextVisible={nextVisible}
+          seekStep={seekStep}
+          currentStep={currentStep}
+          currentBlock={currentBlock}
+          label={label}
+        />
       </div>
 
-      {gpuAvailable === false || deviceLost ? (
-        <p className="text-tech-main/70 mt-2 text-xs">
-          {deviceLost
-            ? label("notice.deviceLost", "The GPU device was lost; showing the run log instead.")
-            : label("notice.noWebGpu", "WebGPU is unavailable; showing the run log instead.")}
-        </p>
-      ) : null}
+      <GpuNotice gpuAvailable={gpuAvailable} deviceLost={deviceLost} label={label} />
 
       <SimLogPanel
         frames={displayedRun?.view ?? null}

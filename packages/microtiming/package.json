@@ -4,13 +4,23 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./wire": "./src/wire/index.ts"
+    "./wire": "./src/wire/index.ts",
+    "./ponder": "./src/ponder/index.ts"
   },
   "scripts": {
     "test": "vp test run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@gtmc/ponder": "workspace:*",
     "@types/node": "^26.6.6"
+  },
+  "peerDependencies": {
+    "@gtmc/ponder": "*"
+  },
+  "peerDependenciesMeta": {
+    "@gtmc/ponder": {
+      "optional": true
+    }
   }
 }

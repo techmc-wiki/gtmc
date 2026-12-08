@@ -17,6 +17,7 @@ import { PonderRenderer } from "./renderer"
 
 const TICK_MS = 50
 const MAX_DELTA_MS = 250
+const MAX_CACHED_SCENES = 12
 const EMPTY_OVERLAY: OverlaySnapshot = { texts: [], inputs: [] }
 
 export interface PonderPlayerOptions {
@@ -85,6 +86,8 @@ function equalOverlay(a: OverlaySnapshot, b: OverlaySnapshot): boolean {
 export class PonderPlayer {
   readonly renderer: PonderRenderer
   readonly #options: PonderPlayerOptions
+  readonly #storyBoards: PonderStoryBoard[]
+  readonly #templates: StructureTemplate[]
   readonly #scenes = new Map<number, PonderScene>()
   readonly #listeners = new Set<() => void>()
   readonly #unsubscribeLoss: () => void
@@ -106,7 +109,9 @@ export class PonderPlayer {
 
   constructor(options: PonderPlayerOptions) {
     this.#options = options
-    const { canvas, resources, gpuAssets, storyBoards, locale } = options
+    const { canvas, resources, gpuAssets, storyBoards, templates, locale } = options
+    this.#storyBoards = [...storyBoards]
+    this.#templates = [...templates]
     this.#scene = this.#getScene(0)
     this.#scene.begin()
     this.#snapshot = {
@@ -117,9 +122,9 @@ export class PonderPlayer {
       totalTime: this.#scene.totalTime,
       keyframes: [...this.#scene.keyframes],
       index: 0,
-      count: storyBoards.length,
+      count: this.#storyBoards.length,
       title: resolveText(this.#scene.title, locale),
-      component: storyBoards[0].component ?? null,
+      component: this.#storyBoards[0].component ?? null,
       overlay: EMPTY_OVERLAY,
     }
     this.renderer = new PonderRenderer(
@@ -147,10 +152,35 @@ export class PonderPlayer {
 
   readonly getSnapshot = (): PonderPlayerSnapshot => this.#snapshot
 
-  setIndex(index: number): void {
-    if (index === this.#index || index < 0 || index >= this.#options.storyBoards.length) return
+  getScene(): PonderScene {
+    return this.#scene
+  }
+
+  /** Forces the next frame to redraw, for changes made to a paused scene. */
+  invalidate(): void {
+    this.#dirty = true
+  }
+
+  addScene(storyBoard: PonderStoryBoard, template: StructureTemplate): number {
+    this.#storyBoards.push(storyBoard)
+    this.#templates.push(template)
+    this.#publish(this.#snapshot.overlay)
+    return this.#storyBoards.length - 1
+  }
+
+  setIndex(index: number, options?: { keepCamera?: boolean }): void {
+    if (index === this.#index || index < 0 || index >= this.#storyBoards.length) return
+    // A new scene begins at the authored camera; carry the current view over when
+    // a run continues into the next branch.
+    const camera = options?.keepCamera
+      ? { x: this.#scene.xRotation.get(1), y: this.#scene.yRotation.get(1) }
+      : null
     this.#scene = this.#getScene(index)
     this.#scene.begin()
+    if (camera) {
+      this.#scene.xRotation.startWithValue(camera.x)
+      this.#scene.yRotation.startWithValue(camera.y)
+    }
     this.#index = index
     this.#playing = false
     this.#resetInterpolation()
@@ -203,13 +233,34 @@ export class PonderPlayer {
   }
 
   #getScene(index: number): PonderScene {
-    let scene = this.#scenes.get(index)
-    if (!scene) {
-      const { storyBoards, templates, resources } = this.#options
-      scene = createScene(storyBoards[index], templates[index], resources)
-      this.#scenes.set(index, scene)
+    const cached = this.#scenes.get(index)
+    if (cached) {
+      // Re-insert so Map iteration order tracks recency.
+      this.#scenes.delete(index)
+      this.#scenes.set(index, cached)
+      return cached
     }
+    const scene = createScene(
+      this.#storyBoards[index],
+      this.#templates[index],
+      this.#options.resources,
+    )
+    this.#scenes.set(index, scene)
+    this.#evictScenes()
     return scene
+  }
+
+  #evictScenes(): void {
+    while (this.#scenes.size > MAX_CACHED_SCENES) {
+      let evicted = false
+      for (const [index, scene] of this.#scenes) {
+        if (scene === this.#scene) continue
+        this.#scenes.delete(index)
+        evicted = true
+        break
+      }
+      if (!evicted) break
+    }
   }
 
   #resetInterpolation(): void {
@@ -294,6 +345,7 @@ export class PonderPlayer {
       previous.time === time &&
       previous.totalTime === totalTime &&
       previous.index === this.#index &&
+      previous.count === this.#storyBoards.length &&
       sameKeyframes &&
       sameOverlay
     ) {
@@ -309,10 +361,10 @@ export class PonderPlayer {
       totalTime,
       keyframes: sameKeyframes ? previous.keyframes : [...keyframes],
       index: this.#index,
-      count: previous.count,
+      count: this.#storyBoards.length,
       title: indexChanged ? resolveText(this.#scene.title, this.#options.locale) : previous.title,
       component: indexChanged
-        ? (this.#options.storyBoards[this.#index].component ?? null)
+        ? (this.#storyBoards[this.#index].component ?? null)
         : previous.component,
       overlay: sameOverlay ? previous.overlay : overlay,
     }

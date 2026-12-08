@@ -27,12 +27,16 @@ import { PonderOverlay } from "@/components/articles/ponder-overlay"
 import { PonderTimeline } from "@/components/articles/ponder-timeline"
 import { IconButton } from "@/components/ui/icon-button"
 import { getAtlasTexture, getSharedGpu } from "@/lib/gpu/shared"
-import { loadPonderModule, loadPonderResources } from "@/lib/ponder/render/loader"
+import { loadPonderResources } from "@/lib/ponder/render/loader"
 import { PonderPlayer } from "@/lib/ponder/render/player"
 import type { PonderPlayerSnapshot } from "@/lib/ponder/render/player"
+import type { PonderSceneSource } from "@/lib/ponder/render/source"
 
 export interface PonderViewerProps {
-  src: string
+  source: PonderSceneSource
+  onPlayer?: (player: PonderPlayer | null) => void
+  externalNavigation?: boolean
+  externalTimeline?: boolean
 }
 
 type LoadedScene = {
@@ -64,10 +68,15 @@ function collectTranscripts(scene: LoadedScene, locale: string): SceneTranscript
   })
 }
 
-export default function PonderViewer({ src }: PonderViewerProps) {
+export default function PonderViewer({
+  source,
+  onPlayer,
+  externalNavigation,
+  externalTimeline,
+}: PonderViewerProps) {
   const t = useTranslations("PonderViewer")
   const locale = useLocale()
-  const scene = usePonderSceneLoad(src, locale)
+  const scene = usePonderSceneLoad(source, locale, onPlayer)
   usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
   const snapshot = usePlayerSnapshot(scene.player)
   const actions = usePlayerActions(scene.player, snapshot)
@@ -106,14 +115,25 @@ export default function PonderViewer({ src }: PonderViewerProps) {
       onSeek={actions.seek}
       onPrevious={() => actions.goToScene(-1)}
       onNext={() => actions.goToScene(1)}
+      externalNavigation={externalNavigation}
+      externalTimeline={externalTimeline}
     />
   )
 }
 
-function usePonderSceneLoad(src: string, locale: string) {
+function usePonderSceneLoad(
+  source: PonderSceneSource,
+  locale: string,
+  onPlayer?: (player: PonderPlayer | null) => void,
+) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const autoPlayedRef = useRef(false)
+  const onPlayerRef = useRef(onPlayer)
+
+  useEffect(() => {
+    onPlayerRef.current = onPlayer
+  }, [onPlayer])
 
   const [mode, setMode] = useState<LoadMode>("loading")
   const [loadError, setLoadError] = useState("")
@@ -157,7 +177,7 @@ function usePonderSceneLoad(src: string, locale: string) {
     void (async () => {
       try {
         const loaded = await loadPonderResources()
-        const sceneModule = await loadPonderModule(src, loaded.resources)
+        const sceneModule = await source.load(loaded.resources, locale)
         if (cancelled) return
         const loadedScene: LoadedScene = { ...sceneModule, resources: loaded.resources }
         loadedSceneRef.current = loadedScene
@@ -191,6 +211,7 @@ function usePonderSceneLoad(src: string, locale: string) {
           return
         }
         setPlayer(created)
+        onPlayerRef.current?.(created)
         setMode("ready")
       } catch (error) {
         fail(error instanceof Error ? error.message : String(error))
@@ -204,8 +225,9 @@ function usePonderSceneLoad(src: string, locale: string) {
       created = null
       disposed?.dispose()
       setPlayer((current) => (current === disposed ? null : current))
+      onPlayerRef.current?.(null)
     }
-  }, [src, locale, showTranscript])
+  }, [source, locale, showTranscript])
 
   return {
     containerRef,
@@ -336,6 +358,8 @@ function PonderReadyView({
   onSeek,
   onPrevious,
   onNext,
+  externalNavigation,
+  externalTimeline,
 }: {
   ready: boolean
   snapshot: PonderPlayerSnapshot | null
@@ -346,6 +370,8 @@ function PonderReadyView({
   onSeek: (tick: number) => void
   onPrevious: () => void
   onNext: () => void
+  externalNavigation?: boolean
+  externalTimeline?: boolean
 }) {
   const title = snapshot?.title ?? ""
 
@@ -361,6 +387,7 @@ function PonderReadyView({
           count={snapshot?.count ?? 0}
           onPrevious={onPrevious}
           onNext={onNext}
+          externalNavigation={externalNavigation}
         />
       ) : null}
 
@@ -372,7 +399,7 @@ function PonderReadyView({
         </div>
       </div>
 
-      {ready ? (
+      {ready && !externalTimeline ? (
         <PonderControls
           snapshot={snapshot}
           onPlayPause={onPlayPause}
@@ -391,6 +418,7 @@ function PonderHeader({
   count,
   onPrevious,
   onNext,
+  externalNavigation,
 }: {
   title: string
   component: string | null
@@ -398,6 +426,7 @@ function PonderHeader({
   count: number
   onPrevious: () => void
   onNext: () => void
+  externalNavigation?: boolean
 }) {
   const t = useTranslations("PonderViewer")
 
@@ -407,27 +436,31 @@ function PonderHeader({
       <h3 className="display-title text-tech-main-dark min-w-0 flex-1 truncate text-lg tracking-tight">
         {title}
       </h3>
-      <span className="text-tech-main/70 font-mono text-xs tracking-wider">
-        {index + 1} / {count}
-      </span>
-      {count > 1 ? (
-        <div className="flex items-center">
-          <IconButton
-            className="size-7"
-            label={t("previousScene")}
-            onClick={onPrevious}
-            disabled={index <= 0}>
-            <ChevronLeft aria-hidden />
-          </IconButton>
-          <IconButton
-            className="size-7"
-            label={t("nextScene")}
-            onClick={onNext}
-            disabled={index >= count - 1}>
-            <ChevronRight aria-hidden />
-          </IconButton>
-        </div>
-      ) : null}
+      {externalNavigation ? null : (
+        <>
+          <span className="text-tech-main/70 font-mono text-xs tracking-wider">
+            {index + 1} / {count}
+          </span>
+          {count > 1 ? (
+            <div className="flex items-center">
+              <IconButton
+                className="size-7"
+                label={t("previousScene")}
+                onClick={onPrevious}
+                disabled={index <= 0}>
+                <ChevronLeft aria-hidden />
+              </IconButton>
+              <IconButton
+                className="size-7"
+                label={t("nextScene")}
+                onClick={onNext}
+                disabled={index >= count - 1}>
+                <ChevronRight aria-hidden />
+              </IconButton>
+            </div>
+          ) : null}
+        </>
+      )}
     </div>
   )
 }

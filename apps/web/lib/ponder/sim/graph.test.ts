@@ -1,0 +1,96 @@
+import type { InteractionManifest, Ref, SnapshotRef, Track } from "@gtmc/microtiming/wire"
+import { describe, expect, test } from "vite-plus/test"
+
+import { policyOf } from "./graph"
+
+const REF: Ref = { sha256: "sha", bytes: 1 }
+const SNAPSHOT: SnapshotRef = { kind: "snapshot", object: REF }
+
+function track(): Track {
+  return { durationGt: 1, core: REF, events: REF, steps: REF, view: REF }
+}
+
+const manifest: InteractionManifest = {
+  blueprint: { ...REF, format: "litematic" },
+  placementOffset: [0, 0, 0],
+  blockIndexes: {},
+  bounds: { min: [0, 0, 0], max: [5, 5, 5] },
+  defaultRootNodeId: "root",
+  actions: {
+    alpha: { at: [0, 1, 2], type: "lever" },
+    zap: { at: [3, 4, 5], type: "button" },
+    door: { at: [1, 1, 1], type: "door", half: "upper" },
+    gate: { at: [2, 1, 1], type: "door" },
+  },
+  nodes: {
+    root: { snapshot: SNAPSHOT, on: { zap: "toStop", alpha: "toMiddle" } },
+    middle: { snapshot: SNAPSHOT, next: "toStop" },
+    end: { snapshot: SNAPSHOT, stop: true },
+    doorNode: { snapshot: SNAPSHOT, on: { door: "toMiddle", gate: "toStop" } },
+  },
+  branches: {
+    toMiddle: { sourceNodeId: "root", targetNodeId: "middle", end: "quiet", track: track() },
+    toStop: { sourceNodeId: "root", targetNodeId: "end", end: "fixed", track: track() },
+  },
+}
+
+describe("policyOf", () => {
+  test("an on node resolves every action, sorted by action id", () => {
+    expect(policyOf(manifest, "root")).toEqual({
+      kind: "actions",
+      actions: [
+        { action: "alpha", branchId: "toMiddle", to: "middle", at: [0, 1, 2], type: "lever" },
+        { action: "zap", branchId: "toStop", to: "end", at: [3, 4, 5], type: "button" },
+      ],
+    })
+  })
+
+  test("a door action carries its declared position and half", () => {
+    expect(policyOf(manifest, "doorNode")).toEqual({
+      kind: "actions",
+      actions: [
+        {
+          action: "door",
+          branchId: "toMiddle",
+          to: "middle",
+          at: [1, 1, 1],
+          type: "door",
+          half: "upper",
+        },
+        { action: "gate", branchId: "toStop", to: "end", at: [2, 1, 1], type: "door" },
+      ],
+    })
+  })
+
+  test("a next node resolves the branch target", () => {
+    expect(policyOf(manifest, "middle")).toEqual({
+      kind: "next",
+      branchId: "toStop",
+      to: "end",
+    })
+  })
+
+  test("a stop node yields a stop policy", () => {
+    expect(policyOf(manifest, "end")).toEqual({ kind: "stop" })
+  })
+
+  test("an unknown node throws", () => {
+    expect(() => policyOf(manifest, "ghost")).toThrow("publication: unknown node ghost")
+  })
+
+  test("an unknown branch throws", () => {
+    const broken: InteractionManifest = {
+      ...manifest,
+      nodes: { ...manifest.nodes, middle: { snapshot: SNAPSHOT, next: "missing" } },
+    }
+    expect(() => policyOf(broken, "middle")).toThrow("publication: unknown branch missing")
+  })
+
+  test("an unknown action throws", () => {
+    const broken: InteractionManifest = {
+      ...manifest,
+      nodes: { ...manifest.nodes, root: { snapshot: SNAPSHOT, on: { ghost: "toMiddle" } } },
+    }
+    expect(() => policyOf(broken, "root")).toThrow("publication: unknown action ghost")
+  })
+})

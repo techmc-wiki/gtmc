@@ -669,5 +669,130 @@
     "webgpuUnavailable": "此浏览器无法显示动画场景，以下为场景步骤。",
     "deviceLost": "图形设备已丢失，以下为场景步骤。",
     "loadFailed": "Ponder 场景加载失败"
+  },
+  "ponderPlayback": {
+    "status": {
+      "running": "正在运行 {action}。",
+      "runningGeneric": "正在运行仿真。",
+      "finished": "仿真已结束。",
+      "lapLimit": "已达到 {laps} 次循环上限，已停止。",
+      "waiting": "点击高亮方块：{actions}",
+      "waitingEmpty": "等待下一步操作。"
+    },
+    "controls": {
+      "run": "仿真运行",
+      "play": "播放",
+      "pause": "暂停",
+      "reset": "重置",
+      "mode": "模式",
+      "tick": "游戏刻",
+      "event": "事件"
+    },
+    "event": {
+      "previous": "上一事件",
+      "next": "下一事件",
+      "noBlock": "无方块",
+      "empty": "未选择事件",
+      "kind": {
+        "action": {
+          "begin": "开始动作",
+          "end": "结束动作"
+        },
+        "tileTick": {
+          "query": "查询计划刻",
+          "enqueue": "添加计划刻",
+          "duplicate": "重复计划刻",
+          "reject": "拒绝计划刻",
+          "dequeue": "取出计划刻",
+          "limit": "计划刻上限",
+          "skip": "跳过计划刻",
+          "execute": {
+            "begin": "执行计划刻",
+            "end": "结束计划刻"
+          }
+        },
+        "update": {
+          "enqueue": "更新入队",
+          "direction": "更新方向",
+          "run": "更新执行"
+        },
+        "blockEvent": {
+          "enqueue": "添加方块事件",
+          "duplicate": "重复方块事件",
+          "dequeue": "取出方块事件",
+          "reject": "拒绝方块事件",
+          "skip": "跳过方块事件",
+          "execute": {
+            "begin": "执行方块事件",
+            "end": "结束方块事件"
+          }
+        },
+        "nc": {
+          "call": "发出 NC 更新",
+          "dispatch": "分发 NC 更新",
+          "drop": "丢弃 NC 更新",
+          "respond": {
+            "begin": "NC 更新响应",
+            "end": "结束 NC 响应"
+          }
+        },
+        "pp": {
+          "call": "发出 PP 更新",
+          "drop": "丢弃 PP 更新",
+          "group": "PP 更新组",
+          "respond": {
+            "begin": "PP 更新响应",
+            "end": "结束 PP 响应"
+          }
+        },
+        "world": {
+          "write": "方块写入",
+          "comparatorOutput": "比较器输出",
+          "inventory": "容器变更"
+        },
+        "dispense": "发射",
+        "ticker": {
+          "register": "注册更新器",
+          "remove": "移除更新器",
+          "skip": "跳过更新器",
+          "execute": {
+            "begin": "执行更新器",
+            "end": "结束更新器"
+          }
+        },
+        "torch": {
+          "burnout": "红石火把烧毁"
+        },
+        "noteParticle": "音符粒子"
+      }
+    },
+    "notice": {
+      "deviceLost": "图形设备已丢失，改为显示运行日志。",
+      "noWebGpu": "当前浏览器不支持 WebGPU，改为显示运行日志。"
+    },
+    "detail.compact": "精简",
+    "detail.full": "完整",
+    "kinds": {
+      "tick": "计划刻",
+      "blockEvent": "方块事件",
+      "nc": "NC 更新",
+      "pp": "PP 更新",
+      "write": "方块写入"
+    },
+    "showIneffective": "显示无效项",
+    "history": "运行历史",
+    "earlier": "更早的运行",
+    "copy": "复制为文本",
+    "loading": "正在加载事件…",
+    "empty": "没有匹配的事件",
+    "tickHeader": "游戏刻",
+    "failure": "失败",
+    "jumpToParent": "跳转到父事件",
+    "jumpToContinuation": "跳转到后续事件",
+    "detail": {
+      "label": "详细程度",
+      "compact": "精简",
+      "full": "完整"
+    }
   }
 }

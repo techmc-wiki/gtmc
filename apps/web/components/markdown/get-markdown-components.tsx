@@ -10,6 +10,7 @@ import { PonderViewerDynamic } from "@/components/articles/ponder-viewer-dynamic
 import { MermaidDiagram } from "@/components/markdown/mermaid-diagram"
 import { PeopleMention } from "@/components/markdown/people-mention"
 import type { MarkdownComponent, MarkdownComponentProps } from "@/lib/markdown/component-types"
+import { moduleSceneSource } from "@/lib/ponder/render/loader"
 
 import { createAComponent } from "./a-component"
 import { AdvancedSectionDivComponent } from "./advanced-section"
@@ -130,7 +131,7 @@ export function getMarkdownComponents(
     }),
     ...(hasPonderViewer && {
       ponderviewer: ({ src }: MarkdownComponentProps) => (
-        <PonderViewerDynamic src={src as string} />
+        <PonderViewerDynamic source={moduleSceneSource(src as string)} />
       ),
     }),
   }

@@ -1,0 +1,146 @@
+import { isRecord } from "../wire"
+import type {
+  Branch,
+  Change,
+  Core,
+  InteractionManifest,
+  Sha,
+  Step,
+  Track,
+  TraceViewFrame,
+} from "../wire"
+
+/** Both runs of a door branch; non-door branches have no upper half. */
+export type BranchCores = { lower: Core; upper: Core | null }
+
+/** A branch half that can be played. */
+export type CoreHalf = "lower" | "upper"
+
+/**
+ * A published simulation, loaded by content address.
+ *
+ * The manifest and each node's snapshot are eager: the player builds its first
+ * scene at construction. Cores, steps, and trace views are per-run payloads
+ * fetched on demand, and raw events never reach the browser.
+ */
+export interface SimPublication {
+  /** Publication base URL without a trailing slash. */
+  root: string
+  manifest: InteractionManifest
+  /** Display cells of each node that was published as a snapshot, by node ID. */
+  nodeCells: Map<string, Change[]>
+  /** Cores already fetched for a branch, keyed by branch ID. */
+  branchCores: Map<Sha, BranchCores>
+}
+
+export function publicationOf(
+  root: string,
+  manifest: InteractionManifest,
+  nodeCells: Map<string, Change[]>,
+  branchCores: Map<Sha, BranchCores>,
+): SimPublication {
+  return { root, manifest, nodeCells, branchCores }
+}
+
+function missing(root: string, what: string): Error {
+  return new Error(`publication at ${root}: ${what} is missing`)
+}
+
+async function fetchUnknown(root: string, url: string, what: string): Promise<unknown> {
+  let response: Response
+  try {
+    response = await fetch(url)
+  } catch {
+    throw missing(root, what)
+  }
+  if (!response.ok) throw missing(root, what)
+  try {
+    return await response.json()
+  } catch {
+    throw missing(root, what)
+  }
+}
+
+function manifestOf(value: unknown, root: string): InteractionManifest {
+  if (
+    !isRecord(value) ||
+    !isRecord(value.nodes) ||
+    !isRecord(value.branches) ||
+    !isRecord(value.bounds) ||
+    !Array.isArray(value.bounds.min) ||
+    !Array.isArray(value.bounds.max) ||
+    typeof value.defaultRootNodeId !== "string"
+  ) {
+    throw missing(root, "manifest")
+  }
+  return value as unknown as InteractionManifest
+}
+
+export async function loadSimPublication(root: string): Promise<SimPublication> {
+  const manifest = manifestOf(await fetchUnknown(root, `${root}/manifest.json`, "manifest"), root)
+
+  const nodeEntries = await Promise.all(
+    Object.entries(manifest.nodes).map(async ([nodeId, node]): Promise<[string, Change[]]> => {
+      const what = `snapshot for node ${nodeId}`
+      const raw = await fetchUnknown(
+        root,
+        `${root}/${node.snapshot.object.sha256}/snapshot.json`,
+        what,
+      )
+      if (!isRecord(raw) || !Array.isArray(raw.cells)) throw missing(root, what)
+      return [nodeId, raw.cells as Change[]]
+    }),
+  )
+
+  const nodeCells = new Map(nodeEntries)
+  return publicationOf(root, manifest, nodeCells, new Map())
+}
+
+/** The track carrying the half being played; single-track branches only have a lower half. */
+function trackOf(root: string, branch: Branch, half: CoreHalf, what: string): Track {
+  if ("track" in branch) {
+    if (half === "upper") throw missing(root, `upper ${what}`)
+    return branch.track
+  }
+  return branch.doorTracks[half]
+}
+
+/** How the payload is named in an error: a single-track branch has no half prefix. */
+function partOf(branch: Branch, half: CoreHalf, what: string): string {
+  return "track" in branch ? what : `${half} ${what}`
+}
+
+export async function loadBranchCore(root: string, branch: Branch, half: CoreHalf): Promise<Core> {
+  const track = trackOf(root, branch, half, "core")
+  const what = partOf(branch, half, "core")
+
+  const raw = await fetchUnknown(root, `${root}/${track.core.sha256}/core.json`, what)
+  if (!isRecord(raw) || !isRecord(raw.entryFrame) || !Array.isArray(raw.frames)) {
+    throw missing(root, what)
+  }
+  return raw as unknown as Core
+}
+
+export async function loadBranchSteps(
+  root: string,
+  branch: Branch,
+  half: CoreHalf = "lower",
+): Promise<Step[]> {
+  const track = trackOf(root, branch, half, "steps")
+  const what = partOf(branch, half, "steps")
+  const raw = await fetchUnknown(root, `${root}/${track.steps.sha256}/steps.json`, what)
+  if (!Array.isArray(raw)) throw missing(root, what)
+  return raw as Step[]
+}
+
+export async function loadBranchView(
+  root: string,
+  branch: Branch,
+  half: CoreHalf = "lower",
+): Promise<TraceViewFrame[]> {
+  const track = trackOf(root, branch, half, "view")
+  const what = partOf(branch, half, "view")
+  const raw = await fetchUnknown(root, `${root}/${track.view.sha256}/view.json`, what)
+  if (!Array.isArray(raw)) throw missing(root, what)
+  return raw as TraceViewFrame[]
+}

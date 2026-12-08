@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
 
 import { compile, type Publication } from "../src/index"
-import type { Pos, TraceEvent } from "../src/wire"
-import { trackOf } from "./helpers"
+import type { Pos } from "../src/wire"
+import { branchFor, trackOf } from "./helpers"
 import { json, litematic } from "./litematic"
 
 const B: Pos = [5, 65, 5]
@@ -32,37 +32,14 @@ function build(): Publication {
   })
 }
 
-function writePositions(log: readonly TraceEvent[]): Pos[] {
-  return log.flatMap((event) =>
-    event.kind === "world.write" && event.targetPos ? [event.targetPos] : [],
-  )
-}
-
 describe("frame write log", () => {
-  it("lists each frame's writes in the order of its world.write events", () => {
+  it("records the button press at entry and release on tick 20", () => {
     const publication = build()
-    const branch = Object.values(publication.manifest.branches)[0]!
-    const { core, events } = trackOf(publication, branch)
-    const frames = [core.entryFrame, ...core.frames]
-    const logs = [events.entryFrame, ...events.frames]
-    expect(frames).toHaveLength(logs.length)
-    frames.forEach((frame, i) => {
-      const positions = writePositions(logs[i]!)
-      expect(frame.writes.map((write) => write.pos)).toEqual(positions)
-      expect(frame.writes).toHaveLength(positions.length)
-    })
-  })
-
-  it("shows the pressed state in the entry write log", () => {
-    const publication = build()
-    const branch = Object.values(publication.manifest.branches)[0]!
-    const { core, events } = trackOf(publication, branch)
+    const branch = branchFor(publication, publication.manifest.defaultRootNodeId, "press")
+    const { core } = trackOf(publication, branch)
     expect(core.entryFrame.writes).toEqual([{ pos: B, state: PRESSED }])
-    expect(events.entryFrame.filter((event) => event.kind === "world.write")).toHaveLength(1)
-    const total = [core.entryFrame, ...core.frames].reduce(
-      (count, frame) => count + frame.writes.length,
-      0,
-    )
-    expect(total).toBe(2)
+    expect(core.frames.flatMap((frame, i) => frame.writes.map((write) => [i + 1, write]))).toEqual([
+      [20, { pos: B, state: BUTTON }],
+    ])
   })
 })

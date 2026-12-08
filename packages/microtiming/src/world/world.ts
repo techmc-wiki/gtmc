@@ -192,6 +192,9 @@ export class World implements RuleWorld {
   }
   private readonly rec = new Recorder()
   private readonly touched = new Map<number, string>()
+  private writes: Change[] = []
+  /** The write precedes registration, which supplies the state to replay. */
+  private readonly pendingPistonWrites = new Map<number, Change>()
   private effects: Effect[] = []
   private work = 0
   /** Comparator `OutputSignal`, kept while the cell stays a comparator; absent reads as 0. */
@@ -339,13 +342,14 @@ export class World implements RuleWorld {
     const before = this.displayAt(cell)
     this.touch(cell, before)
     this.grid[cell] = state
-    this.rec.emit(
-      { kind: "world.write", before, after: this.displayAt(cell), flags },
-      { targetPos: p },
-    )
+    const after = this.displayAt(cell)
+    const write = { pos: p, state: after.state }
+    this.writes.push(write)
+    this.rec.emit({ kind: "world.write", before, after, flags }, { targetPos: p })
 
     const oldType = this.states.typeOf(old)
     const newType = this.states.typeOf(state)
+    if (newType.id === MOVING_PISTON) this.pendingPistonWrites.set(cell, write)
     const moved = (flags & MOVED) !== 0
     oldType.behavior.onStateReplaced?.(this, p, old, state, moved)
     if (oldType !== newType) {
@@ -404,12 +408,18 @@ export class World implements RuleWorld {
     if (slot) this.rec.emit({ kind: "ticker.remove", reason: "replaced" }, { targetPos: p })
     this.pistons.set(cell, motion)
     const list = slot?.list ?? (this.tickers.iterating ? "pending" : "active")
+    const renderData = this.renderPiston(motion)
+    const write = this.pendingPistonWrites.get(cell)
+    if (write) {
+      write.state = renderData.pushedState
+      this.pendingPistonWrites.delete(cell)
+    }
     const origin = this.rec.emit(
       {
         kind: "ticker.register",
         list,
         replaced: slot !== undefined,
-        motion: this.renderPiston(motion),
+        motion: renderData,
       },
       { targetPos: p },
     )
@@ -1167,24 +1177,10 @@ export class World implements RuleWorld {
       if (JSON.stringify(now) !== before) delta.push({ pos: this.posOf(cell), ...now })
     }
     delta.sort((a, b) => comparePos(a.pos, b.pos))
-    // The display log of the frame: writes in trace order, with moving pistons resolved to their
-    // landed state so a reader can replay cells one write at a time.
-    const renderByPos = new Map<string, PistonRender>()
-    for (const change of delta) {
-      if (change.renderData) renderByPos.set(change.pos.join(), change.renderData)
-    }
-    const writes: Change[] = []
-    for (const event of events) {
-      if (event.kind !== "world.write" || !event.targetPos) continue
-      const render = renderByPos.get(event.targetPos.join())
-      const moving = event.after.state?.startsWith("minecraft:moving_piston[")
-      writes.push({
-        pos: event.targetPos,
-        ...(moving && render ? { state: render.pushedState } : event.after),
-      })
-    }
-    const frame: Frame = { core: { delta, writes, effects: this.effects }, events }
+    const frame: Frame = { core: { delta, writes: this.writes, effects: this.effects }, events }
     this.touched.clear()
+    this.writes = []
+    this.pendingPistonWrites.clear()
     this.effects = []
     this.work = 0
     return frame

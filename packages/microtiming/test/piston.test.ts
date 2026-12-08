@@ -113,6 +113,11 @@ describe("vanilla piston movement", () => {
         renderData: { ...pistonRender(STONE, true, false), progress: 0.5, lastProgress: 0 },
       },
     ])
+    expect(core.frames[0]!.writes).toEqual([
+      { pos: FAR, state: STONE },
+      { pos: FRONT, state: HEAD },
+      { pos: BASE, state: EXTENDED },
+    ])
     expect(motionLabels(events.frames[0]!)).toEqual([
       [FAR, [0.5, 0]],
       [FRONT, [0.5, 0]],
@@ -227,6 +232,10 @@ describe("vanilla piston movement", () => {
         state: MOVING,
         renderData: { ...pistonRender(PISTON, false, true), progress: 0.5, lastProgress: 0 },
       },
+      { pos: FRONT, state: null },
+    ])
+    expect(retract.core.frames[0]!.writes).toEqual([
+      { pos: BASE, state: PISTON },
       { pos: FRONT, state: null },
     ])
     expect(retract.core.frames[2]!.delta).toEqual([{ pos: BASE, state: PISTON }])
@@ -878,6 +887,29 @@ it("finishes a replaced b36 without overwriting its replacement or running its t
   expect(motionLabels(events)).toEqual([[FRONT, [1, 0.5]]])
   expect(core.delta).toContainEqual({ pos: FAR, state: "minecraft:glass" })
   expect(world.step().core.delta).toEqual([{ pos: FRONT, state: HEAD }])
+})
+
+it("keeps both pushed states when a moving piston is replaced within one frame", () => {
+  const world = placedWorld([])
+  world.setBlockState(BASE, world.states.parse(MOVING), FORCE_STATE)
+  world.addPiston(BASE, {
+    pushed: world.states.parse(STONE),
+    facing: "east",
+    extending: true,
+    source: false,
+  })
+  world.setBlockState(BASE, world.states.parse(MOVING_STICKY), FORCE_STATE)
+  world.addPiston(BASE, {
+    pushed: world.states.parse(STICKY),
+    facing: "east",
+    extending: false,
+    source: true,
+  })
+
+  expect(world.entry(null).core.writes).toEqual([
+    { pos: BASE, state: STONE },
+    { pos: BASE, state: STICKY },
+  ])
 })
 
 it("writes the unsupported payload with force flags before breaking it on natural landing", () => {

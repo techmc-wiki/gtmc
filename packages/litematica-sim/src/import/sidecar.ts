@@ -36,14 +36,14 @@ const WORLD_XZ = 30_000_000
 const WORLD_MIN_Y = -64
 const WORLD_MAX_Y = 320
 
-const schema = (pointer: string, message: string): never => {
+function schema(pointer: string, message: string): never {
   throw new SimError("E_INTERACTION_SCHEMA", message, { pointer })
 }
 
 /** JSON parser that rejects duplicate keys, which `JSON.parse` silently collapses. */
 export function parseStrictJson(text: string): unknown {
   let at = 0
-  const bad = (message: string, pointer?: string): never => {
+  function bad(message: string, pointer?: string): never {
     throw new SimError(
       "E_INTERACTION_JSON",
       `${message} at offset ${at}`,
@@ -134,10 +134,15 @@ function intIn(v: unknown, pointer: string, min: number, max: number): number {
     : schema(pointer, `expected integer in [${min}, ${max}]`)
 }
 
+const i32 = (v: unknown, pointer: string) => intIn(v, pointer, -(2 ** 31), 2 ** 31 - 1)
+
 function triple(v: unknown, pointer: string): Pos {
   if (!Array.isArray(v) || v.length !== 3) return schema(pointer, "expected [x, y, z]")
-  return v.map((c, i) => intIn(c, `${pointer}/${i}`, -(2 ** 31), 2 ** 31 - 1)) as Pos
+  return [i32(v[0], `${pointer}/0`), i32(v[1], `${pointer}/1`), i32(v[2], `${pointer}/2`)]
 }
+
+const isActionType = (v: unknown): v is ActionType =>
+  typeof v === "string" && ACTION_TYPES.some((type) => type === v)
 
 const add = (a: Pos, b: Pos): Pos => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 
@@ -188,9 +193,9 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     ["actions", "placementOffset", "nodes", "explore"],
   )
   if (root.version !== 1) schema("/version", "expected 1")
-  const offset =
+  const offset: Pos =
     root.placementOffset === undefined
-      ? ([0, 0, 0] as Pos)
+      ? [0, 0, 0]
       : triple(root.placementOffset, "/placementOffset")
   const b = fields(root.bounds, "/bounds", ["min", "max"])
   const min = add(triple(b.min, "/bounds/min"), offset)
@@ -200,21 +205,19 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
   const actions = new Map<string, ActionDecl>()
   if (root.actions !== undefined) {
     if (!isRecord(root.actions)) schema("/actions", "expected object")
-    for (const [id, raw] of Object.entries(root.actions as Record<string, unknown>)) {
+    for (const [id, raw] of Object.entries(root.actions)) {
       const p = `/actions/${id}`
       label(id, p, ACTION_ID)
       const a = fields(raw, p, ["type", "at"], ["half"])
-      if (!ACTION_TYPES.includes(a.type as ActionType)) {
-        schema(`${p}/type`, `expected one of ${ACTION_TYPES.join("|")}`)
-      }
+      if (!isActionType(a.type)) schema(`${p}/type`, `expected one of ${ACTION_TYPES.join("|")}`)
       const decl: ActionDecl = {
-        type: a.type as ActionType,
+        type: a.type,
         at: add(triple(a.at, `${p}/at`), offset),
       }
       if (a.half !== undefined) {
         if (decl.type !== "door") schema(`${p}/half`, "only doors take half")
         if (a.half !== "lower" && a.half !== "upper") schema(`${p}/half`, "expected lower|upper")
-        decl.half = a.half as DoorHalf
+        decl.half = a.half
       }
       actions.set(id, decl)
     }
@@ -249,7 +252,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
         schema(`${p}/on`, "expected non-empty object")
       }
       const on = new Map<string, EdgeDecl>()
-      for (const [actionId, e] of Object.entries(n.on as Record<string, unknown>)) {
+      for (const [actionId, e] of Object.entries(n.on)) {
         on.set(
           label(actionId, `${p}/on/${actionId}`, ACTION_ID),
           edge(e, `${p}/on/${actionId}`, true),

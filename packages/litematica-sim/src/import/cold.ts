@@ -24,7 +24,11 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
   const offset = ctx.placementOffset
   const placed: Pos[] = []
   for (const region of blueprint.regions) {
-    const origin = region.min.map((c, a) => c + offset[a]!) as Pos
+    const origin: Pos = [
+      region.min[0] + offset[0],
+      region.min[1] + offset[1],
+      region.min[2] + offset[2],
+    ]
     const lo = origin.map((c, a) => Math.max(c, min[a]!))
     const hi = origin.map((c, a) => Math.min(c + region.size[a]! - 1, max[a]!))
     if (lo.some((c, a) => c > hi[a]!)) continue
@@ -57,7 +61,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
       }
     }
     for (const te of region.tileEntities) {
-      const p = te.pos.map((c, a) => c + offset[a]!) as Pos
+      const p: Pos = [te.pos[0] + offset[0], te.pos[1] + offset[1], te.pos[2] + offset[2]]
       if (world.cellOf(p) < 0) continue
       const type = ctx.states.typeOf(world.getState(p))
       if (type.blockEntity === null) {

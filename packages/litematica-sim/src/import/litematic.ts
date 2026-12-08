@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib"
 
 import { SimError } from "../errors"
 import type { Pos } from "../wire"
-import { type NbtCompound, type NbtLongArray, nbtNumber, type NbtValue, readNbt } from "./nbt"
+import { isLongArray, type NbtCompound, nbtNumber, type NbtValue, readNbt } from "./nbt"
 
 export const LIMITS = {
   sidecarBytes: 128 * 1024,
@@ -36,9 +36,12 @@ export interface Blueprint {
   regions: BlueprintRegion[]
 }
 
-const fmt = (message: string, nbtPath?: string): never => {
+function fmt(message: string, nbtPath?: string): never {
   throw new SimError("E_IMPORT_FORMAT", message, nbtPath ? { nbtPath } : {})
 }
+
+/** A negative size extends from `p` toward smaller coordinates, endpoints included. */
+const extend = (p: number, s: number) => (s < 0 ? p + s + 1 : p)
 
 function get(c: NbtCompound, key: string, path: string): NbtValue {
   return c.get(key) ?? fmt(`missing ${key}`, `${path}.${key}`)
@@ -145,9 +148,12 @@ function readRegion(name: string, tag: NbtCompound, path: string): BlueprintRegi
   const position = vec(tag, "Position", path)
   const signed = vec(tag, "Size", path)
   if (signed.some((s) => s === 0)) fmt("region size has a zero axis", `${path}.Size`)
-  const size = signed.map(Math.abs) as Pos
-  // A negative size extends from Position toward smaller coordinates, endpoints included.
-  const min = position.map((p, a) => (signed[a]! < 0 ? p + signed[a]! + 1 : p)) as Pos
+  const size: Pos = [Math.abs(signed[0]), Math.abs(signed[1]), Math.abs(signed[2])]
+  const min: Pos = [
+    extend(position[0], signed[0]),
+    extend(position[1], signed[1]),
+    extend(position[2], signed[2]),
+  ]
   const volume = size[0] * size[1] * size[2]
   if (volume > LIMITS.regionVolume) {
     throw new SimError("E_IMPORT_INPUT_LIMIT", "region too large", {
@@ -176,10 +182,8 @@ function readRegion(name: string, tag: NbtCompound, path: string): BlueprintRegi
   if (palette.length === 0) fmt("empty palette", `${path}.BlockStatePalette`)
 
   const statesTag = get(tag, "BlockStates", path)
-  if (!(typeof statesTag === "object" && "words" in statesTag)) {
-    fmt("BlockStates is not a long array", `${path}.BlockStates`)
-  }
-  const words = (statesTag as NbtLongArray).words
+  if (!isLongArray(statesTag)) fmt("BlockStates is not a long array", `${path}.BlockStates`)
+  const words = statesTag.words
   const bits = Math.max(2, bitLength(palette.length - 1))
   if (words.length / 2 < Math.ceil((volume * bits) / 64)) {
     fmt("BlockStates too short", `${path}.BlockStates`)

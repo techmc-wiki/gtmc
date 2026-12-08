@@ -5,6 +5,10 @@ import { canonicalJson } from "../wire"
 export type NbtLong = { readonly hi: number; readonly lo: number }
 /** `TAG_Long_Array` as interleaved `[hi0, lo0, hi1, lo1, ...]` words. */
 export type NbtLongArray = { readonly words: Int32Array }
+
+export function isLongArray(v: unknown): v is NbtLongArray {
+  return typeof v === "object" && v !== null && "words" in v && v.words instanceof Int32Array
+}
 type NbtNumber = { readonly type: 1 | 2 | 3 | 5 | 6; readonly value: number }
 export type NbtCompound = Map<string, NbtValue>
 export type NbtValue =

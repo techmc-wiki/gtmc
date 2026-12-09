@@ -24,7 +24,13 @@ import {
 } from "react"
 
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
-import { pickChoice, policyOf, type NodeAction, type RandomTickOffer } from "@/lib/ponder/sim/graph"
+import {
+  type NodeAction,
+  type NodePolicy,
+  pickChoice,
+  policyOf,
+  type RandomTickOffer,
+} from "@/lib/ponder/sim/graph"
 import { buildHints, type HintKind, hintVisible } from "@/lib/ponder/sim/hints"
 import { copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/ponder/sim/log"
 import { pickAction } from "@/lib/ponder/sim/pick"
@@ -35,6 +41,8 @@ import {
   liveRun,
   paceRun,
   phaseOf,
+  type Phase,
+  type PlaybackState,
   reduce,
   type RunData,
   shownRun,
@@ -112,6 +120,85 @@ function lastEffectiveAt(
     else high = middle
   }
   return low === 0 ? -1 : effective[low - 1]!
+}
+
+/** Where the live run's clock stands: the tick, the step, and the frame the stage shows. */
+function timelineOf(
+  snapshot: PonderPlayerSnapshot | null,
+  mode: PlayMode,
+  active: ActiveRun | null,
+  pin: CursorPin,
+) {
+  if (!active) {
+    return { tickIndex: 0, frames: NO_FRAMES, stepIndex: -1, frameStart: -1, currentStep: null }
+  }
+  const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
+  const tickIndex = Math.min(Math.max(playTime - LEAD_TICKS, 0), active.core.frames.length)
+  const { frames } = active
+  const tickStep = stepAtTick(active.steps, tickIndex)
+  const effective = active.steps.flatMap((step, index) => (step.effective ? [index] : []))
+  // An ineffective step has no scene tick of its own; a seek pins it on its shared tick.
+  const pinned =
+    pin.kind === "pin" && pin.run === active && pin.time === playTime ? pin.step : undefined
+  const stepIndex =
+    mode === "event" ? (pinned ?? lastEffectiveAt(effective, frames, playTime)) : tickStep
+  // First step the current frame shows: the step itself in event mode, the tick's first in tick mode.
+  const frameStart = mode === "tick" ? stepAtTick(active.steps, tickIndex - 1) + 1 : stepIndex
+  return { tickIndex, frames, stepIndex, frameStart, currentStep: active.steps[stepIndex] ?? null }
+}
+
+/** The steps the log filter shows, and where the cursor sits among them. */
+function visibleOf(active: ActiveRun | null, stepIndex: number) {
+  const steps: { index: number; step: Step }[] = []
+  if (active) {
+    for (const [index, step] of active.steps.entries()) {
+      if (active.paced.has(index)) steps.push({ index, step })
+    }
+  }
+  return {
+    steps,
+    ordinal: Math.max(
+      0,
+      steps.findLastIndex((entry) => entry.index <= stepIndex),
+    ),
+    previous: steps.findLast((entry) => entry.index < stepIndex) ?? null,
+    next: steps.find((entry) => entry.index > stepIndex) ?? null,
+  }
+}
+
+/** What the trace panel shows: the live run following the player, or a pinned history run. */
+function logViewOf(
+  source: LogSource,
+  playback: PlaybackState,
+  stepIndex: number,
+  history: readonly HistoryEntry[],
+  activeHistoryId: string,
+) {
+  const traceLabel =
+    history.find((entry) => entry.id === activeHistoryId)?.label ??
+    playback.trail.at(-1)?.label ??
+    null
+  if (source.kind === "history") {
+    return {
+      displayedRun: source.run,
+      selectable: false,
+      displayedPosition: Math.max((source.run?.steps.length ?? 0) - 1, 0),
+      logLoading: source.status === "loading",
+      traceLabel,
+    }
+  }
+  return {
+    displayedRun: shownRun(playback),
+    selectable: true,
+    displayedPosition: stepIndex,
+    logLoading: false,
+    traceLabel,
+  }
+}
+
+/** Clickable actions exist only while a node waits for declared input. */
+function actionHintOf(phase: Phase, policy: NodePolicy | null): readonly NodeAction[] | null {
+  return phase === "waiting" && policy?.kind === "actions" ? policy.actions : null
 }
 
 /** Plays one published simulation: publication, playback machine, scenes, cursor and log. */
@@ -281,42 +368,14 @@ export function useSimSession(root: string, manifest: Sha) {
   const active = liveRun(playback)
   const canPlay = player !== null && active !== null
   const mode = playback.mode
-  const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
-  const tickIndex = active
-    ? Math.min(Math.max(playTime - LEAD_TICKS, 0), active.core.frames.length)
-    : 0
-  const tickStepIndex = active ? stepAtTick(active.steps, tickIndex) : -1
-  const frames = active?.frames ?? NO_FRAMES
-  const effective = active
-    ? active.steps.flatMap((step, index) => (step.effective ? [index] : []))
-    : NO_FRAMES
   const [pin, setPin] = useState<CursorPin>({ kind: "track" })
-  const eventStep =
-    pin.kind === "pin" && pin.run === active && pin.time === playTime
-      ? pin.step
-      : lastEffectiveAt(effective, frames, playTime)
-  const stepIndex = mode === "event" && active ? eventStep : tickStepIndex
-  // First step the current frame shows: the step itself in event mode, the tick's first in tick mode.
-  const frameStart =
-    active && mode === "tick" ? stepAtTick(active.steps, tickIndex - 1) + 1 : stepIndex
-  const currentStep = active?.steps[stepIndex] ?? null
-  const visible = useMemo(() => {
-    const steps: { index: number; step: Step }[] = []
-    if (active) {
-      for (const [index, step] of active.steps.entries()) {
-        if (active.paced.has(index)) steps.push({ index, step })
-      }
-    }
-    return {
-      steps,
-      ordinal: Math.max(
-        0,
-        steps.findLastIndex((entry) => entry.index <= stepIndex),
-      ),
-      previous: steps.findLast((entry) => entry.index < stepIndex) ?? null,
-      next: steps.find((entry) => entry.index > stepIndex) ?? null,
-    }
-  }, [active, stepIndex])
+  const { tickIndex, frames, stepIndex, frameStart, currentStep } = timelineOf(
+    snapshot,
+    mode,
+    active,
+    pin,
+  )
+  const visible = useMemo(() => visibleOf(active, stepIndex), [active, stepIndex])
   const {
     steps: visibleSteps,
     ordinal: currentOrdinal,
@@ -600,15 +659,13 @@ export function useSimSession(root: string, manifest: Sha) {
     },
     [filter, history, lang, loadRun],
   )
-  const displayedRun = logSource.kind === "live" ? shownRun(playback) : logSource.run
-  const selectable = logSource.kind === "live"
-  const displayedPosition =
-    logSource.kind === "live" ? stepIndex : Math.max((logSource.run?.steps.length ?? 0) - 1, 0)
-  const logLoading = logSource.kind === "history" && logSource.status === "loading"
-  const traceLabel =
-    history.find((entry) => entry.id === activeHistoryId)?.label ??
-    playback.trail.at(-1)?.label ??
-    null
+  const { displayedRun, selectable, displayedPosition, logLoading, traceLabel } = logViewOf(
+    logSource,
+    playback,
+    stepIndex,
+    history,
+    activeHistoryId,
+  )
   const copyLog = useCallback(() => {
     if (!displayedRun) return
     void navigator.clipboard.writeText(copyAsText(displayedRun.view, displayedRun.filter, lang))
@@ -618,7 +675,7 @@ export function useSimSession(root: string, manifest: Sha) {
     () => runHints?.filter((hint) => hintVisible(hint, filter)) ?? null,
     [filter, runHints],
   )
-  const actionHint = phase === "waiting" && policy?.kind === "actions" ? policy.actions : null
+  const actionHint = actionHintOf(phase, policy)
 
   // Canvas picking, only at a waiting node with declared actions.
   useEffect(() => {

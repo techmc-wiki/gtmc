@@ -994,16 +994,10 @@ function useSimulationSession(root: string, manifest: Sha) {
   const lang = langOf(locale)
   const label = useCallback(
     (key: string, fallback: string, values?: Record<string, string | number>): string => {
-      let raw: string
-      try {
-        raw = values ? t(key, values) : t(key)
-      } catch {
-        raw = fallback
-      }
-      const template =
-        raw === key || raw.endsWith(`.${key}`) || raw.startsWith("ponderPlayback.") ? fallback : raw
-      if (!values) return template
-      return template.replaceAll(/\{(\w+)\}/g, (match, name: string) =>
+      // `t` reports a missing key through next-intl's console error before returning; ask first.
+      if (t.has(key)) return values ? t(key, values) : t(key)
+      if (!values) return fallback
+      return fallback.replaceAll(/\{(\w+)\}/g, (match, name: string) =>
         name in values ? String(values[name]) : match,
       )
     },

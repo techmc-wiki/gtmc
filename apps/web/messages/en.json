@@ -714,7 +714,8 @@
           "execute": {
             "begin": "Tick execution",
             "end": "Tick execution end"
-          }
+          },
+          "cut": "Held pressed"
         },
         "update": {
           "enqueue": "Queue update",
@@ -768,7 +769,32 @@
         "torch": {
           "burnout": "Torch burnout"
         },
-        "noteParticle": "Note particle"
+        "noteParticle": "Note particle",
+        "transfer": {
+          "begin": "Item transfer",
+          "end": "Item transfer end"
+        },
+        "explosion": {
+          "begin": "Explosion",
+          "end": "Explosion end"
+        },
+        "entity": {
+          "spawn": "Entity spawn",
+          "remove": "Entity removal",
+          "merge": "Item merge"
+        },
+        "random": {
+          "pick": "Random pick",
+          "sample": "Random sample",
+          "seed": "Random seed"
+        },
+        "randomTick": {
+          "begin": "Random tick",
+          "end": "Random tick end"
+        },
+        "counter": {
+          "add": "Hopper counter"
+        }
       }
     },
     "notice": {

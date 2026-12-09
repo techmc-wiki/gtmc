@@ -714,7 +714,8 @@
           "execute": {
             "begin": "执行计划刻",
             "end": "结束计划刻"
-          }
+          },
+          "cut": "保持按下"
         },
         "update": {
           "enqueue": "更新入队",
@@ -768,7 +769,32 @@
         "torch": {
           "burnout": "红石火把烧毁"
         },
-        "noteParticle": "音符粒子"
+        "noteParticle": "音符粒子",
+        "transfer": {
+          "begin": "物品转移",
+          "end": "结束物品转移"
+        },
+        "explosion": {
+          "begin": "爆炸",
+          "end": "结束爆炸"
+        },
+        "entity": {
+          "spawn": "生成实体",
+          "remove": "移除实体",
+          "merge": "合并物品"
+        },
+        "random": {
+          "pick": "随机选择",
+          "sample": "随机采样",
+          "seed": "随机种子"
+        },
+        "randomTick": {
+          "begin": "随机刻",
+          "end": "结束随机刻"
+        },
+        "counter": {
+          "add": "漏斗计数器"
+        }
       }
     },
     "notice": {

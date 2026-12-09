@@ -813,7 +813,6 @@
       "blockEntities": "Block entities",
       "previousTick": "Previous tick",
       "nextTick": "Next tick"
-    },
-    "actionHint": "Click a highlighted block to interact"
+    }
   }
 }

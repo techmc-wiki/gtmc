@@ -1200,14 +1200,8 @@ function useSimulationSession(root: string, manifest: Sha) {
   }, [state.status, state.trail, label, policy])
 
   const actionHint = useMemo(
-    () =>
-      state.status === "waiting" && policy?.kind === "actions"
-        ? {
-            actions: policy.actions,
-            prompt: label("actionHint", "Click a highlighted block to interact"),
-          }
-        : null,
-    [state.status, policy, label],
+    () => (state.status === "waiting" && policy?.kind === "actions" ? policy.actions : null),
+    [state.status, policy],
   )
 
   const copyLog = useCallback(() => {
@@ -1287,7 +1281,7 @@ interface StageViewProps {
   /** Event mode only: the current tick, announced over the canvas when it changes. */
   tickBanner: { tick: number; text: string } | null
   /** Clickable actions while a node waits for input. */
-  actionHint: { actions: readonly NodeAction[]; prompt: string } | null
+  actionHint: readonly NodeAction[] | null
   publication: SimPublication | null
 }
 
@@ -1355,13 +1349,10 @@ function StageView({
       ) : null}
       {source && canRender && player && publication && actionHint ? (
         <SimActionHints
-          canvas={canvasEl}
           player={player}
-          view={player.getSnapshot().view}
           time={player.getSnapshot().time}
-          actions={actionHint.actions}
+          actions={actionHint}
           boundsMin={publication.manifest.bounds.min}
-          prompt={actionHint.prompt}
         />
       ) : null}
     </>
@@ -1514,12 +1505,13 @@ function StatusBar({ status, statusText, policy, beginAction, problems, label }:
       ? policy.randomTicks
       : undefined
   const branchButtonClass =
-    "border-tech-line text-tech-main hover:bg-surface-overlay border px-2 py-0.5 font-mono text-xs"
+    "border-tech-line text-tech-main hover:bg-surface-overlay shrink-0 border px-2 py-0.5 font-mono text-xs"
 
   return (
     <>
-      <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
-        <span className="text-tech-main text-xs">{statusText}</span>
+      {/* Fixed height: the row swaps between waiting buttons and running text without moving the page. */}
+      <div className="border-tech-line flex h-10 items-center gap-2 overflow-x-auto border-t px-3 whitespace-nowrap">
+        <span className="text-tech-main min-w-0 truncate text-xs">{statusText}</span>
         {status === "waiting" && policy?.kind === "actions"
           ? policy.actions.map((action) => (
               <button

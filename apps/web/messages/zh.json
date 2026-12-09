@@ -813,7 +813,6 @@
       "blockEntities": "方块实体",
       "previousTick": "上一刻",
       "nextTick": "下一刻"
-    },
-    "actionHint": "点击高亮的方块开始交互"
+    }
   }
 }

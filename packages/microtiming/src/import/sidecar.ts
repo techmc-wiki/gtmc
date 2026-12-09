@@ -1,5 +1,12 @@
 import { SimError } from "../errors"
-import { CARPET_RULES, type CarpetRules, GAME_RULES, type GameRules } from "../rules/registry"
+import {
+  CARPET_RULES,
+  type CarpetRules,
+  DEFAULT_GAME_RULES,
+  type GameRule,
+  GAME_RULES,
+  type GameRules,
+} from "../rules/registry"
 import {
   ACTION_TYPES,
   type ActionType,
@@ -223,7 +230,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
       carpet[key] = value
     }
   }
-  const gamerules = { doTileDrops: true }
+  const gamerules: Record<GameRule, boolean> = { ...DEFAULT_GAME_RULES }
   if (root.gamerules !== undefined) {
     const rules = fields(root.gamerules, "/gamerules", [], [...GAME_RULES])
     for (const key of GAME_RULES) {

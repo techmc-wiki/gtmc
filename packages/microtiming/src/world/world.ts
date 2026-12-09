@@ -13,6 +13,7 @@ import {
   CARPET_RULES,
   FaceSupport,
   type FurnaceTimer,
+  DEFAULT_GAME_RULES,
   type GameRules,
   type HopperTimer,
   type Inventory,
@@ -212,7 +213,6 @@ const VANILLA_CARPET: CarpetRules = {
   [CARPET_RULES[4]]: false,
   [CARPET_RULES[5]]: false,
 }
-const VANILLA_GAME_RULES: GameRules = { doTileDrops: true }
 
 /** Restorable state at a tick boundary, with relative clocks and all block properties. */
 export interface CheckpointRecord {
@@ -290,7 +290,7 @@ export class World implements RuleWorld {
   ) {
     this.states = ctx.states
     this.carpet = ctx.carpet ?? VANILLA_CARPET
-    this.gamerules = ctx.gamerules ?? VANILLA_GAME_RULES
+    this.gamerules = ctx.gamerules ?? DEFAULT_GAME_RULES
     this.min = ctx.bounds.min
     this.size = ctx.bounds.max.map((c, a) => c - this.min[a]! + 1) as Pos
     this.grid = new Uint32Array(this.size[0] * this.size[1] * this.size[2])

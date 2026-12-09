@@ -70,6 +70,9 @@ export const GAME_RULES = ["doTileDrops"] as const
 export type GameRule = (typeof GAME_RULES)[number]
 export type GameRules = Readonly<Record<GameRule, boolean>>
 
+/** Block drops are off unless the interaction file turns them on: items take thousands of ticks to settle. */
+export const DEFAULT_GAME_RULES: GameRules = { doTileDrops: false }
+
 /** `net.minecraft.util.math.random.CheckedRandom`: Java's 48-bit LCG and its bounded draws. */
 export interface JavaRandom {
   nextInt(bound: number): number

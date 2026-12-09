@@ -92,7 +92,10 @@ it("rejects a random draw in an authored graph", () => {
 })
 
 it("branches a quiet leaf's decay into its loot outcomes without changing the wait", () => {
-  const pub = compileWith([...buttonCells, [leaf, leaves]], explore)
+  const pub = compileWith([...buttonCells, [leaf, leaves]], {
+    ...explore,
+    gamerules: { doTileDrops: true },
+  })
   const { nodes, branches, defaultRootNodeId } = pub.manifest
   const cold = nodes[defaultRootNodeId]
   if (!cold || !("on" in cold) || !cold.randomTicks) throw new Error("expected random ticks")

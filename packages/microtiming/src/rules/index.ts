@@ -6,7 +6,7 @@ import { gates } from "./gates"
 import { hoppers } from "./hopper"
 import { staticBlockIds } from "./materials"
 import { noteBlock } from "./note-block"
-import { doors, fenceGates } from "./openable"
+import { doors, fenceGates, trapdoors } from "./openable"
 import { pistons } from "./piston"
 import { rails } from "./rails"
 import { redstoneWire } from "./redstone-wire"
@@ -25,6 +25,7 @@ const explicitRules: BlockTypeDef[] = [
   noteBlock,
   ...doors,
   ...fenceGates,
+  ...trapdoors,
   ...gates,
   redstoneWire,
   ...pistons,

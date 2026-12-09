@@ -18,7 +18,7 @@ const torch = "minecraft:redstone_torch[lit=true]"
 const seed = 123n
 const item = (id: string, count = 1): ItemStack => ({ id: `minecraft:${id}`, count, tag: null })
 
-function placed(cells: readonly (readonly [Pos, string])[], doTileDrops?: boolean) {
+function placed(cells: readonly (readonly [Pos, string])[], doTileDrops = true) {
   const ruleset = createRuleset()
   const states = new StateTable(ruleset)
   const w = new World(
@@ -27,7 +27,7 @@ function placed(cells: readonly (readonly [Pos, string])[], doTileDrops?: boolea
       states,
       bounds: BOUNDS,
       placementOffset: [0, 0, 0],
-      gamerules: doTileDrops === undefined ? undefined : { doTileDrops },
+      gamerules: { doTileDrops },
     },
     {
       pick() {

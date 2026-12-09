@@ -115,22 +115,29 @@ it("rejects exploration with no usable action at the cold root", () => {
   expect(error.details.pointer).toBe("/defaultRoot")
 })
 
+const removesItself = (doTileDrops: boolean) => ({
+  blueprint: blueprintOf([
+    [[0, 0, 0], "minecraft:piston[extended=false,facing=up]"],
+    [[0, 1, 0], "minecraft:stone"],
+    [[0, 2, 0], "minecraft:lever[face=floor,facing=north,powered=false]"],
+  ]),
+  sidecar: json({
+    ...base,
+    explore: {},
+    gamerules: { doTileDrops },
+    actions: { flip: { type: "lever", at: [0, 2, 0] } },
+  }),
+})
+
 it("publishes a generated state as a stop when its only action removes itself", () => {
-  const pub = compile({
-    blueprint: blueprintOf([
-      [[0, 0, 0], "minecraft:piston[extended=false,facing=up]"],
-      [[0, 1, 0], "minecraft:stone"],
-      [[0, 2, 0], "minecraft:lever[face=floor,facing=north,powered=false]"],
-    ]),
-    sidecar: json({
-      ...base,
-      explore: {},
-      gamerules: { doTileDrops: false },
-      actions: { flip: { type: "lever", at: [0, 2, 0] } },
-    }),
-  })
+  const pub = compile(removesItself(false))
   const target = branchFor(pub, pub.manifest.defaultRootNodeId, "flip").targetNodeId
   expect(pub.manifest.nodes[target]).toMatchObject({ stop: true })
+})
+
+it("points at doTileDrops when dropped items keep an edge running", () => {
+  const error = expectCode(() => compile(removesItself(true)), "E_EDGE_TICK_LIMIT")
+  expect(error.details.hint).toMatch(/doTileDrops/)
 })
 
 it.each([false, true])(

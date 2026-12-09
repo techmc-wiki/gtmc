@@ -278,3 +278,79 @@ describe("fence gate (USE-05)", () => {
     )
   })
 })
+
+const trapdoor = (kind: string, open: boolean, powered = false) =>
+  `minecraft:${kind}_trapdoor[facing=north,half=bottom,open=${open},powered=${powered},waterlogged=false]`
+
+describe("trapdoor", () => {
+  const T: Pos = [5, 65, 5]
+  const toggle = { shut: { on: { use: { to: "ajar" } } }, ajar: { on: { use: { to: "shut" } } } }
+
+  it("toggles open by hand with NOTIFY_LISTENERS only", () => {
+    const pub = compileWith([[T, trapdoor("oak", false)]], {
+      defaultRoot: "shut",
+      actions: { use: { type: "trapdoor", at: T } },
+      nodes: toggle,
+    })
+    const ajar = branchFor(pub, pub.manifest.defaultRootNodeId, "use")
+    const { core, events } = trackOf(pub, ajar)
+    expect(core.entryFrame.delta).toEqual([{ pos: T, state: trapdoor("oak", true) }])
+    const writes = events.entryFrame.filter((e) => e.kind === "world.write")
+    expect(writes.map((e) => e.kind === "world.write" && e.flags)).toEqual([2])
+    expect(trackOf(pub, branchFor(pub, ajar.targetNodeId, "use")).core.entryFrame.delta).toEqual([
+      { pos: T, state: trapdoor("oak", false) },
+    ])
+  })
+
+  it("opens and closes with redstone power, iron included", () => {
+    const L: Pos = [4, 65, 5]
+    const pub = compileWith(
+      [
+        [T, trapdoor("iron", false)],
+        [L, lever("floor", "north")],
+        [[4, 64, 5], STONE],
+      ],
+      {
+        defaultRoot: "off",
+        actions: { flip: { type: "lever", at: L } },
+        nodes: { off: { on: { flip: { to: "on" } } }, on: { on: { flip: { to: "off" } } } },
+      },
+    )
+    const on = branchFor(pub, pub.manifest.defaultRootNodeId, "flip")
+    expect(trackOf(pub, on).core.entryFrame.delta).toContainEqual({
+      pos: T,
+      state: trapdoor("iron", true, true),
+    })
+    expect(
+      trackOf(pub, branchFor(pub, on.targetNodeId, "flip")).core.entryFrame.delta,
+    ).toContainEqual({ pos: T, state: trapdoor("iron", false) })
+  })
+
+  it("refuses iron trapdoors by hand", () => {
+    const error = expectCode(
+      () =>
+        compileWith([[T, trapdoor("iron", false)]], {
+          defaultRoot: "shut",
+          actions: { use: { type: "trapdoor", at: T } },
+          nodes: toggle,
+        }),
+      "E_ACTION_TARGET",
+    )
+    expect(error.details.reason).toBe("cannot_open_by_hand")
+  })
+
+  it("rejects a waterlogged trapdoor that opens", () => {
+    expectCode(
+      () =>
+        compileWith(
+          [[T, trapdoor("oak", false).replace("waterlogged=false", "waterlogged=true")]],
+          {
+            defaultRoot: "shut",
+            actions: { use: { type: "trapdoor", at: T } },
+            nodes: toggle,
+          },
+        ),
+      "E_UNSUPPORTED_MECHANISM",
+    )
+  })
+})

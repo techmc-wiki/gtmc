@@ -7,7 +7,7 @@ export type Pos = [number, number, number]
 export type Dir = "west" | "east" | "down" | "up" | "north" | "south"
 export type Sha = string
 export type Ref = { sha256: Sha; bytes: number }
-export type ActionType = "button" | "lever" | "note_block" | "door" | "fence_gate"
+export type ActionType = "button" | "lever" | "note_block" | "door" | "fence_gate" | "trapdoor"
 export type DoorHalf = "lower" | "upper"
 /** Registry ID plus sorted full properties, e.g. `minecraft:lever[face=floor,...]`; `null` is air. */
 export type State = string | null
@@ -319,6 +319,7 @@ export const ACTION_TYPES: readonly ActionType[] = [
   "note_block",
   "door",
   "fence_gate",
+  "trapdoor",
 ]
 export const MAX_EDGE_GT = 1200
 

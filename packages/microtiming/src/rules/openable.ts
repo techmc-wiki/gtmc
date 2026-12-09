@@ -1,3 +1,4 @@
+import { SimError } from "../errors"
 import type { Dir, DoorHalf, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { NOTIFY_LISTENERS } from "../world/world"
@@ -165,3 +166,48 @@ export const fenceGates: BlockTypeDef[] = WOODS.map((wood) => ({
   behavior: fenceGateBehavior,
   action: "fence_gate",
 }))
+
+/**
+ * `TrapdoorBlock`. Opening or closing a waterlogged trapdoor changes the faces water can flow
+ * through, and this engine does not run fluid ticks.
+ */
+function writeTrapdoor(w: RuleWorld, pos: Pos, state: StateId, next: StateId) {
+  if (is(w, state, "waterlogged") && is(w, state, "open") !== is(w, next, "open")) {
+    throw new SimError("E_UNSUPPORTED_MECHANISM", "waterlogged trapdoor opens or closes", { pos })
+  }
+  w.setBlockState(pos, next, NOTIFY_LISTENERS)
+}
+
+function trapdoorBehavior(openByHand: boolean): BlockBehavior {
+  return {
+    checkAction: () => (openByHand ? null : "cannot_open_by_hand"),
+    onUse(w, pos, state) {
+      if (!openByHand) return "PASS"
+      writeTrapdoor(w, pos, state, w.states.with(state, "open", String(!is(w, state, "open"))))
+      return "CONSUME"
+    },
+    neighborUpdate(w, pos, state) {
+      const powered = isReceivingPower(w, pos)
+      if (is(w, state, "powered") === powered) return
+      const next = w.states.with(
+        w.states.with(state, "powered", String(powered)),
+        "open",
+        String(powered),
+      )
+      writeTrapdoor(w, pos, state, next)
+    },
+  }
+}
+
+export const trapdoors: BlockTypeDef[] = [
+  ...WOODS.map((wood): BlockTypeDef => ({
+    id: `minecraft:${wood}_trapdoor`,
+    behavior: trapdoorBehavior(true),
+    action: "trapdoor",
+  })),
+  {
+    id: "minecraft:iron_trapdoor",
+    behavior: trapdoorBehavior(false),
+    action: "trapdoor",
+  },
+]

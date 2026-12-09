@@ -223,6 +223,13 @@ export function firstDifference(a: unknown, b: unknown): string | null {
   return differences(a, b, 1)[0] ?? null
 }
 
+const dropHint = (world: World) =>
+  world.gamerules.doTileDrops && world.record().entities?.some((e) => e.kind === "item")
+    ? {
+        hint: "item entities are still moving; set gamerules.doTileDrops to false if they come from broken blocks",
+      }
+    : {}
+
 function changing(finalText: string, recent: readonly string[], tick: number): string[] {
   const final: unknown = JSON.parse(finalText)
   let shared: Map<string, string> | undefined
@@ -429,6 +436,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
                 completed: tick,
                 limit: GRAPH_LIMITS.edgeGt,
                 changing: changing(text, recent, tick),
+                ...dropHint(world),
               })
             }
             recent[tick % 40] = text
@@ -439,6 +447,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
             pointer,
             completed: core.frames.length,
             limit: GRAPH_LIMITS.edgeGt,
+            ...dropHint(world),
           })
         }
         if (graphGt >= GRAPH_LIMITS.graphGt) {

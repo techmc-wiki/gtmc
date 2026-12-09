@@ -1,8 +1,29 @@
 import { EN, renderNode, ZH, type Catalog, type RenderContext } from "./messages"
 import type { TraceFrame } from "./trace"
 import { projectView, type TraceViewFrame, type TraceViewNode } from "./trace-view"
+import type { EventId } from "./types"
 
 export type TraceTextOptions = Partial<RenderContext> & { effectiveOnly?: boolean }
+
+/**
+ * One line of the readable trace. `formatTraceText` is these lines joined, so
+ * a reader that shows lines shows exactly the text export.
+ */
+export type TraceLine =
+  /** `eventIds` are the compact header's absorbed action events; empty otherwise. */
+  | { kind: "tick"; text: string; tick: number; eventIds: EventId[] }
+  | { kind: "node"; text: string; tick: number; node: TraceViewNode }
+  /** Completion line of `node`; it stands for no event of its own. */
+  | { kind: "closing"; text: string; tick: number; node: TraceViewNode }
+
+/** Projects the published tree into the requested mode and lays out its text. */
+export function formatTraceText(
+  view: readonly TraceViewFrame[],
+  options?: TraceTextOptions,
+): string {
+  const lines = formatTraceLines(view, options)
+  return lines.length ? `${lines.map((line) => line.text).join("\n")}\n` : ""
+}
 
 function closingText(
   node: TraceViewNode,
@@ -43,8 +64,8 @@ function closingText(
   }
 }
 
-/** Projects the published tree into the requested mode and lays out its text. */
-export function formatTraceText(
+/** Projects the published tree into the requested mode and lays it out line by line. */
+export function formatTraceLines(
   view: readonly TraceViewFrame[],
   {
     indexedLabels = false,
@@ -55,23 +76,27 @@ export function formatTraceText(
     placementOffset,
     worldOrigin,
   }: TraceTextOptions = {},
-): string {
+): TraceLine[] {
   const ctx: RenderContext = { indexedLabels, style, lang, mode, placementOffset, worldOrigin }
   const f = (lang === "zh" ? ZH : EN).fragments
   const tree = style === "tree"
   const compact = mode === "compact"
-  const lines: string[] = []
-  for (const { tick, action, player, roots } of projectView(view, { mode, effectiveOnly })) {
+  const lines: TraceLine[] = []
+  let tick = 0
+  for (const frame of projectView(view, { mode, effectiveOnly })) {
+    const { action, player, roots } = frame
+    tick = frame.tick
     const entry =
       compact && action
         ? f.actionHeader(action.id, f.label(action, ctx))
         : player
           ? f.playerHeader
           : ""
-    lines.push(f.tick(tick) + entry)
+    const eventIds = compact && action ? action.eventIds : []
+    lines.push({ kind: "tick", text: f.tick(tick) + entry, tick, eventIds })
     renderNodes(roots, 0, "", null)
   }
-  return lines.length ? `${lines.join("\n")}\n` : ""
+  return lines
 
   function renderNodes(
     nodes: readonly TraceViewNode[],
@@ -109,7 +134,8 @@ export function formatTraceText(
     const heading = !direction && (!tree || root || label !== parentLabel) ? name : ""
     const colon = tree && root && !direction && children.length ? f.colon : ""
     const ineffective = node.effective ? "" : f.ineffective
-    lines.push(`${lead}${heading}${renderNode(node, ctx)}${colon}${ineffective}`)
+    const text = `${lead}${heading}${renderNode(node, ctx)}${colon}${ineffective}`
+    lines.push({ kind: "node", text, tick, node })
 
     const first = children[0]
     if (
@@ -127,11 +153,14 @@ export function formatTraceText(
     const closing = closingText(node, tree, compact, f)
     if (closing) {
       const origin = !tree && "origin" in node.params ? f.origin(node.params.origin, ctx) : ""
-      lines.push(
-        tree
+      lines.push({
+        kind: "closing",
+        text: tree
           ? `${childPrefix}* ${closing} *${ineffective}`
           : `${lead}${name}${closing}${origin}${ineffective}`,
-      )
+        tick,
+        node,
+      })
     }
   }
 }

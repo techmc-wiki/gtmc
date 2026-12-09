@@ -10,7 +10,13 @@ export {
   type TraceParticle,
   type TraceRow,
 } from "./trace"
-export { formatTraceJsonl, formatTraceText, type TraceTextOptions } from "./trace-format"
+export {
+  formatTraceJsonl,
+  formatTraceLines,
+  formatTraceText,
+  type TraceLine,
+  type TraceTextOptions,
+} from "./trace-format"
 export {
   buildSteps,
   buildTraceView,

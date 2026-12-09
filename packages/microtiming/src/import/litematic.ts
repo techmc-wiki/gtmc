@@ -25,10 +25,13 @@ export interface PaletteEntry {
 export interface BlueprintRegion {
   name: string
   min: Pos
+  /** The first corner, which anchors entity NBT `Pos` even on a negative size axis. */
+  position: Pos
   size: Pos
   palette: PaletteEntry[]
   paletteIndex(x: number, y: number, z: number): number
   tileEntities: { pos: Pos; nbt: NbtCompound; nbtPath: string }[]
+  entities: { nbt: NbtCompound; nbtPath: string }[]
   pendingTicks: number
 }
 
@@ -205,7 +208,12 @@ function readRegion(name: string, tag: NbtCompound, path: string): BlueprintRegi
     ]
     return { pos, nbt: te, nbtPath: p }
   })
+  const entities = list(tag, "Entities", path).map((nbt, i) => {
+    const nbtPath = `${path}.Entities[${i}]`
+    if (!(nbt instanceof Map)) return fmt("entity is not a compound", nbtPath)
+    return { nbt, nbtPath }
+  })
   const pendingTicks =
     list(tag, "PendingBlockTicks", path).length + list(tag, "PendingFluidTicks", path).length
-  return { name, min, size, palette, paletteIndex, tileEntities, pendingTicks }
+  return { name, min, position, size, palette, paletteIndex, tileEntities, entities, pendingTicks }
 }

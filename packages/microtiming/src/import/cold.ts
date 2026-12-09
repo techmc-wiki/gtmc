@@ -1,3 +1,4 @@
+import type { Vec3 } from "../entity/types"
 import { SimError } from "../errors"
 import { AIR, type StateId } from "../rules"
 import {
@@ -8,12 +9,11 @@ import {
   MaterialFlag,
   NON_STATIC_FLAGS,
 } from "../rules/materials"
-import type { Inventory } from "../rules/registry"
 import type { ItemStack, Pos } from "../wire"
 import { JavaHashMap } from "../world/java"
 import { type SimContext, World } from "../world/world"
 import type { Blueprint, PaletteEntry } from "./litematic"
-import { canonicalItemTag, type NbtCompound, nbtNumber } from "./nbt"
+import { canonicalItemTag, type NbtCompound, nbtNumber, type NbtValue } from "./nbt"
 
 /**
  * Builds the cold world for the default root: only cells inside the simulation domain are
@@ -60,6 +60,14 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
           }
         }
       }
+    }
+    if (region.entities.length) {
+      const entityOrigin: Pos = [
+        region.position[0] + offset[0],
+        region.position[1] + offset[1],
+        region.position[2] + offset[2],
+      ]
+      for (const { nbt, nbtPath } of region.entities) placeEntity(world, entityOrigin, nbt, nbtPath)
     }
     for (const te of region.tileEntities) {
       const p: Pos = [te.pos[0] + offset[0], te.pos[1] + offset[1], te.pos[2] + offset[2]]
@@ -161,7 +169,124 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
   return world
 }
 
-function readInventory(nbt: NbtCompound, pos: Pos, nbtPath: string, size: number): Inventory {
+function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string): void {
+  const id = nbt.get("id")
+  if (
+    id !== "minecraft:item" &&
+    id !== "minecraft:minecart" &&
+    id !== "minecraft:hopper_minecart" &&
+    id !== "minecraft:boat" &&
+    id !== "minecraft:chest_boat"
+  ) {
+    return
+  }
+  const [x, y, z] = entityVector(nbt.get("Pos"), `${path}.Pos`)
+  const pos: Vec3 = [origin[0] + x, origin[1] + y, origin[2] + z]
+  const block: Pos = [Math.floor(pos[0]), Math.floor(pos[1]), Math.floor(pos[2])]
+  if (world.cellOf(block) < 0) return
+  if (id === "minecraft:boat" || id === "minecraft:chest_boat") {
+    const radius = 1.375 / 2
+    world.placeEntity({
+      kind: "obstacle",
+      id,
+      box: [
+        pos[0] - radius,
+        pos[1],
+        pos[2] - radius,
+        pos[0] + radius,
+        pos[1] + 0.5625,
+        pos[2] + radius,
+      ],
+    })
+    return
+  }
+
+  const motion = nbt.get("Motion")
+  const [vx, vy, vz] = motion === undefined ? [0, 0, 0] : entityVector(motion, `${path}.Motion`)
+  const vel: Vec3 = [
+    Math.abs(vx) > 10 ? 0 : vx,
+    Math.abs(vy) > 10 ? 0 : vy,
+    Math.abs(vz) > 10 ? 0 : vz,
+  ]
+  const base = {
+    pos,
+    vel,
+    onGround: Boolean(nbtNumber(nbt.get("OnGround"))),
+    fallDistance: Math.fround(finiteField(nbt.get("FallDistance"), `${path}.FallDistance`)),
+    slow: null,
+    supportingBlock: null,
+    forceSupportUpdate: false,
+  }
+  if (id === "minecraft:item") {
+    const item = nbt.get("Item")
+    if (item === undefined) return
+    if (!(item instanceof Map)) {
+      throw new SimError("E_IMPORT_FORMAT", "item stack is not a compound", {
+        nbtPath: `${path}.Item`,
+      })
+    }
+    const stack = readStack(item, block, `${path}.Item`)
+    if (stack !== null) {
+      world.placeEntity({
+        ...base,
+        kind: "item",
+        stack,
+        pickupDelay: ((nbtNumber(nbt.get("PickupDelay")) ?? 0) << 16) >> 16,
+        ageMod40: 0,
+        infiniteAge: ((nbtNumber(nbt.get("Age")) ?? 0) << 16) >> 16 === -32768,
+      })
+    }
+    return
+  }
+
+  const rotation = nbt.get("Rotation")
+  if (rotation !== undefined && !Array.isArray(rotation)) {
+    throw new SimError("E_IMPORT_FORMAT", "Rotation is not a list", { nbtPath: `${path}.Rotation` })
+  }
+  const cart = {
+    ...base,
+    yaw: Math.fround(Math.fround(finiteField(rotation?.[0], `${path}.Rotation[0]`)) % 360),
+    yawFlipped: false,
+  }
+  world.placeEntity(
+    id === "minecraft:minecart"
+      ? { ...cart, kind: "minecart" }
+      : {
+          ...cart,
+          kind: "hopper_minecart",
+          items: readInventory(nbt, block, path, 5),
+          enabled: Boolean(nbtNumber(nbt.get("Enabled")) ?? 1),
+        },
+  )
+}
+
+function finiteField(value: NbtValue | undefined, path: string): number {
+  const n = value === undefined ? 0 : nbtNumber(value)
+  if (n === undefined || !Number.isFinite(n)) {
+    throw new SimError("E_IMPORT_FORMAT", "entity number is not finite", { nbtPath: path })
+  }
+  return n
+}
+
+function entityVector(value: NbtValue | undefined, path: string): Vec3 {
+  if (!Array.isArray(value) || value.length !== 3) {
+    throw new SimError("E_IMPORT_FORMAT", "entity vector must have three components", {
+      nbtPath: path,
+    })
+  }
+  return [
+    finiteField(value[0], `${path}[0]`),
+    finiteField(value[1], `${path}[1]`),
+    finiteField(value[2], `${path}[2]`),
+  ]
+}
+
+function readInventory(
+  nbt: NbtCompound,
+  pos: Pos,
+  nbtPath: string,
+  size: number,
+): (ItemStack | null)[] {
   if (nbt.has("LootTable")) {
     throw new SimError("E_INITIAL_STATE_INCOMPLETE", "container has an unresolved LootTable", {
       pos,
@@ -186,22 +311,25 @@ function readInventory(nbt: NbtCompound, pos: Pos, nbtPath: string, size: number
     }
     const slot = (nbtNumber(entry.get("Slot")) ?? 0) & 255
     if (slot >= size) continue
-    const rawId = entry.get("id")
-    const id = typeof rawId === "string" && !rawId.includes(":") ? `minecraft:${rawId}` : rawId
-    if (typeof id !== "string" || !Object.hasOwn(itemMaxCounts, id)) {
-      throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(rawId)}`, {
-        pos,
-        nbtPath: `${entryPath}.id`,
-      })
-    }
-    const count = ((nbtNumber(entry.get("Count")) ?? 0) << 24) >> 24
-    const tag = entry.get("tag")
-    slots[slot] =
-      count <= 0 || id === "minecraft:air"
-        ? null
-        : { id, count, tag: tag instanceof Map ? canonicalItemTag(tag) : null }
+    slots[slot] = readStack(entry, pos, entryPath)
   }
   return slots
+}
+
+function readStack(nbt: NbtCompound, pos: Pos, path: string): ItemStack | null {
+  const rawId = nbt.get("id")
+  const id = typeof rawId === "string" && !rawId.includes(":") ? `minecraft:${rawId}` : rawId
+  if (typeof id !== "string" || !Object.hasOwn(itemMaxCounts, id)) {
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(rawId)}`, {
+      pos,
+      nbtPath: `${path}.id`,
+    })
+  }
+  const count = ((nbtNumber(nbt.get("Count")) ?? 0) << 24) >> 24
+  const tag = nbt.get("tag")
+  return count <= 0 || id === "minecraft:air"
+    ? null
+    : { id, count, tag: tag instanceof Map ? canonicalItemTag(tag) : null }
 }
 
 function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string): StateId {
@@ -229,7 +357,7 @@ function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string
   }
   const state = ctx.states.intern(type, entry.properties)
   const flags = ctx.states.get(state).material[MaterialField.flags]
-  if (flags & MaterialFlag.waterlogged || (type.automatic && flags & NON_STATIC_FLAGS)) {
+  if (type.automatic && flags & NON_STATIC_FLAGS) {
     throw new SimError(
       "E_UNSUPPORTED_MECHANISM",
       `unsupported state ${ctx.states.get(state).name}`,

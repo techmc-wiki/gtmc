@@ -1,3 +1,4 @@
+import type { EntityKind } from "../entity/types"
 import {
   registryId,
   type TraceBlock,
@@ -88,6 +89,9 @@ export type TraceParamsMap = {
     ({ progress: null } | { progress: Progress; endProgress?: Progress })
   "torch.burnout": Origin
   "transfer.begin": Origin & { mode: TransferMode; moved: ItemStack | null }
+  "entity.spawn": Origin & { entityKind: EntityKind; item?: ItemStack }
+  "entity.remove": Origin
+  "entity.merge": Origin & { count: number }
   "random.pick": Origin & { site: PickSite; outcome: number; probability: number }
   "random.sample": Origin & { site: SampleSite; sample: number; samples: number }
   "random.seed": Origin & { seed: number; seeds: number }
@@ -514,6 +518,12 @@ export function buildTraceView(
       case "transfer.begin":
         if (end?.kind !== "transfer.end") throw new Error("Missing transfer completion")
         return { key, params: { ...origin, mode: e.mode, moved: end.moved }, ...base }
+      case "entity.spawn":
+        return { key, params: { ...origin, entityKind: e.entityKind, item: e.item }, ...base }
+      case "entity.remove":
+        return { key, params: origin, ...base }
+      case "entity.merge":
+        return { key, params: { ...origin, count: e.count }, ...base }
       case "random.pick":
         return {
           key,

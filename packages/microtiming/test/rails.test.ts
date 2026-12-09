@@ -331,15 +331,12 @@ it.each<{ name: string; cells: [Pos, string][]; pos: Pos }>([
   )
 })
 
-it.each(["powered_rail", "activator_rail"])("rejects waterlogged %s", (kind) => {
+it.each(["powered_rail", "activator_rail"])("keeps water in a cold %s", (kind) => {
   const state = `minecraft:${kind}[powered=false,shape=east_west,waterlogged=true]`
-  const error = expectCode(
-    () =>
-      importRails([
-        [coldRail, state],
-        [below, STONE],
-      ]),
-    "E_UNSUPPORTED_MECHANISM",
-  )
-  expect(error.details.pos).toEqual(coldRail)
+  const world = importRails([
+    [coldRail, state],
+    [below, STONE],
+  ])
+  expect(world.fluidAt(coldRail)).toEqual([8, false])
+  expect(world.step().core.writes).toEqual([])
 })

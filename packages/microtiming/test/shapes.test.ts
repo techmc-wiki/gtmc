@@ -381,9 +381,11 @@ it("offers a random decay tick only for unsupported nonpersistent leaves", () =>
   expect(world.step(BASE).core.writes).toEqual([{ pos: BASE, state: null }])
 })
 
-it("rejects waterlogged leaves before simulation", () => {
-  expectCode(
-    () => loadWorld([[BASE, "minecraft:oak_leaves[distance=7,persistent=false,waterlogged=true]"]]),
-    "E_UNSUPPORTED_MECHANISM",
+it("rejects a leaf decay that would remove water", () => {
+  const world = loadWorld([
+    [BASE, "minecraft:oak_leaves[distance=7,persistent=false,waterlogged=true]"],
+  ])
+  expect(expectCode(() => world.step(BASE), "E_UNSUPPORTED_MECHANISM").message).toContain(
+    "water would flow",
   )
 })

@@ -93,7 +93,7 @@ function observedState(e: TraceEvent): State | undefined {
 }
 
 function blockAt(e: TraceEvent): [Pos, State | undefined] | undefined {
-  if ("item" in e && "pos" in e.item) return [e.item.pos, e.item.block]
+  if ("item" in e && e.item && "pos" in e.item) return [e.item.pos, e.item.block]
   if ("key" in e) return [e.key.pos, e.key.block]
   // The neighbor position is not necessarily occupied by the block type passed as the sender.
   if (e.kind === "nc.call") return [e.neighborPos, undefined]
@@ -119,6 +119,9 @@ function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): b
     case "ticker.register":
     case "ticker.remove":
     case "torch.burnout":
+    case "entity.spawn":
+    case "entity.remove":
+    case "entity.merge":
     case "random.pick":
     case "random.sample":
     case "random.seed":
@@ -333,6 +336,9 @@ export function buildTrace(
         owner &&
         transferEffects &&
         (event.kind === "world.write" ||
+          event.kind === "entity.spawn" ||
+          event.kind === "entity.remove" ||
+          event.kind === "entity.merge" ||
           event.kind === "random.pick" ||
           event.kind === "random.sample" ||
           transferEffects.has(row))

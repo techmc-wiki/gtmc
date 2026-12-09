@@ -1,8 +1,12 @@
+import { gunzipSync, gzipSync } from "node:zlib"
+
 import { describe, expect, it } from "vite-plus/test"
 
 import { SimError } from "../src/errors"
+import { coldWorld } from "../src/import/cold"
 import { decodeLitematic } from "../src/import/litematic"
 import { parseSidecar, parseStrictJson } from "../src/import/sidecar"
+import { createRuleset, StateTable } from "../src/rules"
 import { json, litematic } from "./litematic"
 
 function codeOf(fn: () => unknown): string {
@@ -18,7 +22,132 @@ function codeOf(fn: () => unknown): string {
 /** A palette pattern that varies along every axis. */
 const at = (x: number, y: number, z: number) => (x * 7 + y * 3 + z) % 5
 
+const tagHeader = (type: number, s: string) => Buffer.from([type, 0, s.length, ...Buffer.from(s)])
+
+function entityFixture(): Uint8Array {
+  const bytes = gunzipSync(
+    litematic([
+      {
+        position: [11, 64, 12],
+        size: [-4, 1, 2],
+        palette: ["minecraft:air"],
+        block: () => 0,
+      },
+    ]),
+  )
+  const string = (k: string, v: string) =>
+    Buffer.concat([tagHeader(8, k), Buffer.from([0, v.length]), Buffer.from(v)])
+  const list = (k: string, type: number, values: Buffer[]) =>
+    Buffer.concat([tagHeader(9, k), Buffer.from([type, 0, 0, 0, values.length]), ...values])
+  const floats = (k: string, values: number[], type: 5 | 6) =>
+    list(
+      k,
+      type,
+      values.map((v) => {
+        const b = Buffer.alloc(type === 5 ? 4 : 8)
+        if (type === 5) b.writeFloatBE(v)
+        else b.writeDoubleBE(v)
+        return b
+      }),
+    )
+  const end = Buffer.from([0])
+  const byte = (k: string, v: number) => Buffer.concat([tagHeader(1, k), Buffer.from([v])])
+  const stack = [string("id", "minecraft:spruce_log"), byte("Count", 3), end]
+  const hopper = Buffer.concat([
+    string("id", "minecraft:hopper_minecart"),
+    floats("Pos", [-2.5, 0.25, 0.5], 6),
+    floats("Motion", [0.125, 0, -0.125], 6),
+    floats("Rotation", [90, 0], 5),
+    Buffer.from([...tagHeader(5, "FallDistance"), 0x3f, 0x80, 0, 0]),
+    byte("OnGround", 1),
+    byte("Enabled", 0),
+    list("Items", 10, [Buffer.concat([byte("Slot", 2), ...stack])]),
+    end,
+  ])
+  const passenger = Buffer.concat([
+    string("id", "minecraft:villager"),
+    floats("Pos", [-0.5, 0.25, 0.5], 6),
+    end,
+  ])
+  const boat = Buffer.concat([
+    string("id", "minecraft:boat"),
+    floats("Pos", [-1.5, 0, 0.5], 6),
+    list("Passengers", 10, [passenger]),
+    end,
+  ])
+  const item = Buffer.concat([
+    string("id", "minecraft:item"),
+    floats("Pos", [-0.5, 0.25, 0.5], 6),
+    Buffer.from([...tagHeader(2, "PickupDelay"), 0, 15, ...tagHeader(2, "Age"), 0x80, 0]),
+    tagHeader(10, "Item"),
+    ...stack,
+    end,
+  ])
+  const outside = Buffer.concat([
+    string("id", "minecraft:minecart"),
+    floats("Pos", [-3.25, 0.25, 0.5], 6),
+    end,
+  ])
+  // The fixture writer emits an empty Entities list just before the three closing compounds.
+  const entities = list("Entities", 10, [hopper, boat, item, passenger, outside])
+  return gzipSync(
+    Buffer.concat([
+      bytes.subarray(0, -3 - tagHeader(9, "Entities").length - 5),
+      entities,
+      bytes.subarray(-3),
+    ]),
+  )
+}
+
 describe("litematic decoding", () => {
+  it("imports a hopper cart, keeps the boat as an obstacle, and drops mobs and passengers", () => {
+    const ruleset = createRuleset()
+    const world = coldWorld(
+      {
+        ruleset,
+        states: new StateTable(ruleset),
+        bounds: { min: [9, 65, 15], max: [13, 67, 18] },
+        placementOffset: [1, 1, 3],
+      },
+      decodeLitematic(entityFixture()),
+    )
+    const stack = { id: "minecraft:spruce_log", count: 3, tag: null }
+    expect(world.record().entities).toMatchObject([
+      {
+        kind: "hopper_minecart",
+        idMod4: 1,
+        pos: [9.5, 65.25, 15.5],
+        vel: [0.125, 0, -0.125],
+        yaw: 90,
+        onGround: true,
+        fallDistance: 1,
+        enabled: false,
+        items: [null, null, stack, null, null],
+      },
+      {
+        kind: "obstacle",
+        id: "minecraft:boat",
+        box: [9.8125, 65, 14.8125, 11.1875, 65.5625, 16.1875],
+      },
+      {
+        kind: "item",
+        idMod4: 3,
+        pos: [11.5, 65.25, 15.5],
+        stack,
+        pickupDelay: 15,
+        ageMod40: 0,
+        infiniteAge: true,
+      },
+    ])
+    const frame = world.entry(null)
+    expect(frame.events).toEqual([])
+    expect(frame.core.entities).toEqual([
+      { key: 1, kind: "hopper_minecart", pos: [9.5, 65.25, 15.5] },
+      { key: 2, kind: "obstacle", pos: [10.5, 65, 15.5] },
+      { key: 3, kind: "item", pos: [11.5, 65.25, 15.5], item: stack },
+    ])
+  })
+
   it("unpacks indices that straddle long boundaries", () => {
     // 5 palette entries → 3 bits per index, so index 21 spans bits 63..65.
     const palette = [

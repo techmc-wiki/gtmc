@@ -1,6 +1,8 @@
 // Published artifact schema, shared with anything that consumes a publication;
 // keep this module free of Node APIs and engine imports.
 
+import type { EntityKind, EntitySnapshot } from "../entity/types"
+
 export type Pos = [number, number, number]
 export type Dir = "west" | "east" | "down" | "up" | "north" | "south"
 export type Sha = string
@@ -84,7 +86,12 @@ export type EventId = [tick: number, seq: number]
 export type CheckpointOrigin = { origin: "checkpoint" }
 export type LocalOrigin = EventId | CheckpointOrigin
 export type Effect = { type: "noteParticle"; pos: Pos; note: number; sourceEventId: EventId }
-export type CoreFrame = { delta: Change[]; writes: Change[]; effects: Effect[] }
+export type CoreFrame = {
+  delta: Change[]
+  writes: Change[]
+  effects: Effect[]
+  entities?: EntitySnapshot[]
+}
 export type Core = { entryFrame: CoreFrame; frames: CoreFrame[] }
 export type Events = { entryFrame: TraceEvent[]; frames: TraceEvent[][] }
 /** One causally ordered event, with the cumulative number of block writes before its end. */
@@ -106,6 +113,7 @@ export type Phase =
   | "blockTicks.run"
   | "randomTicks"
   | "blockEvents"
+  | "entities"
   | "blockEntities"
 export type Priority = -3 | -2 | -1 | 0 | 1 | 2 | 3
 export type EventBase = {
@@ -138,9 +146,9 @@ export type Skip = "type_mismatch"
 /** `transfer.begin`: `push` hopper to facing, `pull` hopper from above, `insert` dropper to facing. */
 export type TransferMode = "push" | "pull" | "insert"
 /** Enumerated vanilla draws: every outcome becomes its own branch. */
-export type PickSite = "dispenseSlot" | "composter" | "boneMeal"
+export type PickSite = "dispenseSlot" | "composter" | "boneMeal" | "entityInventory"
 /** Draw sequences too long to enumerate; a fixed number of seeded samples become branches. */
-export type SampleSite = "tree"
+export type SampleSite = "tree" | "dispenseItem" | "pushOut"
 export type NcCallSite =
   | "state_replaced"
   | "set_block_state"
@@ -234,6 +242,9 @@ export type TraceEventBody =
   | { kind: "torch.burnout" }
   | { kind: "transfer.begin"; mode: TransferMode }
   | { kind: "transfer.end"; moved: ItemStack | null }
+  | { kind: "entity.spawn"; entityKind: EntityKind; item?: ItemStack }
+  | { kind: "entity.remove" }
+  | { kind: "entity.merge"; count: number }
   | { kind: "random.pick"; site: PickSite; weights: number[]; outcome: number }
   | { kind: "random.sample"; site: SampleSite; sample: number; samples: number }
   | { kind: "random.seed"; seed: number; seeds: number }
@@ -285,6 +296,9 @@ export const STEP_KINDS = {
   "torch.burnout": true,
   "transfer.begin": true,
   "transfer.end": true,
+  "entity.spawn": true,
+  "entity.remove": true,
+  "entity.merge": true,
   "random.pick": true,
   "random.sample": true,
   "random.seed": true,

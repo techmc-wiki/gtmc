@@ -87,6 +87,24 @@ describe("interaction trace", () => {
     )
   })
 
+  it("keeps entity effects in compact and full traces", () => {
+    const { rows, add } = log(1)
+    add({
+      kind: "entity.spawn",
+      entityKind: "item",
+      item: { id: "minecraft:stick", count: 2, tag: null },
+    })
+    add({ kind: "entity.merge", count: 2 }, { sourcePos: [1, 3, 4] })
+    add({ kind: "entity.remove" }, { targetPos: [1, 3, 4] })
+    const view = buildTraceView(trace([], rows))
+    for (const mode of ["compact", "full"] as const) {
+      const text = formatTraceText(view, { mode, lang: "en", effectiveOnly: true })
+      expect(text).toMatch(/Entity spawned:.*stick/i)
+      expect(text).toContain("Item entities merged: moved 2 items")
+      expect(text).toContain("Entity removed")
+    }
+  })
+
   it("labels the notified piston head rather than the enclosing piston callback", () => {
     const { rows, add } = log()
     const head: Pos = [2, 4, 4]

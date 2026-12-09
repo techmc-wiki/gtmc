@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 
+import type { Box, FluidState } from "../entity/types"
 import type { Dir } from "../wire"
 
 export const MaterialFlag = {
@@ -11,6 +12,7 @@ export const MaterialFlag = {
   randomTicks: 1 << 5,
   fallingBlock: 1 << 6,
   waterlogged: 1 << 8,
+  blocksMovement: 1 << 9,
 } as const
 
 export const MaterialField = {
@@ -25,6 +27,8 @@ export const MaterialField = {
   collisionCenterFaces: 8,
   collisionRigidFaces: 9,
   wallCoverage: 10,
+  collision: 11,
+  fluid: 12,
 } as const
 
 export type Material = readonly [
@@ -39,6 +43,10 @@ export type Material = readonly [
   collisionCenterFaces: number,
   collisionRigidFaces: number,
   wallCoverage: number,
+  /** `getCollisionShape(EmptyBlockView, origin, absent context)`: one block-local box per occupied voxel cell of the shape grid. */
+  collision: readonly Box[],
+  /** `getFluidState()` for water (lava is not simulated and dumps as `null`). */
+  fluid: FluidState | null,
 ]
 
 export interface MaterialBlock {
@@ -46,6 +54,10 @@ export interface MaterialBlock {
   readonly palette: readonly Material[]
   readonly states: readonly number[]
   readonly overrides: Readonly<Record<string, string>>
+  /** `Block#getSlipperiness`, Java `float`. */
+  readonly slipperiness: number
+  /** `Block#getVelocityMultiplier`, Java `float`. */
+  readonly velocityMultiplier: number
 }
 
 export type CookingType = "smelting" | "smoking" | "blasting"
@@ -66,7 +78,8 @@ const table = JSON.parse(source) as {
       | "replaceable_by_trees"
       | "flowers"
       | "leaves"
-      | "saplings"}`,
+      | "saplings"
+      | "fall_damage_resetting"}`,
     string[]
   >
   itemMaxCounts: Record<string, number>
@@ -93,6 +106,7 @@ export const blockTags = {
   flowers: new Set(table.blockTags["minecraft:flowers"]),
   leaves: new Set(table.blockTags["minecraft:leaves"]),
   saplings: new Set(table.blockTags["minecraft:saplings"]),
+  fallDamageResetting: new Set(table.blockTags["minecraft:fall_damage_resetting"]),
 }
 export const faceBit = Object.fromEntries(
   table.directions.map((dir, i) => [dir, 1 << i]),
@@ -128,8 +142,8 @@ const NON_STATIC_HOOKS = [
   "prepare",
 ]
 
-// These IDs only schedule a fluid tick when waterlogged; their dry states have no relevant hook.
-const DRY_STATIC_IDS = new Set(
+// These IDs only schedule fluid ticks in getStateForNeighborUpdate.
+const FLUID_TICK_ONLY_PP = new Set(
   [
     "chain",
     "light",
@@ -208,12 +222,13 @@ const DRY_STATIC_IDS = new Set(
 )
 
 export const staticBlockIds = Object.keys(materialBlocks).filter((id) => {
+  if (id === "minecraft:water") return true
   const block = materialBlocks[id]!
   return (
     !NON_STATIC_HOOKS.some(
       (hook) =>
         Object.hasOwn(block.overrides, hook) &&
-        !(hook === "getStateForNeighborUpdate" && DRY_STATIC_IDS.has(id)),
-    ) && block.palette.some(([flags]) => !(flags & (NON_STATIC_FLAGS | MaterialFlag.waterlogged)))
+        !(hook === "getStateForNeighborUpdate" && FLUID_TICK_ONLY_PP.has(id)),
+    ) && block.palette.some(([flags]) => !(flags & NON_STATIC_FLAGS))
   )
 })

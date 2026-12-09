@@ -1,3 +1,4 @@
+import type { Box, EntityKind, EntityState, FluidState, NewEntity } from "../entity/types"
 import { SimError } from "../errors"
 import {
   type ActionType,
@@ -168,6 +169,23 @@ export interface RuleWorld {
   ): void
   /** `PistonBlockEntity#finish` on the live block entity at `pos`, if any. */
   finishPiston(pos: Pos): void
+  /**
+   * Live entities of the given kinds whose box intersects `box`, in vanilla query order
+   * (`SectionedEntityCache#forEachInBox`: section order, then insertion order in the section).
+   */
+  entitiesInBox(box: Box, kinds: readonly EntityKind[]): EntityState[]
+  /** `ServerWorld#spawnEntity`: appended to the tick list (ticks from the next entity phase). */
+  spawnEntity(entity: NewEntity): EntityState
+  /** `Entity#discard`. */
+  removeEntity(entity: EntityState): void
+  /** Call after changing an entity's `pos`; moves it to the end of its new section if it changed. */
+  updateEntitySection(entity: EntityState): void
+  /** World-space collision boxes of the block at `pos` (moving pistons from their block entity). */
+  collisionBoxes(pos: Pos): readonly Box[]
+  /** The fluid at `pos` (water only): level 1..8 and the `falling` flag, or `null`. */
+  fluidAt(pos: Pos): FluidState | null
+  /** Logs `entity.merge` (`ItemEntity#merge`): `count` items moved from `source` into `target`. */
+  logEntityMerge(target: EntityState, source: EntityState, count: number): void
 }
 
 /** Vanilla callbacks. Absent members take the `AbstractBlock` default (no effect, state kept). */
@@ -221,6 +239,14 @@ export interface BlockBehavior {
   randomTickChance?(w: RuleWorld, pos: Pos, state: StateId): number
   /** `randomTick`, called only for the outcome that changes the world (the chance is already taken). */
   randomTick?(w: RuleWorld, pos: Pos, state: StateId): void
+  /** `onEntityCollision`, from `Entity#checkBlockCollision` after a move (cobweb, hopper, detector rail). */
+  onEntityCollision?(w: RuleWorld, pos: Pos, state: StateId, entity: EntityState): void
+  /** `onLandedUpon` when `fallDistance > 0`; absent = default (fall damage only, no effect here). */
+  onLandedUpon?(w: RuleWorld, pos: Pos, state: StateId, entity: EntityState): void
+  /** `onEntityLand`; absent = default (vertical velocity set to 0). */
+  onEntityLand?(w: RuleWorld, entity: EntityState): void
+  /** `onSteppedOn` while the entity is on ground. */
+  onSteppedOn?(w: RuleWorld, pos: Pos, state: StateId, entity: EntityState): void
 }
 
 export interface BlockTypeDef {

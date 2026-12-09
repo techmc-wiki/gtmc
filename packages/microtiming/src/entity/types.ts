@@ -1,0 +1,73 @@
+import type { ItemStack } from "../wire"
+
+export type Vec3 = readonly [x: number, y: number, z: number]
+/** Axis-aligned box in world coordinates: `[minX, minY, minZ, maxX, maxY, maxZ]`. */
+export type Box = readonly [number, number, number, number, number, number]
+/** Static water at a block: `level` 1..8 (8 = source / full) and the `falling` flag. */
+export type FluidState = readonly [level: number, falling: boolean]
+
+export const ENTITY_KINDS = ["item", "minecart", "hopper_minecart", "obstacle"] as const
+export type EntityKind = (typeof ENTITY_KINDS)[number]
+
+/** Entity width and height (`EntityType#getDimensions`). */
+export const ENTITY_SIZE = {
+  item: [0.25, 0.25],
+  minecart: [0.98, 0.7],
+  hopper_minecart: [0.98, 0.7],
+} as const satisfies Record<Exclude<EntityKind, "obstacle">, readonly [number, number]>
+
+interface Moving {
+  pos: Vec3
+  vel: Vec3
+  onGround: boolean
+  /** Java `float`. */
+  fallDistance: number
+  /** Pending `Entity#movementMultiplier` (cobweb), consumed by the next `move`. */
+  slow: Vec3 | null
+  /** Runtime network id modulo 4; absolute ids never repeat, so state keeps only this. */
+  idMod4: number
+  /** `Entity#supportingBlockPos` (`null` = empty Optional). */
+  supportingBlock: readonly [number, number, number] | null
+  /** `Entity#forceUpdateSupportingBlockPos`. */
+  forceSupportUpdate: boolean
+}
+
+/**
+ * Live entity state. Logic mutates these objects in place; the world snapshots them for
+ * checkpoints, identity and track frames.
+ */
+export type EntityState =
+  | (Moving & {
+      kind: "item"
+      stack: ItemStack
+      pickupDelay: number
+      /** Base `Entity#age` modulo 40 (merge cadence 2/40, move cadence `(age + id) % 4`). */
+      ageMod40: number
+      /** `itemAge == -32768` (never despawns, never merges); other item ages are not tracked. */
+      infiniteAge: boolean
+    })
+  | (Moving & { kind: "minecart"; yaw: number; yawFlipped: boolean })
+  | (Moving & {
+      kind: "hopper_minecart"
+      yaw: number
+      yawFlipped: boolean
+      items: (ItemStack | null)[]
+      enabled: boolean
+    })
+  /** An unsupported collidable entity (boat) kept as a fixed collision box; never ticks. */
+  | { kind: "obstacle"; id: string; box: Box }
+
+/** An entity about to be spawned; the world assigns `idMod4`. */
+export type NewEntity = EntityState extends infer E
+  ? E extends { idMod4: number }
+    ? Omit<E, "idMod4">
+    : never
+  : never
+
+/** One entity in a track frame. `key` is stable within one track, not across tracks. */
+export type EntitySnapshot = {
+  key: number
+  kind: EntityKind
+  pos: Vec3
+  item?: ItemStack
+}

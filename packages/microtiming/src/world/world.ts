@@ -1,3 +1,6 @@
+import { entityPosition, EntityStore } from "../entity/store"
+import { tickEntity } from "../entity/tick"
+import type { Box, EntityKind, EntityState, FluidState, NewEntity } from "../entity/types"
 import { SimError } from "../errors"
 import { faceBit, MaterialField, MaterialFlag } from "../rules/materials"
 import { HORIZONTAL } from "../rules/redstone"
@@ -191,6 +194,12 @@ interface TickerSlot {
 
 const MOVING_PISTON = "minecraft:moving_piston"
 const PISTON_PROGRESS = [0, 0.5, 1] as const
+const WATER_NEIGHBORS: readonly Dir[] = ["up", ...HORIZONTAL]
+
+function entityBlockPos(entity: EntityState): Pos {
+  const [x, y, z] = entityPosition(entity)
+  return [Math.floor(x), Math.floor(y), Math.floor(z)]
+}
 const VANILLA_CARPET: CarpetRules = {
   [CARPET_RULES[0]]: false,
   [CARPET_RULES[1]]: false,
@@ -211,6 +220,9 @@ export interface CheckpointRecord {
   tickerActive: Pos[]
   tickerPending: Pos[]
   burnout: [Pos, number][]
+  entities?: EntityState[]
+  entitySections?: number[][]
+  nextIdMod4?: number
 }
 
 /**
@@ -262,6 +274,8 @@ export class World implements RuleWorld {
     iterating: false,
   }
   private inBlockTick = false
+  private readonly entities = new EntityStore()
+  private entitiesSettled = true
 
   constructor(
     readonly ctx: SimContext,
@@ -351,6 +365,58 @@ export class World implements RuleWorld {
     return this.pistons.get(this.cellOf(p)) ?? null
   }
 
+  entitiesInBox(box: Box, kinds: readonly EntityKind[]): EntityState[] {
+    return this.entities.query(box, kinds)
+  }
+
+  spawnEntity(init: NewEntity): EntityState {
+    const entity = this.entities.add(init)
+    this.entitiesSettled = false
+    const body = entity.kind === "item" ? { item: entity.stack } : {}
+    this.rec.emit(
+      { kind: "entity.spawn", entityKind: entity.kind, ...body },
+      { targetPos: entityBlockPos(entity) },
+    )
+    return entity
+  }
+
+  removeEntity(entity: EntityState): void {
+    if (!this.entities.remove(entity)) return
+    this.entitiesSettled = false
+    this.rec.emit({ kind: "entity.remove" }, { targetPos: entityBlockPos(entity) })
+  }
+
+  updateEntitySection(entity: EntityState): void {
+    this.entities.updateSection(entity)
+  }
+
+  logEntityMerge(target: EntityState, source: EntityState, count: number): void {
+    this.rec.emit(
+      { kind: "entity.merge", count },
+      { sourcePos: entityBlockPos(source), targetPos: entityBlockPos(target) },
+    )
+  }
+
+  collisionBoxes(p: Pos): readonly Box[] {
+    const { type, material } = this.states.get(this.getState(p))
+    if (type.id === "minecraft:scaffolding" || type.id === "minecraft:powder_snow") {
+      throw new SimError("E_UNSUPPORTED_MECHANISM", `entity collision with ${type.id}`, { pos: p })
+    }
+    const boxes = material[MaterialField.collision]
+    if (boxes.length === 0) return boxes
+    const [x, y, z] = p
+    return boxes.map(([a, b, c, d, e, f]) => [a + x, b + y, c + z, d + x, e + y, f + z])
+  }
+
+  fluidAt(p: Pos): FluidState | null {
+    return this.states.get(this.getState(p)).material[MaterialField.fluid]
+  }
+
+  /** Cold import only: installs entities in NBT order without spawn events. */
+  placeEntity(entity: NewEntity | Extract<EntityState, { kind: "obstacle" }>): void {
+    this.entities.add(entity)
+  }
+
   /** Cold import only: places a state without any lifecycle, notification or record. */
   place(p: Pos, state: StateId) {
     this.grid[this.cellOf(p)] = state
@@ -396,6 +462,18 @@ export class World implements RuleWorld {
     }
     const old = this.grid[cell]!
     if (old === state) return false
+    const beforeFluid = this.fluidAt(p)
+    const { material } = this.states.get(state)
+    const afterFluid = material[MaterialField.fluid]
+    if (
+      beforeFluid?.[0] !== afterFluid?.[0] ||
+      beforeFluid?.[1] !== afterFluid?.[1] ||
+      (afterFluid === null &&
+        material[MaterialField.collision].length === 0 &&
+        WATER_NEIGHBORS.some((dir) => this.fluidAt(offset(p, dir)) !== null))
+    ) {
+      throw new SimError("E_UNSUPPORTED_MECHANISM", "water would flow", { pos: p })
+    }
     this.changed = true
     const before = this.displayAt(cell)
     this.touch(cell, before)
@@ -445,7 +523,7 @@ export class World implements RuleWorld {
     return this.setBlockState(p, AIR, NOTIFY_ALL, maxUpdateDepth)
   }
 
-  /** `World#removeBlock`: replaces with air (no fluids exist). */
+  /** `World#removeBlock`: replaces with air; removing water is rejected. */
   removeBlock(p: Pos, moved: boolean): boolean {
     return this.setBlockState(p, AIR, NOTIFY_ALL | (moved ? MOVED : 0))
   }
@@ -1163,7 +1241,7 @@ export class World implements RuleWorld {
     return this.commit()
   }
 
-  /** One full game tick: scheduled ticks, random ticks, block events, block entities. */
+  /** One full game tick: scheduled ticks, random ticks, block events, entities, block entities. */
   step(randomTick?: Pos): Frame {
     this.changed = false
     this.gameTime++
@@ -1182,11 +1260,28 @@ export class World implements RuleWorld {
     this.rec.phase = "blockEvents"
     this.runBlockEvents()
     this.inBlockTick = false
+    this.rec.phase = "entities"
+    this.tickEntities()
     this.rec.phase = "blockEntities"
     this.tickBlockEntities()
     const frame = this.commit()
     this.settled = !this.changed
     return frame
+  }
+
+  private tickEntities(): void {
+    this.entitiesSettled = true
+    if (!this.entities.hasMoving()) return
+    const list = this.entities.tickList()
+    const before = list.map((entity) => JSON.stringify(entity))
+    for (const entity of list) {
+      if (entity.kind === "obstacle" || !this.entities.has(entity)) continue
+      this.spend()
+      if (entity.kind === "item") entity.ageMod40 = (entity.ageMod40 + 1) % 40
+      tickEntity(this, entity)
+      if (this.cellOf(entityBlockPos(entity)) < 0) this.removeEntity(entity)
+    }
+    this.entitiesSettled &&= list.every((entity, index) => JSON.stringify(entity) === before[index])
   }
 
   randomTickCandidates(): RandomTickCandidate[] {
@@ -1209,6 +1304,7 @@ export class World implements RuleWorld {
       this.ready.length === 0 &&
       this.blockEvents.length === 0 &&
       this.pistons.size === 0 &&
+      (this.gameTime === 0 ? !this.entities.hasMoving() : this.entitiesSettled) &&
       (this.settled || (this.hopperTimers.size === 0 && this.furnaceTimers.size === 0))
     )
   }
@@ -1371,7 +1467,10 @@ export class World implements RuleWorld {
       if (JSON.stringify(now) !== before) delta.push({ pos: this.posOf(cell), ...now })
     }
     delta.sort((a, b) => comparePos(a.pos, b.pos))
-    const frame: Frame = { core: { delta, writes: this.writes, effects: this.effects }, events }
+    const core: CoreFrame = { delta, writes: this.writes, effects: this.effects }
+    const entities = this.entities.snapshots()
+    if (entities !== undefined) core.entities = entities
+    const frame: Frame = { core, events }
     this.touched.clear()
     this.writes = []
     this.pendingPistonWrites.clear()
@@ -1507,6 +1606,7 @@ export class World implements RuleWorld {
       tickerPending: this.liveTickerPositions(this.tickers.pending),
       // Entries already past the window can never be read again; boundary age 60 is kept.
       burnout: this.burnouts.filter((b) => t - b.time <= 60).map((b) => [b.pos, b.time - t]),
+      ...this.entities.record(),
     }
   }
 
@@ -1520,6 +1620,7 @@ export class World implements RuleWorld {
 
   static restore(ctx: SimContext, record: CheckpointRecord, randomness?: Randomness): World {
     const w = new World(ctx, randomness)
+    w.entities.restore(record)
     for (const [p, name, data] of record.cells) {
       const cell = w.cellOf(p)
       w.grid[cell] = ctx.states.parse(name)

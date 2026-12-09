@@ -140,14 +140,11 @@ describe("vanilla material predicates", () => {
     expectCode(() => loadWorld([[[5, 65, 5], "minecraft:sand"]]), "E_UNSUPPORTED_MECHANISM")
   })
 
-  it("admits a dry slab but rejects its waterlogged state", () => {
+  it.each([false, true])("supports the top face of a slab (waterlogged=%s)", (wet) => {
     const pos: Pos = [5, 65, 5]
-    const dry = loadWorld([[pos, "minecraft:stone_slab[type=top,waterlogged=false]"]])
-    expect(dry.isSideSolidFullSquare(pos, "up")).toBe(true)
-    expectCode(
-      () => loadWorld([[pos, "minecraft:stone_slab[type=top,waterlogged=true]"]]),
-      "E_UNSUPPORTED_MECHANISM",
-    )
+    const world = loadWorld([[pos, `minecraft:stone_slab[type=top,waterlogged=${wet}]`]])
+    expect(world.isSideSolidFullSquare(pos, "up")).toBe(true)
+    expect(world.fluidAt(pos)).toEqual(wet ? [8, false] : null)
   })
 
   it.each(["redstone_ore", "deepslate_redstone_ore"])("admits %s only while unlit", (id) => {

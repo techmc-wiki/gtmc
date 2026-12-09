@@ -3,8 +3,10 @@ package wiki.techmc.materialdump;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import it.unimi.dsi.fastutil.doubles.DoubleList;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,11 +28,14 @@ import net.minecraft.block.BlockState;
 import net.minecraft.block.ComposterBlock;
 import net.minecraft.block.DispenserBlock;
 import net.minecraft.block.FallingBlock;
+import net.minecraft.block.ShapeContext;
 import net.minecraft.block.SideShapeType;
 import net.minecraft.block.Waterloggable;
 import net.minecraft.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.fluid.FlowableFluid;
+import net.minecraft.fluid.Fluids;
 import net.minecraft.item.Item;
 import net.minecraft.recipe.AbstractCookingRecipe;
 import net.minecraft.recipe.RecipeSerializer;
@@ -57,6 +62,7 @@ import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.random.Random;
+import net.minecraft.util.shape.VoxelSet;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.util.shape.VoxelShapes;
 import net.minecraft.world.EmptyBlockView;
@@ -73,7 +79,7 @@ public final class MaterialDump implements DedicatedServerModInitializer {
     };
     private static final List<String> PALETTE_FIELDS = List.of(
         "flags", "fullFaces", "centerFaces", "rigidFaces", "pistonBehavior", "hardness", "instrument",
-        "collisionFullFaces", "collisionCenterFaces", "collisionRigidFaces", "wallCoverage"
+        "collisionFullFaces", "collisionCenterFaces", "collisionRigidFaces", "wallCoverage", "collision", "fluid"
     );
     // The same target shapes SideShapeType.CENTER and RIGID use for standing faces.
     private static final VoxelShape CENTER = Block.createCuboidShape(7, 0, 7, 9, 10, 9);
@@ -98,7 +104,8 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         hasRandomTicks,
         isFallingBlock,
         isWaterloggable,
-        isWaterlogged;
+        isWaterlogged,
+        blocksMovement;
 
         int bitIf(boolean value) {
             return value ? 1 << ordinal() : 0;
@@ -122,6 +129,10 @@ public final class MaterialDump implements DedicatedServerModInitializer {
 
     private static void dump(Path output) throws IOException, ReflectiveOperationException {
         List<Method> hooks = baseHooks();
+        var voxels = VoxelShape.class.getDeclaredField("voxels");
+        voxels.setAccessible(true);
+        var points = VoxelShape.class.getDeclaredMethod("getPointPositions", Direction.Axis.class);
+        points.setAccessible(true);
         var overridesByClass = new HashMap<Class<?>, Map<String, String>>();
         var blocks = new TreeMap<String, Block>();
         Registries.BLOCK.forEach(block -> blocks.put(Registries.BLOCK.getId(block).toString(), block));
@@ -154,7 +165,7 @@ public final class MaterialDump implements DedicatedServerModInitializer {
                         overrides = overrides(type, hooks);
                         overridesByClass.put(type, overrides);
                     }
-                    BlockData data = collect(block, overrides);
+                    BlockData data = collect(block, overrides, voxels, points);
                     if (stateCount != 0) {
                         writer.write(",\n");
                     }
@@ -192,7 +203,7 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         for (var tag : List.of(BlockTags.FENCES, BlockTags.WOODEN_FENCES, BlockTags.WALLS,
                                BlockTags.WALL_POST_OVERRIDE, BlockTags.LOGS, BlockTags.SHULKER_BOXES,
                                BlockTags.DIRT, BlockTags.REPLACEABLE_BY_TREES, BlockTags.FLOWERS,
-                               BlockTags.LEAVES, BlockTags.SAPLINGS)) {
+                               BlockTags.LEAVES, BlockTags.SAPLINGS, BlockTags.FALL_DAMAGE_RESETTING)) {
             Identifier id = tag.id();
             result.put(id.toString(), tags.get(id).stream().map(Registries.BLOCK::getId).map(Identifier::toString).sorted().toList());
         }
@@ -262,7 +273,8 @@ public final class MaterialDump implements DedicatedServerModInitializer {
 
     private record CookingRecipe(String result, int cookTime) {}
 
-    private static BlockData collect(Block block, Map<String, String> overrides) {
+    private static BlockData collect(Block block, Map<String, String> overrides, Field voxels, Method points)
+        throws ReflectiveOperationException {
         var manager = block.getStateManager();
         var properties = new LinkedHashMap<String, List<String>>();
         for (Property<?> property : manager.getProperties()) {
@@ -278,7 +290,7 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         int[] indices = new int[states.size()];
         for (int i = 0; i < indices.length; i++) {
             var state = states.get(i);
-            List<Object> row = predicates(state);
+            List<Object> row = predicates(state, voxels, points);
             Integer index = paletteIndex.get(row);
             if (index == null) {
                 index = palette.size();
@@ -287,14 +299,15 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             }
             indices[i] = index;
         }
-        return new BlockData(firstStateId, defaultState, properties, palette, indices, overrides);
+        return new BlockData(firstStateId, defaultState, properties, palette, indices, overrides,
+            block.getSlipperiness(), block.getVelocityMultiplier());
     }
 
     private static <T extends Comparable<T>> List<String> values(Property<T> property) {
         return property.getValues().stream().map(property::name).toList();
     }
 
-    private static List<Object> predicates(BlockState state) {
+    private static List<Object> predicates(BlockState state, Field voxels, Method points) throws ReflectiveOperationException {
         var view = EmptyBlockView.INSTANCE;
         var pos = BlockPos.ORIGIN;
         Block block = state.getBlock();
@@ -306,7 +319,8 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             | Flag.hasRandomTicks.bitIf(block.hasRandomTicks(state))
             | Flag.isFallingBlock.bitIf(block instanceof FallingBlock)
             | Flag.isWaterloggable.bitIf(block instanceof Waterloggable)
-            | Flag.isWaterlogged.bitIf(state.contains(Properties.WATERLOGGED) && state.get(Properties.WATERLOGGED));
+            | Flag.isWaterlogged.bitIf(state.contains(Properties.WATERLOGGED) && state.get(Properties.WATERLOGGED))
+            | Flag.blocksMovement.bitIf(state.blocksMovement());
 
         int full = 0;
         int center = 0;
@@ -331,10 +345,38 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         for (int i = 0; i < WALL_PROBES.length; i++) {
             if (!VoxelShapes.matchesAnywhere(WALL_PROBES[i], bottom, BooleanBiFunction.ONLY_FIRST)) wallCoverage |= 1 << i;
         }
-        return List.of(
+        var boxes = collisionCells(state.getCollisionShape(view, pos, ShapeContext.absent()), voxels, points);
+        var fluidState = state.getFluidState();
+        var fluid = Fluids.WATER.matchesType(fluidState.getFluid())
+            ? List.of(fluidState.getLevel(), fluidState.get(FlowableFluid.FALLING))
+            : null;
+        return Arrays.asList(
             flags, full, center, rigid, state.getPistonBehavior().name(), state.getHardness(view, pos),
-            state.getInstrument().asString(), collisionFull, collisionCenter, collisionRigid, wallCoverage
+            state.getInstrument().asString(), collisionFull, collisionCenter, collisionRigid, wallCoverage, boxes, fluid
         );
+    }
+
+    private static List<List<Double>> collisionCells(VoxelShape shape, Field voxels, Method points)
+        throws ReflectiveOperationException {
+        if (shape.isEmpty()) return List.of();
+
+        // Merging adjacent cells would lose planes vanilla uses when moving from inside a shape.
+        var grid = (VoxelSet) voxels.get(shape);
+        var px = (DoubleList) points.invoke(shape, Direction.Axis.X);
+        var py = (DoubleList) points.invoke(shape, Direction.Axis.Y);
+        var pz = (DoubleList) points.invoke(shape, Direction.Axis.Z);
+        var boxes = new ArrayList<List<Double>>();
+        for (int x = 0; x < grid.getXSize(); x++) {
+            for (int y = 0; y < grid.getYSize(); y++) {
+                for (int z = 0; z < grid.getZSize(); z++) {
+                    if (grid.inBoundsAndContains(x, y, z)) {
+                        boxes.add(List.of(px.getDouble(x), py.getDouble(y), pz.getDouble(z),
+                            px.getDouble(x + 1), py.getDouble(y + 1), pz.getDouble(z + 1)));
+                    }
+                }
+            }
+        }
+        return boxes;
     }
 
     private static List<Method> baseHooks() throws NoSuchMethodException {
@@ -371,6 +413,8 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         Map<String, List<String>> properties,
         List<List<Object>> palette,
         int[] states,
-        Map<String, String> overrides
+        Map<String, String> overrides,
+        float slipperiness,
+        float velocityMultiplier
     ) {}
 }

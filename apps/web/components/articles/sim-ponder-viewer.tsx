@@ -13,7 +13,7 @@ import {
 } from "@gtmc/microtiming/ponder"
 import type { Core, Pos, Sha, Step, TraceViewFrame } from "@gtmc/microtiming/wire"
 import { BlockPos, IDENTITY_VIEW, Selection } from "@gtmc/ponder"
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react"
+import { Pause, Play, RotateCcw } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import {
   type Dispatch,
@@ -39,9 +39,15 @@ import { type SimSceneSource, simSceneSource } from "@/lib/ponder/sim/source"
 import { PonderTimeline } from "./ponder-timeline"
 import PonderViewer from "./ponder-viewer"
 import { SimEventHints } from "./sim-event-hints"
+import {
+  SimLogNav,
+  type SimLogNavProps,
+  SimTickBanner,
+  type Stage,
+  STAGE_OF_PHASE,
+} from "./sim-log-nav"
 import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
-import { type Stage, STAGE_OF_PHASE, SimStageIndicator } from "./sim-stage-indicator"
 import { SimViewControls } from "./sim-view-controls"
 
 export interface SimPonderViewerProps {
@@ -1031,15 +1037,75 @@ function useSimulationSession(root: string, manifest: Sha) {
     scene.playerRef,
     blockAt,
   )
-  const indicator = useMemo(() => {
-    if (!state.activeRun) return null
-    const step = timeline.currentStep
-    const tick = state.mode === "tick" ? timeline.tickIndex : (step?.tick ?? 0)
-    return {
-      tickLabel: label("stage.tick", "Tick {tick}", { tick }),
-      stage: state.mode === "event" && step ? STAGE_OF_PHASE[step.phase] : null,
+  const {
+    tickIndex,
+    currentStep,
+    currentBlock,
+    currentOrdinal,
+    visibleSteps,
+    previousVisible,
+    nextVisible,
+    seekTick,
+    seekStep,
+  } = timeline
+  const nav = useMemo((): SimLogNavProps | null => {
+    const run = state.activeRun
+    if (!run) return null
+    if (state.mode === "tick") {
+      const total = run.core.frames.length
+      return {
+        tick: tickIndex,
+        tickLabel: label("stage.tick", "Tick {tick}", { tick: tickIndex }),
+        position: `${tickIndex} / ${total}`,
+        stage: null,
+        event: null,
+        onPrevious: tickIndex > 0 ? () => seekTick(tickIndex - 1) : null,
+        onNext: tickIndex < total ? () => seekTick(tickIndex + 1) : null,
+        labels: {
+          previous: label("stage.previousTick", "Previous tick"),
+          next: label("stage.nextTick", "Next tick"),
+          stages: stageLabels,
+        },
+      }
     }
-  }, [state.activeRun, state.mode, timeline.currentStep, timeline.tickIndex, label])
+    const tick = currentStep?.tick ?? 0
+    return {
+      tick,
+      tickLabel: label("stage.tick", "Tick {tick}", { tick }),
+      position: `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`,
+      stage: currentStep ? STAGE_OF_PHASE[currentStep.phase] : null,
+      event: currentStep
+        ? [
+            label(`event.kind.${currentStep.kind}`, currentStep.kind),
+            currentBlock ?? label("event.noBlock", "no block"),
+            currentStep.pos ? `@(${currentStep.pos.join(", ")})` : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : label("event.empty", "No event selected"),
+      onPrevious: previousVisible ? () => seekStep(previousVisible.index) : null,
+      onNext: nextVisible ? () => seekStep(nextVisible.index) : null,
+      labels: {
+        previous: label("event.previous", "Previous event"),
+        next: label("event.next", "Next event"),
+        stages: stageLabels,
+      },
+    }
+  }, [
+    state.activeRun,
+    state.mode,
+    tickIndex,
+    currentStep,
+    currentBlock,
+    currentOrdinal,
+    visibleSteps,
+    previousVisible,
+    nextVisible,
+    seekTick,
+    seekStep,
+    label,
+    stageLabels,
+  ])
   const onHover = useCanvasActions(
     canvasEl,
     scene.player,
@@ -1101,8 +1167,7 @@ function useSimulationSession(root: string, manifest: Sha) {
     hints: visibleHints,
     hintFrom: timeline.frameStart,
     hintLabels,
-    indicator,
-    stageLabels,
+    nav,
     publication: publication.publication,
     snapshot,
     canPlay,
@@ -1120,10 +1185,6 @@ function useSimulationSession(root: string, manifest: Sha) {
     policy,
     beginAction: transitions.beginAction,
     problems,
-    previousVisible: timeline.previousVisible,
-    nextVisible: timeline.nextVisible,
-    currentStep: timeline.currentStep,
-    currentBlock: timeline.currentBlock,
     gpuAvailable,
     deviceLost,
     displayedRun: timeline.displayedRun,
@@ -1154,8 +1215,8 @@ interface StageViewProps {
   hints: readonly Hint[] | null
   hintFrom: number
   hintLabels: Record<HintKind, string>
-  indicator: { tickLabel: string; stage: Stage | null } | null
-  stageLabels: Record<Stage, string>
+  /** Event mode only: the current tick, announced over the canvas when it changes. */
+  tickBanner: { tick: number; text: string } | null
   publication: SimPublication | null
 }
 
@@ -1172,8 +1233,7 @@ function StageView({
   hints,
   hintFrom,
   hintLabels,
-  indicator,
-  stageLabels,
+  tickBanner,
   publication,
 }: StageViewProps) {
   return (
@@ -1198,7 +1258,7 @@ function StageView({
           boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
         />
       ) : null}
-      {source && canRender ? (
+      {source && canRender && mode === "event" ? (
         <SimEventHints
           canvas={canvasEl}
           scene={player?.getScene() ?? null}
@@ -1211,13 +1271,8 @@ function StageView({
           boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
         />
       ) : null}
-      {source && canRender && indicator ? (
-        <SimStageIndicator
-          canvas={canvasEl}
-          tickLabel={indicator.tickLabel}
-          stage={indicator.stage}
-          stageLabels={stageLabels}
-        />
+      {source && canRender && tickBanner ? (
+        <SimTickBanner canvas={canvasEl} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
     </>
   )
@@ -1335,11 +1390,6 @@ function TransportBar({
           }}
         />
       ) : null}
-      <span className="text-tech-main/70 shrink-0 font-mono text-xs tabular-nums">
-        {mode === "tick"
-          ? `${tickIndex} / ${activeRun?.core.frames.length ?? 0}`
-          : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`}
-      </span>
     </div>
   )
 }
@@ -1350,29 +1400,10 @@ interface StatusBarProps {
   policy: NodePolicy | null
   beginAction: BeginAction
   problems: string[]
-  mode: PlayMode
-  previousVisible: { index: number; step: Step } | null
-  nextVisible: { index: number; step: Step } | null
-  seekStep: (index: number) => void
-  currentStep: Step | null
-  currentBlock: string | null
   label: Translate
 }
 
-function StatusBar({
-  status,
-  statusText,
-  policy,
-  beginAction,
-  problems,
-  mode,
-  previousVisible,
-  nextVisible,
-  seekStep,
-  currentStep,
-  currentBlock,
-  label,
-}: StatusBarProps) {
+function StatusBar({ status, statusText, policy, beginAction, problems, label }: StatusBarProps) {
   const offer =
     status !== "playing" && (policy?.kind === "actions" || policy?.kind === "stop")
       ? policy.randomTicks
@@ -1414,37 +1445,6 @@ function StatusBar({
           {problem}
         </p>
       ))}
-
-      {mode === "event" ? (
-        <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
-          <IconButton
-            className="size-7"
-            label={label("event.previous", "Previous event")}
-            onClick={() => previousVisible && seekStep(previousVisible.index)}
-            disabled={!previousVisible}>
-            <ChevronLeft aria-hidden />
-          </IconButton>
-          <IconButton
-            className="size-7"
-            label={label("event.next", "Next event")}
-            onClick={() => nextVisible && seekStep(nextVisible.index)}
-            disabled={!nextVisible}>
-            <ChevronRight aria-hidden />
-          </IconButton>
-          <span className="text-tech-main min-w-0 flex-1 truncate font-mono text-xs">
-            {currentStep
-              ? [
-                  currentStep.tick,
-                  label(`event.kind.${currentStep.kind}`, currentStep.kind),
-                  currentBlock ?? label("event.noBlock", "no block"),
-                  currentStep.pos ? `@(${currentStep.pos.join(", ")})` : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : label("event.empty", "No event selected")}
-          </span>
-        </div>
-      ) : null}
     </>
   )
 }
@@ -1464,8 +1464,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     hints,
     hintFrom,
     hintLabels,
-    indicator,
-    stageLabels,
+    nav,
     publication,
     snapshot,
     canPlay,
@@ -1483,10 +1482,6 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     policy,
     beginAction,
     problems,
-    previousVisible,
-    nextVisible,
-    currentStep,
-    currentBlock,
     gpuAvailable,
     deviceLost,
     displayedRun,
@@ -1504,84 +1499,82 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   } = useSimulationSession(root, manifest)
 
   return (
-    <div className="my-8 w-full">
-      <div className="border-tech-line bg-surface-overlay w-full border">
-        <div ref={wrapperRef} className="relative">
-          <StageView
-            source={source}
-            canRender={canRender}
-            handlePlayer={handlePlayer}
-            canvasEl={canvasEl}
+    <div className="@container my-8 w-full">
+      <div className="border-tech-line bg-surface-overlay grid w-full border @2xl:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="min-w-0">
+          <div ref={wrapperRef} className="relative">
+            <StageView
+              source={source}
+              canRender={canRender}
+              handlePlayer={handlePlayer}
+              canvasEl={canvasEl}
+              player={player}
+              activeRun={activeRun}
+              mode={mode}
+              tickIndex={tickIndex}
+              stepIndex={stepIndex}
+              hints={hints}
+              hintFrom={hintFrom}
+              hintLabels={hintLabels}
+              tickBanner={mode === "event" && nav ? { tick: nav.tick, text: nav.tickLabel } : null}
+              publication={publication}
+            />
+            <SimViewControls containerRef={wrapperRef} canvas={canvasEl} player={player} />
+          </div>
+
+          <TransportBar
+            snapshot={snapshot}
+            canPlay={canPlay}
+            label={label}
+            playPause={playPause}
+            reset={reset}
             player={player}
-            activeRun={activeRun}
             mode={mode}
+            switchMode={switchMode}
+            activeRun={activeRun}
             tickIndex={tickIndex}
-            stepIndex={stepIndex}
-            hints={hints}
-            hintFrom={hintFrom}
-            hintLabels={hintLabels}
-            indicator={indicator}
-            stageLabels={stageLabels}
-            publication={publication}
+            runLabel={runLabel}
+            seekTick={seekTick}
+            currentOrdinal={currentOrdinal}
+            visibleSteps={visibleSteps}
+            seekStep={seekStep}
           />
-          <SimViewControls containerRef={wrapperRef} canvas={canvasEl} player={player} />
+          <StatusBar
+            status={status}
+            statusText={statusText}
+            policy={policy}
+            beginAction={beginAction}
+            problems={problems}
+            label={label}
+          />
         </div>
 
-        <TransportBar
-          snapshot={snapshot}
-          canPlay={canPlay}
-          label={label}
-          playPause={playPause}
-          reset={reset}
-          player={player}
-          mode={mode}
-          switchMode={switchMode}
-          activeRun={activeRun}
-          tickIndex={tickIndex}
-          runLabel={runLabel}
-          seekTick={seekTick}
-          currentOrdinal={currentOrdinal}
-          visibleSteps={visibleSteps}
-          seekStep={seekStep}
-        />
-        <StatusBar
-          status={status}
-          statusText={statusText}
-          policy={policy}
-          beginAction={beginAction}
-          problems={problems}
-          mode={mode}
-          previousVisible={previousVisible}
-          nextVisible={nextVisible}
-          seekStep={seekStep}
-          currentStep={currentStep}
-          currentBlock={currentBlock}
-          label={label}
-        />
+        <aside className="border-tech-line min-w-0 border-t @2xl:h-0 @2xl:min-h-full @2xl:border-t-0 @2xl:border-l">
+          <SimLogPanel
+            nav={nav ? <SimLogNav {...nav} /> : null}
+            frames={displayedRun?.view ?? null}
+            steps={displayedRun?.steps ?? null}
+            stepIndex={displayedPosition}
+            selectable={panelRun === null}
+            following={snapshot?.playing === true}
+            onSelectLine={(line) => {
+              if (mode === "tick") seekTick(line.line.tick)
+              else if (line.step !== null) seekStep(line.step)
+            }}
+            filter={filter}
+            onFilterChange={setFilter}
+            onHover={onHover}
+            onCopy={copyLog}
+            history={history}
+            activeHistoryId={activeHistoryId}
+            onSelectHistory={selectHistory}
+            loading={panelLoading}
+            lang={lang}
+          />
+        </aside>
       </div>
 
       <GpuNotice gpuAvailable={gpuAvailable} deviceLost={deviceLost} label={label} />
-
-      <SimLogPanel
-        frames={displayedRun?.view ?? null}
-        steps={displayedRun?.steps ?? null}
-        stepIndex={displayedPosition}
-        selectable={panelRun === null}
-        following={snapshot?.playing === true}
-        onSelectLine={(line) => {
-          if (mode === "tick") seekTick(line.line.tick)
-          else if (line.step !== null) seekStep(line.step)
-        }}
-        filter={filter}
-        onFilterChange={setFilter}
-        onHover={onHover}
-        onCopy={copyLog}
-        history={history}
-        activeHistoryId={activeHistoryId}
-        onSelectHistory={selectHistory}
-        loading={panelLoading}
-        lang={lang}
-      />
     </div>
   )
 }

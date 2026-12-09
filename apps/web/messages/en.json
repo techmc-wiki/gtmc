@@ -808,7 +808,9 @@
       "randomTicks": "Random ticks",
       "blockEvents": "Block events",
       "entities": "Entities",
-      "blockEntities": "Block entities"
+      "blockEntities": "Block entities",
+      "previousTick": "Previous tick",
+      "nextTick": "Next tick"
     }
   }
 }

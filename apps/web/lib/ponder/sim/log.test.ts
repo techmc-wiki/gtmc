@@ -17,8 +17,14 @@ import {
   copyAsText,
   currentLineIndex,
   DEFAULT_LOG_FILTER,
+  type LogFilter,
   type LogLine,
 } from "./log"
+
+const ALL_KINDS: LogFilter = {
+  ...DEFAULT_LOG_FILTER,
+  kinds: { tick: true, blockEvent: true, nc: true, pp: true, write: true },
+}
 
 function frame(tick: number, roots: TraceViewNode[]): TraceViewFrame {
   return { tick, player: false, roots }
@@ -78,7 +84,7 @@ function textOf(lines: readonly LogLine[]): string {
 
 for (const mode of ["compact", "full"] as const) {
   test(`shows and copies CLI ${mode} text verbatim`, () => {
-    const filter = mode === "compact" ? DEFAULT_LOG_FILTER : { ...DEFAULT_LOG_FILTER, detail: mode }
+    const filter = mode === "compact" ? ALL_KINDS : { ...ALL_KINDS, detail: mode }
     const expected = mode === "compact" ? formatTraceText(view) : formatTraceText(view, { mode })
     expect(textOf(buildLogLines(view, steps, filter, "zh"))).toBe(expected)
     expect(copyAsText(view, filter, "zh")).toBe(expected)
@@ -117,10 +123,10 @@ test("prunes unchecked NC nodes, promotes writes, and retains failure scopes", (
   }
   const unfiltered = [frame(0, [parent, scope])]
   const filter = {
-    ...DEFAULT_LOG_FILTER,
+    ...ALL_KINDS,
     detail: "full",
     effective: false,
-    kinds: { ...DEFAULT_LOG_FILTER.kinds, nc: false },
+    kinds: { ...ALL_KINDS.kinds, nc: false },
   } as const
   const expected = formatTraceText([frame(0, [child, scope])], {
     lang: "en",
@@ -133,7 +139,7 @@ test("prunes unchecked NC nodes, promotes writes, and retains failure scopes", (
 
 test("maps tick and node lines to their earliest matching step and skips closing lines", () => {
   const reordered = steps.toReversed().filter((step) => step.tick !== 0 || step.seq !== 1)
-  const compact = buildLogLines(view, reordered, DEFAULT_LOG_FILTER, "en")
+  const compact = buildLogLines(view, reordered, ALL_KINDS, "en")
   expect(compact.map(({ line, step }) => [line.kind, step])).toEqual([
     ["tick", 1],
     ["node", null],
@@ -142,7 +148,7 @@ test("maps tick and node lines to their earliest matching step and skips closing
     ["node", 0],
   ])
 
-  const full = buildLogLines(view, steps, { ...DEFAULT_LOG_FILTER, detail: "full" }, "en")
+  const full = buildLogLines(view, steps, { ...ALL_KINDS, detail: "full" }, "en")
   expect(full.map(({ line, step }) => [line.kind, step])).toEqual([
     ["tick", null],
     ["node", 0],

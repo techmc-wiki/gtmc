@@ -1,11 +1,11 @@
 "use client"
 
 import type { Pos, Step, TraceViewFrame, TraceViewNode } from "@gtmc/microtiming/wire"
+import { Copy } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { Button } from "@/components/ui/shadcn/button"
-import { Checkbox } from "@/components/ui/shadcn/checkbox"
+import { IconButton } from "@/components/ui/icon-button"
 import {
   Select,
   SelectContent,
@@ -23,6 +23,8 @@ import {
 } from "@/lib/ponder/sim/log"
 
 export interface SimLogPanelProps {
+  /** Rendered above the toolbar: playback navigation for the sidebar. */
+  nav: ReactNode
   frames: readonly TraceViewFrame[] | null
   steps: readonly Step[] | null
   stepIndex: number
@@ -65,7 +67,11 @@ function rowPositions(node: TraceViewNode): Pos[] {
   return [...positions.values()]
 }
 
+const TOGGLE_CLASS =
+  "border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-signal-ink border px-1.5 py-0.5 font-mono text-[11px] leading-4"
+
 export const SimLogPanel = memo(function SimLogPanel({
+  nav,
   frames,
   steps,
   stepIndex,
@@ -188,52 +194,27 @@ export const SimLogPanel = memo(function SimLogPanel({
   const mounted = lines.slice(start, end)
 
   return (
-    <section className="border-tech-line bg-surface-overlay flex w-full min-w-0 flex-col border">
-      <header className="border-tech-line flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-2 py-1.5 font-mono text-xs">
-        <fieldset
-          className="m-0 flex min-w-0 items-center gap-1 border-0 p-0"
-          aria-label={label("detail.label", "detail")}>
-          {(["compact", "full"] as const).map((detail) => (
-            <Button
-              key={detail}
-              type="button"
-              size="sm"
-              variant={filter.detail === detail ? "default" : "outline"}
-              aria-pressed={filter.detail === detail}
-              className="h-6 px-2 font-mono text-xs"
-              onClick={() => setDetail(detail)}>
-              {label(`detail.${detail}`, detail)}
-            </Button>
-          ))}
-        </fieldset>
-
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {KINDS.map(([kind, fallback]) => (
-            <label key={kind} className="inline-flex items-center gap-1">
-              <Checkbox
-                checked={filter.kinds[kind]}
-                onCheckedChange={(checked) => setKind(kind, checked === true)}
-                aria-label={label(`kinds.${kind}`, fallback)}
-              />
-              <span>{label(`kinds.${kind}`, fallback)}</span>
-            </label>
-          ))}
-          <label className="inline-flex items-center gap-1">
-            <Checkbox
-              checked={filter.effective}
-              onCheckedChange={(checked) =>
-                onFilterChange({ ...filter, effective: checked === true })
-              }
-              aria-label={label("showIneffective", "show ineffective")}
-            />
-            <span>{label("showIneffective", "show ineffective")}</span>
-          </label>
-        </div>
-
-        <div className="ml-auto flex items-center gap-2">
+    <section className="flex h-full min-h-0 w-full min-w-0 flex-col">
+      {nav}
+      <header className="border-tech-line space-y-1.5 border-b px-2 py-1.5">
+        <div className="flex items-center gap-1.5">
+          <fieldset
+            className="m-0 flex shrink-0 items-center border-0 p-0"
+            aria-label={label("detail.label", "detail")}>
+            {(["compact", "full"] as const).map((detail, index) => (
+              <button
+                key={detail}
+                type="button"
+                aria-pressed={filter.detail === detail}
+                className={`${TOGGLE_CLASS} ${index > 0 ? "border-l-0" : ""}`}
+                onClick={() => setDetail(detail)}>
+                {label(`detail.${detail}`, detail)}
+              </button>
+            ))}
+          </fieldset>
           {history.length > 0 ? (
             <Select value={activeHistoryId} onValueChange={onSelectHistory}>
-              <SelectTrigger size="sm" className="h-6 min-w-32 font-mono text-xs">
+              <SelectTrigger size="sm" className="h-6 min-w-0 flex-1 font-mono text-xs">
                 <SelectValue placeholder={label("history", "run history")} />
               </SelectTrigger>
               <SelectContent>
@@ -252,21 +233,38 @@ export const SimLogPanel = memo(function SimLogPanel({
                 ))}
               </SelectContent>
             </Select>
-          ) : null}
-          <Button
+          ) : (
+            <span className="flex-1" />
+          )}
+          <IconButton className="size-6" label={label("copy", "copy as text")} onClick={onCopy}>
+            <Copy aria-hidden />
+          </IconButton>
+        </div>
+
+        <div className="flex flex-wrap gap-1">
+          {KINDS.map(([kind, fallback]) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={filter.kinds[kind]}
+              className={TOGGLE_CLASS}
+              onClick={() => setKind(kind, !filter.kinds[kind])}>
+              {label(`kinds.${kind}`, fallback)}
+            </button>
+          ))}
+          <button
             type="button"
-            size="sm"
-            variant="outline"
-            className="h-6 px-2 font-mono text-xs"
-            onClick={onCopy}>
-            {label("copy", "copy as text")}
-          </Button>
+            aria-pressed={filter.effective}
+            className={TOGGLE_CLASS}
+            onClick={() => onFilterChange({ ...filter, effective: !filter.effective })}>
+            {label("showIneffective", "show ineffective")}
+          </button>
         </div>
       </header>
 
       <div
         ref={scrollerRef}
-        className="relative h-[min(28rem,60vh)] overflow-auto overscroll-contain"
+        className="relative h-[min(24rem,50vh)] overflow-auto overscroll-contain @2xl:h-auto @2xl:min-h-0 @2xl:flex-1"
         onMouseLeave={() => sendHover([])}>
         {loading ? (
           <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">

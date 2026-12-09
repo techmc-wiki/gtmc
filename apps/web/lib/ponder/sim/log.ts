@@ -18,9 +18,10 @@ export interface LogFilter {
   effective: boolean
 }
 
+/** Scheduled ticks, block events and block writes; NC and PP updates start hidden. */
 export const DEFAULT_LOG_FILTER: LogFilter = {
   detail: "compact",
-  kinds: { tick: true, blockEvent: true, nc: true, pp: true, write: true },
+  kinds: { tick: true, blockEvent: true, nc: false, pp: false, write: true },
   effective: true,
 }
 

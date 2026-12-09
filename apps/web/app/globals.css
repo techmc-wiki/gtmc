@@ -134,6 +134,34 @@ html {
       padding-left: 0;
     }
   }
+
+  --animate-tick-flash: tick-flash 0.9s ease-out;
+  @keyframes tick-flash {
+    0% {
+      background-color: color-mix(in oklab, var(--color-tech-signal) 35%, transparent);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+
+  --animate-tick-banner: tick-banner 1.4s ease-out forwards;
+  @keyframes tick-banner {
+    0% {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+    15% {
+      opacity: 1;
+      transform: none;
+    }
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 }
 
 @theme inline {

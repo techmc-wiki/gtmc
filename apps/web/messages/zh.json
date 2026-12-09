@@ -808,7 +808,9 @@
       "randomTicks": "随机刻",
       "blockEvents": "方块事件",
       "entities": "实体",
-      "blockEntities": "方块实体"
+      "blockEntities": "方块实体",
+      "previousTick": "上一刻",
+      "nextTick": "下一刻"
     }
   }
 }

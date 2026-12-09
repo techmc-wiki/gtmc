@@ -26,6 +26,7 @@ import { PonderItemIcon } from "@/components/articles/ponder-item-icon"
 import { PonderOverlay } from "@/components/articles/ponder-overlay"
 import { PonderTimeline } from "@/components/articles/ponder-timeline"
 import { IconButton } from "@/components/ui/icon-button"
+import { cn } from "@/lib/cn"
 import { getAtlasTexture, getSharedGpu } from "@/lib/gpu/shared"
 import { loadPonderResources } from "@/lib/ponder/render/loader"
 import { PonderPlayer } from "@/lib/ponder/render/player"
@@ -35,7 +36,9 @@ import type { PonderSceneSource } from "@/lib/ponder/render/source"
 export interface PonderViewerProps {
   source: PonderSceneSource
   onPlayer?: (player: PonderPlayer | null) => void
+  /** The host navigates scenes; an untitled scene then gets no header row. */
   externalNavigation?: boolean
+  /** The host draws the timeline, border and spacing around the stage, which is then 4:3. */
   externalTimeline?: boolean
   /** Fill the parent's height instead of a 16:9 box, for a fullscreen host. */
   fill?: boolean
@@ -380,19 +383,24 @@ function PonderReadyView({
   fill?: boolean
 }) {
   const title = snapshot?.title ?? ""
+  const component = snapshot?.component ?? null
+  // A host that owns navigation (the simulation viewer) has untitled scenes: no header row at all.
+  const header = !externalNavigation || title !== "" || component !== null
 
   return (
     <figure
       className={
         fill
           ? "bg-surface-overlay flex h-full w-full flex-col"
-          : "border-tech-line bg-surface-overlay my-8 w-full border"
+          : externalTimeline
+            ? "bg-surface-overlay w-full"
+            : "border-tech-line bg-surface-overlay my-8 w-full border"
       }
       aria-busy={ready ? undefined : true}>
-      {ready ? (
+      {ready && header ? (
         <PonderHeader
           title={title}
-          component={snapshot?.component ?? null}
+          component={component}
           index={snapshot?.index ?? 0}
           count={snapshot?.count ?? 0}
           onPrevious={onPrevious}
@@ -403,7 +411,10 @@ function PonderReadyView({
 
       <div
         ref={containerRef}
-        className={fill ? "relative min-h-0 w-full flex-1" : "relative aspect-video w-full"}>
+        className={cn(
+          "relative w-full",
+          fill ? "min-h-0 flex-1" : externalTimeline ? "aspect-[4/3]" : "aspect-video",
+        )}>
         <canvas ref={canvasRef} aria-hidden className="bg-tech-bg block size-full" />
         <span className="sr-only">{title}</span>
         <div className="pointer-events-none absolute inset-0">

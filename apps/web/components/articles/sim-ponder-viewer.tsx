@@ -13,12 +13,21 @@ import {
 } from "@gtmc/microtiming/ponder"
 import type { Core, Pos, Sha, Step, TraceViewFrame } from "@gtmc/microtiming/wire"
 import { BlockPos, IDENTITY_VIEW, Selection } from "@gtmc/ponder"
-import { Maximize2, Minimize2, Pause, Play, RotateCcw } from "lucide-react"
+import {
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  RotateCcw,
+} from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import {
   type Dispatch,
   type RefObject,
   type SetStateAction,
+  Fragment,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -31,7 +40,13 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import { cn } from "@/lib/cn"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
-import { pickChoice, policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
+import {
+  pickChoice,
+  policyOf,
+  type NodeAction,
+  type NodePolicy,
+  type RandomTickOffer,
+} from "@/lib/ponder/sim/graph"
 import { buildHints, type Hint, type HintKind, hintVisible } from "@/lib/ponder/sim/hints"
 import {
   copyAsText,
@@ -47,9 +62,9 @@ import { PonderTimeline } from "./ponder-timeline"
 import PonderViewer from "./ponder-viewer"
 import { SimActionHints } from "./sim-action-hints"
 import { SimEventHints } from "./sim-event-hints"
-import { SimLogNav, type SimLogNavProps, SimTickBanner } from "./sim-log-nav"
 import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
+import { SimTickBanner } from "./sim-tick-banner"
 import { SimViewControls } from "./sim-view-controls"
 
 export interface SimPonderViewerProps {
@@ -86,11 +101,20 @@ interface ActiveBranch {
   readonly half: CoreHalf
 }
 
-const RANDOM_OUTCOME = { key: "status.runningRandom", fallback: "Running a random outcome." }
+interface TrailLabel {
+  readonly key: string
+  readonly fallback: string
+}
+
+const AUTO_EDGE: TrailLabel = { key: "route.auto", fallback: "auto" }
+const RANDOM_EDGE: TrailLabel = { key: "route.random", fallback: "random" }
+const RANDOM_TICK_EDGE: TrailLabel = { key: "route.randomTicks", fallback: "random tick" }
 
 interface TrailEntry {
-  readonly label: string | typeof RANDOM_OUTCOME
+  readonly label: string | TrailLabel
   readonly to: Sha
+  readonly branchId: Sha
+  readonly action: string | null
 }
 
 interface BranchTarget {
@@ -98,7 +122,12 @@ interface BranchTarget {
   readonly to: Sha
 }
 
-type BeginAction = (branch: BranchTarget, label: TrailEntry["label"], half: CoreHalf) => void
+type BeginAction = (
+  branch: BranchTarget,
+  label: TrailEntry["label"],
+  half: CoreHalf,
+  action?: string | null,
+) => void
 
 interface HistoryEntry {
   readonly id: string
@@ -462,10 +491,10 @@ function usePlaybackHistory(
   const historyCountRef = useRef(0)
 
   const pushHistory = useCallback(
-    (branchId: Sha, playMode: PlayMode, half: CoreHalf) => {
+    (branchId: Sha, playMode: PlayMode, half: CoreHalf, label: string) => {
       const id = `${branchId}:${playMode}:${half}:${historyCountRef.current}`
       historyCountRef.current += 1
-      const entry: HistoryEntry = { id, label: `${branchId.slice(0, 8)} · ${playMode} · ${half}` }
+      const entry: HistoryEntry = { id, label: `${label} ${playMode}` }
       setHistory((previous) => [entry, ...previous].slice(0, MAX_HISTORY))
       setActiveHistoryId(id)
       playbackRunIdRef.current = id
@@ -524,9 +553,17 @@ function usePlaybackTransitions(input: {
   ) => Promise<{ index: number; run: ActiveRun }>
   snapshot: PonderPlayerSnapshot | null
   state: PlaybackState
-  pushHistory: (branchId: Sha, playMode: PlayMode, half: CoreHalf) => void
+  pushHistory: (branchId: Sha, playMode: PlayMode, half: CoreHalf, label: string) => void
 }) {
   const { publicationRef, playerRef, ensureScene, snapshot, state, pushHistory } = input
+  const t = useTranslations("ponderPlayback")
+  const edgeText = useCallback(
+    (value: TrailEntry["label"]): string => {
+      if (typeof value === "string") return value
+      return t.has(value.key) ? t(value.key) : value.fallback
+    },
+    [t],
+  )
   const {
     activeBranch,
     nodeId,
@@ -543,13 +580,13 @@ function usePlaybackTransitions(input: {
   } = state
 
   const beginAction = useCallback<BeginAction>(
-    ({ branchId, to }, label, half) => {
+    ({ branchId, to }, label, half, action = null) => {
       if (startingRef.current) return
       startingRef.current = true
       const playMode = modeRef.current
       setStatus("playing")
       setRunError(null)
-      setTrail((previous) => [...previous, { label, to }])
+      setTrail((previous) => [...previous, { label, to, branchId, action }])
       setNodeId(to)
       // The previous branch is still finished until the new scene begins; don't
       // treat that leftover finish as the new branch ending.
@@ -565,7 +602,7 @@ function usePlaybackTransitions(input: {
           current.play()
           setActiveBranch({ id: branchId, half })
           setActiveRun(run)
-          pushHistory(branchId, playMode, half)
+          pushHistory(branchId, playMode, half, edgeText(label))
         })
         .catch((error: unknown) => {
           setStatus("waiting")
@@ -578,6 +615,7 @@ function usePlaybackTransitions(input: {
     [
       ensureScene,
       pushHistory,
+      edgeText,
       modeRef,
       finishedHandledRef,
       startingRef,
@@ -596,14 +634,16 @@ function usePlaybackTransitions(input: {
     if (!loaded) return
     const policy = policyOf(loaded.manifest, nodeId)
     let next: BranchTarget
+    let trailLabel: TrailEntry["label"]
     switch (policy.kind) {
       case "next":
         next = policy
+        trailLabel = AUTO_EDGE
         break
       case "random": {
         const choice = pickChoice(policy.choices, Math.random())
-        setTrail((previous) => [...previous, { label: RANDOM_OUTCOME, to: choice.to }])
         next = choice
+        trailLabel = RANDOM_EDGE
         break
       }
       case "actions":
@@ -618,6 +658,11 @@ function usePlaybackTransitions(input: {
       }
     }
 
+    setTrail((previous) => [
+      ...previous,
+      { label: trailLabel, to: next.to, branchId: next.branchId, action: null },
+    ])
+
     const playMode = modeRef.current
     // A door branch plays two distinct tracks; keep the half the run entered with.
     const half = activeBranch?.half ?? "lower"
@@ -631,7 +676,7 @@ function usePlaybackTransitions(input: {
       current.play()
       setActiveBranch({ id: next.branchId, half })
       setActiveRun(run)
-      pushHistory(next.branchId, playMode, half)
+      pushHistory(next.branchId, playMode, half, edgeText(trailLabel))
     } catch (error: unknown) {
       setStatus("finished")
       setRunError(messageOf(error))
@@ -641,6 +686,7 @@ function usePlaybackTransitions(input: {
     ensureScene,
     nodeId,
     pushHistory,
+    edgeText,
     publicationRef,
     playerRef,
     modeRef,
@@ -928,7 +974,7 @@ function useCanvasActions(
   publicationRef: RefObject<SimPublication | null>,
 ) {
   const beginPickedAction = useEffectEvent((action: NodeAction, half: CoreHalf) => {
-    beginAction(action, action.action, half)
+    beginAction(action, action.action, half, action.action)
   })
 
   // Canvas picking, only at a waiting node with declared actions.
@@ -1018,6 +1064,17 @@ function useCanvasActions(
   )
 
   return onHover
+}
+
+interface NavState {
+  tick: number
+  tickLabel: string
+  position: string
+  stageText: string | null
+  onPrevious: (() => void) | null
+  onNext: (() => void) | null
+  previousLabel: string
+  nextLabel: string
 }
 
 function useSimulationSession(root: string, manifest: Sha) {
@@ -1177,7 +1234,7 @@ function useSimulationSession(root: string, manifest: Sha) {
       .catch((error: unknown) => state.setRunError(messageOf(error)))
   })
   useEffect(() => refilter(state.filter), [state.filter])
-  const nav = useMemo((): SimLogNavProps | null => {
+  const nav = useMemo((): NavState | null => {
     const run = state.activeRun
     if (!run) return null
     if (state.mode === "tick") {
@@ -1186,46 +1243,30 @@ function useSimulationSession(root: string, manifest: Sha) {
         tick: tickIndex,
         tickLabel: label("stage.tick", "Tick {tick}", { tick: tickIndex }),
         position: `${tickIndex} / ${total}`,
-        stage: null,
-        event: null,
+        stageText: null,
         onPrevious: tickIndex > 0 ? () => seekTick(tickIndex - 1) : null,
         onNext: tickIndex < total ? () => seekTick(tickIndex + 1) : null,
-        labels: {
-          previous: label("stage.previousTick", "Previous tick"),
-          next: label("stage.nextTick", "Next tick"),
-          stages: stageLabels,
-        },
+        previousLabel: label("stage.previousTick", "Previous tick"),
+        nextLabel: label("stage.nextTick", "Next tick"),
       }
     }
     const tick = currentStep?.tick ?? 0
+    const stage = currentStep ? STAGE_OF_PHASE[currentStep.phase] : null
     return {
       tick,
       tickLabel: label("stage.tick", "Tick {tick}", { tick }),
       position: `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`,
-      stage: currentStep ? STAGE_OF_PHASE[currentStep.phase] : null,
-      event: currentStep
-        ? [
-            label(`event.kind.${currentStep.kind}`, currentStep.kind),
-            currentBlock ?? label("event.noBlock", "no block"),
-            currentStep.pos ? `@(${currentStep.pos.join(", ")})` : "",
-          ]
-            .filter(Boolean)
-            .join(" · ")
-        : label("event.empty", "No event selected"),
+      stageText: stage ? stageLabels[stage] : null,
       onPrevious: previousVisible ? () => seekStep(previousVisible.index) : null,
       onNext: nextVisible ? () => seekStep(nextVisible.index) : null,
-      labels: {
-        previous: label("event.previous", "Previous event"),
-        next: label("event.next", "Next event"),
-        stages: stageLabels,
-      },
+      previousLabel: label("event.previous", "Previous event"),
+      nextLabel: label("event.next", "Next event"),
     }
   }, [
     state.activeRun,
     state.mode,
     tickIndex,
     currentStep,
-    currentBlock,
     currentOrdinal,
     visibleSteps,
     previousVisible,
@@ -1235,6 +1276,7 @@ function useSimulationSession(root: string, manifest: Sha) {
     label,
     stageLabels,
   ])
+
   const onHover = useCanvasActions(
     canvasEl,
     scene.player,
@@ -1252,26 +1294,13 @@ function useSimulationSession(root: string, manifest: Sha) {
     [publication.loadError, state.runError],
   )
 
-  const statusText = useMemo(() => {
-    if (state.status === "playing") {
-      const trailLabel = state.trail.at(-1)?.label
-      if (typeof trailLabel === "object") return label(trailLabel.key, trailLabel.fallback)
-      return trailLabel
-        ? label("status.running", "Running {action}.", { action: trailLabel })
-        : label("status.runningGeneric", "Running the simulation.")
-    }
-    if (state.status === "finished") return label("status.finished", "The simulation has finished.")
-    if (!policy || policy.kind !== "actions") {
-      return label("status.waitingEmpty", "Waiting for the next step.")
-    }
-    const hints = policy.actions
-      .map((action) => {
-        const [x, y, z] = action.at
-        return `${action.action} @ (${x}, ${y}, ${z})`
-      })
-      .join(", ")
-    return label("status.waiting", "Click a highlighted block: {actions}", { actions: hints })
-  }, [state.status, state.trail, label, policy])
+  const traceLabel = useMemo(() => {
+    const selected = history.history.find((run) => run.id === history.activeHistoryId)
+    if (selected) return selected.label
+    const last = state.trail.at(-1)
+    if (!last) return null
+    return typeof last.label === "string" ? last.label : label(last.label.key, last.label.fallback)
+  }, [history.history, history.activeHistoryId, state.trail, label])
 
   const actionHint = useMemo(
     () => (state.status === "waiting" && policy?.kind === "actions" ? policy.actions : null),
@@ -1316,7 +1345,8 @@ function useSimulationSession(root: string, manifest: Sha) {
     currentOrdinal: timeline.currentOrdinal,
     visibleSteps: timeline.visibleSteps,
     status: state.status,
-    statusText,
+    trail: state.trail,
+    traceLabel,
     policy,
     beginAction: transitions.beginAction,
     problems,
@@ -1462,6 +1492,185 @@ function GpuNotice({
 
 type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string
 
+interface RouteBarProps {
+  trail: readonly TrailEntry[]
+  status: Status
+  playing: boolean
+  policy: NodePolicy | null
+  label: Translate
+  onAction: (action: NodeAction) => void
+  onRandomTick: (offer: RandomTickOffer) => void
+  onRestart: () => void
+}
+
+const ROUTE_EDGE_BUTTON =
+  "border-tech-line text-tech-main-dark flex min-h-7 items-baseline gap-2 border px-2 py-0.5 text-left text-sm hover:border-tech-signal hover:text-tech-signal disabled:cursor-default disabled:opacity-45 disabled:hover:border-tech-line disabled:hover:text-tech-main-dark"
+const ROUTE_EDGE_SUFFIX = "text-tech-main/55 ml-auto shrink-0 font-mono text-xs"
+
+function routeEdgeText(entry: TrailEntry, label: Translate): string {
+  if (entry.action !== null) return entry.action
+  if (typeof entry.label === "string") return entry.label
+  return label(entry.label.key, entry.label.fallback)
+}
+
+/** The manifest graph in the large: the walked path and the current node's edges. */
+function RouteBar({
+  trail,
+  status,
+  playing,
+  policy,
+  label,
+  onAction,
+  onRandomTick,
+  onRestart,
+}: RouteBarProps) {
+  const start = Math.max(0, trail.length - 4)
+  const visible = trail.slice(start)
+  const arrived = status !== "playing"
+  const canInteract = status === "waiting" && !playing
+  const ending = status === "finished" || (status === "waiting" && policy?.kind === "stop")
+  const offer =
+    policy?.kind === "actions" || policy?.kind === "stop" ? policy.randomTicks : undefined
+  const randomTickText = offer
+    ? label("randomTick", "Random tick (~{gt} gt)", { gt: offer.waitGt })
+    : null
+
+  return (
+    <section className="border-tech-line flex flex-col border-t @2xl:min-h-20 @2xl:flex-row @2xl:items-stretch">
+      <span className="text-tech-main/60 flex h-8 w-full shrink-0 items-center pl-3 font-mono text-xs tracking-[0.06em] uppercase @2xl:h-auto @2xl:w-14">
+        {label("route.label", "Route")}
+      </span>
+      <div className="flex min-h-16 min-w-0 flex-1 items-center overflow-x-auto px-2">
+        {start > 0 ? <span className="text-tech-main/50 px-1 font-mono text-xs">…</span> : null}
+        <span
+          className={cn(
+            "border-tech-main-dark bg-tech-main-dark relative size-3 shrink-0 border",
+            trail.length === 0 && "border-tech-signal",
+          )}
+          style={
+            trail.length === 0
+              ? { backgroundColor: arrived ? "var(--color-tech-signal)" : "transparent" }
+              : undefined
+          }
+          title={label("route.start", "Start")}
+        />
+        {visible.map((entry, index) => {
+          const last = index === visible.length - 1
+          return (
+            <Fragment key={`${entry.branchId}:${index}`}>
+              <span className="flex w-24 shrink-0 flex-col items-stretch justify-center px-1">
+                <span className="text-tech-main/65 truncate text-center font-mono text-xs">
+                  {routeEdgeText(entry, label)}
+                </span>
+                <span className="flex items-center">
+                  <span
+                    className={cn(
+                      "h-px flex-1",
+                      last && playing ? "bg-tech-signal" : "bg-tech-main/40",
+                    )}
+                  />
+                  <ChevronRight
+                    aria-hidden
+                    className={cn(
+                      "-ml-1 size-3",
+                      last && playing ? "text-tech-signal" : "text-tech-main/40",
+                    )}
+                  />
+                </span>
+              </span>
+              <span
+                className={cn(
+                  "border-tech-main bg-tech-main relative size-3 shrink-0 border",
+                  last && "border-2 border-tech-signal",
+                )}
+                style={
+                  last
+                    ? { backgroundColor: arrived ? "var(--color-tech-signal)" : "transparent" }
+                    : undefined
+                }
+              />
+            </Fragment>
+          )
+        })}
+      </div>
+
+      <div className="border-tech-line flex max-h-44 w-full shrink-0 flex-col gap-1 overflow-y-auto border-t px-3 py-2 @2xl:w-80 @2xl:border-t-0 @2xl:border-l">
+        <span className="text-tech-main/60 font-mono text-xs tracking-[0.06em] uppercase">
+          {ending ? label("route.end", "End of route") : label("route.next", "Next")}
+          {!ending && playing ? (
+            <span className="tracking-normal normal-case">
+              {" "}
+              {label("route.afterRun", "after this run")}
+            </span>
+          ) : null}
+        </span>
+
+        {ending ? (
+          <>
+            {status === "finished" ? (
+              <p className="text-tech-main-dark m-0 truncate text-sm">
+                {label("status.finished", "The simulation has finished.")}
+              </p>
+            ) : null}
+            <button type="button" className={ROUTE_EDGE_BUTTON} onClick={onRestart}>
+              {label("route.runAgain", "Run again")}
+            </button>
+            {offer && randomTickText ? (
+              <button
+                type="button"
+                className={ROUTE_EDGE_BUTTON}
+                disabled={playing}
+                onClick={() => onRandomTick(offer)}>
+                <span className="truncate">{randomTickText}</span>
+              </button>
+            ) : null}
+          </>
+        ) : policy?.kind === "actions" ? (
+          <>
+            {canInteract ? (
+              <p className="text-tech-main-dark m-0 truncate text-sm">
+                {label("status.waitingInput", "Waiting for input.")}
+              </p>
+            ) : null}
+            {policy.actions.map((action) => (
+              <button
+                key={action.action}
+                type="button"
+                className={ROUTE_EDGE_BUTTON}
+                disabled={!canInteract}
+                title={`(${action.at.join(", ")})`}
+                onClick={() => onAction(action)}>
+                <span className="truncate">{action.action}</span>
+              </button>
+            ))}
+            {offer && randomTickText ? (
+              <button
+                type="button"
+                className={ROUTE_EDGE_BUTTON}
+                disabled={!canInteract}
+                onClick={() => onRandomTick(offer)}>
+                <span className="truncate">{randomTickText}</span>
+              </button>
+            ) : null}
+          </>
+        ) : policy?.kind === "random" ? (
+          policy.choices.map((choice) => (
+            <button key={choice.branchId} type="button" className={ROUTE_EDGE_BUTTON} disabled>
+              <span>{label("route.random", "random")}</span>
+              <span className={ROUTE_EDGE_SUFFIX}>{Math.round(choice.weight * 100)}%</span>
+            </button>
+          ))
+        ) : policy?.kind === "next" ? (
+          <button type="button" className={ROUTE_EDGE_BUTTON} disabled>
+            <span>{label("route.auto", "auto")}</span>
+            <ChevronRight aria-hidden className="text-tech-main/50 ml-auto size-3.5" />
+          </button>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
 interface TransportBarProps {
   snapshot: PonderPlayerSnapshot | null
   canPlay: boolean
@@ -1480,6 +1689,13 @@ interface TransportBarProps {
   seekStep: (index: number) => void
   /** Null where the browser has no fullscreen for elements (iPhone Safari). */
   fullscreen: { active: boolean; toggle: () => void } | null
+  tickLabel: string
+  stageText: string | null
+  position: string
+  onPrevious: (() => void) | null
+  onNext: (() => void) | null
+  previousLabel: string
+  nextLabel: string
 }
 
 function TransportBar({
@@ -1499,9 +1715,16 @@ function TransportBar({
   visibleSteps,
   seekStep,
   fullscreen,
+  tickLabel,
+  stageText,
+  position,
+  onPrevious,
+  onNext,
+  previousLabel,
+  nextLabel,
 }: TransportBarProps) {
   return (
-    <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
+    <div className="border-tech-line flex flex-wrap items-center gap-1 border-t px-2 py-2">
       <IconButton
         className="size-7"
         label={
@@ -1518,44 +1741,65 @@ function TransportBar({
         disabled={!player}>
         <RotateCcw aria-hidden />
       </IconButton>
-      <fieldset className="m-0 flex min-w-0 items-center border-0 p-0">
-        <legend className="sr-only">{label("controls.mode", "Mode")}</legend>
-        <button
-          type="button"
-          aria-pressed={mode === "tick"}
-          className="border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-bg border px-2 py-0.5 font-mono text-xs tracking-wider"
-          onClick={() => switchMode("tick")}>
-          {label("controls.tick", "Tick")}
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === "event"}
-          className="border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-bg border border-l-0 px-2 py-0.5 font-mono text-xs tracking-wider"
-          onClick={() => switchMode("event")}>
-          {label("controls.event", "Event")}
-        </button>
-      </fieldset>
-      {activeRun && mode === "tick" ? (
-        <PonderTimeline
-          time={tickIndex}
-          totalTime={Math.max(activeRun.core.frames.length, 0)}
-          keyframes={[]}
-          label={runLabel}
-          onSeek={seekTick}
-        />
-      ) : null}
-      {activeRun && mode === "event" ? (
-        <PonderTimeline
-          time={currentOrdinal}
-          totalTime={Math.max(visibleSteps.length - 1, 0)}
-          keyframes={[]}
-          label={runLabel}
-          onSeek={(ordinal) => {
-            const entry = visibleSteps[ordinal]
-            if (entry) seekStep(entry.index)
-          }}
-        />
-      ) : null}
+      <IconButton
+        className="size-7"
+        label={previousLabel}
+        onClick={onPrevious ?? undefined}
+        disabled={onPrevious === null}>
+        <ChevronLeft aria-hidden />
+      </IconButton>
+      <IconButton
+        className="size-7"
+        label={nextLabel}
+        onClick={onNext ?? undefined}
+        disabled={onNext === null}>
+        <ChevronRight aria-hidden />
+      </IconButton>
+
+      <div className="min-w-40 flex-1 px-1">
+        <div className="flex items-baseline gap-2 font-mono text-xs">
+          <span className="text-tech-main-dark font-semibold tabular-nums">{tickLabel}</span>
+          {stageText === null ? null : (
+            <span className="text-tech-main/75 truncate">{stageText}</span>
+          )}
+          <span className="ml-auto flex shrink-0 items-baseline gap-2">
+            <button
+              type="button"
+              aria-label={label("controls.mode", "Mode")}
+              className="text-tech-main/70 hover:text-tech-signal border-b border-dotted"
+              onClick={() => switchMode(mode === "tick" ? "event" : "tick")}>
+              {mode === "tick"
+                ? label("controls.ticks", "ticks")
+                : label("controls.events", "events")}
+            </button>
+            <span className="text-tech-main/60 tabular-nums">{position}</span>
+          </span>
+        </div>
+        <div className="mt-1">
+          {activeRun && mode === "tick" ? (
+            <PonderTimeline
+              time={tickIndex}
+              totalTime={Math.max(activeRun.core.frames.length, 0)}
+              keyframes={[]}
+              label={runLabel}
+              onSeek={seekTick}
+            />
+          ) : null}
+          {activeRun && mode === "event" ? (
+            <PonderTimeline
+              time={currentOrdinal}
+              totalTime={Math.max(visibleSteps.length - 1, 0)}
+              keyframes={[]}
+              label={runLabel}
+              onSeek={(ordinal) => {
+                const entry = visibleSteps[ordinal]
+                if (entry) seekStep(entry.index)
+              }}
+            />
+          ) : null}
+        </div>
+      </div>
+
       {fullscreen ? (
         <IconButton
           className="ml-auto size-7"
@@ -1569,62 +1813,6 @@ function TransportBar({
         </IconButton>
       ) : null}
     </div>
-  )
-}
-
-interface StatusBarProps {
-  status: Status
-  statusText: string
-  policy: NodePolicy | null
-  beginAction: BeginAction
-  problems: string[]
-  label: Translate
-}
-
-function StatusBar({ status, statusText, policy, beginAction, problems, label }: StatusBarProps) {
-  const offer =
-    status !== "playing" && (policy?.kind === "actions" || policy?.kind === "stop")
-      ? policy.randomTicks
-      : undefined
-  const branchButtonClass =
-    "border-tech-line text-tech-main hover:bg-surface-overlay shrink-0 border px-2 py-0.5 font-mono text-xs"
-
-  return (
-    <>
-      {/* Fixed height: the row swaps between waiting buttons and running text without moving the page. */}
-      <div className="border-tech-line flex h-10 items-center gap-2 overflow-x-auto border-t px-3 whitespace-nowrap">
-        <span className="text-tech-main min-w-0 truncate text-xs">{statusText}</span>
-        {status === "waiting" && policy?.kind === "actions"
-          ? policy.actions.map((action) => (
-              <button
-                key={action.action}
-                type="button"
-                className={branchButtonClass}
-                onClick={() => beginAction(action, action.action, action.half ?? "lower")}>
-                {action.action}
-              </button>
-            ))
-          : null}
-        {offer ? (
-          <button
-            type="button"
-            className={branchButtonClass}
-            onClick={() =>
-              beginAction(pickChoice(offer.choices, Math.random()), RANDOM_OUTCOME, "lower")
-            }>
-            {label("randomTick", "Random tick (~{gt} gt)", { gt: offer.waitGt })}
-          </button>
-        ) : null}
-      </div>
-
-      {problems.map((problem) => (
-        <p
-          key={problem}
-          className="border-tech-line text-tech-main/70 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-          {problem}
-        </p>
-      ))}
-    </>
   )
 }
 
@@ -1658,7 +1846,8 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     currentOrdinal,
     visibleSteps,
     status,
-    statusText,
+    trail,
+    traceLabel,
     policy,
     beginAction,
     problems,
@@ -1692,7 +1881,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             ? "min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] @2xl:grid-cols-[minmax(0,1fr)_22rem] @2xl:grid-rows-[minmax(0,1fr)]"
             : "@2xl:grid-cols-[minmax(0,1fr)_18rem]",
         )}>
-        <div className={cn("min-w-0", filled && "flex min-h-0 flex-col")}>
+        <div className={cn("@container min-w-0", filled && "flex min-h-0 flex-col")}>
           <div ref={wrapperRef} className={cn("relative", filled && "min-h-0 flex-1")}>
             <StageView
               source={source}
@@ -1720,6 +1909,21 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             />
           </div>
 
+          <RouteBar
+            trail={trail}
+            status={status}
+            playing={snapshot?.playing === true}
+            policy={policy}
+            label={label}
+            onAction={(action) =>
+              beginAction(action, action.action, action.half ?? "lower", action.action)
+            }
+            onRandomTick={(offer) =>
+              beginAction(pickChoice(offer.choices, Math.random()), RANDOM_TICK_EDGE, "lower")
+            }
+            onRestart={reset}
+          />
+
           <TransportBar
             snapshot={snapshot}
             canPlay={canPlay}
@@ -1737,20 +1941,19 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             visibleSteps={visibleSteps}
             seekStep={seekStep}
             fullscreen={fullscreen}
-          />
-          <StatusBar
-            status={status}
-            statusText={statusText}
-            policy={policy}
-            beginAction={beginAction}
-            problems={problems}
-            label={label}
+            tickLabel={nav?.tickLabel ?? ""}
+            stageText={nav?.stageText ?? null}
+            position={nav?.position ?? ""}
+            onPrevious={nav?.onPrevious ?? null}
+            onNext={nav?.onNext ?? null}
+            previousLabel={nav?.previousLabel ?? label("stage.previousTick", "Previous tick")}
+            nextLabel={nav?.nextLabel ?? label("stage.nextTick", "Next tick")}
           />
         </div>
 
         <aside className="border-tech-line min-w-0 border-t @2xl:h-0 @2xl:min-h-full @2xl:border-t-0 @2xl:border-l">
           <SimLogPanel
-            nav={nav ? <SimLogNav {...nav} /> : null}
+            edgeLabel={traceLabel}
             frames={displayedRun?.view ?? null}
             steps={displayedRun?.steps ?? null}
             stepIndex={displayedPosition}
@@ -1773,6 +1976,14 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
           />
         </aside>
       </div>
+
+      {problems.map((problem) => (
+        <p
+          key={problem}
+          className="border-tech-line text-tech-main/70 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+          {problem}
+        </p>
+      ))}
 
       <GpuNotice gpuAvailable={gpuAvailable} deviceLost={deviceLost} label={label} />
     </div>

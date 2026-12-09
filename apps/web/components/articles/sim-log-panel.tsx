@@ -1,11 +1,12 @@
 "use client"
 
 import type { Pos, Step, TraceViewFrame, TraceViewNode } from "@gtmc/microtiming/wire"
-import { Copy, MousePointerClick } from "lucide-react"
+import { Copy, Funnel, MousePointerClick } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover"
 import {
   Select,
   SelectContent,
@@ -17,6 +18,7 @@ import { cn } from "@/lib/cn"
 import {
   buildLogLines,
   currentLineIndex,
+  DEFAULT_LOG_FILTER,
   eventKey,
   kindOf,
   LOG_KIND_COLORS,
@@ -26,8 +28,8 @@ import {
 } from "@/lib/ponder/sim/log"
 
 export interface SimLogPanelProps {
-  /** Rendered above the toolbar: playback navigation for the sidebar. */
-  nav: ReactNode
+  /** Label of the branch currently shown, for example "lever" or "auto". */
+  edgeLabel: string | null
   frames: readonly TraceViewFrame[] | null
   steps: readonly Step[] | null
   stepIndex: number
@@ -87,23 +89,21 @@ function KindDot({ color, title }: { color: string; title?: string }): ReactNode
 function LineContent({
   line,
   tickLabel,
-  kindLabel,
   ineffectiveLabel,
 }: {
   line: LogLine["line"]
   tickLabel: string
-  kindLabel: (kind: LogKind) => string
   ineffectiveLabel: string
 }): ReactNode {
   if (line.kind === "tick") {
     const entry = line.entry.trim()
     return (
       <>
-        <span className="bg-tech-main-dark text-tech-bg rounded-[3px] px-1.5 font-sans text-[11px] leading-4 font-semibold tracking-wide">
+        <span className="text-tech-main-dark font-sans text-xs font-semibold tabular-nums">
           {tickLabel} {line.tick}
         </span>
         {entry ? (
-          <span className="text-tech-signal flex items-center gap-1 font-sans font-medium">
+          <span className="text-tech-main/75 flex items-center gap-1 font-sans text-xs">
             <MousePointerClick aria-hidden className="size-3.5" />
             {entry}
           </span>
@@ -112,49 +112,35 @@ function LineContent({
     )
   }
 
-  const { node } = line
   const closing = line.kind === "closing"
-  const kind = kindOf(node.key)
+  const { node } = line
   return (
     <>
-      <span className="text-tech-main/35">{line.lead}</span>
-      {closing ? null : kind ? (
-        <KindDot color={LOG_KIND_COLORS[kind]} title={kindLabel(kind)} />
-      ) : (
-        <KindDot color="var(--color-tech-accent)" />
-      )}
-      {line.label === null ? null : (
-        <span className="bg-tech-accent/45 text-tech-main-dark rounded-[3px] px-1 font-medium">
-          {line.label}
-        </span>
-      )}
+      {line.label === null ? null : <span className="text-tech-main/55">{line.label}</span>}
       <span
         className={cn(
           closing
-            ? "text-tech-main/55 italic"
+            ? "text-tech-main/50"
             : node.failure
               ? "text-ansi-red font-medium"
               : node.effective
                 ? "text-tech-main-dark"
-                : "text-tech-main/60",
-          !closing && line.lead === "" && "font-semibold",
+                : "text-tech-main/55",
         )}>
-        {line.body}
+        {closing ? line.body.replace(/^\*+\s*/, "").replace(/\s*\*+$/, "") : line.body}
       </span>
       {node.effective ? null : (
-        <span className="border-tech-line text-tech-main/60 rounded-[3px] border px-1 font-sans text-[10px] leading-3.5">
-          {ineffectiveLabel}
-        </span>
+        <span className="text-tech-main/45 font-sans text-xs">{ineffectiveLabel}</span>
       )}
     </>
   )
 }
 
 const TOGGLE_CLASS =
-  "border-tech-line text-tech-main aria-pressed:bg-tech-signal aria-pressed:text-tech-signal-ink border px-1.5 py-0.5 font-mono text-[11px] leading-4"
+  "border-tech-line text-tech-main aria-pressed:border-tech-signal aria-pressed:bg-tech-signal/10 aria-pressed:text-tech-signal border px-1.5 py-0.5 font-mono text-xs leading-4"
 
 export const SimLogPanel = memo(function SimLogPanel({
-  nav,
+  edgeLabel,
   frames,
   steps,
   stepIndex,
@@ -277,28 +263,31 @@ export const SimLogPanel = memo(function SimLogPanel({
   )
   const mounted = lines.slice(start, end)
 
+  const hiddenKinds = Object.values(filter.kinds).filter((visible) => !visible).length
+  const nonDefault =
+    filter.detail !== DEFAULT_LOG_FILTER.detail ||
+    filter.effective !== DEFAULT_LOG_FILTER.effective ||
+    (Object.keys(filter.kinds) as LogKind[]).some(
+      (kind) => filter.kinds[kind] !== DEFAULT_LOG_FILTER.kinds[kind],
+    )
+  const filterLabel = label("filter", "filter")
+
   return (
     <section className="flex h-full min-h-0 w-full min-w-0 flex-col">
-      {nav}
-      <header className="border-tech-line space-y-1.5 border-b px-2 py-1.5">
-        <div className="flex items-center gap-1.5">
-          <fieldset
-            className="m-0 flex shrink-0 items-center border-0 p-0"
-            aria-label={label("detail.label", "detail")}>
-            {(["compact", "full"] as const).map((detail, index) => (
-              <button
-                key={detail}
-                type="button"
-                aria-pressed={filter.detail === detail}
-                className={`${TOGGLE_CLASS} ${index > 0 ? "border-l-0" : ""}`}
-                onClick={() => setDetail(detail)}>
-                {label(`detail.${detail}`, detail)}
-              </button>
-            ))}
-          </fieldset>
+      <header className="border-tech-line flex items-center gap-1.5 border-b px-2 py-1.5">
+        <span className="text-tech-main/65 shrink-0 font-mono text-xs tracking-[0.06em] uppercase">
+          {label("trace", "trace")}
+        </span>
+        {edgeLabel === null ? null : (
+          <span className="text-tech-main/55 min-w-0 truncate font-mono text-xs">{edgeLabel}</span>
+        )}
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {history.length > 0 ? (
             <Select value={activeHistoryId} onValueChange={onSelectHistory}>
-              <SelectTrigger size="sm" className="h-6 min-w-0 flex-1 font-mono text-xs">
+              <SelectTrigger
+                size="sm"
+                aria-label={label("history", "run history")}
+                className="h-6 max-w-28 min-w-0 font-mono text-xs">
                 <SelectValue placeholder={label("history", "run history")} />
               </SelectTrigger>
               <SelectContent container={portal}>
@@ -317,33 +306,81 @@ export const SimLogPanel = memo(function SimLogPanel({
                 ))}
               </SelectContent>
             </Select>
-          ) : (
-            <span className="flex-1" />
-          )}
+          ) : null}
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label={hiddenKinds > 0 ? `${filterLabel} (${hiddenKinds})` : filterLabel}
+                className={cn(
+                  "hover:bg-accent relative grid size-6 place-items-center",
+                  nonDefault && "text-tech-signal",
+                )}>
+                <Funnel aria-hidden className="size-4" />
+                {nonDefault ? (
+                  <span className="bg-tech-signal absolute top-1 right-1 size-1 rounded-full" />
+                ) : null}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" container={portal} className="w-64 p-3">
+              <div className="mb-2 flex items-baseline justify-between gap-2">
+                <span className="text-tech-main-dark text-sm font-semibold">{filterLabel}</span>
+                <button
+                  type="button"
+                  className="text-tech-main/60 hover:text-tech-signal font-mono text-xs"
+                  onClick={() => onFilterChange(DEFAULT_LOG_FILTER)}>
+                  {label("reset", "reset")}
+                </button>
+              </div>
+              <div className="flex flex-col">
+                {KINDS.map(([kind, fallback]) => (
+                  <label
+                    key={kind}
+                    className="text-tech-main-dark flex cursor-pointer items-center gap-2 py-1 text-sm">
+                    <input
+                      type="checkbox"
+                      className="accent-tech-signal size-3.5 shrink-0"
+                      checked={filter.kinds[kind]}
+                      onChange={(event) => setKind(kind, event.target.checked)}
+                    />
+                    <KindDot color={LOG_KIND_COLORS[kind]} />
+                    {label(`kinds.${kind}`, fallback)}
+                  </label>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                <fieldset
+                  className="m-0 flex items-center gap-1 border-0 p-0"
+                  aria-label={label("detail.label", "detail")}>
+                  {(["compact", "full"] as const).map((detail) => (
+                    <button
+                      key={detail}
+                      type="button"
+                      aria-pressed={filter.detail === detail}
+                      className={TOGGLE_CLASS}
+                      onClick={() => setDetail(detail)}>
+                      {label(`detail.${detail}`, detail)}
+                    </button>
+                  ))}
+                </fieldset>
+                <button
+                  type="button"
+                  aria-pressed={!filter.effective}
+                  className={TOGGLE_CLASS}
+                  onClick={() => onFilterChange({ ...filter, effective: !filter.effective })}>
+                  {label("showIneffective", "show ineffective")}
+                </button>
+              </div>
+              <p className="text-tech-main/55 m-0 mt-2 text-xs">
+                {label("filterNote", "Playback follows these filters.")}
+              </p>
+            </PopoverContent>
+          </Popover>
+
           <IconButton className="size-6" label={label("copy", "copy as text")} onClick={onCopy}>
             <Copy aria-hidden />
           </IconButton>
-        </div>
-
-        <div className="flex flex-wrap gap-1">
-          {KINDS.map(([kind, fallback]) => (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={filter.kinds[kind]}
-              className={cn(TOGGLE_CLASS, "flex items-center gap-1")}
-              onClick={() => setKind(kind, !filter.kinds[kind])}>
-              <KindDot color={LOG_KIND_COLORS[kind]} />
-              {label(`kinds.${kind}`, fallback)}
-            </button>
-          ))}
-          <button
-            type="button"
-            aria-pressed={filter.effective}
-            className={TOGGLE_CLASS}
-            onClick={() => onFilterChange({ ...filter, effective: !filter.effective })}>
-            {label("showIneffective", "show ineffective")}
-          </button>
         </div>
       </header>
 
@@ -365,6 +402,7 @@ export const SimLogPanel = memo(function SimLogPanel({
               const index = start + offset
               const { line, step } = entry
               const node = line.kind === "tick" ? null : line.node
+              const kind = node === null ? null : kindOf(node.key)
               const origin =
                 line.kind === "node" && "origin" in line.node.params
                   ? line.node.params.origin
@@ -378,7 +416,6 @@ export const SimLogPanel = memo(function SimLogPanel({
                 <LineContent
                   line={line}
                   tickLabel={label("controls.tick", "Tick")}
-                  kindLabel={(kind) => label(`kinds.${kind}`, kind)}
                   ineffectiveLabel={label("ineffective", "ineffective")}
                 />
               )
@@ -386,29 +423,67 @@ export const SimLogPanel = memo(function SimLogPanel({
                 <div
                   key={index}
                   className={cn(
-                    "text-tech-main absolute left-0 flex w-max min-w-full items-center gap-1 px-2 font-mono text-xs whitespace-pre",
-                    isTick && "bg-tech-main/[0.06] border-tech-line/70 border-t",
+                    "text-tech-main absolute left-0 flex w-max min-w-full items-center gap-1.5 pr-2 font-mono text-xs whitespace-pre",
+                    isTick && "bg-tech-main/[0.05] border-tech-line/60 border-t",
                     node?.failure && "bg-ansi-red/[0.07]",
                     index === current
                       ? "bg-tech-signal/10 shadow-[inset_3px_0_0_var(--color-tech-signal)]"
                       : "hover:bg-tech-line/30",
                     step !== null && step > stepIndex && "opacity-40",
                   )}
-                  style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
+                  style={{
+                    top: index * ROW_HEIGHT,
+                    height: ROW_HEIGHT,
+                    paddingLeft: 8,
+                  }}
                   onMouseEnter={node ? () => sendHover(rowPositions(node)) : undefined}
                   onMouseLeave={node ? () => sendHover([]) : undefined}>
+                  {line.kind === "tick" ? null : (
+                    <span
+                      aria-hidden="true"
+                      className="text-tech-main/25 shrink-0 font-mono whitespace-pre">
+                      {line.lead}
+                    </span>
+                  )}
+                  {line.kind === "closing" ? (
+                    <>
+                      <span aria-hidden="true" className="w-4 shrink-0" />
+                      <span
+                        aria-hidden="true"
+                        className="border-tech-line/80 w-3 shrink-0 border-t"
+                      />
+                    </>
+                  ) : null}
                   {selectable ? (
                     <button
                       type="button"
                       className="flex h-full flex-1 cursor-pointer items-center gap-1.5 text-left"
                       aria-current={index === current || undefined}
                       onClick={() => onSelectLine(entry)}>
+                      {line.kind !== "node" ? null : kind ? (
+                        <KindDot
+                          color={LOG_KIND_COLORS[kind]}
+                          title={label(`kinds.${kind}`, kind)}
+                        />
+                      ) : (
+                        <KindDot color="var(--color-tech-accent)" />
+                      )}
                       {content}
                     </button>
                   ) : (
-                    <span className="flex flex-1 items-center gap-1.5">{content}</span>
+                    <span className="flex flex-1 items-center gap-1.5">
+                      {line.kind !== "node" ? null : kind ? (
+                        <KindDot
+                          color={LOG_KIND_COLORS[kind]}
+                          title={label(`kinds.${kind}`, kind)}
+                        />
+                      ) : (
+                        <KindDot color="var(--color-tech-accent)" />
+                      )}
+                      {content}
+                    </span>
                   )}
-                  {originIndex !== undefined ? (
+                  {originIndex === undefined ? null : (
                     <button
                       type="button"
                       className="text-tech-signal hover:bg-tech-signal/10 shrink-0 rounded-[3px] px-1"
@@ -416,7 +491,7 @@ export const SimLogPanel = memo(function SimLogPanel({
                       onClick={() => scrollToLine(originIndex)}>
                       ↩
                     </button>
-                  ) : null}
+                  )}
                 </div>
               )
             })}

@@ -673,13 +673,24 @@
   },
   "ponderPlayback": {
     "randomTick": "Random tick (~{gt} gt)",
+    "route": {
+      "label": "Route",
+      "start": "Start",
+      "next": "Next",
+      "afterRun": "after this run",
+      "end": "End of route",
+      "runAgain": "Run again",
+      "auto": "auto",
+      "random": "random",
+      "randomTicks": "random tick"
+    },
+    "trace": "Trace",
+    "filter": "Filter",
+    "reset": "Reset",
+    "filterNote": "Playback follows these filters.",
     "status": {
-      "running": "Running {action}.",
-      "runningGeneric": "Running the simulation.",
-      "runningRandom": "Running a random outcome.",
       "finished": "The simulation has finished.",
-      "waiting": "Click a highlighted block: {actions}",
-      "waitingEmpty": "Waiting for the next step."
+      "waitingInput": "Waiting for input."
     },
     "controls": {
       "run": "Simulation run",
@@ -689,7 +700,8 @@
       "resetView": "Reset view",
       "mode": "Mode",
       "tick": "Tick",
-      "event": "Event",
+      "ticks": "ticks",
+      "events": "events",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen"
     },

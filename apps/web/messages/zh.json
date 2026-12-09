@@ -673,13 +673,24 @@
   },
   "ponderPlayback": {
     "randomTick": "随机刻（约 {gt} gt）",
+    "route": {
+      "label": "路线",
+      "start": "起点",
+      "next": "下一步",
+      "afterRun": "本条运行结束后",
+      "end": "路线终点",
+      "runAgain": "重新运行",
+      "auto": "自动",
+      "random": "随机",
+      "randomTicks": "随机刻"
+    },
+    "trace": "轨迹",
+    "filter": "筛选",
+    "reset": "重置",
+    "filterNote": "回放按当前筛选推进。",
     "status": {
-      "running": "正在运行 {action}。",
-      "runningGeneric": "正在运行仿真。",
-      "runningRandom": "正在运行随机结果。",
       "finished": "仿真已结束。",
-      "waiting": "点击高亮方块：{actions}",
-      "waitingEmpty": "等待下一步操作。"
+      "waitingInput": "等待输入。"
     },
     "controls": {
       "run": "仿真运行",
@@ -689,7 +700,8 @@
       "resetView": "重置视角",
       "mode": "模式",
       "tick": "游戏刻",
-      "event": "事件",
+      "ticks": "游戏刻",
+      "events": "事件",
       "fullscreen": "全屏",
       "exitFullscreen": "退出全屏"
     },

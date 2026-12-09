@@ -21,6 +21,7 @@
     "touchActiveHint": "单指旋转 · 双指缩放或平移",
     "touchExitHint": "轻点退出",
     "webgpuUnavailable": "此浏览器无法显示 3D 结构查看器。",
+    "simulationFailed": "交互模拟构建失败，已改为显示静态投影。",
     "deviceLost": "图形设备已丢失，请刷新页面查看结构。"
   },
   "About": {

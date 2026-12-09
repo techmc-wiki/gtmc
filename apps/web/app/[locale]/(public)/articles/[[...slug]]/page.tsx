@@ -55,6 +55,7 @@ import {
   ensureMetaDescriptionLength,
   generateDescription,
 } from "@/lib/markdown"
+import { getSimIndex } from "@/lib/ponder/sim/sim-index.server"
 import { serializeJsonLd } from "@/lib/seo/json-ld"
 import { getSiteUrl } from "@/lib/site-url"
 
@@ -554,6 +555,7 @@ function ArticlePageContent({
           rawPath={targetFilePath}
           shikiPlugin={shikiPlugin}
           headingAction={<ArticleHeadingActions editPath={editPath} />}
+          simIndex={getSimIndex()}
         />
       </article>
       <ChapterEndMark />

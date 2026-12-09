@@ -21,6 +21,7 @@
     "touchActiveHint": "One finger rotates · two fingers zoom or pan",
     "touchExitHint": "Tap to exit",
     "webgpuUnavailable": "This browser cannot display the 3D schematic viewer.",
+    "simulationFailed": "Interactive simulation failed to build; showing the static schematic.",
     "deviceLost": "The graphics device was lost. Reload the page to view the schematic."
   },
   "About": {

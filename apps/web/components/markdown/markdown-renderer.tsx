@@ -5,6 +5,8 @@ import { rehypeCJKSpacingBrowser } from "@gtmc/ssg/markdown/transforms/rehype-cj
 import type { ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 
+import type { SimIndex } from "@/lib/ponder/sim/sim-index"
+
 import { getMarkdownComponents } from "./get-markdown-components"
 
 interface MarkdownRendererProps {
@@ -15,6 +17,7 @@ interface MarkdownRendererProps {
   shikiPlugin?: RehypeShikiPlugin
   codeReferences?: readonly CodeReference[]
   headingAction?: ReactNode
+  simIndex?: SimIndex
 }
 
 export function MarkdownRenderer({
@@ -25,6 +28,7 @@ export function MarkdownRenderer({
   shikiPlugin,
   codeReferences,
   headingAction,
+  simIndex,
 }: MarkdownRendererProps) {
   const remarkPlugins = buildRemarkPlugins()
   const rehypePlugins = buildRehypePlugins({
@@ -37,7 +41,14 @@ export function MarkdownRenderer({
     <ReactMarkdown
       remarkPlugins={remarkPlugins}
       rehypePlugins={rehypePlugins}
-      components={getMarkdownComponents(rawPath, content, locale, headingAction, assetUrls)}>
+      components={getMarkdownComponents(
+        rawPath,
+        content,
+        locale,
+        headingAction,
+        assetUrls,
+        simIndex,
+      )}>
       {content}
     </ReactMarkdown>
   )

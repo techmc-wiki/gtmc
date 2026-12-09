@@ -19,12 +19,14 @@ const CACHE_DIRECTORY = path.resolve(
 const GENERATED_ARTIFACTS = [
   "data/manifest.json",
   "data/articles",
+  "data/sim-index.json",
   "data/glossary.json",
   "data/glossary-summary.json",
   "data/repository-contributor-stats.json",
   "data/contributing",
   "public/article-assets",
   "public/schematics",
+  "public/sim",
 ] as const
 
 const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
@@ -32,6 +34,7 @@ const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
   "data/contributing": true,
   "public/article-assets": true,
   "public/schematics": true,
+  "public/sim": true,
 }
 
 // Generator inputs, relative to the app directory (apps/web).
@@ -46,6 +49,7 @@ const CONTENT_GENERATOR_FILES: string[] = [
   "scripts/generate-repository-contributor-stats.ts",
   "scripts/generate-article-content.ts",
   "scripts/generate-schematic-assets.ts",
+  "scripts/generate-sim-assets.ts",
   "scripts/stage-draft-guides.ts",
 ]
 
@@ -61,12 +65,14 @@ const WORKSPACE_GENERATOR_FILES: string[] = [
 ]
 
 const CONTENT_GENERATOR_DIRECTORIES: string[] = [
+  "../../packages/microtiming/src",
   "../../packages/ssg/src",
   "lib/articles",
   "lib/github",
   "lib/glossary",
   "lib/git",
   "lib/markdown",
+  "lib/ponder/sim",
   "lib/schematic",
 ]
 

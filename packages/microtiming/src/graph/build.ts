@@ -276,11 +276,36 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       }
       const core: Core = { entryFrame: entry.core, frames: [] }
       const events: Events = { entryFrame: entry.events, frames: [] }
-      while (
-        end === "quiet"
-          ? (randomness.tick === 0 && script !== undefined) || !world.isQuiet()
-          : randomness.tick < end
-      ) {
+      const seen = end === "auto" ? new Map<string, number>() : undefined
+      const finish = (
+        outcome: RunEnd,
+        record = world.record(),
+        text = canonicalJson(checkpointIdentity(record)),
+      ): TrackRun => ({
+        track: { durationGt: core.frames.length, core, events },
+        record,
+        text,
+        end: outcome,
+      })
+      while (true) {
+        const tick = randomness.tick
+        if (typeof end === "number") {
+          if (tick === end) return finish({ kind: "ticks" })
+        } else if (tick !== 0 || script === undefined) {
+          if (world.isQuiet()) return finish({ kind: "quiet" })
+          if (seen) {
+            const record = world.record()
+            const text = canonicalJson(checkpointIdentity(record))
+            if (matchIdentity(sha256(text), text, pointer)) {
+              return finish({ kind: "node" }, record, text)
+            }
+            const start = seen.get(text)
+            if (start !== undefined) {
+              return { ...simulate(start), end: { kind: "cycle", period: tick - start } }
+            }
+            seen.set(text, tick)
+          }
+        }
         if (core.frames.length >= GRAPH_LIMITS.edgeGt) {
           throw new SimError("E_EDGE_TICK_LIMIT", "edge runs too long", {
             pointer,

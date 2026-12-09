@@ -127,39 +127,57 @@ it("publishes a generated state as a stop when its only action removes itself", 
   expect(pub.manifest.nodes[target]).toMatchObject({ stop: true })
 })
 
-it("bounds a never-quiet observer clock by the per-edge tick limit", () => {
-  const a: Pos = [0, 1, 0]
-  const b: Pos = [1, 1, 0]
-  const click: Pos = [0, 0, 1]
-  const sidecar = parseSidecar(
-    input({ explore: {}, actions: { click: { type: "note_block", at: click } } }).sidecar,
-  )
-  const ruleset = createRuleset()
-  const ctx = {
-    ruleset,
-    states: new StateTable(ruleset),
-    bounds: sidecar.bounds,
-    placementOffset: sidecar.placementOffset,
-  }
-  const world = World.restore(ctx, {
-    bounds: ctx.bounds,
-    placementOffset: ctx.placementOffset,
-    gameTime: 0,
-    cells: [
-      [a, observer("east"), null],
-      [b, observer("west"), null],
-      [click, note, null],
-    ],
-    blockTicks: [[a, "minecraft:observer", 1, 0, 0]],
-    nextSubTickOrder: 1,
-    blockEvents: [],
-    tickerActive: [],
-    tickerPending: [],
-    burnout: [],
-  })
-  const error = expectCode(() => buildGraph(ctx, sidecar, world), "E_EDGE_TICK_LIMIT")
-  expect(error.details.completed).toBe(1200)
-})
+it.each([false, true])(
+  "bounds a running clock under quiet, but matches it at tick zero under auto (explore=%s)",
+  (explore) => {
+    const a: Pos = [0, 1, 0]
+    const b: Pos = [1, 1, 0]
+    const click: Pos = [0, 0, 1]
+    const sidecar = parseSidecar(
+      input({
+        actions: { click: { type: "note_block", at: click } },
+        ...(explore ? { explore: {} } : { nodes: { cold: { on: { click: { to: "cold" } } } } }),
+      }).sidecar,
+    )
+    const ruleset = createRuleset()
+    const ctx = {
+      ruleset,
+      states: new StateTable(ruleset),
+      bounds: sidecar.bounds,
+      placementOffset: sidecar.placementOffset,
+    }
+    const world = World.restore(ctx, {
+      bounds: ctx.bounds,
+      placementOffset: ctx.placementOffset,
+      gameTime: 0,
+      cells: [
+        [a, observer("east"), null],
+        [b, observer("west"), null],
+        [click, note, null],
+        [[0, 1, 1], "minecraft:stone", null],
+      ],
+      blockTicks: [[a, "minecraft:observer", 1, 0, 0]],
+      nextSubTickOrder: 1,
+      blockEvents: [],
+      tickerActive: [],
+      tickerPending: [],
+      burnout: [],
+    })
+    if (explore) {
+      const graph = buildGraph(ctx, sidecar, world)
+      expect(graph.edges).toHaveLength(1)
+      expect(graph.edges[0]).toMatchObject({
+        source: graph.defaultRootId,
+        target: graph.defaultRootId,
+        end: "fixed",
+        tracks: { track: { durationGt: 0 } },
+      })
+      return
+    }
+    const error = expectCode(() => buildGraph(ctx, sidecar, world), "E_EDGE_TICK_LIMIT")
+    expect(error.details.completed).toBe(1200)
+  },
+)
 
 const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url))
 

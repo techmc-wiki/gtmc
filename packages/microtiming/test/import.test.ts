@@ -118,8 +118,11 @@ describe("sidecar parsing", () => {
       "E_INTERACTION_SCHEMA",
     ],
     [
-      "maxLaps on a manual edge",
-      { ...valid, nodes: { a: { on: { p: { to: "a", maxLaps: 2 } } } } },
+      "maxLaps on a next edge",
+      {
+        ...valid,
+        nodes: { a: { on: { p: { to: "b" } } }, b: { next: { ticks: 1, to: "b", maxLaps: 2 } } },
+      },
       "E_INTERACTION_SCHEMA",
     ],
     [
@@ -145,5 +148,13 @@ describe("sidecar parsing", () => {
     ],
   ])("rejects %s", (_name, sidecar, code) => {
     expect(codeOf(() => parseSidecar(json(sidecar)))).toBe(code)
+  })
+
+  it("accepts a manual edge with zero ticks", () => {
+    expect(
+      parseSidecar(
+        json({ ...valid, nodes: { a: { on: { p: { to: "a", ticks: 0 } } } } }),
+      ).nodes.get("a"),
+    ).toMatchObject({ kind: "root" })
   })
 })

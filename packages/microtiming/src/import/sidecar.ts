@@ -164,12 +164,7 @@ function label(key: unknown, pointer: string, pattern: RegExp): string {
 }
 
 function edge(v: unknown, pointer: string, manual: boolean): EdgeDecl {
-  const e = fields(
-    v,
-    pointer,
-    manual ? ["to"] : ["ticks", "to"],
-    manual ? ["ticks"] : ["ticks", "maxLaps"],
-  )
+  const e = fields(v, pointer, manual ? ["to"] : ["ticks", "to"], manual ? ["ticks"] : [])
   let ticks: EdgeDecl["ticks"]
   if (manual && (e.ticks === undefined || e.ticks === "quiet")) ticks = "quiet"
   else ticks = intIn(e.ticks, `${pointer}/ticks`, manual ? 0 : 1, MAX_EDGE_GT)

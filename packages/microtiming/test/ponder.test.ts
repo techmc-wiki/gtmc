@@ -332,12 +332,12 @@ describe("ponder publication layer", () => {
     // The ineffective query shares the frame of the write before it.
     expect(frames).toEqual([
       LEAD_TICKS + 1,
-      LEAD_TICKS + 4,
-      LEAD_TICKS + 4,
       LEAD_TICKS + 7,
-      LEAD_TICKS + 10,
+      LEAD_TICKS + 7,
+      LEAD_TICKS + 13,
+      LEAD_TICKS + 19,
     ])
-    expect(scene.totalTime).toBe(LEAD_TICKS + 10)
+    expect(scene.totalTime).toBe(LEAD_TICKS + 19)
 
     scene.seekToTime(LEAD_TICKS)
     // Source state: no write applied yet, but the section exists.
@@ -368,13 +368,23 @@ describe("ponder publication layer", () => {
       eventFrames([stepAt(0), stepAt(0), stepAt(1), stepAt(2, false), stepAt(15), stepAt(40)]),
     ).toEqual([
       LEAD_TICKS + 1,
-      LEAD_TICKS + 4,
+      LEAD_TICKS + 7,
       // Next tick: the event gap plus the base pause.
-      LEAD_TICKS + 15,
-      LEAD_TICKS + 15,
-      // Tick 1 to 15 skips 13 ticks: 8 + 13 caps at 20.
-      LEAD_TICKS + 38,
-      LEAD_TICKS + 61,
+      LEAD_TICKS + 25,
+      LEAD_TICKS + 25,
+      // Tick 1 to 15 skips 13 ticks: 12 + 13.
+      LEAD_TICKS + 56,
+      // Tick 15 to 40: 12 + 24 caps at 30.
+      LEAD_TICKS + 92,
+    ])
+  })
+
+  test("event frames dwell only on paced steps; the tick pause waits for a paced one", () => {
+    expect(eventFrames([stepAt(0), stepAt(0), stepAt(1), stepAt(1)], new Set([0, 3]))).toEqual([
+      LEAD_TICKS + 1,
+      LEAD_TICKS + 2,
+      LEAD_TICKS + 3,
+      LEAD_TICKS + 21,
     ])
   })
 

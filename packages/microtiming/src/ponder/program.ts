@@ -34,27 +34,31 @@ const PALETTES = [
 
 export type PlayMode = "tick" | "event"
 
-/** Scene ticks between two effective events. */
-const EVENT_GAP = 3
-/** Extra scene ticks when the game tick advances: this, plus one per game tick skipped. */
-const TICK_PAUSE = 8
-const MAX_TICK_PAUSE = 20
+/** Scene ticks between two paced events. */
+const EVENT_GAP = 6
+/** Extra scene ticks when a paced event advances the game tick: this, plus one per game tick skipped. */
+const TICK_PAUSE = 12
+const MAX_TICK_PAUSE = 30
 
 /**
  * Scene time of each step in an event scene. The first effective event lands
- * right after the lead and each later one `EVENT_GAP` after the previous,
- * plus a pause when the game tick advances, so a jump from tick 6 to 20 reads
- * as one. An ineffective event shares the time of the latest effective event
- * before it (or the lead, before any), so playback skips it while seeking can
- * still land on it.
+ * right after the lead. A paced event (effective, and in `paced` when given)
+ * lands `EVENT_GAP` after the previous event, plus a pause when the game tick
+ * advances since the last paced event, so a jump from tick 6 to 20 reads as
+ * one. An effective event that is not paced takes a single scene tick, so its
+ * writes still show in order. An ineffective event shares the time of the
+ * latest effective event before it (or the lead, before any), so playback
+ * skips it while seeking can still land on it.
  */
-export function eventFrames(steps: readonly Step[]): number[] {
+export function eventFrames(steps: readonly Step[], paced?: ReadonlySet<number>): number[] {
   let time = LEAD_TICKS
   let tick = 0
   let first = true
-  return steps.map((step) => {
+  return steps.map((step, index) => {
     if (!step.effective) return time
-    const pause = step.tick > tick ? Math.min(TICK_PAUSE + step.tick - tick - 1, MAX_TICK_PAUSE) : 0
+    if (!first && paced !== undefined && !paced.has(index)) return (time += 1)
+    const skipped = step.tick - tick
+    const pause = skipped > 0 ? Math.min(TICK_PAUSE + skipped - 1, MAX_TICK_PAUSE) : 0
     time += (first ? 1 : EVENT_GAP) + pause
     first = false
     tick = step.tick
@@ -69,7 +73,7 @@ export function eventFrames(steps: readonly Step[]): number[] {
  * the picture the reader already sees. Tick mode shows the entry frame at
  * `LEAD_TICKS` and squashes each later game tick into one scene tick. Event
  * mode follows `eventFrames`: `seek(LEAD_TICKS)` shows the source and
- * `seek(eventFrames(steps)[i])` the world right after `steps[i]`. Author
+ * `seek(eventFrames(steps, paced)[i])` the world right after `steps[i]`. Author
  * additions only add non-blocking instructions after the write they anchor
  * to, keeping both timings exact.
  */
@@ -84,6 +88,8 @@ export function emitBranch(
   intro: readonly IntroAddition[],
   presentation: readonly PresentationAddition[],
   boundsMin: Pos,
+  /** Event mode: the steps playback dwells on; omitted, every effective step. */
+  paced?: ReadonlySet<number>,
 ): void {
   // No showBasePlate: it fades the floor layer in from below on top of the section shown
   // here, which reads as a dark slab under the structure.
@@ -168,7 +174,7 @@ export function emitBranch(
     announceThrough(applied)
   }
 
-  const frames = eventFrames(steps)
+  const frames = eventFrames(steps, paced)
   let now = LEAD_TICKS
   for (const [index, step] of steps.entries()) {
     if (!step.effective) continue

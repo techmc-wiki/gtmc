@@ -426,7 +426,11 @@ export class PonderRenderer {
       draw: draw(this.#gpu, {
         shader: blockShader,
         geometry: geo,
-        cull: "none",
+        // deepslate's renderer culls backfaces, and the models rely on it:
+        // zero-thickness cutouts (redstone dust, rails, plants) carry both
+        // faces of one plane, which would otherwise z-fight into stripes that
+        // crawl as the camera moves.
+        cull: "back",
         blend: translucent ? "alpha" : undefined,
         depth: translucent ? TRANSLUCENT_DEPTH : OPAQUE_DEPTH,
         set: { frame: this.#frameUniforms, ...this.#atlasBindings },

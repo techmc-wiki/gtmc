@@ -5,7 +5,7 @@ import {
   type SceneBuildingUtil,
 } from "@gtmc/ponder"
 
-import type { Change, Core, IntroAddition, Pos, PresentationAddition } from "../wire"
+import type { Change, Core, IntroAddition, Pos, PresentationAddition, Step } from "../wire"
 
 /**
  * Scene ticks a branch spends on its source state before the first frame or
@@ -40,15 +40,16 @@ export type PlayMode = "tick" | "event"
  * The scene opens on the source state with no entrance, so a run continues
  * the picture the reader already sees. Tick mode shows the entry frame at
  * `LEAD_TICKS` and squashes each later game tick into one scene tick. Event
- * mode applies one recorded write per tick, so `seek(LEAD_TICKS)` shows the
- * source and `seek(LEAD_TICKS + k)` exactly the first `k` writes. Author
- * additions only add non-blocking instructions after the write they anchor to,
- * keeping both timings exact.
+ * mode spends one scene tick per recorded event, so `seek(LEAD_TICKS)` shows
+ * the source and `seek(LEAD_TICKS + i + 1)` the world right after `steps[i]`.
+ * Author additions only add non-blocking instructions after the write they
+ * anchor to, keeping both timings exact.
  */
 export function emitBranch(
   builder: SceneBuilder,
   util: SceneBuildingUtil,
   core: Core,
+  steps: readonly Step[],
   mode: PlayMode,
   // Ponder resolves localized text at render time, so the locale is not needed here.
   _locale: string,
@@ -121,25 +122,31 @@ export function emitBranch(
   // source state for the lead before the first write.
   builder.idle(LEAD_TICKS)
 
-  let writeIndex = 0
-  const applyWrite = (change: Change): void => {
-    const pos: Pos = [
-      change.pos[0] - boundsMin[0],
-      change.pos[1] - boundsMin[1],
-      change.pos[2] - boundsMin[2],
-    ]
-    // Event mode has no motion to animate, so a moving cell shows the block it carries.
-    builder
-      .world()
-      .setBlock(pos, change.renderData?.pushedState ?? change.state ?? "minecraft:air", false)
-    writeIndex += 1
-    announceThrough(writeIndex)
-    builder.idle(1)
+  const writes = [core.entryFrame.writes, ...core.frames.map((frame) => frame.writes)].flat()
+  let applied = 0
+  const applyThrough = (count: number): void => {
+    for (; applied < count; applied += 1) {
+      const change = writes[applied]!
+      const pos: Pos = [
+        change.pos[0] - boundsMin[0],
+        change.pos[1] - boundsMin[1],
+        change.pos[2] - boundsMin[2],
+      ]
+      // Event mode has no motion to animate, so a moving cell shows the block it carries.
+      builder
+        .world()
+        .setBlock(pos, change.renderData?.pushedState ?? change.state ?? "minecraft:air", false)
+    }
+    announceThrough(applied)
   }
 
-  for (const change of core.entryFrame.writes) applyWrite(change)
-  for (const frame of core.frames) {
-    for (const change of frame.writes) applyWrite(change)
+  for (const step of steps) {
+    applyThrough(step.writes)
+    builder.idle(1)
+  }
+  if (applied < writes.length) {
+    applyThrough(writes.length)
+    builder.idle(1)
   }
 }
 

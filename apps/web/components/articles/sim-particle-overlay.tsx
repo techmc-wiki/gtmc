@@ -5,6 +5,8 @@ import type { Core, Effect, Pos } from "@gtmc/microtiming/wire"
 import { computeCamera, type CameraView, type PonderScene, type SceneCamera } from "@gtmc/ponder"
 import { type ReactElement, useEffect, useRef } from "react"
 
+import { useMirroredCanvas } from "./use-mirrored-canvas"
+
 /** How long a spawned note particle stays on screen. */
 const SPRITE_LIFE_MS = 600
 /** Radius of a particle in CSS pixels. */
@@ -90,7 +92,7 @@ export function SimParticleOverlay({
   const spritesRef = useRef<Sprite[]>([])
   const rafRef = useRef(0)
   const startLoopRef = useRef<() => void>(() => {})
-  const sizeRef = useRef({ width: 0, height: 0, dpr: 1 })
+  const { sizeRef } = useMirroredCanvas(canvas, overlayRef)
 
   const previousRef = useRef(position)
   const modeRef = useRef(mode)
@@ -148,44 +150,7 @@ export function SimParticleOverlay({
       spritesRef.current = []
       startLoopRef.current = () => {}
     }
-  }, [])
-
-  // Track the Ponder canvas's CSS box and mirror it into the overlay pixels.
-  useEffect(() => {
-    const overlay = overlayRef.current
-    if (!canvas || !overlay) return
-
-    const measure = (): void => {
-      const rect = canvas.getBoundingClientRect()
-      const anchor = overlay.offsetParent
-      const base = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : null
-      const width = Math.max(0, rect.width)
-      const height = Math.max(0, rect.height)
-      const dpr = Math.max(1, window.devicePixelRatio || 1)
-
-      overlay.style.left = `${rect.left - (base?.left ?? 0)}px`
-      overlay.style.top = `${rect.top - (base?.top ?? 0)}px`
-      overlay.style.width = `${width}px`
-      overlay.style.height = `${height}px`
-
-      const pixelWidth = Math.max(1, Math.round(width * dpr))
-      const pixelHeight = Math.max(1, Math.round(height * dpr))
-      if (overlay.width !== pixelWidth) overlay.width = pixelWidth
-      if (overlay.height !== pixelHeight) overlay.height = pixelHeight
-      sizeRef.current = { width, height, dpr }
-    }
-
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(canvas)
-    if (canvas.parentElement) observer.observe(canvas.parentElement)
-    window.addEventListener("resize", measure, { passive: true })
-
-    return () => {
-      observer.disconnect()
-      window.removeEventListener("resize", measure)
-    }
-  }, [canvas])
+  }, [sizeRef])
 
   // Spawn particles for forward advances; reset on seeks and context changes.
   useEffect(() => {

@@ -101,11 +101,32 @@ const CORE: Core = {
   ],
 }
 
+/** The CORE run's events: writes interleaved with events that write nothing. */
+const STEPS: Step[] = (
+  [
+    ["action.begin", 0],
+    ["world.write", 1],
+    ["tileTick.enqueue", 1],
+    ["world.write", 2],
+    ["world.write", 3],
+  ] as const
+).map(([kind, writes], seq) => ({
+  tick: 0,
+  seq,
+  kind,
+  block: null,
+  effective: true,
+  pos: null,
+  parent: null,
+  writes,
+}))
+
 function sceneFor(core: Core, template: StructureTemplate, mode: "tick" | "event") {
   return createScene(
     {
       schematic: "",
-      program: (builder, util) => emitBranch(builder, util, core, mode, "en", [], [], BOUNDS.min),
+      program: (builder, util) =>
+        emitBranch(builder, util, core, STEPS, mode, "en", [], [], BOUNDS.min),
     },
     template,
     resources,
@@ -294,27 +315,31 @@ describe("ponder publication layer", () => {
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
   })
 
-  test("event mode holds the source for LEAD_TICKS then one write per tick", () => {
+  test("event mode holds the source for LEAD_TICKS then one event per tick", () => {
     const scene = sceneFor(CORE, TEMPLATE, "event")
     scene.begin()
 
-    const writes =
-      CORE.entryFrame.writes.length +
-      CORE.frames.reduce((count, frame) => count + frame.writes.length, 0)
-    expect(scene.totalTime).toBe(LEAD_TICKS + writes)
+    expect(scene.totalTime).toBe(LEAD_TICKS + STEPS.length)
 
     scene.seekToTime(LEAD_TICKS)
     // Source state: no write applied yet, but the section exists.
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
 
+    // `seek(LEAD_TICKS + i + 1)` shows the world right after step `i`.
     scene.seekToTime(LEAD_TICKS + 1)
-    expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("true")
+    expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
 
     scene.seekToTime(LEAD_TICKS + 2)
-    expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:white_concrete")
+    expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("true")
 
     scene.seekToTime(LEAD_TICKS + 3)
+    expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
+
+    scene.seekToTime(LEAD_TICKS + 4)
+    expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:white_concrete")
+
+    scene.seekToTime(LEAD_TICKS + 5)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
   })
 

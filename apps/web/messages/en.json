@@ -791,6 +791,15 @@
       "label": "Detail",
       "compact": "Compact",
       "full": "Full"
+    },
+    "hints": {
+      "tileTickAdd": "Add scheduled tick",
+      "tileTickRun": "Run scheduled tick",
+      "blockEventAdd": "Add block event",
+      "blockEventRun": "Run block event",
+      "nc": "NC update",
+      "pp": "PP update",
+      "write": "State change"
     }
   }
 }

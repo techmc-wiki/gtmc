@@ -30,12 +30,14 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import { pickChoice, policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
+import { buildHints, type Hint, type HintKind, hintVisible } from "@/lib/ponder/sim/hints"
 import { buildLogLines, copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/ponder/sim/log"
 import { pickAction } from "@/lib/ponder/sim/pick"
 import { type SimSceneSource, simSceneSource } from "@/lib/ponder/sim/source"
 
 import { PonderTimeline } from "./ponder-timeline"
 import PonderViewer from "./ponder-viewer"
+import { SimEventHints } from "./sim-event-hints"
 import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
 import { SimViewControls } from "./sim-view-controls"
@@ -90,17 +92,6 @@ const HOVER_SLOT = "log-hover"
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-/** Last step at or before a cumulative write count; `-1` when none has run yet. */
-function stepAtWrites(steps: readonly Step[], writes: number): number {
-  let index = -1
-  for (let i = 0; i < steps.length; i += 1) {
-    const step = steps[i]
-    if (!step || step.writes > writes) break
-    index = i
-  }
-  return index
 }
 
 /** Last step at or before a game tick; `-1` when none has run yet. */
@@ -316,7 +307,14 @@ function useSceneLoader(
 
       const branch = loaded.manifest.branches[branchId]
       if (!branch) throw new Error(`publication at ${root}: unknown branch ${branchId}`)
-      const built = sceneSource.branchScene(branch, run.core, playMode, half, localeRef.current)
+      const built = sceneSource.branchScene(
+        branch,
+        run.core,
+        run.steps,
+        playMode,
+        half,
+        localeRef.current,
+      )
       const index = current.addScene(built.storyBoard, built.template)
       cache.scenes.set(key, index)
       return { index, run }
@@ -703,11 +701,19 @@ function usePlaybackTimeline(
   const tickIndex = activeRun
     ? Math.min(Math.max(playTime - LEAD_TICKS, 0), activeRun.core.frames.length)
     : 0
+  const tickStepIndex = useMemo(() => {
+    if (!activeRun) return -1
+    return stepAtTick(activeRun.steps, tickIndex)
+  }, [activeRun, tickIndex])
+  // Event scenes spend one scene tick per step after the lead, see `emitBranch`.
   const stepIndex = activeRun
     ? mode === "event"
-      ? stepAtWrites(activeRun.steps, Math.max(playTime - LEAD_TICKS, -1))
-      : stepAtWrites(activeRun.steps, playTime)
+      ? Math.min(Math.max(playTime - LEAD_TICKS - 1, -1), activeRun.steps.length - 1)
+      : tickStepIndex
     : -1
+  // First step the current frame shows: the step itself in event mode, the tick's first in tick mode.
+  const frameStart =
+    activeRun && mode === "tick" ? stepAtTick(activeRun.steps, tickIndex - 1) + 1 : stepIndex
 
   // Visible steps: the log's own filter state decides which events are steppable.
   const visibleSteps = useMemo(() => {
@@ -723,14 +729,8 @@ function usePlaybackTimeline(
     return entries
   }, [activeRun, filter, lang])
 
-  const tickStepIndex = useMemo(() => {
-    if (!activeRun) return 0
-    return stepAtTick(activeRun.steps, tickIndex)
-  }, [activeRun, tickIndex])
-
-  const position = mode === "tick" ? tickStepIndex : stepIndex
   const displayedRun = panelRun ?? activeRun
-  const displayedPosition = panelRun ? Math.max(panelRun.steps.length - 1, 0) : position
+  const displayedPosition = panelRun ? Math.max(panelRun.steps.length - 1, 0) : stepIndex
 
   const currentOrdinal = useMemo(() => {
     let ordinal = 0
@@ -770,8 +770,7 @@ function usePlaybackTimeline(
       const step = activeRun?.steps[globalIndex]
       if (!current || !step) return
       current.pause()
-      // Write `k` sits at scene time `LEAD_TICKS + k`; the lead holds the source state.
-      current.seek(LEAD_TICKS + step.writes)
+      current.seek(LEAD_TICKS + globalIndex + 1)
     },
     [activeRun, playerRef],
   )
@@ -784,6 +783,7 @@ function usePlaybackTimeline(
   return {
     tickIndex,
     stepIndex,
+    frameStart,
     visibleSteps,
     displayedRun,
     displayedPosition,
@@ -953,6 +953,27 @@ function useSimulationSession(root: string, manifest: Sha) {
     return map
   }, [publication.publication])
 
+  const runHints = useMemo(
+    () => (state.activeRun ? buildHints(state.activeRun.view, state.activeRun.steps) : null),
+    [state.activeRun],
+  )
+  const visibleHints = useMemo(
+    () => runHints?.filter((hint) => hintVisible(hint, state.filter)) ?? null,
+    [runHints, state.filter],
+  )
+  const hintLabels = useMemo(
+    (): Record<HintKind, string> => ({
+      tileTickAdd: label("hints.tileTickAdd", "Add scheduled tick"),
+      tileTickRun: label("hints.tileTickRun", "Run scheduled tick"),
+      blockEventAdd: label("hints.blockEventAdd", "Add block event"),
+      blockEventRun: label("hints.blockEventRun", "Run block event"),
+      nc: label("hints.nc", "NC update"),
+      pp: label("hints.pp", "PP update"),
+      write: label("hints.write", "State change"),
+    }),
+    [label],
+  )
+
   const history = usePlaybackHistory(
     state.activeRun,
     publication.loadRun,
@@ -1043,6 +1064,9 @@ function useSimulationSession(root: string, manifest: Sha) {
     mode: state.mode,
     tickIndex: timeline.tickIndex,
     stepIndex: timeline.stepIndex,
+    hints: visibleHints,
+    hintFrom: timeline.frameStart,
+    hintLabels,
     publication: publication.publication,
     snapshot,
     canPlay,
@@ -1091,6 +1115,9 @@ interface StageViewProps {
   mode: PlayMode
   tickIndex: number
   stepIndex: number
+  hints: readonly Hint[] | null
+  hintFrom: number
+  hintLabels: Record<HintKind, string>
   publication: SimPublication | null
 }
 
@@ -1104,6 +1131,9 @@ function StageView({
   mode,
   tickIndex,
   stepIndex,
+  hints,
+  hintFrom,
+  hintLabels,
   publication,
 }: StageViewProps) {
   return (
@@ -1125,6 +1155,19 @@ function StageView({
                 ? tickIndex
                 : (activeRun.steps[stepIndex]?.writes ?? 0)
           }
+          boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
+        />
+      ) : null}
+      {source && canRender ? (
+        <SimEventHints
+          canvas={canvasEl}
+          scene={player?.getScene() ?? null}
+          view={player?.getSnapshot().view ?? IDENTITY_VIEW}
+          hints={hints}
+          mode={mode}
+          from={hintFrom}
+          position={activeRun === null ? -1 : stepIndex}
+          labels={hintLabels}
           boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
         />
       ) : null}
@@ -1370,6 +1413,9 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     mode,
     tickIndex,
     stepIndex,
+    hints,
+    hintFrom,
+    hintLabels,
     publication,
     snapshot,
     canPlay,
@@ -1421,6 +1467,9 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             mode={mode}
             tickIndex={tickIndex}
             stepIndex={stepIndex}
+            hints={hints}
+            hintFrom={hintFrom}
+            hintLabels={hintLabels}
             publication={publication}
           />
           <SimViewControls containerRef={wrapperRef} canvas={canvasEl} player={player} />

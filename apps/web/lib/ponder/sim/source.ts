@@ -6,7 +6,7 @@ import {
   type SimPublication,
   templateOf,
 } from "@gtmc/microtiming/ponder"
-import type { Branch, Core } from "@gtmc/microtiming/wire"
+import type { Branch, Core, Step } from "@gtmc/microtiming/wire"
 import type { PonderResources, PonderStoryBoard, StructureTemplate } from "@gtmc/ponder"
 
 import type { PonderSceneLoad, PonderSceneSource } from "../render/source"
@@ -29,6 +29,7 @@ export interface SimSceneSource extends PonderSceneSource {
   branchScene(
     branch: Branch,
     core: Core,
+    steps: readonly Step[],
     mode: PlayMode,
     half: CoreHalf,
     locale: string,
@@ -71,7 +72,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
         templates: [templateFor(publication.manifest.defaultRootNodeId)],
       }
     },
-    branchScene(branch, core, mode, half, locale): SimSceneBranch {
+    branchScene(branch, core, steps, mode, half, locale): SimSceneBranch {
       const track = "track" in branch ? branch.track : branch.doorTracks[half]
       return {
         storyBoard: {
@@ -81,6 +82,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
               builder,
               util,
               core,
+              steps,
               mode,
               locale,
               publication.manifest.intro ?? [],

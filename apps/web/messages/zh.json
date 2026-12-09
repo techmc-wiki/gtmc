@@ -791,6 +791,15 @@
       "label": "详细程度",
       "compact": "精简",
       "full": "完整"
+    },
+    "hints": {
+      "tileTickAdd": "添加计划刻",
+      "tileTickRun": "执行计划刻",
+      "blockEventAdd": "添加方块事件",
+      "blockEventRun": "执行方块事件",
+      "nc": "NC 更新",
+      "pp": "PP 更新",
+      "write": "状态改变"
     }
   }
 }

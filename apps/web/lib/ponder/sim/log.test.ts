@@ -145,6 +145,23 @@ test("prunes unchecked NC scopes, promotes writes, and hoists failures out of th
   expect(copyAsText(unfiltered, filter, "en")).toBe(expected)
 })
 
+test("keeps PP directions when only NC is unchecked", () => {
+  const base = { block: null, label: null, eventIds: [], children: [] }
+  const group: TraceViewNode = {
+    ...base,
+    key: "pp.group",
+    params: { pos },
+    effective: true,
+    closing: true,
+    children: [{ ...base, key: "update.direction", params: { direction: "up" }, effective: true }],
+  }
+  const view = [frame(0, [group])]
+  const filter = { ...ALL_KINDS, detail: "full", kinds: { ...ALL_KINDS.kinds, nc: false } } as const
+  expect(textOf(buildLogLines(view, [], filter, "en"))).toBe(
+    formatTraceText(view, { lang: "en", mode: "full" }),
+  )
+})
+
 test("maps tick and node lines to their earliest matching step and skips closing lines", () => {
   const reordered = steps.toReversed().filter((step) => step.tick !== 0 || step.seq !== 1)
   const compact = buildLogLines(view, reordered, ALL_KINDS, "en")

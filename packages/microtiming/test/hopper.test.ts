@@ -174,6 +174,7 @@ it("counts and clears every slot when facing wool", () => {
       dispenserNoItemCost: false,
       dropperNoItemCost: false,
       explosionNoBlockDamage: false,
+      redstoneTorchNoBurnout: false,
     },
   )
   // Carpet 1.4.112 HopperBlockEntity_counterMixin.java:25–59: add then clear all five nonempty slots.

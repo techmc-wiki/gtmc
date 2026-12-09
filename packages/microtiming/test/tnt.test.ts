@@ -42,6 +42,7 @@ function world(dispenserNoItemCost = false) {
         dispenserNoItemCost,
         dropperNoItemCost: false,
         explosionNoBlockDamage: false,
+        redstoneTorchNoBurnout: false,
       },
     },
     {

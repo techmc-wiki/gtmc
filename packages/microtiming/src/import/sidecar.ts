@@ -222,6 +222,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     dispenserNoItemCost: false,
     dropperNoItemCost: false,
     explosionNoBlockDamage: false,
+    redstoneTorchNoBurnout: false,
   }
   if (root.rules !== undefined) {
     const rules = fields(root.rules, "/rules", [], [...CARPET_RULES])

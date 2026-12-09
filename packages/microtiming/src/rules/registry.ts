@@ -62,6 +62,8 @@ export const CARPET_RULES = [
   "dispenserNoItemCost",
   "dropperNoItemCost",
   "explosionNoBlockDamage",
+  /** Not a carpet rule: the simulator records no torch turn-offs, so torches never burn out. */
+  "redstoneTorchNoBurnout",
 ] as const
 export type CarpetRule = (typeof CARPET_RULES)[number]
 export type CarpetRules = Readonly<Record<CarpetRule, boolean>>

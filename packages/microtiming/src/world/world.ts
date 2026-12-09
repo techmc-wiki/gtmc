@@ -214,6 +214,7 @@ const VANILLA_CARPET: CarpetRules = {
   [CARPET_RULES[3]]: false,
   [CARPET_RULES[4]]: false,
   [CARPET_RULES[5]]: false,
+  [CARPET_RULES[6]]: false,
 }
 
 /** Restorable state at a tick boundary, with relative clocks and all block properties. */
@@ -771,6 +772,7 @@ export class World implements RuleWorld {
 
   /** `RedstoneTorchBlock#isBurnedOut`: eight recorded turn-offs at this position. */
   isBurnedOut(p: Pos, addNew: boolean): boolean {
+    if (this.carpet.redstoneTorchNoBurnout) return false
     if (addNew) this.burnouts.push({ pos: p, time: this.gameTime })
     return this.burnouts.filter((b) => b.pos.join() === p.join()).length >= 8
   }

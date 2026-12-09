@@ -215,6 +215,16 @@ describe("torch burnout (TT-04)", () => {
     expect(tracks.every((t) => burnouts(t).length === 0)).toBe(true)
     expect(tracks[14]!.durationGt).toBe(2)
   })
+
+  it("never burns out under redstoneTorchNoBurnout: flipping alternates two states", () => {
+    const sidecar = { defaultRoot: "off", actions: { flip: { type: "lever", at: L } }, explore: {} }
+    const pub = compileWith(cells, { ...sidecar, rules: { redstoneTorchNoBurnout: true } })
+    expect(Object.keys(pub.manifest.branches)).toHaveLength(2)
+    const flip = branchFor(pub, pub.manifest.defaultRootNodeId, "flip")
+    expect(branchFor(pub, flip.targetNodeId, "flip").targetNodeId).toBe(
+      pub.manifest.defaultRootNodeId,
+    )
+  })
 })
 
 describe("face-to-face observers with a pending tick (engine reference)", () => {

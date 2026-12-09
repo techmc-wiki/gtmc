@@ -41,18 +41,13 @@ import {
 } from "@/lib/ponder/sim/log"
 import { pickAction } from "@/lib/ponder/sim/pick"
 import { type SimSceneSource, simSceneSource } from "@/lib/ponder/sim/source"
+import { type Stage, STAGE_OF_PHASE } from "@/lib/ponder/sim/stages"
 
 import { PonderTimeline } from "./ponder-timeline"
 import PonderViewer from "./ponder-viewer"
 import { SimActionHints } from "./sim-action-hints"
 import { SimEventHints } from "./sim-event-hints"
-import {
-  SimLogNav,
-  type SimLogNavProps,
-  SimTickBanner,
-  type Stage,
-  STAGE_OF_PHASE,
-} from "./sim-log-nav"
+import { SimLogNav, type SimLogNavProps, SimTickBanner } from "./sim-log-nav"
 import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
 import { SimViewControls } from "./sim-view-controls"
@@ -110,11 +105,12 @@ interface HistoryEntry {
   readonly label: string
 }
 
-const EMPTY_SUBSCRIBE = () => () => {}
+const NO_SUBSCRIBE = () => () => {}
 const NULL_SNAPSHOT = () => null
 const MAX_CACHED_RUNS = 8
 const MAX_HISTORY = 64
 const NO_FRAMES: readonly number[] = []
+const ZERO_MIN: Pos = [0, 0, 0]
 const HOVER_SLOT = "log-hover"
 
 function messageOf(error: unknown): string {
@@ -150,13 +146,15 @@ function lastEffectiveAt(
 
 function usePlayerSnapshot(player: PonderPlayer | null): PonderPlayerSnapshot | null {
   return useSyncExternalStore(
-    player ? player.subscribe : EMPTY_SUBSCRIBE,
+    player ? player.subscribe : NO_SUBSCRIBE,
     player ? player.getSnapshot : NULL_SNAPSHOT,
     NULL_SNAPSHOT,
   )
 }
 
-const FULLSCREEN_SUPPORTED = () => document.fullscreenEnabled
+/** Element fullscreen is a client capability; the server snapshot below is the fallback. */
+const FULLSCREEN_SUPPORTED = (): boolean =>
+  typeof document !== "undefined" && document.fullscreenEnabled
 const FULLSCREEN_SERVER = () => false
 
 /** Element fullscreen for `element`; null where the browser has none (iPhone Safari). */
@@ -182,7 +180,6 @@ function useFullscreen(
   return useMemo(() => (supported ? { active, toggle } : null), [supported, active, toggle])
 }
 
-const NO_SUBSCRIBE = () => () => {}
 const GPU_SERVER_SNAPSHOT = (): null => null
 function gpuSnapshot(): boolean | null {
   return typeof navigator === "undefined" ? null : Boolean(navigator.gpu)
@@ -768,20 +765,27 @@ function usePlaybackTransport(input: {
   return { reset, playPause, switchMode }
 }
 
-function usePlaybackTimeline(
+interface PinnedStep {
+  readonly run: RunData
+  readonly step: number
+  readonly time: number
+}
+
+/**
+ * The scene clock: which tick and which step the player's time lands on, and
+ * where the shown frame starts. Seeking can pin an ineffective step.
+ */
+function useTimelineCursor(
   snapshot: PonderPlayerSnapshot | null,
   mode: PlayMode,
   activeRun: ActiveRun | null,
-  panelRun: RunData | null,
-  filter: LogFilter,
-  lang: "zh" | "en",
-  playerRef: RefObject<PonderPlayer | null>,
-  blockAt: Map<string, string>,
 ) {
   const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
-  const tickIndex = activeRun
-    ? Math.min(Math.max(playTime - LEAD_TICKS, 0), activeRun.core.frames.length)
-    : 0
+  const tickIndex = useMemo(
+    () =>
+      activeRun ? Math.min(Math.max(playTime - LEAD_TICKS, 0), activeRun.core.frames.length) : 0,
+    [activeRun, playTime],
+  )
   const tickStepIndex = useMemo(() => {
     if (!activeRun) return -1
     return stepAtTick(activeRun.steps, tickIndex)
@@ -795,17 +799,29 @@ function usePlaybackTimeline(
   )
   // An ineffective step has no scene tick of its own; seeking to one pins it on
   // its shared tick until playback moves on.
-  const [pinned, setPinned] = useState<{ run: RunData; step: number; time: number } | null>(null)
-  const eventStep =
-    pinned && pinned.run === activeRun && pinned.time === playTime
-      ? pinned.step
-      : lastEffectiveAt(effective, frames, playTime)
-  const stepIndex = activeRun ? (mode === "event" ? eventStep : tickStepIndex) : -1
+  const [pinned, setPinned] = useState<PinnedStep | null>(null)
+  const eventStep = useMemo(() => {
+    if (pinned && pinned.run === activeRun && pinned.time === playTime) return pinned.step
+    return lastEffectiveAt(effective, frames, playTime)
+  }, [pinned, activeRun, playTime, effective, frames])
+  const stepIndex = mode === "event" && activeRun ? eventStep : tickStepIndex
   // First step the current frame shows: the step itself in event mode, the tick's first in tick mode.
-  const frameStart =
-    activeRun && mode === "tick" ? stepAtTick(activeRun.steps, tickIndex - 1) + 1 : stepIndex
+  const frameStart = useMemo(
+    () =>
+      activeRun && mode === "tick" ? stepAtTick(activeRun.steps, tickIndex - 1) + 1 : stepIndex,
+    [activeRun, mode, tickIndex, stepIndex],
+  )
 
-  // Visible steps: the log's own filter state decides which events are steppable.
+  return { playTime, tickIndex, stepIndex, frameStart, frames, setPinned }
+}
+
+/** Visible steps: the log's own filter state decides which events are steppable. */
+function useVisibleSteps(
+  activeRun: ActiveRun | null,
+  filter: LogFilter,
+  lang: "zh" | "en",
+  stepIndex: number,
+) {
   const visibleSteps = useMemo(() => {
     if (!activeRun || activeRun.steps.length === 0) return []
     const visible = visibleStepIndices(activeRun.view, activeRun.steps, filter, lang)
@@ -815,9 +831,6 @@ function usePlaybackTimeline(
     }
     return entries
   }, [activeRun, filter, lang])
-
-  const displayedRun = panelRun ?? activeRun
-  const displayedPosition = panelRun ? Math.max(panelRun.steps.length - 1, 0) : stepIndex
 
   const currentOrdinal = useMemo(() => {
     let ordinal = 0
@@ -841,6 +854,25 @@ function usePlaybackTimeline(
     [visibleSteps, stepIndex],
   )
 
+  return { visibleSteps, currentOrdinal, previousVisible, nextVisible }
+}
+
+function usePlaybackTimeline(
+  snapshot: PonderPlayerSnapshot | null,
+  mode: PlayMode,
+  activeRun: ActiveRun | null,
+  panelRun: RunData | null,
+  filter: LogFilter,
+  lang: "zh" | "en",
+  playerRef: RefObject<PonderPlayer | null>,
+  blockAt: Map<string, string>,
+) {
+  const cursor = useTimelineCursor(snapshot, mode, activeRun)
+  const { tickIndex, stepIndex, frames, setPinned } = cursor
+  const visible = useVisibleSteps(activeRun, filter, lang, stepIndex)
+  const displayedRun = panelRun ?? activeRun
+  const displayedPosition = panelRun ? Math.max(panelRun.steps.length - 1, 0) : stepIndex
+
   const seekTick = useCallback(
     (tick: number) => {
       const current = playerRef.current
@@ -860,7 +892,7 @@ function usePlaybackTimeline(
       current.seek(time)
       setPinned({ run: activeRun, step: globalIndex, time })
     },
-    [activeRun, frames, playerRef],
+    [activeRun, frames, playerRef, setPinned],
   )
 
   const currentStep = activeRun?.steps[stepIndex] ?? null
@@ -871,13 +903,13 @@ function usePlaybackTimeline(
   return {
     tickIndex,
     stepIndex,
-    frameStart,
-    visibleSteps,
+    frameStart: cursor.frameStart,
+    visibleSteps: visible.visibleSteps,
     displayedRun,
     displayedPosition,
-    currentOrdinal,
-    previousVisible,
-    nextVisible,
+    currentOrdinal: visible.currentOrdinal,
+    previousVisible: visible.previousVisible,
+    nextVisible: visible.nextVisible,
     seekTick,
     seekStep,
     currentStep,
@@ -1327,6 +1359,18 @@ interface StageViewProps {
   publication: SimPublication | null
 }
 
+/** Overlay position: the scene tick in tick mode, the write count the step reached in event mode. */
+function particlePosition(
+  activeRun: RunData | null,
+  mode: PlayMode,
+  tickIndex: number,
+  stepIndex: number,
+): number {
+  if (!activeRun) return -1
+  if (mode === "tick") return tickIndex
+  return activeRun.steps[stepIndex]?.writes ?? 0
+}
+
 function StageView({
   source,
   canRender,
@@ -1345,51 +1389,47 @@ function StageView({
   actionHint,
   publication,
 }: StageViewProps) {
+  // Every overlay needs a built scene on a live GPU; without one the stage stays empty.
+  if (!source || !canRender) return null
+  const scene = player?.getScene() ?? null
+  const view = player?.getSnapshot().view ?? IDENTITY_VIEW
+  const boundsMin = publication?.manifest.bounds.min ?? ZERO_MIN
+
   return (
     <>
-      {source && canRender ? (
-        <PonderViewer
-          source={source}
-          onPlayer={handlePlayer}
-          externalNavigation
-          externalTimeline
-          fill={fill}
-        />
-      ) : null}
-      {source && canRender ? (
-        <SimParticleOverlay
-          canvas={canvasEl}
-          scene={player?.getScene() ?? null}
-          view={player?.getSnapshot().view ?? IDENTITY_VIEW}
-          core={activeRun?.core ?? null}
-          mode={mode}
-          position={
-            activeRun === null
-              ? -1
-              : mode === "tick"
-                ? tickIndex
-                : (activeRun.steps[stepIndex]?.writes ?? 0)
-          }
-          boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
-        />
-      ) : null}
-      {source && canRender && mode === "event" ? (
+      <PonderViewer
+        source={source}
+        onPlayer={handlePlayer}
+        externalNavigation
+        externalTimeline
+        fill={fill}
+      />
+      <SimParticleOverlay
+        canvas={canvasEl}
+        scene={scene}
+        view={view}
+        core={activeRun?.core ?? null}
+        mode={mode}
+        position={particlePosition(activeRun, mode, tickIndex, stepIndex)}
+        boundsMin={boundsMin}
+      />
+      {mode === "event" ? (
         <SimEventHints
           canvas={canvasEl}
-          scene={player?.getScene() ?? null}
-          view={player?.getSnapshot().view ?? IDENTITY_VIEW}
+          scene={scene}
+          view={view}
           hints={hints}
           mode={mode}
           from={hintFrom}
           position={activeRun === null ? -1 : stepIndex}
           labels={hintLabels}
-          boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
+          boundsMin={boundsMin}
         />
       ) : null}
-      {source && canRender && tickBanner ? (
+      {tickBanner ? (
         <SimTickBanner canvas={canvasEl} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
-      {source && canRender && player && publication && actionHint ? (
+      {player && publication && actionHint ? (
         <SimActionHints
           player={player}
           time={player.getSnapshot().time}

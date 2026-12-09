@@ -25,6 +25,8 @@ const SWIPE_HINT_PX = 24
 const TAP_SLOP_PX = 10
 const TAP_MAX_MS = 400
 const COARSE_POINTER_QUERY = "(pointer: coarse)"
+const TOUCH_HINT_CLASS =
+  "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300"
 const HINT_NOTICE_CLASS =
   "border-tech-main/70 bg-surface-overlay text-tech-main shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-tech-main)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--color-tech-main)_50%,transparent)]"
 
@@ -34,6 +36,91 @@ const subscribeTouchPrimary = (onChange: () => void) => {
   const query = window.matchMedia(COARSE_POINTER_QUERY)
   query.addEventListener("change", onChange)
   return () => query.removeEventListener("change", onChange)
+}
+
+/** The ring that tells the reader the camera now owns their input. */
+function ViewFocusRing({ engaged }: { engaged: boolean }): ReactNode {
+  return (
+    <div
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute inset-0 rounded-sm border-2 border-transparent transition-colors",
+        engaged && "border-tech-main/70",
+      )}
+    />
+  )
+}
+
+function ViewResetButton({ player, label }: { player: PonderPlayer; label: string }): ReactNode {
+  return (
+    <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 border backdrop-blur-md">
+      <IconButton className="size-7" label={label} onClick={() => player.setView(IDENTITY_VIEW)}>
+        <Focus aria-hidden />
+      </IconButton>
+    </div>
+  )
+}
+
+function ViewWheelHint({ text }: { text: string }): ReactNode {
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
+        {text}
+      </div>
+    </div>
+  )
+}
+
+interface ViewTouchHintProps {
+  engaged: boolean
+  /** A horizontal drag was just detected, so the idle hint points it out. */
+  swiped: boolean
+  labels: { active: string; exit: string; idle: string }
+  onRelease: () => void
+}
+
+function ViewTouchHint({ engaged, swiped, labels, onRelease }: ViewTouchHintProps): ReactNode {
+  const className = cn(TOUCH_HINT_CLASS, !engaged && swiped && HINT_NOTICE_CLASS)
+  return (
+    <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center font-mono">
+      {engaged ? (
+        <button
+          type="button"
+          className={cn(className, "pointer-events-auto cursor-pointer")}
+          onClick={onRelease}>
+          {labels.active}
+          <span className="text-tech-main/50"> · </span>
+          {labels.exit}
+        </button>
+      ) : (
+        <div className={className}>{labels.idle}</div>
+      )}
+    </div>
+  )
+}
+
+function ViewPointerHint({ active, engaged }: { active: boolean; engaged: boolean }): ReactNode {
+  return (
+    <div
+      className={cn(
+        "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 font-mono transition-opacity duration-300",
+        active ? "opacity-90" : "opacity-60 group-hover/sim-view:opacity-90",
+      )}>
+      <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-sm border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
+        <span className="flex items-center gap-1.5">
+          <Kbd>Left</Kbd> Rotate
+        </span>
+        <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
+        <span className="flex items-center gap-1.5">
+          <Kbd>Right</Kbd> Pan
+        </span>
+        <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
+        <span className="flex items-center gap-1.5">
+          <Kbd>{engaged ? "Wheel" : "Click"}</Kbd> {engaged ? "Zoom" : "Enable zoom"}
+        </span>
+      </div>
+    </div>
+  )
 }
 
 export function SimViewControls({
@@ -184,71 +271,26 @@ export function SimViewControls({
   }, [engaged])
 
   if (!canvas || !player) return null
-  const touchHintClass = cn(
-    "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
-    !engaged && hint === "swipe" && HINT_NOTICE_CLASS,
-  )
+  const showReset = snapshot !== null && snapshot.view !== IDENTITY_VIEW
+  const showWheelHint = !engaged && !isTouch && hint === "wheel"
   return (
     <>
-      <div
-        aria-hidden
-        className={cn(
-          "pointer-events-none absolute inset-0 rounded-sm border-2 border-transparent transition-colors",
-          engaged && "border-tech-main/70",
-        )}
-      />
-      {snapshot && snapshot.view !== IDENTITY_VIEW ? (
-        <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 border backdrop-blur-md">
-          <IconButton
-            className="size-7"
-            label={t("resetView")}
-            onClick={() => player.setView(IDENTITY_VIEW)}>
-            <Focus aria-hidden />
-          </IconButton>
-        </div>
-      ) : null}
-      {!engaged && !isTouch && hint === "wheel" ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
-            {hints("wheelHint")}
-          </div>
-        </div>
-      ) : null}
+      <ViewFocusRing engaged={engaged} />
+      {showReset ? <ViewResetButton player={player} label={t("resetView")} /> : null}
+      {showWheelHint ? <ViewWheelHint text={hints("wheelHint")} /> : null}
       {isTouch ? (
-        <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center font-mono">
-          {engaged ? (
-            <button
-              type="button"
-              className={cn(touchHintClass, "pointer-events-auto cursor-pointer")}
-              onClick={() => updateActive(false)}>
-              {hints("touchActiveHint")}
-              <span className="text-tech-main/50"> · </span>
-              {hints("touchExitHint")}
-            </button>
-          ) : (
-            <div className={touchHintClass}>{hints("touchHint")}</div>
-          )}
-        </div>
+        <ViewTouchHint
+          engaged={engaged}
+          swiped={hint === "swipe"}
+          labels={{
+            active: hints("touchActiveHint"),
+            exit: hints("touchExitHint"),
+            idle: hints("touchHint"),
+          }}
+          onRelease={() => updateActive(false)}
+        />
       ) : (
-        <div
-          className={cn(
-            "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 font-mono transition-opacity duration-300",
-            active ? "opacity-90" : "opacity-60 group-hover/sim-view:opacity-90",
-          )}>
-          <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-sm border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
-            <span className="flex items-center gap-1.5">
-              <Kbd>Left</Kbd> Rotate
-            </span>
-            <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
-            <span className="flex items-center gap-1.5">
-              <Kbd>Right</Kbd> Pan
-            </span>
-            <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
-            <span className="flex items-center gap-1.5">
-              <Kbd>{engaged ? "Wheel" : "Click"}</Kbd> {engaged ? "Zoom" : "Enable zoom"}
-            </span>
-          </div>
-        </div>
+        <ViewPointerHint active={active} engaged={engaged} />
       )}
     </>
   )

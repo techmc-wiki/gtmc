@@ -18,6 +18,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
   type RefObject,
 } from "react"
 import type { Gpu } from "vgpu"
@@ -355,6 +356,40 @@ function PonderTranscript({
   )
 }
 
+/** The stage box: the canvas and the overlay layer the player paints on. */
+function PonderStage({
+  ready,
+  title,
+  snapshot,
+  containerRef,
+  canvasRef,
+  fill,
+  externalTimeline,
+}: {
+  ready: boolean
+  title: string
+  snapshot: PonderPlayerSnapshot | null
+  containerRef: RefObject<HTMLDivElement | null>
+  canvasRef: RefObject<HTMLCanvasElement | null>
+  fill?: boolean
+  externalTimeline?: boolean
+}): ReactNode {
+  return (
+    <div
+      ref={containerRef}
+      className={cn(
+        "relative w-full",
+        fill ? "min-h-0 flex-1" : externalTimeline ? "aspect-[4/3]" : "aspect-video",
+      )}>
+      <canvas ref={canvasRef} aria-hidden className="bg-tech-bg block size-full" />
+      <span className="sr-only">{title}</span>
+      <div className="pointer-events-none absolute inset-0">
+        {ready ? <PonderOverlay snapshot={snapshot?.overlay ?? EMPTY_OVERLAY} /> : null}
+      </div>
+    </div>
+  )
+}
+
 function PonderReadyView({
   ready,
   snapshot,
@@ -381,7 +416,7 @@ function PonderReadyView({
   externalNavigation?: boolean
   externalTimeline?: boolean
   fill?: boolean
-}) {
+}): ReactNode {
   const title = snapshot?.title ?? ""
   const component = snapshot?.component ?? null
   // A host that owns navigation (the simulation viewer) has untitled scenes: no header row at all.
@@ -399,28 +434,22 @@ function PonderReadyView({
       aria-busy={ready ? undefined : true}>
       {ready && header ? (
         <PonderHeader
-          title={title}
-          component={component}
-          index={snapshot?.index ?? 0}
-          count={snapshot?.count ?? 0}
+          snapshot={snapshot}
           onPrevious={onPrevious}
           onNext={onNext}
           externalNavigation={externalNavigation}
         />
       ) : null}
 
-      <div
-        ref={containerRef}
-        className={cn(
-          "relative w-full",
-          fill ? "min-h-0 flex-1" : externalTimeline ? "aspect-[4/3]" : "aspect-video",
-        )}>
-        <canvas ref={canvasRef} aria-hidden className="bg-tech-bg block size-full" />
-        <span className="sr-only">{title}</span>
-        <div className="pointer-events-none absolute inset-0">
-          {ready ? <PonderOverlay snapshot={snapshot?.overlay ?? EMPTY_OVERLAY} /> : null}
-        </div>
-      </div>
+      <PonderStage
+        ready={ready}
+        title={title}
+        snapshot={snapshot}
+        containerRef={containerRef}
+        canvasRef={canvasRef}
+        fill={fill}
+        externalTimeline={externalTimeline}
+      />
 
       {ready && !externalTimeline ? (
         <PonderControls
@@ -435,23 +464,21 @@ function PonderReadyView({
 }
 
 function PonderHeader({
-  title,
-  component,
-  index,
-  count,
+  snapshot,
   onPrevious,
   onNext,
   externalNavigation,
 }: {
-  title: string
-  component: string | null
-  index: number
-  count: number
+  snapshot: PonderPlayerSnapshot | null
   onPrevious: () => void
   onNext: () => void
   externalNavigation?: boolean
-}) {
+}): ReactNode {
   const t = useTranslations("PonderViewer")
+  const title = snapshot?.title ?? ""
+  const component = snapshot?.component ?? null
+  const index = snapshot?.index ?? 0
+  const count = snapshot?.count ?? 0
 
   return (
     <div className="border-tech-line flex items-center gap-2 border-b px-3 py-2">

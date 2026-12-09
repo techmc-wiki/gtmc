@@ -1,5 +1,5 @@
 import type { DoorHalf, Pos } from "@gtmc/microtiming/wire"
-import { computeCamera, type PonderScene } from "@gtmc/ponder"
+import { type CameraView, computeCamera, type PonderScene } from "@gtmc/ponder"
 
 import type { NodeAction } from "./graph"
 
@@ -97,10 +97,11 @@ export function pickAction(
   y: number,
   actions: readonly NodeAction[],
   boundsMin: Pos,
+  view: CameraView,
 ): PickHit | null {
   if (actions.length === 0) return null
 
-  const camera = computeCamera(scene, viewport.width, viewport.height, 1)
+  const camera = computeCamera(scene, viewport.width, viewport.height, 1, view)
   const m = camera.screen
 
   // The screen matrix is column-major: columns 0..2 are the linear part and

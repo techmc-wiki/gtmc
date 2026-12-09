@@ -1,7 +1,9 @@
 import {
+  type CameraView,
   computeCamera,
   computeOverlay,
   createScene,
+  IDENTITY_VIEW,
   type OverlaySnapshot,
   type PonderResources,
   type PonderScene,
@@ -41,6 +43,8 @@ export interface PonderPlayerSnapshot {
   readonly title: string
   readonly component: string | null
   readonly overlay: OverlaySnapshot
+  /** The reader's camera; see `PonderPlayer.setView`. */
+  readonly view: CameraView
 }
 
 function equalOverlay(a: OverlaySnapshot, b: OverlaySnapshot): boolean {
@@ -106,6 +110,7 @@ export class PonderPlayer {
   #pixelWidth = 0
   #pixelHeight = 0
   #disposed = false
+  #view: CameraView = IDENTITY_VIEW
 
   constructor(options: PonderPlayerOptions) {
     this.#options = options
@@ -126,6 +131,7 @@ export class PonderPlayer {
       title: resolveText(this.#scene.title, locale),
       component: this.#storyBoards[0].component ?? null,
       overlay: EMPTY_OVERLAY,
+      view: this.#view,
     }
     this.renderer = new PonderRenderer(
       gpuAssets.gpu,
@@ -159,6 +165,13 @@ export class PonderPlayer {
   /** Forces the next frame to redraw, for changes made to a paused scene. */
   invalidate(): void {
     this.#dirty = true
+  }
+
+  /** Sets the reader's camera; it persists across scenes until set again. */
+  setView(view: CameraView): void {
+    this.#view = view
+    this.#dirty = true
+    this.#publish(this.#snapshot.overlay)
   }
 
   addScene(storyBoard: PonderStoryBoard, template: StructureTemplate): number {
@@ -318,7 +331,7 @@ export class PonderPlayer {
       return
     }
 
-    const camera = computeCamera(this.#scene, width, height, this.#partialTick)
+    const camera = computeCamera(this.#scene, width, height, this.#partialTick, this.#view)
     this.renderer.encode(frame, this.#scene, camera, this.#partialTick)
     this.#cssWidth = width
     this.#cssHeight = height
@@ -347,7 +360,8 @@ export class PonderPlayer {
       previous.index === this.#index &&
       previous.count === this.#storyBoards.length &&
       sameKeyframes &&
-      sameOverlay
+      sameOverlay &&
+      previous.view === this.#view
     ) {
       return
     }
@@ -367,6 +381,7 @@ export class PonderPlayer {
         ? (this.#storyBoards[this.#index].component ?? null)
         : previous.component,
       overlay: sameOverlay ? previous.overlay : overlay,
+      view: this.#view,
     }
     // An item icon mounted by a listener opens its own frame; wait for this frame to submit.
     if (inFrame) queueMicrotask(this.#notify)

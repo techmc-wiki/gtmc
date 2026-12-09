@@ -6,6 +6,7 @@ import {
   computeCamera,
   createPonderResources,
   createScene,
+  IDENTITY_VIEW,
   parseBlockState,
   type PonderResourcesJson,
   type PonderScene,
@@ -64,14 +65,16 @@ describe("pickAction", () => {
     const probe = action([1, 1, 1])
     const [x, y] = pixelOf(centerOf(probe.at))
 
-    const hit = pickAction(scene, VIEWPORT, x, y, [probe], BOUNDS_MIN)
+    const hit = pickAction(scene, VIEWPORT, x, y, [probe], BOUNDS_MIN, IDENTITY_VIEW)
 
     expect(hit?.action).toBe(probe)
     expect(hit?.half).toBe("lower")
   })
 
   test("returns null for empty space", () => {
-    expect(pickAction(scene, VIEWPORT, 0, 0, [action([1, 1, 1])], BOUNDS_MIN)).toBeNull()
+    expect(
+      pickAction(scene, VIEWPORT, 0, 0, [action([1, 1, 1])], BOUNDS_MIN, IDENTITY_VIEW),
+    ).toBeNull()
   })
 
   test("returns the action nearest the camera when the boxes overlap on screen", () => {
@@ -96,6 +99,7 @@ describe("pickAction", () => {
       (firstY + secondY) / 2,
       [far, near],
       BOUNDS_MIN,
+      IDENTITY_VIEW,
     )
 
     expect(hit?.action).toBe(near)
@@ -104,19 +108,27 @@ describe("pickAction", () => {
   test("a door declared as the lower half is only picked there", () => {
     const door = action([1, 1, 1], { type: "door", half: "lower" })
     const [lowerX, lowerY] = pixelOf(centerOf(door.at))
-    expect(pickAction(scene, VIEWPORT, lowerX, lowerY, [door], BOUNDS_MIN)?.half).toBe("lower")
+    expect(
+      pickAction(scene, VIEWPORT, lowerX, lowerY, [door], BOUNDS_MIN, IDENTITY_VIEW)?.half,
+    ).toBe("lower")
 
     const [upperX, upperY] = pixelOf(centerOf([door.at[0], door.at[1] + 1, door.at[2]]))
-    expect(pickAction(scene, VIEWPORT, upperX, upperY, [door], BOUNDS_MIN)).toBeNull()
+    expect(
+      pickAction(scene, VIEWPORT, upperX, upperY, [door], BOUNDS_MIN, IDENTITY_VIEW),
+    ).toBeNull()
   })
 
   test("a door declared as the upper half is only picked there", () => {
     const door = action([1, 1, 1], { type: "door", half: "upper" })
     const [upperX, upperY] = pixelOf(centerOf([door.at[0], door.at[1] + 1, door.at[2]]))
-    expect(pickAction(scene, VIEWPORT, upperX, upperY, [door], BOUNDS_MIN)?.half).toBe("upper")
+    expect(
+      pickAction(scene, VIEWPORT, upperX, upperY, [door], BOUNDS_MIN, IDENTITY_VIEW)?.half,
+    ).toBe("upper")
 
     const [lowerX, lowerY] = pixelOf(centerOf(door.at))
-    expect(pickAction(scene, VIEWPORT, lowerX, lowerY, [door], BOUNDS_MIN)).toBeNull()
+    expect(
+      pickAction(scene, VIEWPORT, lowerX, lowerY, [door], BOUNDS_MIN, IDENTITY_VIEW),
+    ).toBeNull()
   })
 
   test("a whole door is picked from either half and reports which one", () => {
@@ -124,7 +136,11 @@ describe("pickAction", () => {
     const [lowerX, lowerY] = pixelOf(centerOf(door.at))
     const [upperX, upperY] = pixelOf(centerOf([door.at[0], door.at[1] + 1, door.at[2]]))
 
-    expect(pickAction(scene, VIEWPORT, lowerX, lowerY, [door], BOUNDS_MIN)?.half).toBe("lower")
-    expect(pickAction(scene, VIEWPORT, upperX, upperY, [door], BOUNDS_MIN)?.half).toBe("upper")
+    expect(
+      pickAction(scene, VIEWPORT, lowerX, lowerY, [door], BOUNDS_MIN, IDENTITY_VIEW)?.half,
+    ).toBe("lower")
+    expect(
+      pickAction(scene, VIEWPORT, upperX, upperY, [door], BOUNDS_MIN, IDENTITY_VIEW)?.half,
+    ).toBe("upper")
   })
 })

@@ -686,6 +686,7 @@
       "play": "播放",
       "pause": "暂停",
       "reset": "重置",
+      "resetView": "重置视角",
       "mode": "模式",
       "tick": "游戏刻",
       "event": "事件"

@@ -2,7 +2,7 @@
 
 import { noteColor } from "@gtmc/microtiming/ponder"
 import type { Core, Effect, Pos } from "@gtmc/microtiming/wire"
-import { computeCamera, type PonderScene } from "@gtmc/ponder"
+import { computeCamera, type CameraView, type PonderScene, type SceneCamera } from "@gtmc/ponder"
 import { type ReactElement, useEffect, useRef } from "react"
 
 /** How long a spawned note particle stays on screen. */
@@ -13,8 +13,7 @@ const SPRITE_RADIUS = 3
 const SPRITE_DRIFT = 10
 
 interface Sprite {
-  readonly x: number
-  readonly y: number
+  readonly pos: Pos
   readonly color: string
   readonly born: number
 }
@@ -23,6 +22,7 @@ export interface SimParticleOverlayProps {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement | null
   scene: PonderScene | null
+  view: CameraView
   core: Core | null
   mode: "tick" | "event"
   /** Tick index in tick mode, write count in event mode; `-1` when no run is active. */
@@ -80,6 +80,7 @@ function clearOverlay(canvas: HTMLCanvasElement): void {
 export function SimParticleOverlay({
   canvas,
   scene,
+  view,
   core,
   mode,
   position,
@@ -95,13 +96,18 @@ export function SimParticleOverlay({
   const modeRef = useRef(mode)
   const coreRef = useRef(core)
   const sceneRef = useRef(scene)
+  const viewRef = useRef(view)
+  useEffect(() => {
+    viewRef.current = view
+  }, [view])
 
   // The animation loop only reads refs, so it is installed once.
   useEffect(() => {
     const draw = (now: number): void => {
       rafRef.current = 0
       const overlay = overlayRef.current
-      if (!overlay) return
+      const currentScene = sceneRef.current
+      if (!overlay || !currentScene) return
       const context = overlay.getContext("2d")
       if (!context) return
 
@@ -110,16 +116,20 @@ export function SimParticleOverlay({
       context.clearRect(0, 0, width, height)
 
       const alive: Sprite[] = []
+      let camera: SceneCamera | undefined
       for (const sprite of spritesRef.current) {
         const age = now - sprite.born
         if (age < 0 || age >= SPRITE_LIFE_MS) continue
         alive.push(sprite)
 
+        camera ??= computeCamera(currentScene, width, height, 1, viewRef.current)
+        const [x, y] = camera.sceneToScreen(sprite.pos)
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue
         const progress = age / SPRITE_LIFE_MS
         context.globalAlpha = 1 - progress
         context.fillStyle = sprite.color
         context.beginPath()
-        context.arc(sprite.x, sprite.y - SPRITE_DRIFT * progress, SPRITE_RADIUS, 0, Math.PI * 2)
+        context.arc(x, y - SPRITE_DRIFT * progress, SPRITE_RADIUS, 0, Math.PI * 2)
         context.fill()
       }
       context.globalAlpha = 1
@@ -222,19 +232,17 @@ export function SimParticleOverlay({
     const effects = effectsInRange(core, mode, previous, position)
     if (effects.length === 0) return
 
-    const { width, height } = sizeRef.current
-    if (width <= 0 || height <= 0) return
-
-    const camera = computeCamera(scene, width, height, 1)
     const now = performance.now()
     for (const effect of effects) {
-      const [x, y] = camera.sceneToScreen([
-        effect.pos[0] - boundsMin[0],
-        effect.pos[1] - boundsMin[1],
-        effect.pos[2] - boundsMin[2],
-      ])
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue
-      spritesRef.current.push({ x, y, color: noteColor(effect.note), born: now })
+      spritesRef.current.push({
+        pos: [
+          effect.pos[0] - boundsMin[0],
+          effect.pos[1] - boundsMin[1],
+          effect.pos[2] - boundsMin[2],
+        ],
+        color: noteColor(effect.note),
+        born: now,
+      })
     }
 
     if (spritesRef.current.length > 0) startLoopRef.current()

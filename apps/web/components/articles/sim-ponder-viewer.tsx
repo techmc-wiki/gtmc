@@ -11,7 +11,7 @@ import {
   type SimPublication,
 } from "@gtmc/microtiming/ponder"
 import type { Core, Pos, Sha, Step, TraceViewFrame } from "@gtmc/microtiming/wire"
-import { BlockPos, Selection } from "@gtmc/ponder"
+import { BlockPos, IDENTITY_VIEW, Selection } from "@gtmc/ponder"
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import {
@@ -30,14 +30,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import { pickChoice, policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
-import {
-  buildLogRows,
-  copyAsText,
-  DEFAULT_LOG_FILTER,
-  type LogFilter,
-  stepVisible,
-  visibleEventIds,
-} from "@/lib/ponder/sim/log"
+import { buildLogLines, copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/ponder/sim/log"
 import { pickAction } from "@/lib/ponder/sim/pick"
 import { type SimSceneSource, simSceneSource } from "@/lib/ponder/sim/source"
 
@@ -45,6 +38,7 @@ import { PonderTimeline } from "./ponder-timeline"
 import PonderViewer from "./ponder-viewer"
 import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
+import { SimViewControls } from "./sim-view-controls"
 
 export interface SimPonderViewerProps {
   /** Publication base URL, for example `/sim/<sha256>`. */
@@ -703,6 +697,7 @@ function usePlaybackTimeline(
   activeRun: RunData | null,
   panelRun: RunData | null,
   filter: LogFilter,
+  lang: "zh" | "en",
   playerRef: RefObject<PonderPlayer | null>,
   blockAt: Map<string, string>,
 ) {
@@ -719,15 +714,16 @@ function usePlaybackTimeline(
   // Visible steps: the log's own filter state decides which events are steppable.
   const visibleSteps = useMemo(() => {
     if (!activeRun || activeRun.steps.length === 0) return []
-    const rows = buildLogRows(activeRun.view, activeRun.steps.length - 1, filter, activeRun.steps)
-    const visible = visibleEventIds(rows)
+    const visible = new Set<number>()
+    for (const { step } of buildLogLines(activeRun.view, activeRun.steps, filter, lang)) {
+      if (step !== null) visible.add(step)
+    }
     const entries: { index: number; step: Step }[] = []
-    for (let index = 0; index < activeRun.steps.length; index += 1) {
-      const step = activeRun.steps[index]
-      if (step && stepVisible(step, visible)) entries.push({ index, step })
+    for (const [index, step] of activeRun.steps.entries()) {
+      if (visible.has(index)) entries.push({ index, step })
     }
     return entries
-  }, [activeRun, filter])
+  }, [activeRun, filter, lang])
 
   const tickStepIndex = useMemo(() => {
     if (!activeRun) return 0
@@ -836,6 +832,7 @@ function useCanvasActions(
         event.clientY - rect.top,
         actions,
         boundsMin,
+        player.getSnapshot().view,
       )
       if (hit) beginPickedAction(hit.action, hit.half)
     }
@@ -987,6 +984,7 @@ function useSimulationSession(root: string, manifest: Sha) {
     state.activeRun,
     state.panelRun,
     state.filter,
+    lang,
     scene.playerRef,
     blockAt,
   )
@@ -1030,8 +1028,8 @@ function useSimulationSession(root: string, manifest: Sha) {
 
   const copyLog = useCallback(() => {
     if (!timeline.displayedRun) return
-    void navigator.clipboard.writeText(copyAsText(timeline.displayedRun.view, lang, "tree"))
-  }, [timeline.displayedRun, lang])
+    void navigator.clipboard.writeText(copyAsText(timeline.displayedRun.view, state.filter, lang))
+  }, [timeline.displayedRun, state.filter, lang])
 
   const canRender = scene.source !== null && gpuAvailable === true && !deviceLost
   const runLabel = label("controls.run", "Simulation run")
@@ -1072,6 +1070,7 @@ function useSimulationSession(root: string, manifest: Sha) {
     gpuAvailable,
     deviceLost,
     displayedRun: timeline.displayedRun,
+    panelRun: state.panelRun,
     displayedPosition: timeline.displayedPosition,
     filter: state.filter,
     setFilter: state.setFilter,
@@ -1119,6 +1118,7 @@ function StageView({
         <SimParticleOverlay
           canvas={canvasEl}
           scene={player?.getScene() ?? null}
+          view={player?.getSnapshot().view ?? IDENTITY_VIEW}
           core={activeRun?.core ?? null}
           mode={mode}
           position={
@@ -1397,6 +1397,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     gpuAvailable,
     deviceLost,
     displayedRun,
+    panelRun,
     displayedPosition,
     filter,
     setFilter,
@@ -1425,6 +1426,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             stepIndex={stepIndex}
             publication={publication}
           />
+          <SimViewControls containerRef={wrapperRef} canvas={canvasEl} player={player} />
         </div>
 
         <TransportBar
@@ -1466,6 +1468,12 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         frames={displayedRun?.view ?? null}
         steps={displayedRun?.steps ?? null}
         stepIndex={displayedPosition}
+        selectable={panelRun === null}
+        following={snapshot?.playing === true}
+        onSelectLine={(line) => {
+          if (mode === "tick") seekTick(line.line.tick)
+          else if (line.step !== null) seekStep(line.step)
+        }}
         filter={filter}
         onFilterChange={setFilter}
         onHover={onHover}

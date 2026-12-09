@@ -1,12 +1,6 @@
 "use client"
 
-import {
-  renderNode,
-  type Pos,
-  type Step,
-  type TraceViewFrame,
-  type TraceViewNode,
-} from "@gtmc/microtiming/wire"
+import type { Pos, Step, TraceViewFrame, TraceViewNode } from "@gtmc/microtiming/wire"
 import { useTranslations } from "next-intl"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
@@ -19,12 +13,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/shadcn/select"
-import { buildLogRows, type LogFilter, type LogKind, type LogRow } from "@/lib/ponder/sim/log"
+import {
+  buildLogLines,
+  currentLineIndex,
+  eventKey,
+  type LogFilter,
+  type LogKind,
+  type LogLine,
+} from "@/lib/ponder/sim/log"
 
 export interface SimLogPanelProps {
   frames: readonly TraceViewFrame[] | null
   steps: readonly Step[] | null
   stepIndex: number
+  selectable: boolean
+  following: boolean
+  onSelectLine: (line: LogLine) => void
   filter: LogFilter
   onFilterChange: (next: LogFilter) => void
   onHover: (positions: readonly Pos[]) => void
@@ -41,15 +45,13 @@ const OVERSCAN = 8
 const HISTORY_LIMIT = 64
 const EARLIER = "__earlier__"
 
-const KIND_FALLBACK: Record<LogKind, string> = {
-  tick: "tick",
-  blockEvent: "block event",
-  nc: "NC",
-  pp: "PP",
-  write: "write",
-}
-
-type Item = { kind: "tick"; key: string; tick: number } | { kind: "row"; key: string; row: LogRow }
+const KINDS = [
+  ["tick", "tick"],
+  ["blockEvent", "block event"],
+  ["nc", "NC"],
+  ["pp", "PP"],
+  ["write", "write"],
+] as const satisfies ReadonlyArray<readonly [LogKind, string]>
 
 function positionsOf(node: TraceViewNode, into: Map<string, Pos>): void {
   const pos = node.block?.pos
@@ -57,9 +59,9 @@ function positionsOf(node: TraceViewNode, into: Map<string, Pos>): void {
   for (const child of node.children) positionsOf(child, into)
 }
 
-function rowPositions(row: LogRow): Pos[] {
+function rowPositions(node: TraceViewNode): Pos[] {
   const positions = new Map<string, Pos>()
-  positionsOf(row.node, positions)
+  positionsOf(node, positions)
   return [...positions.values()]
 }
 
@@ -67,6 +69,9 @@ export const SimLogPanel = memo(function SimLogPanel({
   frames,
   steps,
   stepIndex,
+  selectable,
+  following,
+  onSelectLine,
   filter,
   onFilterChange,
   onHover,
@@ -83,32 +88,23 @@ export const SimLogPanel = memo(function SimLogPanel({
     [t],
   )
 
-  const rows = useMemo(
-    () => (frames ? buildLogRows(frames, stepIndex, filter, steps ?? []) : []),
-    [frames, steps, stepIndex, filter],
+  const lines = useMemo(
+    () => (frames ? buildLogLines(frames, steps ?? [], filter, lang) : []),
+    [frames, steps, filter, lang],
   )
+  const current = currentLineIndex(lines, stepIndex)
 
-  const items = useMemo(() => {
-    const list: Item[] = []
-    let tick: number | null = null
-    for (const row of rows) {
-      const next: number | null = row.node.eventIds[0]?.[0] ?? tick
-      if (next !== null && next !== tick) {
-        list.push({ kind: "tick", key: `tick:${next}`, tick: next })
-        tick = next
-      }
-      list.push({ kind: "row", key: row.id, row })
-    }
-    return list
-  }, [rows])
-
-  const indexById = useMemo(() => {
+  const indexByEvent = useMemo(() => {
     const index = new Map<string, number>()
-    items.forEach((item, at) => {
-      if (item.kind === "row") index.set(item.row.id, at)
-    })
+    for (const [at, { line }] of lines.entries()) {
+      if (line.kind === "closing") continue
+      for (const id of line.kind === "tick" ? line.eventIds : line.node.eventIds) {
+        const key = eventKey(id)
+        if (!index.has(key)) index.set(key, at)
+      }
+    }
     return index
-  }, [items])
+  }, [lines])
 
   const scrollerRef = useRef<HTMLDivElement>(null)
   const [viewport, setViewport] = useState({ top: 0, height: 320 })
@@ -160,18 +156,18 @@ export const SimLogPanel = memo(function SimLogPanel({
     [],
   )
 
-  const scrollToId = useCallback(
-    (id: string) => {
-      const index = indexById.get(id)
-      const element = scrollerRef.current
-      if (index === undefined || !element) return
-      const top = index * ROW_HEIGHT
-      if (top < element.scrollTop || top > element.scrollTop + element.clientHeight - ROW_HEIGHT) {
-        element.scrollTop = Math.max(0, top - element.clientHeight / 3)
-      }
-    },
-    [indexById],
-  )
+  const scrollToLine = useCallback((index: number) => {
+    const element = scrollerRef.current
+    if (!element) return
+    const top = index * ROW_HEIGHT
+    if (top < element.scrollTop || top + ROW_HEIGHT > element.scrollTop + element.clientHeight) {
+      element.scrollTop = Math.max(0, top - element.clientHeight / 3)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (following && current >= 0) scrollToLine(current)
+  }, [current, following, scrollToLine, viewport.height])
 
   const setDetail = (detail: LogFilter["detail"]) => onFilterChange({ ...filter, detail })
   const setKind = (kind: LogKind, checked: boolean) =>
@@ -186,13 +182,13 @@ export const SimLogPanel = memo(function SimLogPanel({
 
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - OVERSCAN)
   const end = Math.min(
-    items.length,
+    lines.length,
     Math.ceil((viewport.top + viewport.height) / ROW_HEIGHT) + OVERSCAN,
   )
-  const mounted = items.slice(start, end)
+  const mounted = lines.slice(start, end)
 
   return (
-    <section className="border-tech-line bg-surface-overlay flex h-full min-h-0 w-full flex-col border">
+    <section className="border-tech-line bg-surface-overlay flex w-full min-w-0 flex-col border">
       <header className="border-tech-line flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-2 py-1.5 font-mono text-xs">
         <fieldset
           className="m-0 flex min-w-0 items-center gap-1 border-0 p-0"
@@ -212,14 +208,14 @@ export const SimLogPanel = memo(function SimLogPanel({
         </fieldset>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          {(Object.keys(KIND_FALLBACK) as LogKind[]).map((kind) => (
+          {KINDS.map(([kind, fallback]) => (
             <label key={kind} className="inline-flex items-center gap-1">
               <Checkbox
                 checked={filter.kinds[kind]}
                 onCheckedChange={(checked) => setKind(kind, checked === true)}
-                aria-label={label(`kinds.${kind}`, KIND_FALLBACK[kind])}
+                aria-label={label(`kinds.${kind}`, fallback)}
               />
-              <span>{label(`kinds.${kind}`, KIND_FALLBACK[kind])}</span>
+              <span>{label(`kinds.${kind}`, fallback)}</span>
             </label>
           ))}
           <label className="inline-flex items-center gap-1">
@@ -270,72 +266,57 @@ export const SimLogPanel = memo(function SimLogPanel({
 
       <div
         ref={scrollerRef}
-        className="relative min-h-0 flex-1 overflow-y-auto"
+        className="relative h-[min(28rem,60vh)] overflow-auto overscroll-contain"
         onMouseLeave={() => sendHover([])}>
         {loading ? (
           <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">
             {label("loading", "loading events…")}
           </p>
-        ) : frames === null ? null : items.length === 0 ? (
+        ) : frames === null ? null : lines.length === 0 ? (
           <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">
             {label("empty", "no matching events")}
           </p>
         ) : (
-          <div className="relative w-full" style={{ height: items.length * ROW_HEIGHT }}>
-            {mounted.map((item, offset) => {
-              const top = (start + offset) * ROW_HEIGHT
-              if (item.kind === "tick") {
-                return (
-                  <div
-                    key={item.key}
-                    className="text-tech-main-dark absolute inset-x-0 flex items-center px-2 font-mono text-xs font-semibold"
-                    style={{ top, height: ROW_HEIGHT }}>
-                    {label("tickHeader", "tick")} {item.tick}
-                  </div>
-                )
-              }
-
-              const { row } = item
-              const failure = row.node.failure === true || row.node.containsFailure === true
+          <div className="relative" style={{ height: lines.length * ROW_HEIGHT }}>
+            {mounted.map((entry, offset) => {
+              const index = start + offset
+              const { line, step } = entry
+              const node = line.kind === "tick" ? null : line.node
+              const origin =
+                line.kind === "node" && "origin" in line.node.params
+                  ? line.node.params.origin
+                  : null
+              const originIndex =
+                origin && origin !== "checkpoint" && origin[0] < line.tick
+                  ? indexByEvent.get(eventKey(origin))
+                  : undefined
               return (
                 <div
-                  key={item.key}
-                  className={`hover:bg-tech-line/20 absolute inset-x-0 flex items-center gap-1 pr-2 font-mono text-xs ${
-                    row.summary ? "text-tech-main/50" : "text-tech-main"
-                  }`}
-                  style={{ top, height: ROW_HEIGHT, paddingLeft: 8 + row.depth * 12 }}
-                  onMouseEnter={() => sendHover(rowPositions(row))}
-                  onMouseLeave={() => sendHover([])}>
-                  {row.summary ? <span aria-hidden>…</span> : null}
-                  {failure ? (
-                    <span className="text-destructive" aria-label={label("failure", "failure")}>
-                      !
-                    </span>
-                  ) : null}
-                  {row.continuationOf ? (
+                  key={index}
+                  className={`text-tech-main absolute left-0 flex w-max min-w-full items-center gap-1 px-2 font-mono text-xs whitespace-pre ${
+                    index === current ? "bg-tech-line/40" : "hover:bg-tech-line/20"
+                  } ${step !== null && step > stepIndex ? "opacity-50" : ""}`}
+                  style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
+                  onMouseEnter={node ? () => sendHover(rowPositions(node)) : undefined}
+                  onMouseLeave={node ? () => sendHover([]) : undefined}>
+                  {selectable ? (
+                    <button
+                      type="button"
+                      className="h-full flex-1 cursor-pointer text-left"
+                      aria-current={index === current || undefined}
+                      onClick={() => onSelectLine(entry)}>
+                      {line.text}
+                    </button>
+                  ) : (
+                    <span>{line.text}</span>
+                  )}
+                  {originIndex !== undefined ? (
                     <button
                       type="button"
                       className="text-tech-signal shrink-0"
                       aria-label={label("jumpToParent", "jump to the parent event")}
-                      onClick={() => scrollToId(row.continuationOf!)}>
+                      onClick={() => scrollToLine(originIndex)}>
                       ↩
-                    </button>
-                  ) : null}
-                  <span className="min-w-0 truncate">
-                    {renderNode(row.node, {
-                      lang,
-                      style: "tree",
-                      mode: "full",
-                      indexedLabels: false,
-                    })}
-                  </span>
-                  {row.continuedAt ? (
-                    <button
-                      type="button"
-                      className="text-tech-signal ml-auto shrink-0"
-                      aria-label={label("jumpToContinuation", "jump to the later event")}
-                      onClick={() => scrollToId(row.continuedAt!)}>
-                      ↓
                     </button>
                   ) : null}
                 </div>

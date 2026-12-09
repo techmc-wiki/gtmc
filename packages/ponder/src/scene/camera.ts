@@ -40,6 +40,25 @@ export interface SceneCamera {
 }
 
 /**
+ * The reader's camera, applied on top of the scene's authored one. Rotations
+ * add to the scene's, so authored camera turns still play relative to it.
+ */
+export interface CameraView {
+  /** Degrees added to the scene's `yRotation`. */
+  readonly yaw: number
+  /** Degrees added to the scene's `xRotation`. */
+  readonly pitch: number
+  /** Multiplies pixels per block. */
+  readonly zoom: number
+  /** CSS pixels the picture is shifted right. */
+  readonly panX: number
+  /** CSS pixels the picture is shifted down. */
+  readonly panY: number
+}
+
+export const IDENTITY_VIEW: CameraView = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 }
+
+/**
  * Computes the orthographic Ponder camera for a viewport.
  *
  * `M = T(W/2, H/2, 0) · RX(xRotation) · RY(yRotation) · S(ppb, -ppb, ppb) ·
@@ -54,14 +73,15 @@ export function computeCamera(
   viewportCssWidth: number,
   viewportCssHeight: number,
   pt: number,
+  view: CameraView = IDENTITY_VIEW,
 ): SceneCamera {
   const width = viewportCssWidth
   const height = viewportCssHeight
   const guiScale = height / GUI_REFERENCE_HEIGHT
-  const pixelsPerBlock = 30 * scene.scaleFactor * guiScale
+  const pixelsPerBlock = 30 * scene.scaleFactor * guiScale * view.zoom
 
-  const xRotation = scene.xRotation.get(pt) * DEG_TO_RAD
-  const yRotation = scene.yRotation.get(pt) * DEG_TO_RAD
+  const xRotation = (scene.xRotation.get(pt) + view.pitch) * DEG_TO_RAD
+  const yRotation = (scene.yRotation.get(pt) + view.yaw) * DEG_TO_RAD
   const cosX = Math.cos(xRotation)
   const sinX = Math.sin(xRotation)
   const cosY = Math.cos(yRotation)
@@ -95,8 +115,8 @@ export function computeCamera(
   const a21 = r21 * -pixelsPerBlock
   const a22 = r22 * pixelsPerBlock
 
-  const tx = width / 2 + r00 * ux + r01 * uy + r02 * uz
-  const ty = height / 2 + r10 * ux + r11 * uy + r12 * uz
+  const tx = width / 2 + view.panX + r00 * ux + r01 * uy + r02 * uz
+  const ty = height / 2 + view.panY + r10 * ux + r11 * uy + r12 * uz
   const tz = r20 * ux + r21 * uy + r22 * uz
 
   const screen: mat4 = new Float32Array([

@@ -686,6 +686,7 @@
       "play": "Play",
       "pause": "Pause",
       "reset": "Reset",
+      "resetView": "Reset view",
       "mode": "Mode",
       "tick": "Tick",
       "event": "Event"

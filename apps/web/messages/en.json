@@ -689,7 +689,9 @@
       "resetView": "Reset view",
       "mode": "Mode",
       "tick": "Tick",
-      "event": "Event"
+      "event": "Event",
+      "fullscreen": "Fullscreen",
+      "exitFullscreen": "Exit fullscreen"
     },
     "event": {
       "previous": "Previous event",
@@ -811,6 +813,7 @@
       "blockEntities": "Block entities",
       "previousTick": "Previous tick",
       "nextTick": "Next tick"
-    }
+    },
+    "actionHint": "Click a highlighted block to interact"
   }
 }

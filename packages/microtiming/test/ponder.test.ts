@@ -123,6 +123,11 @@ const STEPS: Step[] = (
   writes,
 }))
 
+/** A write step at `tick`, for frame timing. */
+function stepAt(tick: number, effective = true): Step {
+  return { ...STEPS[1]!, tick, effective }
+}
+
 function sceneFor(core: Core, template: StructureTemplate, mode: "tick" | "event") {
   return createScene(
     {
@@ -319,7 +324,7 @@ describe("ponder publication layer", () => {
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
   })
 
-  test("event mode holds the source for LEAD_TICKS then one effective event per tick", () => {
+  test("event mode holds the source for LEAD_TICKS then spaces effective events", () => {
     const scene = sceneFor(CORE, TEMPLATE, "event")
     scene.begin()
 
@@ -327,12 +332,12 @@ describe("ponder publication layer", () => {
     // The ineffective query shares the frame of the write before it.
     expect(frames).toEqual([
       LEAD_TICKS + 1,
-      LEAD_TICKS + 2,
-      LEAD_TICKS + 2,
-      LEAD_TICKS + 3,
       LEAD_TICKS + 4,
+      LEAD_TICKS + 4,
+      LEAD_TICKS + 7,
+      LEAD_TICKS + 10,
     ])
-    expect(scene.totalTime).toBe(LEAD_TICKS + 4)
+    expect(scene.totalTime).toBe(LEAD_TICKS + 10)
 
     scene.seekToTime(LEAD_TICKS)
     // Source state: no write applied yet, but the section exists.
@@ -347,11 +352,30 @@ describe("ponder publication layer", () => {
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("true")
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
 
+    // The gap before a step holds the picture of the step before it.
+    scene.seekToTime(frames[3]! - 1)
+    expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
+
     scene.seekToTime(frames[3]!)
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:white_concrete")
 
     scene.seekToTime(frames[4]!)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
+  })
+
+  test("event frames pause when the game tick advances, longer for skipped ticks, capped", () => {
+    expect(
+      eventFrames([stepAt(0), stepAt(0), stepAt(1), stepAt(2, false), stepAt(15), stepAt(40)]),
+    ).toEqual([
+      LEAD_TICKS + 1,
+      LEAD_TICKS + 4,
+      // Next tick: the event gap plus the base pause.
+      LEAD_TICKS + 15,
+      LEAD_TICKS + 15,
+      // Tick 1 to 15 skips 13 ticks: 8 + 13 caps at 20.
+      LEAD_TICKS + 38,
+      LEAD_TICKS + 61,
+    ])
   })
 
   test("note colours cover all 25 tunings", () => {

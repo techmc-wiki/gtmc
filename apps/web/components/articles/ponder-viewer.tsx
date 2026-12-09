@@ -37,6 +37,8 @@ export interface PonderViewerProps {
   onPlayer?: (player: PonderPlayer | null) => void
   externalNavigation?: boolean
   externalTimeline?: boolean
+  /** Fill the parent's height instead of a 16:9 box, for a fullscreen host. */
+  fill?: boolean
 }
 
 type LoadedScene = {
@@ -73,6 +75,7 @@ export default function PonderViewer({
   onPlayer,
   externalNavigation,
   externalTimeline,
+  fill,
 }: PonderViewerProps) {
   const t = useTranslations("PonderViewer")
   const locale = useLocale()
@@ -117,6 +120,7 @@ export default function PonderViewer({
       onNext={() => actions.goToScene(1)}
       externalNavigation={externalNavigation}
       externalTimeline={externalTimeline}
+      fill={fill}
     />
   )
 }
@@ -360,6 +364,7 @@ function PonderReadyView({
   onNext,
   externalNavigation,
   externalTimeline,
+  fill,
 }: {
   ready: boolean
   snapshot: PonderPlayerSnapshot | null
@@ -372,12 +377,17 @@ function PonderReadyView({
   onNext: () => void
   externalNavigation?: boolean
   externalTimeline?: boolean
+  fill?: boolean
 }) {
   const title = snapshot?.title ?? ""
 
   return (
     <figure
-      className="border-tech-line bg-surface-overlay my-8 w-full border"
+      className={
+        fill
+          ? "bg-surface-overlay flex h-full w-full flex-col"
+          : "border-tech-line bg-surface-overlay my-8 w-full border"
+      }
       aria-busy={ready ? undefined : true}>
       {ready ? (
         <PonderHeader
@@ -391,7 +401,9 @@ function PonderReadyView({
         />
       ) : null}
 
-      <div ref={containerRef} className="relative aspect-video w-full">
+      <div
+        ref={containerRef}
+        className={fill ? "relative min-h-0 w-full flex-1" : "relative aspect-video w-full"}>
         <canvas ref={canvasRef} aria-hidden className="bg-tech-bg block size-full" />
         <span className="sr-only">{title}</span>
         <div className="pointer-events-none absolute inset-0">

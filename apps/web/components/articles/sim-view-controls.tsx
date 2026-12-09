@@ -40,10 +40,13 @@ export function SimViewControls({
   containerRef,
   canvas,
   player,
+  fullscreen,
 }: {
   containerRef: RefObject<HTMLDivElement | null>
   canvas: HTMLCanvasElement | null
   player: PonderPlayer | null
+  /** Fullscreen owns the screen, so wheel and touch go to the camera without a first click. */
+  fullscreen: boolean
 }): ReactNode {
   const hints = useTranslations("LitematicaViewer")
   const t = useTranslations("ponderPlayback.controls")
@@ -175,10 +178,15 @@ export function SimViewControls({
     }
   }, [canvas, containerRef, player, updateActive])
 
+  const engaged = active || fullscreen
+  useEffect(() => {
+    gesturesRef.current?.setActive(engaged)
+  }, [engaged])
+
   if (!canvas || !player) return null
   const touchHintClass = cn(
     "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
-    !active && hint === "swipe" && HINT_NOTICE_CLASS,
+    !engaged && hint === "swipe" && HINT_NOTICE_CLASS,
   )
   return (
     <>
@@ -186,7 +194,7 @@ export function SimViewControls({
         aria-hidden
         className={cn(
           "pointer-events-none absolute inset-0 rounded-sm border-2 border-transparent transition-colors",
-          active && "border-tech-main/70",
+          engaged && "border-tech-main/70",
         )}
       />
       {snapshot && snapshot.view !== IDENTITY_VIEW ? (
@@ -199,7 +207,7 @@ export function SimViewControls({
           </IconButton>
         </div>
       ) : null}
-      {!active && !isTouch && hint === "wheel" ? (
+      {!engaged && !isTouch && hint === "wheel" ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
             {hints("wheelHint")}
@@ -208,7 +216,7 @@ export function SimViewControls({
       ) : null}
       {isTouch ? (
         <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center font-mono">
-          {active ? (
+          {engaged ? (
             <button
               type="button"
               className={cn(touchHintClass, "pointer-events-auto cursor-pointer")}
@@ -237,7 +245,7 @@ export function SimViewControls({
             </span>
             <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
             <span className="flex items-center gap-1.5">
-              <Kbd>{active ? "Wheel" : "Click"}</Kbd> {active ? "Zoom" : "Enable zoom"}
+              <Kbd>{engaged ? "Wheel" : "Click"}</Kbd> {engaged ? "Zoom" : "Enable zoom"}
             </span>
           </div>
         </div>

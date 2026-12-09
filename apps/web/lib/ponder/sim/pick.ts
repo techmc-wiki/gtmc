@@ -18,7 +18,7 @@ export interface PickHit {
 /** A matrix entry or direction component at or below this magnitude counts as zero. */
 const EPSILON = 1e-9
 
-interface HitBox {
+export interface HitBox {
   readonly action: NodeAction
   readonly half: DoorHalf
   readonly min: Pos
@@ -28,7 +28,7 @@ interface HitBox {
  * Unit boxes an action occupies. A door without a declared half is opened from
  * either of its two cells; every other action occupies a single cell.
  */
-function boxesOf(action: NodeAction, boundsMin: Pos): HitBox[] {
+export function boxesOf(action: NodeAction, boundsMin: Pos): HitBox[] {
   const base: Pos = [
     action.at[0] - boundsMin[0],
     action.at[1] - boundsMin[1],

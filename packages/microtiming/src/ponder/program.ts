@@ -34,15 +34,32 @@ const PALETTES = [
 
 export type PlayMode = "tick" | "event"
 
+/** Scene ticks between two effective events. */
+const EVENT_GAP = 3
+/** Extra scene ticks when the game tick advances: this, plus one per game tick skipped. */
+const TICK_PAUSE = 8
+const MAX_TICK_PAUSE = 20
+
 /**
- * Scene time of each step in an event scene. Only effective events take a
- * scene tick of their own; an ineffective event shares the time of the latest
- * effective event before it (or the lead, before any), so playback skips it
- * while seeking can still land on it.
+ * Scene time of each step in an event scene. The first effective event lands
+ * right after the lead and each later one `EVENT_GAP` after the previous,
+ * plus a pause when the game tick advances, so a jump from tick 6 to 20 reads
+ * as one. An ineffective event shares the time of the latest effective event
+ * before it (or the lead, before any), so playback skips it while seeking can
+ * still land on it.
  */
 export function eventFrames(steps: readonly Step[]): number[] {
   let time = LEAD_TICKS
-  return steps.map((step) => (step.effective ? ++time : time))
+  let tick = 0
+  let first = true
+  return steps.map((step) => {
+    if (!step.effective) return time
+    const pause = step.tick > tick ? Math.min(TICK_PAUSE + step.tick - tick - 1, MAX_TICK_PAUSE) : 0
+    time += (first ? 1 : EVENT_GAP) + pause
+    first = false
+    tick = step.tick
+    return time
+  })
 }
 
 /**
@@ -151,10 +168,16 @@ export function emitBranch(
     announceThrough(applied)
   }
 
-  for (const step of steps) {
+  const frames = eventFrames(steps)
+  let now = LEAD_TICKS
+  for (const [index, step] of steps.entries()) {
     if (!step.effective) continue
+    // Writes placed at `frame - 1` show from `frame` on; the gap holds the previous picture.
+    const frame = frames[index]!
+    if (frame - 1 > now) builder.idle(frame - 1 - now)
     applyThrough(step.writes)
     builder.idle(1)
+    now = frame
   }
   if (applied < writes.length) {
     applyThrough(writes.length)

@@ -689,7 +689,9 @@
       "resetView": "重置视角",
       "mode": "模式",
       "tick": "游戏刻",
-      "event": "事件"
+      "event": "事件",
+      "fullscreen": "全屏",
+      "exitFullscreen": "退出全屏"
     },
     "event": {
       "previous": "上一事件",
@@ -811,6 +813,7 @@
       "blockEntities": "方块实体",
       "previousTick": "上一刻",
       "nextTick": "下一刻"
-    }
+    },
+    "actionHint": "点击高亮的方块开始交互"
   }
 }

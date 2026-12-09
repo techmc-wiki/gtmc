@@ -38,6 +38,8 @@ export interface SimLogPanelProps {
   history: readonly { id: string; label: string }[]
   activeHistoryId: string
   onSelectHistory: (id: string) => void
+  /** Where popups mount; the fullscreen element while fullscreen, else the page. */
+  portal: HTMLElement | null
   loading: boolean
   lang: "zh" | "en"
 }
@@ -85,6 +87,7 @@ export const SimLogPanel = memo(function SimLogPanel({
   history,
   activeHistoryId,
   onSelectHistory,
+  portal,
   loading,
   lang,
 }: SimLogPanelProps) {
@@ -217,7 +220,7 @@ export const SimLogPanel = memo(function SimLogPanel({
               <SelectTrigger size="sm" className="h-6 min-w-0 flex-1 font-mono text-xs">
                 <SelectValue placeholder={label("history", "run history")} />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent container={portal}>
                 {earlierCount > 0 ? (
                   <SelectItem value={EARLIER} disabled>
                     {label("earlier", "earlier runs")} ({earlierCount})

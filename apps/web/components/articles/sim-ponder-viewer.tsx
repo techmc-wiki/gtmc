@@ -13,7 +13,7 @@ import {
 } from "@gtmc/microtiming/ponder"
 import type { Core, Pos, Sha, Step, TraceViewFrame } from "@gtmc/microtiming/wire"
 import { BlockPos, IDENTITY_VIEW, Selection } from "@gtmc/ponder"
-import { Pause, Play, RotateCcw } from "lucide-react"
+import { Maximize2, Minimize2, Pause, Play, RotateCcw } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import {
   type Dispatch,
@@ -29,6 +29,7 @@ import {
 } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
+import { cn } from "@/lib/cn"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import { pickChoice, policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
 import { buildHints, type Hint, type HintKind, hintVisible } from "@/lib/ponder/sim/hints"
@@ -38,6 +39,7 @@ import { type SimSceneSource, simSceneSource } from "@/lib/ponder/sim/source"
 
 import { PonderTimeline } from "./ponder-timeline"
 import PonderViewer from "./ponder-viewer"
+import { SimActionHints } from "./sim-action-hints"
 import { SimEventHints } from "./sim-event-hints"
 import {
   SimLogNav,
@@ -113,12 +115,54 @@ function stepAtTick(steps: readonly Step[], tick: number): number {
   return index
 }
 
+/** Last effective step whose event frame is at or before `time`; `-1` before the first. */
+function lastEffectiveAt(
+  effective: readonly number[],
+  frames: readonly number[],
+  time: number,
+): number {
+  let low = 0
+  let high = effective.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (frames[effective[middle]!]! <= time) low = middle + 1
+    else high = middle
+  }
+  return low === 0 ? -1 : effective[low - 1]!
+}
+
 function usePlayerSnapshot(player: PonderPlayer | null): PonderPlayerSnapshot | null {
   return useSyncExternalStore(
     player ? player.subscribe : EMPTY_SUBSCRIBE,
     player ? player.getSnapshot : NULL_SNAPSHOT,
     NULL_SNAPSHOT,
   )
+}
+
+const FULLSCREEN_SUPPORTED = () => document.fullscreenEnabled
+const FULLSCREEN_SERVER = () => false
+
+/** Element fullscreen for `element`; null where the browser has none (iPhone Safari). */
+function useFullscreen(
+  element: HTMLElement | null,
+): { active: boolean; toggle: () => void } | null {
+  const supported = useSyncExternalStore(NO_SUBSCRIBE, FULLSCREEN_SUPPORTED, FULLSCREEN_SERVER)
+  const [active, setActive] = useState(false)
+  useEffect(() => {
+    if (!element) return
+    const onChange = () => setActive(document.fullscreenElement === element)
+    document.addEventListener("fullscreenchange", onChange)
+    return () => {
+      document.removeEventListener("fullscreenchange", onChange)
+      if (document.fullscreenElement === element) void document.exitFullscreen()
+    }
+  }, [element])
+  const toggle = useCallback(() => {
+    if (!element) return
+    if (document.fullscreenElement === element) void document.exitFullscreen()
+    else void element.requestFullscreen()
+  }, [element])
+  return useMemo(() => (supported ? { active, toggle } : null), [supported, active, toggle])
 }
 
 const NO_SUBSCRIBE = () => () => {}
@@ -714,7 +758,7 @@ function usePlaybackTimeline(
     return stepAtTick(activeRun.steps, tickIndex)
   }, [activeRun, tickIndex])
   const frames = useMemo(() => (activeRun ? eventFrames(activeRun.steps) : []), [activeRun])
-  // Effective steps in scene order; the one at `k` owns scene tick `LEAD_TICKS + 1 + k`.
+  // Effective steps in scene order, with strictly increasing frames.
   const effective = useMemo(
     () =>
       activeRun ? activeRun.steps.flatMap((step, index) => (step.effective ? [index] : [])) : [],
@@ -726,9 +770,7 @@ function usePlaybackTimeline(
   const eventStep =
     pinned && pinned.run === activeRun && pinned.time === playTime
       ? pinned.step
-      : playTime <= LEAD_TICKS
-        ? -1
-        : (effective[Math.min(playTime - LEAD_TICKS, effective.length) - 1] ?? -1)
+      : lastEffectiveAt(effective, frames, playTime)
   const stepIndex = activeRun ? (mode === "event" ? eventStep : tickStepIndex) : -1
   // First step the current frame shows: the step itself in event mode, the tick's first in tick mode.
   const frameStart =
@@ -840,10 +882,10 @@ function useCanvasActions(
     const actions = policy.actions
     const boundsMin = publication.manifest.bounds.min
 
-    const onClick = (event: MouseEvent): void => {
+    const hitAt = (event: MouseEvent) => {
       const rect = canvasEl.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-      const hit = pickAction(
+      if (rect.width <= 0 || rect.height <= 0) return null
+      return pickAction(
         player.getScene(),
         { width: rect.width, height: rect.height },
         event.clientX - rect.left,
@@ -852,11 +894,24 @@ function useCanvasActions(
         boundsMin,
         player.getSnapshot().view,
       )
+    }
+    const onClick = (event: MouseEvent): void => {
+      const hit = hitAt(event)
       if (hit) beginPickedAction(hit.action, hit.half)
+    }
+    // Only a resting mouse or pen gets the hand; a drag keeps the default cursor.
+    const onMove = (event: PointerEvent): void => {
+      if (event.pointerType === "touch" || event.buttons !== 0) return
+      canvasEl.style.cursor = hitAt(event) ? "pointer" : ""
     }
 
     canvasEl.addEventListener("click", onClick)
-    return () => canvasEl.removeEventListener("click", onClick)
+    canvasEl.addEventListener("pointermove", onMove)
+    return () => {
+      canvasEl.removeEventListener("click", onClick)
+      canvasEl.removeEventListener("pointermove", onMove)
+      canvasEl.style.cursor = ""
+    }
   }, [canvasEl, player, status, policy, publication])
 
   const hoverFrameRef = useRef<number | null>(null)
@@ -1144,6 +1199,17 @@ function useSimulationSession(root: string, manifest: Sha) {
     return label("status.waiting", "Click a highlighted block: {actions}", { actions: hints })
   }, [state.status, state.trail, label, policy])
 
+  const actionHint = useMemo(
+    () =>
+      state.status === "waiting" && policy?.kind === "actions"
+        ? {
+            actions: policy.actions,
+            prompt: label("actionHint", "Click a highlighted block to interact"),
+          }
+        : null,
+    [state.status, policy, label],
+  )
+
   const copyLog = useCallback(() => {
     if (!timeline.displayedRun) return
     void navigator.clipboard.writeText(copyAsText(timeline.displayedRun.view, state.filter, lang))
@@ -1168,6 +1234,7 @@ function useSimulationSession(root: string, manifest: Sha) {
     hintFrom: timeline.frameStart,
     hintLabels,
     nav,
+    actionHint,
     publication: publication.publication,
     snapshot,
     canPlay,
@@ -1205,6 +1272,8 @@ function useSimulationSession(root: string, manifest: Sha) {
 interface StageViewProps {
   source: SimSceneSource | null
   canRender: boolean
+  /** Fill the stage's height, for fullscreen. */
+  fill: boolean
   handlePlayer: (next: PonderPlayer | null) => void
   canvasEl: HTMLCanvasElement | null
   player: PonderPlayer | null
@@ -1217,12 +1286,15 @@ interface StageViewProps {
   hintLabels: Record<HintKind, string>
   /** Event mode only: the current tick, announced over the canvas when it changes. */
   tickBanner: { tick: number; text: string } | null
+  /** Clickable actions while a node waits for input. */
+  actionHint: { actions: readonly NodeAction[]; prompt: string } | null
   publication: SimPublication | null
 }
 
 function StageView({
   source,
   canRender,
+  fill,
   handlePlayer,
   canvasEl,
   player,
@@ -1234,12 +1306,19 @@ function StageView({
   hintFrom,
   hintLabels,
   tickBanner,
+  actionHint,
   publication,
 }: StageViewProps) {
   return (
     <>
       {source && canRender ? (
-        <PonderViewer source={source} onPlayer={handlePlayer} externalNavigation externalTimeline />
+        <PonderViewer
+          source={source}
+          onPlayer={handlePlayer}
+          externalNavigation
+          externalTimeline
+          fill={fill}
+        />
       ) : null}
       {source && canRender ? (
         <SimParticleOverlay
@@ -1273,6 +1352,17 @@ function StageView({
       ) : null}
       {source && canRender && tickBanner ? (
         <SimTickBanner canvas={canvasEl} tick={tickBanner.tick} text={tickBanner.text} />
+      ) : null}
+      {source && canRender && player && publication && actionHint ? (
+        <SimActionHints
+          canvas={canvasEl}
+          player={player}
+          view={player.getSnapshot().view}
+          time={player.getSnapshot().time}
+          actions={actionHint.actions}
+          boundsMin={publication.manifest.bounds.min}
+          prompt={actionHint.prompt}
+        />
       ) : null}
     </>
   )
@@ -1315,6 +1405,8 @@ interface TransportBarProps {
   currentOrdinal: number
   visibleSteps: { index: number; step: Step }[]
   seekStep: (index: number) => void
+  /** Null where the browser has no fullscreen for elements (iPhone Safari). */
+  fullscreen: { active: boolean; toggle: () => void } | null
 }
 
 function TransportBar({
@@ -1333,6 +1425,7 @@ function TransportBar({
   currentOrdinal,
   visibleSteps,
   seekStep,
+  fullscreen,
 }: TransportBarProps) {
   return (
     <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
@@ -1389,6 +1482,18 @@ function TransportBar({
             if (entry) seekStep(entry.index)
           }}
         />
+      ) : null}
+      {fullscreen ? (
+        <IconButton
+          className="ml-auto size-7"
+          label={
+            fullscreen.active
+              ? label("controls.exitFullscreen", "Exit fullscreen")
+              : label("controls.fullscreen", "Fullscreen")
+          }
+          onClick={fullscreen.toggle}>
+          {fullscreen.active ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
+        </IconButton>
       ) : null}
     </div>
   )
@@ -1465,6 +1570,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     hintFrom,
     hintLabels,
     nav,
+    actionHint,
     publication,
     snapshot,
     canPlay,
@@ -1497,12 +1603,23 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     panelLoading,
     lang,
   } = useSimulationSession(root, manifest)
+  const [shell, setShell] = useState<HTMLDivElement | null>(null)
+  const fullscreen = useFullscreen(shell)
+  const filled = fullscreen?.active === true
 
   return (
-    <div className="@container my-8 w-full">
-      <div className="border-tech-line bg-surface-overlay grid w-full border @2xl:grid-cols-[minmax(0,1fr)_18rem]">
-        <div className="min-w-0">
-          <div ref={wrapperRef} className="relative">
+    <div
+      ref={setShell}
+      className={cn("@container w-full", filled ? "bg-tech-bg flex h-full flex-col" : "my-8")}>
+      <div
+        className={cn(
+          "border-tech-line bg-surface-overlay grid w-full border",
+          filled
+            ? "min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto] @2xl:grid-cols-[minmax(0,1fr)_22rem] @2xl:grid-rows-[minmax(0,1fr)]"
+            : "@2xl:grid-cols-[minmax(0,1fr)_18rem]",
+        )}>
+        <div className={cn("min-w-0", filled && "flex min-h-0 flex-col")}>
+          <div ref={wrapperRef} className={cn("relative", filled && "min-h-0 flex-1")}>
             <StageView
               source={source}
               canRender={canRender}
@@ -1517,9 +1634,16 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
               hintFrom={hintFrom}
               hintLabels={hintLabels}
               tickBanner={mode === "event" && nav ? { tick: nav.tick, text: nav.tickLabel } : null}
+              actionHint={actionHint}
               publication={publication}
+              fill={filled}
             />
-            <SimViewControls containerRef={wrapperRef} canvas={canvasEl} player={player} />
+            <SimViewControls
+              containerRef={wrapperRef}
+              canvas={canvasEl}
+              player={player}
+              fullscreen={filled}
+            />
           </div>
 
           <TransportBar
@@ -1538,6 +1662,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             currentOrdinal={currentOrdinal}
             visibleSteps={visibleSteps}
             seekStep={seekStep}
+            fullscreen={fullscreen}
           />
           <StatusBar
             status={status}
@@ -1568,6 +1693,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             history={history}
             activeHistoryId={activeHistoryId}
             onSelectHistory={selectHistory}
+            portal={filled ? shell : null}
             loading={panelLoading}
             lang={lang}
           />

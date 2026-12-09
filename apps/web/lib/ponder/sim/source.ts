@@ -3,7 +3,6 @@ import {
   type CoreHalf,
   emitBranch,
   type PlayMode,
-  type SceneLead,
   type SimPublication,
   templateOf,
 } from "@gtmc/microtiming/ponder"
@@ -22,7 +21,7 @@ export interface SimSceneBranch {
  *
  * Loading resolves the resources every later scene needs and validates the
  * publication states once; the player gets exactly the idle scene then.
- * Branch scenes are built on demand, one per branch, mode, and lead.
+ * Branch scenes are built on demand, one per branch, mode, and half.
  */
 export interface SimSceneSource extends PonderSceneSource {
   readonly publication: SimPublication
@@ -32,7 +31,6 @@ export interface SimSceneSource extends PonderSceneSource {
     core: Core,
     mode: PlayMode,
     half: CoreHalf,
-    lead: SceneLead,
     locale: string,
   ): SimSceneBranch
 }
@@ -66,6 +64,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
             schematic: "",
             program: (builder, util) => {
               builder.showBasePlate()
+              builder.removeShadow()
               builder.world().showIndependentSectionImmediately(util.select().everywhere())
             },
           },
@@ -73,7 +72,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
         templates: [templateFor(publication.manifest.defaultRootNodeId)],
       }
     },
-    branchScene(branch, core, mode, half, lead, locale): SimSceneBranch {
+    branchScene(branch, core, mode, half, locale): SimSceneBranch {
       const track = "track" in branch ? branch.track : branch.doorTracks[half]
       return {
         storyBoard: {
@@ -88,7 +87,6 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
               publication.manifest.intro ?? [],
               track.presentation ?? [],
               publication.manifest.bounds.min,
-              { lead },
             )
           },
         },

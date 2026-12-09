@@ -12,15 +12,12 @@ import {
   assertStatesSupported,
   type BranchCores,
   emitBranch,
-  EVENT_LEAD_TICKS,
-  leadTicks,
+  LEAD_TICKS,
   loadBranchSteps,
   loadBranchView,
   noteColor,
   NOTE_COLORS,
   publicationOf,
-  SCENE_LEAD_TICKS,
-  type SceneLead,
   templateOf,
   type SimPublication,
 } from "../src/ponder"
@@ -104,17 +101,11 @@ const CORE: Core = {
   ],
 }
 
-function sceneFor(
-  core: Core,
-  template: StructureTemplate,
-  mode: "tick" | "event",
-  lead: SceneLead = "fade",
-) {
+function sceneFor(core: Core, template: StructureTemplate, mode: "tick" | "event") {
   return createScene(
     {
       schematic: "",
-      program: (builder, util) =>
-        emitBranch(builder, util, core, mode, "en", [], [], BOUNDS.min, { lead }),
+      program: (builder, util) => emitBranch(builder, util, core, mode, "en", [], [], BOUNDS.min),
     },
     template,
     resources,
@@ -286,69 +277,45 @@ describe("ponder publication layer", () => {
     )
   })
 
-  test("fade lead shows the entry after SCENE_LEAD_TICKS and one frame per tick", () => {
-    const scene = sceneFor(CORE, TEMPLATE, "tick", "fade")
+  test("tick mode shows the entry after LEAD_TICKS and one frame per tick", () => {
+    const scene = sceneFor(CORE, TEMPLATE, "tick")
     scene.begin()
 
-    expect(scene.totalTime).toBe(SCENE_LEAD_TICKS + CORE.frames.length)
+    expect(scene.totalTime).toBe(LEAD_TICKS + CORE.frames.length)
 
-    scene.seekToTime(SCENE_LEAD_TICKS)
+    scene.seekToTime(LEAD_TICKS)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("true")
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
 
-    scene.seekToTime(SCENE_LEAD_TICKS + 1)
+    scene.seekToTime(LEAD_TICKS + 1)
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:white_concrete")
 
-    scene.seekToTime(SCENE_LEAD_TICKS + CORE.frames.length)
+    scene.seekToTime(LEAD_TICKS + 2)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
   })
 
-  test("instant lead shows the entry after one tick and totals 1 + frames", () => {
-    const scene = sceneFor(CORE, TEMPLATE, "tick", "instant")
-    scene.begin()
-
-    expect(scene.totalTime).toBe(1 + CORE.frames.length)
-
-    scene.seekToTime(1)
-    expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("true")
-    expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
-
-    scene.seekToTime(2)
-    expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:white_concrete")
-
-    scene.seekToTime(3)
-    expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
-  })
-
-  test("event mode holds the source for EVENT_LEAD_TICKS then one write per tick", () => {
+  test("event mode holds the source for LEAD_TICKS then one write per tick", () => {
     const scene = sceneFor(CORE, TEMPLATE, "event")
     scene.begin()
-
-    expect(EVENT_LEAD_TICKS).toBe(1)
 
     const writes =
       CORE.entryFrame.writes.length +
       CORE.frames.reduce((count, frame) => count + frame.writes.length, 0)
-    expect(scene.totalTime).toBe(EVENT_LEAD_TICKS + writes)
+    expect(scene.totalTime).toBe(LEAD_TICKS + writes)
 
-    scene.seekToTime(EVENT_LEAD_TICKS)
+    scene.seekToTime(LEAD_TICKS)
     // Source state: no write applied yet, but the section exists.
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
 
-    scene.seekToTime(EVENT_LEAD_TICKS + 1)
+    scene.seekToTime(LEAD_TICKS + 1)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("true")
 
-    scene.seekToTime(EVENT_LEAD_TICKS + 2)
+    scene.seekToTime(LEAD_TICKS + 2)
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:white_concrete")
 
-    scene.seekToTime(EVENT_LEAD_TICKS + 3)
+    scene.seekToTime(LEAD_TICKS + 3)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
-  })
-
-  test("leadTicks reports the seek offsets for both leads", () => {
-    expect(leadTicks("fade")).toBe(SCENE_LEAD_TICKS)
-    expect(leadTicks("instant")).toBe(1)
   })
 
   test("note colours cover all 25 tunings", () => {

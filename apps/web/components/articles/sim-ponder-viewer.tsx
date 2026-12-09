@@ -2,14 +2,12 @@
 
 import {
   type CoreHalf,
-  EVENT_LEAD_TICKS,
-  leadTicks,
+  LEAD_TICKS,
   loadBranchCore,
   loadBranchSteps,
   loadBranchView,
   loadSimPublication,
   type PlayMode,
-  type SceneLead,
   type SimPublication,
 } from "@gtmc/microtiming/ponder"
 import type { Core, Pos, Sha, Step, TraceViewFrame } from "@gtmc/microtiming/wire"
@@ -69,7 +67,6 @@ interface RunData {
 interface ActiveBranch {
   readonly id: Sha
   readonly half: CoreHalf
-  readonly lead: SceneLead
 }
 
 const RANDOM_OUTCOME = { key: "status.runningRandom", fallback: "Running a random outcome." }
@@ -304,7 +301,6 @@ function useSceneLoader(
       branchId: Sha,
       half: CoreHalf,
       playMode: PlayMode,
-      lead: SceneLead,
     ): Promise<{ index: number; run: RunData }> => {
       const current = playerRef.current
       const sceneSource = sourceRef.current
@@ -320,20 +316,13 @@ function useSceneLoader(
         sceneCacheRef.current = cache
       }
 
-      const key = `${branchId}:${playMode}:${half}:${lead}`
+      const key = `${branchId}:${playMode}:${half}`
       const existing = cache.scenes.get(key)
       if (existing !== undefined) return { index: existing, run }
 
       const branch = loaded.manifest.branches[branchId]
       if (!branch) throw new Error(`publication at ${root}: unknown branch ${branchId}`)
-      const built = sceneSource.branchScene(
-        branch,
-        run.core,
-        playMode,
-        half,
-        lead,
-        localeRef.current,
-      )
+      const built = sceneSource.branchScene(branch, run.core, playMode, half, localeRef.current)
       const index = current.addScene(built.storyBoard, built.template)
       cache.scenes.set(key, index)
       return { index, run }
@@ -467,7 +456,6 @@ function usePlaybackTransitions(input: {
     branchId: Sha,
     half: CoreHalf,
     playMode: PlayMode,
-    lead: SceneLead,
   ) => Promise<{ index: number; run: RunData }>
   snapshot: PonderPlayerSnapshot | null
   state: PlaybackState
@@ -502,14 +490,15 @@ function usePlaybackTransitions(input: {
       // treat that leftover finish as the new branch ending.
       finishedHandledRef.current = true
 
-      void ensureScene(branchId, half, playMode, "fade")
+      void ensureScene(branchId, half, playMode)
         .then(({ index, run }) => {
           const current = playerRef.current
           if (!current) return
-          current.setIndex(index)
-          current.seek(playMode === "event" ? EVENT_LEAD_TICKS : 0)
+          // The run continues the shown picture and the reader's camera.
+          current.setIndex(index, { keepCamera: true })
+          current.seek(playMode === "event" ? LEAD_TICKS : 0)
           current.play()
-          setActiveBranch({ id: branchId, half, lead: "fade" })
+          setActiveBranch({ id: branchId, half })
           setActiveRun(run)
           pushHistory(branchId, playMode, half)
         })
@@ -569,12 +558,12 @@ function usePlaybackTransitions(input: {
     const half = activeBranch?.half ?? "lower"
     setNodeId(next.to)
     try {
-      const { index, run } = await ensureScene(next.branchId, half, playMode, "instant")
+      const { index, run } = await ensureScene(next.branchId, half, playMode)
       const current = playerRef.current
       if (!current) return
       current.setIndex(index, { keepCamera: true })
       current.play()
-      setActiveBranch({ id: next.branchId, half, lead: "instant" })
+      setActiveBranch({ id: next.branchId, half })
       setActiveRun(run)
       pushHistory(next.branchId, playMode, half)
     } catch (error: unknown) {
@@ -619,7 +608,6 @@ function usePlaybackTransport(input: {
     branchId: Sha,
     half: CoreHalf,
     playMode: PlayMode,
-    lead: SceneLead,
   ) => Promise<{ index: number; run: RunData }>
   snapshot: PonderPlayerSnapshot | null
   state: PlaybackState
@@ -689,13 +677,13 @@ function usePlaybackTransport(input: {
       const branch = activeBranch
       if (!current || !branch) return
       current.pause()
-      void ensureScene(branch.id, branch.half, next, branch.lead)
+      void ensureScene(branch.id, branch.half, next)
         .then(({ index, run }) => {
           const target = playerRef.current
           if (!target) return
           target.setIndex(index, { keepCamera: true })
-          // Event scenes start at their source state hold; tick scenes start at the fade.
-          target.seek(next === "event" ? EVENT_LEAD_TICKS : 0)
+          // Event scenes start at their source state hold; tick scenes play from the start.
+          target.seek(next === "event" ? LEAD_TICKS : 0)
           if (next === "tick") target.play()
           setActiveRun(run)
         })
@@ -712,21 +700,19 @@ function usePlaybackTransport(input: {
 function usePlaybackTimeline(
   snapshot: PonderPlayerSnapshot | null,
   mode: PlayMode,
-  activeBranch: ActiveBranch | null,
   activeRun: RunData | null,
   panelRun: RunData | null,
   filter: LogFilter,
   playerRef: RefObject<PonderPlayer | null>,
   blockAt: Map<string, string>,
 ) {
-  const leadOffset = mode === "event" ? EVENT_LEAD_TICKS : leadTicks(activeBranch?.lead ?? "fade")
   const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
   const tickIndex = activeRun
-    ? Math.min(Math.max(playTime - leadOffset, 0), activeRun.core.frames.length)
+    ? Math.min(Math.max(playTime - LEAD_TICKS, 0), activeRun.core.frames.length)
     : 0
   const stepIndex = activeRun
     ? mode === "event"
-      ? stepAtWrites(activeRun.steps, Math.max(playTime - EVENT_LEAD_TICKS, -1))
+      ? stepAtWrites(activeRun.steps, Math.max(playTime - LEAD_TICKS, -1))
       : stepAtWrites(activeRun.steps, playTime)
     : -1
 
@@ -779,9 +765,9 @@ function usePlaybackTimeline(
       const current = playerRef.current
       if (!current) return
       current.pause()
-      current.seek(leadTicks(activeBranch?.lead ?? "fade") + tick)
+      current.seek(LEAD_TICKS + tick)
     },
-    [activeBranch, playerRef],
+    [playerRef],
   )
 
   const seekStep = useCallback(
@@ -790,8 +776,8 @@ function usePlaybackTimeline(
       const step = activeRun?.steps[globalIndex]
       if (!current || !step) return
       current.pause()
-      // Write `k` sits at scene time `EVENT_LEAD_TICKS + k`; the lead holds the source state.
-      current.seek(EVENT_LEAD_TICKS + step.writes)
+      // Write `k` sits at scene time `LEAD_TICKS + k`; the lead holds the source state.
+      current.seek(LEAD_TICKS + step.writes)
     },
     [activeRun, playerRef],
   )
@@ -998,7 +984,6 @@ function useSimulationSession(root: string, manifest: Sha) {
   const timeline = usePlaybackTimeline(
     snapshot,
     state.mode,
-    state.activeBranch,
     state.activeRun,
     state.panelRun,
     state.filter,

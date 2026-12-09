@@ -7,20 +7,17 @@ import {
 
 import type { Change, Core, IntroAddition, Pos, PresentationAddition } from "../wire"
 
-/** Scene ticks a branch played with the fade lead spends before its first frame. */
-export const SCENE_LEAD_TICKS = 16
-
 /**
- * Scene ticks event mode spends on the source state before its first write.
- * Ponder creates a section on the tick after it is shown, so the first seek
- * must land on that tick for the source state to be visible.
+ * Scene ticks a branch spends on its source state before the first frame or
+ * write. Ponder creates a section on the tick after it is shown, so the first
+ * seek must land on that tick for the source state to be visible.
  */
-export const EVENT_LEAD_TICKS = 1
+export const LEAD_TICKS = 1
 
 /** How long an intro text stays up; the run itself does not wait for it. */
-const INTRO_TEXT_TICKS = SCENE_LEAD_TICKS * 2
+const INTRO_TEXT_TICKS = 32
 /** How long an author outline stays up; outlines are non-blocking. */
-const OUTLINE_TICKS = SCENE_LEAD_TICKS * 2
+const OUTLINE_TICKS = 32
 const OUTLINE_SLOT = "sim-presentation"
 const PALETTES = [
   "white",
@@ -37,27 +34,14 @@ const PALETTES = [
 
 export type PlayMode = "tick" | "event"
 
-/** Whether a scene plays its entrance or continues a running run. */
-export type SceneLead = "fade" | "instant"
-
-export type EmitOptions = {
-  lead?: SceneLead
-}
-
-/** Scene ticks before the entry state in tick mode, for mapping a tick index onto a seek. */
-export function leadTicks(lead: SceneLead): number {
-  return lead === "fade" ? SCENE_LEAD_TICKS : 1
-}
-
 /**
  * Emits one branch as a scene program.
  *
- * Tick mode squashes a game tick into one scene tick. With the fade lead the
- * entrance fade and its hold occupy the lead, so the entry lands at
- * `SCENE_LEAD_TICKS`; the instant lead skips the fade and shows the entry after
- * one tick. Event mode spends `EVENT_LEAD_TICKS` on the source state, then
- * applies one recorded write per tick, so `seek(EVENT_LEAD_TICKS)` shows the
- * source and `seek(EVENT_LEAD_TICKS + k)` exactly the first `k` writes. Author
+ * The scene opens on the source state with no entrance, so a run continues
+ * the picture the reader already sees. Tick mode shows the entry frame at
+ * `LEAD_TICKS` and squashes each later game tick into one scene tick. Event
+ * mode applies one recorded write per tick, so `seek(LEAD_TICKS)` shows the
+ * source and `seek(LEAD_TICKS + k)` exactly the first `k` writes. Author
  * additions only add non-blocking instructions after the write they anchor to,
  * keeping both timings exact.
  */
@@ -71,11 +55,11 @@ export function emitBranch(
   intro: readonly IntroAddition[],
   presentation: readonly PresentationAddition[],
   boundsMin: Pos,
-  options: EmitOptions = {},
 ): void {
-  const lead = options.lead ?? "fade"
-  // Ponder's platform is an authoring call; without it only the plate shadow renders.
+  // Ponder's platform is an authoring call; the plate shadow reads as a fake floor here.
   builder.showBasePlate()
+  builder.removeShadow()
+  builder.world().showIndependentSectionImmediately(util.select().everywhere())
 
   for (const cue of intro) {
     if ("camera" in cue) {
@@ -118,15 +102,6 @@ export function emitBranch(
   }
 
   if (mode === "tick") {
-    if (lead === "fade") {
-      builder.world().showSection(util.select().everywhere(), "up")
-      // `showSection`'s fade instruction is non-blocking, so it adds no scene time;
-      // this hold spends exactly the fade's fifteen ticks on the source state.
-      builder.idle(SCENE_LEAD_TICKS - 1)
-    } else {
-      builder.world().showIndependentSectionImmediately(util.select().everywhere())
-    }
-
     applyDelta(builder, util, core.entryFrame.delta, boundsMin)
     let cumulativeWrites = core.entryFrame.writes.length
     announceThrough(cumulativeWrites)
@@ -141,11 +116,10 @@ export function emitBranch(
     return
   }
 
-  builder.world().showIndependentSectionImmediately(util.select().everywhere())
   announceThrough(0)
   // Ponder creates the section on the tick after it is shown, so hold the
   // source state for the lead before the first write.
-  builder.idle(EVENT_LEAD_TICKS)
+  builder.idle(LEAD_TICKS)
 
   let writeIndex = 0
   const applyWrite = (change: Change): void => {

@@ -37,6 +37,8 @@ import type { PonderSceneSource } from "@/lib/ponder/render/source"
 export interface PonderViewerProps {
   source: PonderSceneSource
   onPlayer?: (player: PonderPlayer | null) => void
+  /** Reports the WebGPU canvas while it exists, for overlays that must align with it. */
+  onCanvas?: (canvas: HTMLCanvasElement | null) => void
   /** The host navigates scenes; an untitled scene then gets no header row. */
   externalNavigation?: boolean
   /** The host draws the timeline, border and spacing around the stage, which is then 4:3. */
@@ -77,13 +79,14 @@ function collectTranscripts(scene: LoadedScene, locale: string): SceneTranscript
 export default function PonderViewer({
   source,
   onPlayer,
+  onCanvas,
   externalNavigation,
   externalTimeline,
   fill,
 }: PonderViewerProps) {
   const t = useTranslations("PonderViewer")
   const locale = useLocale()
-  const scene = usePonderSceneLoad(source, locale, onPlayer)
+  const scene = usePonderSceneLoad(source, locale, onPlayer, onCanvas)
   usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
   const snapshot = usePlayerSnapshot(scene.player)
   const actions = usePlayerActions(scene.player, snapshot)
@@ -133,6 +136,7 @@ function usePonderSceneLoad(
   source: PonderSceneSource,
   locale: string,
   onPlayer?: (player: PonderPlayer | null) => void,
+  onCanvas?: (canvas: HTMLCanvasElement | null) => void,
 ) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -142,6 +146,12 @@ function usePonderSceneLoad(
   useEffect(() => {
     onPlayerRef.current = onPlayer
   }, [onPlayer])
+
+  const onCanvasRef = useRef(onCanvas)
+
+  useEffect(() => {
+    onCanvasRef.current = onCanvas
+  }, [onCanvas])
 
   const [mode, setMode] = useState<LoadMode>("loading")
   const [loadError, setLoadError] = useState("")
@@ -173,6 +183,7 @@ function usePonderSceneLoad(
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
+    onCanvasRef.current?.(canvas)
     let cancelled = false
     let created: PonderPlayer | null = null
 
@@ -228,6 +239,7 @@ function usePonderSceneLoad(
 
     return () => {
       cancelled = true
+      onCanvasRef.current?.(null)
       loadedSceneRef.current = null
       const disposed = created
       created = null

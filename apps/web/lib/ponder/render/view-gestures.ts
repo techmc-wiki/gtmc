@@ -32,7 +32,7 @@ export function attachViewGestures(canvas: HTMLCanvasElement, player: PonderPlay
   const rotate = (dx: number, dy: number, speed: number) => {
     const view = player.getSnapshot().view
     const authored = player.getScene().xRotation.get(1)
-    const pitch = Math.min(90 - authored, Math.max(-90 - authored, view.pitch + dy * speed))
+    const pitch = Math.min(90 - authored, Math.max(-90 - authored, view.pitch - dy * speed))
     if (dx !== 0 || pitch !== view.pitch) {
       player.setView({ ...view, yaw: view.yaw + dx * speed, pitch })
     }

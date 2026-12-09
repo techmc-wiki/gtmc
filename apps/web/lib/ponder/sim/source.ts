@@ -63,7 +63,6 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
           {
             schematic: "",
             program: (builder, util) => {
-              builder.showBasePlate()
               builder.removeShadow()
               builder.world().showIndependentSectionImmediately(util.select().everywhere())
             },

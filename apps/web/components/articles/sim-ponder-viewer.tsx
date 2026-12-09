@@ -435,12 +435,7 @@ function usePlaybackHistory(
     ],
   )
 
-  const clearHistorySelection = useCallback(() => {
-    setActiveHistoryId("")
-    playbackRunIdRef.current = ""
-  }, [setActiveHistoryId, playbackRunIdRef])
-
-  return { history, activeHistoryId, pushHistory, selectHistory, clearHistorySelection }
+  return { history, activeHistoryId, pushHistory, selectHistory }
 }
 
 function usePlaybackTransitions(input: {
@@ -605,9 +600,8 @@ function usePlaybackTransport(input: {
   ) => Promise<{ index: number; run: RunData }>
   snapshot: PonderPlayerSnapshot | null
   state: PlaybackState
-  clearHistorySelection: () => void
 }) {
-  const { publicationRef, playerRef, ensureScene, snapshot, state, clearHistorySelection } = input
+  const { publicationRef, playerRef, ensureScene, snapshot, state } = input
   const {
     activeBranch,
     activeRun,
@@ -631,24 +625,28 @@ function usePlaybackTransport(input: {
     setStatus("waiting")
     setActiveBranch(null)
     setActiveRun(null)
-    setPanelRun(null)
+    // The finished run stays in the log, read-only, until the next run starts.
+    setPanelRun(activeRun)
     setPanelLoading(false)
-    clearHistorySelection()
     setRunError(null)
     finishedHandledRef.current = false
     startingRef.current = false
     if (loaded) setNodeId(loaded.manifest.defaultRootNodeId)
-    playerRef.current?.setIndex(0)
+    const current = playerRef.current
+    if (!current) return
+    current.setIndex(0)
+    // The idle scene shows the structure from its first instruction, which only runs on a tick.
+    current.play()
   }, [
     publicationRef,
     playerRef,
+    activeRun,
     setTrail,
     setStatus,
     setActiveBranch,
     setActiveRun,
     setPanelRun,
     setPanelLoading,
-    clearHistorySelection,
     setRunError,
     finishedHandledRef,
     startingRef,
@@ -976,7 +974,6 @@ function useSimulationSession(root: string, manifest: Sha) {
     ensureScene: scene.ensureScene,
     snapshot,
     state,
-    clearHistorySelection: history.clearHistorySelection,
   })
   const timeline = usePlaybackTimeline(
     snapshot,

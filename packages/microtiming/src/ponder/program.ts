@@ -56,8 +56,8 @@ export function emitBranch(
   presentation: readonly PresentationAddition[],
   boundsMin: Pos,
 ): void {
-  // Ponder's platform is an authoring call; the plate shadow reads as a fake floor here.
-  builder.showBasePlate()
+  // No showBasePlate: it fades the floor layer in from below on top of the section shown
+  // here, which reads as a dark slab under the structure.
   builder.removeShadow()
   builder.world().showIndependentSectionImmediately(util.select().everywhere())
 

@@ -773,8 +773,6 @@
       "deviceLost": "The GPU device was lost; showing the run log instead.",
       "noWebGpu": "WebGPU is unavailable; showing the run log instead."
     },
-    "detail.compact": "Compact",
-    "detail.full": "Full",
     "kinds": {
       "tick": "Scheduled tick",
       "blockEvent": "Block event",
@@ -788,10 +786,7 @@
     "copy": "Copy as text",
     "loading": "Loading events…",
     "empty": "No matching events",
-    "tickHeader": "Tick",
-    "failure": "Failure",
     "jumpToParent": "Jump to the parent event",
-    "jumpToContinuation": "Jump to the later event",
     "detail": {
       "label": "Detail",
       "compact": "Compact",

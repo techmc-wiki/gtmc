@@ -773,8 +773,6 @@
       "deviceLost": "图形设备已丢失，改为显示运行日志。",
       "noWebGpu": "当前浏览器不支持 WebGPU，改为显示运行日志。"
     },
-    "detail.compact": "精简",
-    "detail.full": "完整",
     "kinds": {
       "tick": "计划刻",
       "blockEvent": "方块事件",
@@ -788,10 +786,7 @@
     "copy": "复制为文本",
     "loading": "正在加载事件…",
     "empty": "没有匹配的事件",
-    "tickHeader": "游戏刻",
-    "failure": "失败",
     "jumpToParent": "跳转到父事件",
-    "jumpToContinuation": "跳转到后续事件",
     "detail": {
       "label": "详细程度",
       "compact": "精简",

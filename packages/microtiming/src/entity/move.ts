@@ -7,6 +7,12 @@ const EPS = 1e-7
 const f = Math.fround
 const OBSTACLES = ["obstacle"] as const
 const CART_COLLISIONS = ["minecart", "hopper_minecart", "obstacle"] as const
+const RAIL_IDS: Record<string, true> = {
+  "minecraft:rail": true,
+  "minecraft:powered_rail": true,
+  "minecraft:detector_rail": true,
+  "minecraft:activator_rail": true,
+}
 const AXES = [0, 1, 2] as const
 const MAX = [3, 4, 5] as const
 
@@ -334,11 +340,26 @@ export function move(w: RuleWorld, entity: EntityState, movement: Vec3): void {
   const type = w.states.typeOf(
     w.getState([Math.floor(entity.pos[0]), Math.floor(entity.pos[1]), Math.floor(entity.pos[2])]),
   )
+  if (entity.kind !== "item" && Object.hasOwn(RAIL_IDS, type.id)) return
   let mult = f(type.materials.velocityMultiplier)
   if (mult === 1 && type.id !== "minecraft:water" && type.id !== "minecraft:bubble_column") {
     mult = f(
-      w.states.typeOf(w.getState(yOffsetPos(w, entity, f(0.500001)))).materials.velocityMultiplier,
+      w.states.typeOf(
+        w.getState(yOffsetPos(w, entity, f(entity.kind === "item" ? 0.999999 : 0.500001))),
+      ).materials.velocityMultiplier,
     )
   }
   if (mult !== 1) entity.vel = [entity.vel[0] * mult, entity.vel[1], entity.vel[2] * mult]
+}
+
+export function isSpaceEmpty(w: RuleWorld, entity: EntityState, box: Box): boolean {
+  if (!collidingBlocks(w, box).next().done) return false
+  const [x, y, z, maxX, maxY, maxZ] = box
+  if ((maxX - x + (maxY - y) + (maxZ - z)) / 3 < EPS) return true
+  return !w
+    .entitiesInBox(
+      [x - EPS, y - EPS, z - EPS, maxX + EPS, maxY + EPS, maxZ + EPS],
+      entity.kind === "item" ? OBSTACLES : CART_COLLISIONS,
+    )
+    .some((other) => other !== entity)
 }

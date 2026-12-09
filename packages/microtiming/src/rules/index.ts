@@ -1,5 +1,6 @@
 import { composters } from "./composter"
 import { containers } from "./containers"
+import { entityBlocks } from "./entity-blocks"
 import { furnaces } from "./furnace"
 import { gates } from "./gates"
 import { hoppers } from "./hopper"
@@ -7,7 +8,7 @@ import { staticBlockIds } from "./materials"
 import { noteBlock } from "./note-block"
 import { doors, fenceGates } from "./openable"
 import { pistons } from "./piston"
-import { poweredRails } from "./rails"
+import { rails } from "./rails"
 import { redstoneWire } from "./redstone-wire"
 import { type BlockTypeDef, Ruleset } from "./registry"
 import { saplings } from "./sapling"
@@ -27,7 +28,8 @@ const explicitRules: BlockTypeDef[] = [
   redstoneWire,
   ...pistons,
   ...shapeBlocks,
-  ...poweredRails,
+  ...rails,
+  ...entityBlocks,
   ...containers,
   ...hoppers,
   ...furnaces,

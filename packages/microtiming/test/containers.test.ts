@@ -7,6 +7,7 @@ import { createRuleset, StateTable } from "../src/rules"
 import { isReceivingPower } from "../src/rules/redstone"
 import { canonicalJson, type Pos } from "../src/wire"
 import { offset } from "../src/world/geometry"
+import { CheckedRandom } from "../src/world/random"
 import { type Randomness, World } from "../src/world/world"
 import {
   blueprintOf,
@@ -296,7 +297,10 @@ it("schedules via quasi-connectivity before the flag-4 latch write; PP wakes the
   expect(
     on.events.find((e) => e.kind === "tileTick.enqueue" && e.item.block === "minecraft:observer"),
   ).toMatchObject({ item: { pos: observe, triggerTick: 2 } })
-  const restored = World.restore(world.ctx, world.record())
+  const restored = World.restore(world.ctx, world.record(), {
+    pick: () => 0,
+    sample: () => Object.assign(new CheckedRandom(42n), { sample: 0, samples: 1 }),
+  })
   expect(restored.entry(toggle).core.delta).toContainEqual({
     pos: SOURCE,
     state: DISPENSER,
@@ -325,13 +329,18 @@ it("notifies comparators north, east through stone, south, then west and updates
   const { events } = pressed(
     compilePulse(
       [
-        [SOURCE, DISPENSER],
+        [SOURCE, DROPPER.replace("east", "down")],
+        [offset(SOURCE, "down"), BARREL],
         [TARGET, STONE],
         ...reads.flatMap((c) => c.cells),
         [button, "minecraft:stone_button[face=wall,facing=south,powered=false]"],
         [[5, 66, 4], STONE],
       ],
-      [[SOURCE, { Items: [item(0, 1)] }], ...reads.flatMap((c) => c.tiles)],
+      [
+        [SOURCE, { Items: [item(0, 1)] }],
+        [offset(SOURCE, "down"), {}],
+        ...reads.flatMap((c) => c.tiles),
+      ],
       button,
     ),
   )
@@ -394,9 +403,7 @@ it("uses equal weights over nonempty slots and writes back the selected physical
   ])
   const randomness: Randomness = {
     pick: () => 2,
-    sample() {
-      throw new Error("slot selection does not open a random stream")
-    },
+    sample: () => Object.assign(new CheckedRandom(42n), { sample: 0, samples: 1 }),
   }
   const world = World.restore(cold.ctx, cold.record(), randomness)
   world.entry({ type: "button", at: SWITCH, id: "press" })
@@ -423,10 +430,14 @@ it("rejects a registered dispenser behavior only when its stack is selected", ()
 })
 
 it("keeps inventory-only node differences", () => {
-  const pub = compilePulse(pulseCells(DROPPER), [[SOURCE, { Items: [item(7, 4)] }]])
+  const pub = compilePulse(pulseCells(DROPPER, [[TARGET, BARREL]]), [
+    [SOURCE, { Items: [item(7, 4)] }],
+    [TARGET, {}],
+  ])
   const { branch, core, events } = pressed(pub)
   expect(branch.targetNodeId).not.toBe(branch.sourceNodeId)
   expect(events.frames[3]!.filter((e) => e.kind === "world.inventory")).toMatchObject([
+    { targetPos: TARGET, slot: 0, before: null, after: { count: 1 } },
     { targetPos: SOURCE, slot: 7, before: { count: 4 }, after: { count: 3 } },
   ])
   expect(core.frames[3]!.delta).toEqual([])
@@ -436,7 +447,7 @@ it("keeps inventory-only node differences", () => {
     throw new Error("expected snapshot refs")
   }
   expect(source.object).toMatchObject({ sha256: expect.any(String) })
-  // The two nodes differ only by a consumed inventory stack, so both publish the one cold snapshot.
+  // The transfer changes only inventories, so both nodes publish the one cold snapshot.
   expect(source.object.sha256).toBe(target.object.sha256)
 })
 
@@ -444,13 +455,16 @@ it("rejects a declared return to a node that differs only by a consumed stack", 
   const error = expectCode(
     () =>
       compileWith(
-        pulseCells(DROPPER),
+        pulseCells(DROPPER, [[TARGET, BARREL]]),
         {
           defaultRoot: "ready",
           actions: { press: { type: "button", at: SWITCH } },
           nodes: { ready: { on: { press: { to: "ready" } } } },
         },
-        [[SOURCE, { Items: [item(3, 2)] }]],
+        [
+          [SOURCE, { Items: [item(3, 2)] }],
+          [TARGET, {}],
+        ],
       ),
     "E_TARGET_STATE_MISMATCH",
   )

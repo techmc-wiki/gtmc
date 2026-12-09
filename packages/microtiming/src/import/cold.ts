@@ -247,6 +247,7 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     ...base,
     yaw: Math.fround(Math.fround(finiteField(rotation?.[0], `${path}.Rotation[0]`)) % 360),
     yawFlipped: false,
+    touchingWater: false,
   }
   world.placeEntity(
     id === "minecraft:minecart"

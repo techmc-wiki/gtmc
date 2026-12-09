@@ -27,15 +27,18 @@ const authored = {
   nodes: { cold: { on: { press: { to: "cold" } } } },
 }
 
-const dispenserCells: [Pos, string][] = [
+const barrel: Pos = [6, 65, 5]
+const dropperCells: [Pos, string][] = [
   ...buttonCells,
-  [source, "minecraft:dispenser[facing=east,triggered=false]"],
+  [source, "minecraft:dropper[facing=east,triggered=false]"],
+  [barrel, "minecraft:barrel[facing=up,open=false]"],
 ]
 
 it.each(["minecraft:granite", "minecraft:stone"])(
-  "cuts before the dispenser tick and preserves the two inventory-slot outcomes (%s)",
+  "cuts before the dropper tick and preserves the two inventory-slot outcomes (%s)",
   (item) => {
-    const pub = compileWith(dispenserCells, explore, [
+    const pub = compileWith(dropperCells, explore, [
+      [barrel, {}],
       [
         source,
         {
@@ -72,7 +75,8 @@ it.each(["minecraft:granite", "minecraft:stone"])(
 it("rejects a random draw in an authored graph", () => {
   expectCode(
     () =>
-      compileWith(dispenserCells, authored, [
+      compileWith(dropperCells, authored, [
+        [barrel, {}],
         [
           source,
           {
@@ -237,7 +241,8 @@ it("uses seed draws for bone meal without cutting or enumerating the dispenser t
   const sapling: Pos = [6, 65, 5]
   const blueprint = blueprintOf(
     [
-      ...dispenserCells,
+      ...buttonCells,
+      [source, "minecraft:dispenser[facing=east,triggered=false]"],
       [sapling, "minecraft:birch_sapling[stage=1]"],
       [[6, 64, 5], "minecraft:dirt"],
     ],

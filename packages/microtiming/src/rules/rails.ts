@@ -1,6 +1,8 @@
+import type { Box } from "../entity/types"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { NOTIFY_ALL } from "../world/world"
+import { comparatorFullness } from "./inventory"
 import { isReceivingPower } from "./redstone"
 import type { BlockBehavior, BlockType, BlockTypeDef, RuleWorld, StateId } from "./registry"
 
@@ -105,7 +107,79 @@ const behavior: BlockBehavior = {
   },
 }
 
-export const poweredRails: BlockTypeDef[] = [
-  "minecraft:powered_rail",
-  "minecraft:activator_rail",
-].map((id) => ({ id, behavior }))
+const RAILS = ["minecart", "hopper_minecart"] as const
+const STORAGE_CARTS = ["hopper_minecart"] as const
+
+function detectionBox([x, y, z]: Pos): Box {
+  return [x + 0.2, y, z + 0.2, x + 1 - 0.2, y + 1 - 0.2, z + 1 - 0.2]
+}
+
+function updateDetector(w: RuleWorld, pos: Pos, state: StateId): void {
+  const below = offset(pos, "down")
+  if (!w.hasTopRim(below)) return
+  const type = w.states.typeOf(state)
+  const active = w.entitiesInBox(detectionBox(pos), RAILS).length !== 0
+  if (active !== powered(w, state)) {
+    w.setBlockState(pos, w.states.with(state, "powered", String(active)), NOTIFY_ALL)
+    const { first, rise } = shapeOf(w, state)
+    const start = first === "south" ? "north" : first
+    const neighbors: readonly Dir[] = [start, OPPOSITE[start]]
+    for (const dir of neighbors) {
+      const neighbor = offset(pos, dir)
+      if (dir === rise) neighbor[1]++
+      w.updateNeighbor(neighbor, w.states.typeOf(w.getState(neighbor)), pos)
+    }
+    w.updateNeighborsAlways(pos, type, "rail_power_changed")
+    w.updateNeighborsAlways(below, type, "rail_power_changed")
+  }
+  if (active) w.scheduleBlockTick(pos, type, 20)
+  w.updateComparators(pos, type)
+}
+
+const detector: BlockBehavior = {
+  checkCold(w, pos, state) {
+    return hasSupport(w, pos, shapeOf(w, state)) ? null : "rail has no support"
+  },
+  onBlockAdded(w, pos, state, oldState) {
+    if (w.states.typeOf(state) !== w.states.typeOf(oldState)) updateDetector(w, pos, state)
+  },
+  neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
+    if (!hasSupport(w, pos, shapeOf(w, state))) w.removeBlock(pos, notify)
+  },
+  onStateReplaced: behavior.onStateReplaced,
+  onEntityCollision(w, pos, state) {
+    if (!powered(w, state)) updateDetector(w, pos, state)
+  },
+  scheduledTick(w, pos, state) {
+    if (powered(w, state)) updateDetector(w, pos, state)
+  },
+  weakPower: (w, _pos, state) => (powered(w, state) ? 15 : 0),
+  strongPower: (w, _pos, state, dir) => (dir === "up" && powered(w, state) ? 15 : 0),
+  comparatorOutput(w, pos, state) {
+    if (!powered(w, state)) return 0
+    const [cart] = w.entitiesInBox(detectionBox(pos), STORAGE_CARTS)
+    return cart?.kind === "hopper_minecart" ? comparatorFullness(cart.items) : 0
+  },
+}
+
+export const rails: BlockTypeDef[] = [
+  { id: "minecraft:powered_rail", behavior },
+  { id: "minecraft:activator_rail", behavior },
+  { id: "minecraft:detector_rail", behavior: detector },
+  {
+    id: "minecraft:rail",
+    behavior: {
+      neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
+        const rise = SHAPES[w.states.prop(state, "shape")]?.rise
+        if (!w.hasTopRim(offset(pos, "down")) || (rise && !w.hasTopRim(offset(pos, rise)))) {
+          w.removeBlock(pos, notify)
+        }
+      },
+      onStateReplaced(w, pos, state, _newState, moved) {
+        if (!moved && SHAPES[w.states.prop(state, "shape")]?.rise) {
+          w.updateNeighborsAlways(offset(pos, "up"), w.states.typeOf(state), "state_replaced")
+        }
+      },
+    },
+  },
+]

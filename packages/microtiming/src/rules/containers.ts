@@ -1,6 +1,6 @@
 import { SimError } from "../errors"
-import type { ItemStack, Pos } from "../wire"
-import { offset, OPPOSITE, PP_ORDER } from "../world/geometry"
+import type { Dir, ItemStack, Pos } from "../wire"
+import { offset, OFFSET, OPPOSITE, PP_ORDER } from "../world/geometry"
 import { NO_REDRAW } from "../world/world"
 import {
   chestMate,
@@ -82,6 +82,32 @@ const chestBehavior: BlockBehavior = {
   },
 }
 
+function spawnItem(w: RuleWorld, pos: Pos, facing: Dir, stack: ItemStack): void {
+  const [x, y, z] = pos
+  const random = w.sample("dispenseItem", pos)
+  // The initial ItemEntity constructor draws X and Z velocity before dispense overwrites them.
+  random.nextDouble()
+  random.nextDouble()
+  const speed = random.nextDouble() * 0.1 + 0.2
+  const triangular = (mode: number) =>
+    mode + 0.0172275 * 6 * (random.nextDouble() - random.nextDouble())
+  const [dx, dy, dz] = OFFSET[facing]
+  w.spawnEntity({
+    kind: "item",
+    pos: [x + 0.5 + 0.7 * dx, y + 0.5 + 0.7 * dy - (dy ? 0.125 : 0.15625), z + 0.5 + 0.7 * dz],
+    vel: [triangular(dx * speed), triangular(0.2), triangular(dz * speed)],
+    stack,
+    onGround: false,
+    fallDistance: 0,
+    slow: null,
+    supportingBlock: null,
+    forceSupportUpdate: false,
+    ageMod40: 0,
+    pickupDelay: 0,
+    infiniteAge: false,
+  })
+}
+
 const ejectorBehavior: BlockBehavior = {
   ...containerBehavior,
   neighborUpdate(w, pos, state) {
@@ -116,16 +142,17 @@ const ejectorBehavior: BlockBehavior = {
     // The block entity used for slot selection also provides the write-back view.
     const self = inventoryAt(w, pos)!
     const rest = stack.count === 1 ? null : { ...stack, count: stack.count - 1 }
+    const item = rest === null ? stack : { ...stack, count: 1 }
     if (w.states.typeOf(state).id === DROPPER) {
       const destination = inventoryAt(w, target)
       if (destination) {
-        w.beginTransfer("insert", pos, target)
-        const item = rest === null ? stack : { ...stack, count: 1 }
-        const moved = transfer(w, pos, destination, item, OPPOSITE[facing]) === null
+        w.beginTransfer("insert", pos, destination.pos)
+        const moved = transfer(w, null, destination, item, OPPOSITE[facing]) === null
         self.setStack(slot, moved ? rest : stack)
         w.endTransfer(moved ? item : null)
-      } else if (!w.carpet.dropperNoItemCost) {
-        self.setStack(slot, rest)
+      } else {
+        spawnItem(w, pos, facing, item)
+        if (!w.carpet.dropperNoItemCost) self.setStack(slot, rest)
       }
     } else {
       const consume = stack.id === "minecraft:bone_meal" ? boneMeal(w, target) : true
@@ -139,6 +166,7 @@ const ejectorBehavior: BlockBehavior = {
           },
         )
       }
+      if (stack.id !== "minecraft:bone_meal") spawnItem(w, pos, facing, item)
       if (!w.carpet.dispenserNoItemCost) self.setStack(slot, consume ? rest : stack)
     }
   },

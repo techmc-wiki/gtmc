@@ -1,3 +1,4 @@
+import { pistonCollisionBoxes, pushPistonEntities } from "../entity/piston-push"
 import { entityPosition, EntityStore } from "../entity/store"
 import { tickEntity } from "../entity/tick"
 import type { Box, EntityKind, EntityState, FluidState, NewEntity } from "../entity/types"
@@ -399,6 +400,10 @@ export class World implements RuleWorld {
 
   collisionBoxes(p: Pos): readonly Box[] {
     const { type, material } = this.states.get(this.getState(p))
+    if (type.id === MOVING_PISTON) {
+      const motion = this.getPiston(p)
+      return motion ? pistonCollisionBoxes(this, p, motion) : material[MaterialField.collision]
+    }
     if (type.id === "minecraft:scaffolding" || type.id === "minecraft:powder_snow") {
       throw new SimError("E_UNSUPPORTED_MECHANISM", `entity collision with ${type.id}`, { pos: p })
     }
@@ -1436,7 +1441,11 @@ export class World implements RuleWorld {
       motion.savedWorldTime = this.gameTime
       motion.lastProgress = motion.progress
       if (motion.lastProgress === 2) this.landPiston(cell, p, motion.pushed)
-      else motion.progress = motion.lastProgress === 0 ? 1 : 2
+      else {
+        const nextProgress = motion.lastProgress === 0 ? 1 : 2
+        pushPistonEntities(this, p, motion, nextProgress)
+        motion.progress = nextProgress
+      }
       const end = slot.binding
       this.rec.end({
         kind: "ticker.execute.end",

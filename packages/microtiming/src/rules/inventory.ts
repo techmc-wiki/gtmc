@@ -1,3 +1,5 @@
+import type { EntityState, Vec3 } from "../entity/types"
+import { SimError } from "../errors"
 import type { Dir, ItemStack, Pos } from "../wire"
 import { offset } from "../world/geometry"
 import { NOTIFY_ALL } from "../world/world"
@@ -6,6 +8,7 @@ import { HORIZONTAL } from "./redstone"
 import type { Inventory, RuleWorld, StateId } from "./registry"
 
 export interface AutomationInventory {
+  readonly pos: Pos
   readonly size: number
   readonly maxCountPerStack: number
   getStack(slot: number): ItemStack | null
@@ -89,6 +92,7 @@ function composterInventory(w: RuleWorld, pos: Pos, state: StateId): AutomationI
     size: level === 7 ? 0 : 1,
     maxCountPerStack: level === 7 ? 64 : 1,
     hopperPos: null,
+    pos,
     getStack() {
       return stack
     },
@@ -134,12 +138,77 @@ function composterInventory(w: RuleWorld, pos: Pos, state: StateId): AutomationI
   }
 }
 
-export function inventoryAt(w: RuleWorld, pos: Pos): AutomationInventory | null {
+const INVENTORY_ENTITIES = ["hopper_minecart"] as const
+
+function minecartInventory(
+  cart: Extract<EntityState, { kind: "hopper_minecart" }>,
+): AutomationInventory {
+  const [x, y, z] = cart.pos
+  const items = cart.items
+  return {
+    pos: [Math.floor(x), Math.floor(y), Math.floor(z)],
+    size: items.length,
+    maxCountPerStack: 64,
+    hopperPos: null,
+    getStack: (slot) => items[slot] ?? null,
+    setStack(slot, stack) {
+      items[slot] = stack && stack.count > 64 ? { ...stack, count: 64 } : stack
+    },
+    removeStack(slot, amount) {
+      const stack = items[slot]
+      if (!stack) return null
+      if (amount >= stack.count) {
+        items[slot] = null
+        return stack
+      }
+      items[slot] = { ...stack, count: stack.count - amount }
+      return { ...stack, count: amount }
+    },
+    growStack(slot, by) {
+      // Transfer only grows a stack in an occupied slot.
+      const stack = items[slot]!
+      items[slot] = { ...stack, count: stack.count + by }
+    },
+    markDirty() {},
+    isValid: () => true,
+    sidedSlots: () => null,
+    canInsert: () => true,
+    canExtract: () => true,
+  }
+}
+
+export function inventoryAt(
+  w: RuleWorld,
+  location: Pos | Extract<EntityState, { kind: "hopper_minecart" }>,
+  point?: Vec3,
+): AutomationInventory | null {
+  if ("kind" in location) return minecartInventory(location)
+  const pos = location
   const state = w.getState(pos)
   const { id, blockEntity } = w.states.typeOf(state)
   if (id === "minecraft:composter") return composterInventory(w, pos, state)
   const inventory = w.getInventory(pos)
-  if (!inventory) return null
+  if (!inventory) {
+    const [x, y, z] = point ?? [pos[0] + 0.5, pos[1] + 0.5, pos[2] + 0.5]
+    const candidates = w.entitiesInBox(
+      [x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5],
+      INVENTORY_ENTITIES,
+    )
+    if (candidates.length === 0) return null
+    const index =
+      candidates.length === 1
+        ? 0
+        : w.pick(
+            "entityInventory",
+            pos,
+            candidates.map(() => 1 / candidates.length),
+          )
+    const cart = candidates[index]
+    if (cart?.kind !== "hopper_minecart") {
+      throw new SimError("E_ENGINE_FAULT", "expected hopper minecart inventory")
+    }
+    return minecartInventory(cart)
+  }
 
   const hopper = id === "minecraft:hopper"
   const furnace = blockEntity !== "comparator" && blockEntity?.ticker === "furnace"
@@ -157,6 +226,7 @@ export function inventoryAt(w: RuleWorld, pos: Pos): AutomationInventory | null 
       (fuelTime(stack.id) > 0 || (stack.id === BUCKET && w.getInventory(pos)?.[1]?.id !== BUCKET)))
 
   return {
+    pos,
     size: second ? partSize * 2 : partSize,
     maxCountPerStack: 64,
     hopperPos: hopper ? pos : null,
@@ -244,7 +314,7 @@ export function inventoryAt(w: RuleWorld, pos: Pos): AutomationInventory | null 
 /** `HopperBlockEntity#transfer`: a null remainder means every item moved. */
 export function transfer(
   w: RuleWorld,
-  from: Pos | null,
+  sourceHopper: Pos | null,
   to: AutomationInventory,
   stack: ItemStack,
   side: Dir | null,
@@ -275,10 +345,10 @@ export function transfer(
     if (emptyHopper && receiver) {
       const timer = w.getHopperTimer(receiver)
       if (timer.cooldown <= 8) {
-        const sourceHopper = from && w.states.typeOf(w.getState(from)).id === "minecraft:hopper"
         const k =
           sourceHopper &&
-          (timer.lastTickTime ?? -Infinity) >= (w.getHopperTimer(from).lastTickTime ?? -Infinity)
+          (timer.lastTickTime ?? -Infinity) >=
+            (w.getHopperTimer(sourceHopper).lastTickTime ?? -Infinity)
             ? 1
             : 0
         w.setHopperTimer(receiver, { ...timer, cooldown: 8 - k })

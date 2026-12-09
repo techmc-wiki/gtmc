@@ -46,11 +46,16 @@ export type EntityState =
       /** `itemAge == -32768` (never despawns, never merges); other item ages are not tracked. */
       infiniteAge: boolean
     })
-  | (Moving & { kind: "minecart"; yaw: number; yawFlipped: boolean })
+  /**
+   * Minecarts skip `baseTick`: they read last tick's `touchingWater` and refresh it after moving,
+   * so the flag persists between ticks (items recompute it before use and do not store it).
+   */
+  | (Moving & { kind: "minecart"; yaw: number; yawFlipped: boolean; touchingWater: boolean })
   | (Moving & {
       kind: "hopper_minecart"
       yaw: number
       yawFlipped: boolean
+      touchingWater: boolean
       items: (ItemStack | null)[]
       enabled: boolean
     })

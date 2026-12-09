@@ -1,3 +1,4 @@
+import { scatter } from "../entity/drop"
 import { boxOf } from "../entity/move"
 import type { Box, EntityState, Vec3 } from "../entity/types"
 import type { Dir, ItemStack, Pos } from "../wire"
@@ -198,9 +199,11 @@ export const hoppers: BlockTypeDef[] = [
       },
       onStateReplaced(w, pos, state, newState) {
         const type = w.states.typeOf(state)
-        if (type !== w.states.typeOf(newState) && w.getInventory(pos)) {
-          w.updateComparators(pos, type)
-        }
+        if (type === w.states.typeOf(newState)) return
+        const items = w.getInventory(pos)
+        if (!items) return
+        if (items.some((stack) => stack !== null)) scatter(w, pos, items, w.sample("drop", pos))
+        w.updateComparators(pos, type)
       },
       onBlockAdded(w, pos, state, oldState) {
         if (w.states.typeOf(state) !== w.states.typeOf(oldState)) {

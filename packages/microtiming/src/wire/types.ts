@@ -1,7 +1,7 @@
 // Published artifact schema, shared with anything that consumes a publication;
 // keep this module free of Node APIs and engine imports.
 
-import type { EntityKind, EntitySnapshot } from "../entity/types"
+import type { EntityKind, EntitySnapshot, Vec3 } from "../entity/types"
 
 export type Pos = [number, number, number]
 export type Dir = "west" | "east" | "down" | "up" | "north" | "south"
@@ -146,9 +146,9 @@ export type Skip = "type_mismatch"
 /** `transfer.begin`: `push` hopper to facing, `pull` hopper from above, `insert` dropper to facing. */
 export type TransferMode = "push" | "pull" | "insert"
 /** Enumerated vanilla draws: every outcome becomes its own branch. */
-export type PickSite = "dispenseSlot" | "composter" | "boneMeal" | "entityInventory"
+export type PickSite = "dispenseSlot" | "composter" | "boneMeal" | "entityInventory" | "loot"
 /** Draw sequences too long to enumerate; a fixed number of seeded samples become branches. */
-export type SampleSite = "tree" | "dispenseItem" | "pushOut"
+export type SampleSite = "tree" | "dispenseItem" | "pushOut" | "tntPrime" | "drop" | "explosion"
 export type NcCallSite =
   | "state_replaced"
   | "set_block_state"
@@ -242,6 +242,8 @@ export type TraceEventBody =
   | { kind: "torch.burnout" }
   | { kind: "transfer.begin"; mode: TransferMode }
   | { kind: "transfer.end"; moved: ItemStack | null }
+  | { kind: "explosion.begin"; origin: Vec3; power: number }
+  | { kind: "explosion.end" }
   | { kind: "entity.spawn"; entityKind: EntityKind; item?: ItemStack }
   | { kind: "entity.remove" }
   | { kind: "entity.merge"; count: number }
@@ -296,6 +298,8 @@ export const STEP_KINDS = {
   "torch.burnout": true,
   "transfer.begin": true,
   "transfer.end": true,
+  "explosion.begin": true,
+  "explosion.end": true,
   "entity.spawn": true,
   "entity.remove": true,
   "entity.merge": true,

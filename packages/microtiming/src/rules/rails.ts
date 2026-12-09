@@ -1,3 +1,4 @@
+import { dropStacks } from "../entity/drop"
 import type { Box } from "../entity/types"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
@@ -86,6 +87,7 @@ const behavior: BlockBehavior = {
   neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
     const shape = shapeOf(w, state)
     if (!hasSupport(w, pos, shape)) {
+      dropStacks(w, pos, state)
       w.removeBlock(pos, notify)
       return
     }
@@ -144,7 +146,10 @@ const detector: BlockBehavior = {
     if (w.states.typeOf(state) !== w.states.typeOf(oldState)) updateDetector(w, pos, state)
   },
   neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
-    if (!hasSupport(w, pos, shapeOf(w, state))) w.removeBlock(pos, notify)
+    if (!hasSupport(w, pos, shapeOf(w, state))) {
+      dropStacks(w, pos, state)
+      w.removeBlock(pos, notify)
+    }
   },
   onStateReplaced: behavior.onStateReplaced,
   onEntityCollision(w, pos, state) {
@@ -172,6 +177,7 @@ export const rails: BlockTypeDef[] = [
       neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
         const rise = SHAPES[w.states.prop(state, "shape")]?.rise
         if (!w.hasTopRim(offset(pos, "down")) || (rise && !w.hasTopRim(offset(pos, rise)))) {
+          dropStacks(w, pos, state)
           w.removeBlock(pos, notify)
         }
       },

@@ -1,6 +1,8 @@
 package wiki.techmc.materialdump;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import it.unimi.dsi.fastutil.doubles.DoubleList;
@@ -37,6 +39,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.fluid.FlowableFluid;
 import net.minecraft.fluid.Fluids;
 import net.minecraft.item.Item;
+import net.minecraft.loot.LootTables;
 import net.minecraft.recipe.AbstractCookingRecipe;
 import net.minecraft.recipe.RecipeSerializer;
 import net.minecraft.registry.DynamicRegistryManager;
@@ -73,7 +76,7 @@ import org.slf4j.LoggerFactory;
 
 public final class MaterialDump implements DedicatedServerModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger(MaterialDump.class);
-    private static final Gson GSON = new Gson();
+    private static final Gson GSON = new GsonBuilder().serializeNulls().create();
     private static final Direction[] DIRECTIONS = {
         Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST
     };
@@ -142,9 +145,22 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         int stateCount = 0;
         try {
             var pack = new VanillaDataPackProvider().getResourcePack();
+            var loot = new TreeMap<String, JsonObject>();
             try (var resources = new LifecycledResourceManagerImpl(ResourceType.SERVER_DATA, List.of(pack));
                  BufferedWriter writer = Files.newBufferedWriter(temp)) {
                 bindItemTags(resources);
+                var finder = ResourceFinder.json("loot_tables");
+                for (Block block : blocks.values()) {
+                    Identifier id = block.getLootTableId();
+                    if (id.equals(LootTables.EMPTY) || loot.containsKey(id.toString())) continue;
+                    try (var reader = resources.openAsReader(finder.toResourcePath(id))) {
+                        JsonObject table = JsonParser.parseReader(reader).getAsJsonObject();
+                        table.remove("type");
+                        table.remove("random_sequence");
+                        validateLoot(table, "table", id);
+                        loot.put(id.toString(), table);
+                    }
+                }
                 writer.write("{\n");
                 writer.write("  \"minecraftVersion\": " + GSON.toJson(SharedConstants.getGameVersion().getName()) + ",\n");
                 writer.write("  \"directions\": " + GSON.toJson(Arrays.stream(DIRECTIONS).map(Direction::asString).toList()) + ",\n");
@@ -175,11 +191,98 @@ public final class MaterialDump implements DedicatedServerModInitializer {
                 }
                 writer.write("\n  }\n}\n");
             }
+            try (BufferedWriter writer = Files.newBufferedWriter(output.resolveSibling("loot-1.20.1.json"))) {
+                GSON.toJson(loot, writer);
+                writer.newLine();
+            }
             Files.move(temp, output, StandardCopyOption.REPLACE_EXISTING);
         } finally {
             Files.deleteIfExists(temp);
         }
         LOGGER.info("Wrote {} blocks and {} states to {}", blocks.size(), stateCount, output);
+    }
+
+    private static void validateLoot(JsonElement element, String kind, Identifier id) {
+        validateLoot(element, kind, kind, id);
+    }
+
+    private static void validateLoot(JsonElement element, String kind, String variantHint, Identifier id) {
+        if (kind.equals("count") && isNumber(element)) return;
+        JsonObject node = element.getAsJsonObject();
+        String variant = switch (kind) {
+            case "entry", "count" -> node.get("type").getAsString();
+            case "condition", "function" -> node.get(kind).getAsString();
+            default -> variantHint;
+        };
+        List<String> keys = switch (kind + "/" + variant) {
+            case "table/table" -> List.of("pools", "functions");
+            case "pool/pool" -> List.of("rolls", "bonus_rolls", "entries", "functions", "conditions");
+            case "entry/minecraft:item" -> List.of("type", "name", "functions", "conditions");
+            case "entry/minecraft:alternatives" -> List.of("type", "children", "conditions");
+            case "entry/minecraft:dynamic" -> List.of("type", "name", "conditions");
+            case "condition/minecraft:any_of" -> List.of("condition", "terms");
+            case "condition/minecraft:inverted" -> List.of("condition", "term");
+            case "condition/minecraft:block_state_property" -> List.of("condition", "block", "properties");
+            case "condition/minecraft:entity_properties" -> List.of("condition", "entity", "predicate");
+            case "condition/minecraft:location_check" -> List.of("condition", "offsetY", "predicate");
+            case "condition/minecraft:match_tool" -> List.of("condition", "predicate");
+            case "condition/minecraft:random_chance" -> List.of("condition", "chance");
+            case "condition/minecraft:survives_explosion" -> List.of("condition");
+            case "condition/minecraft:table_bonus" -> List.of("condition", "chances", "enchantment");
+            case "function/minecraft:apply_bonus" -> switch (node.get("formula").getAsString()) {
+                case "minecraft:ore_drops" -> List.of("function", "conditions", "enchantment", "formula");
+                case "minecraft:uniform_bonus_count", "minecraft:binomial_with_bonus_count" ->
+                    List.of("function", "conditions", "enchantment", "formula", "parameters");
+                default -> throw new IllegalStateException(id + ": unsupported loot formula " + node.get("formula"));
+            };
+            case "function/minecraft:copy_name" -> List.of("function", "conditions", "source");
+            case "function/minecraft:copy_nbt" -> List.of("function", "conditions", "ops", "source");
+            case "function/minecraft:copy_state" -> List.of("function", "conditions", "block", "properties");
+            case "function/minecraft:explosion_decay" -> List.of("function", "conditions");
+            case "function/minecraft:limit_count" -> List.of("function", "conditions", "limit");
+            case "function/minecraft:set_contents" -> List.of("function", "conditions", "type", "entries");
+            case "function/minecraft:set_count" -> List.of("function", "conditions", "count", "add");
+            case "count/minecraft:uniform" -> List.of("type", "min", "max");
+            case "limit/limit" -> List.of("min", "max");
+            case "count/minecraft:binomial" -> List.of("type", "n", "p");
+            case "emptyPredicate/emptyPredicate" -> List.of();
+            case "locationPredicate/locationPredicate" -> List.of("block");
+            case "locationBlock/locationBlock" -> List.of("blocks", "state");
+            case "parameters/minecraft:uniform_bonus_count" -> List.of("bonusMultiplier");
+            case "parameters/minecraft:binomial_with_bonus_count" -> List.of("extra", "probability");
+            default -> throw new IllegalStateException(id + ": unsupported loot " + kind + " " + variant);
+        };
+        for (var entry : node.entrySet()) {
+            String key = entry.getKey();
+            JsonElement value = entry.getValue();
+            if (!keys.contains(key)) throw new IllegalStateException(id + ": unsupported loot key " + variant + "." + key);
+            switch (key) {
+                case "pools" -> value.getAsJsonArray().forEach(child -> validateLoot(child, "pool", id));
+                case "entries", "children" -> value.getAsJsonArray().forEach(child -> validateLoot(child, "entry", id));
+                case "conditions", "terms" -> value.getAsJsonArray().forEach(child -> validateLoot(child, "condition", id));
+                case "functions" -> value.getAsJsonArray().forEach(child -> validateLoot(child, "function", id));
+                case "term" -> validateLoot(value, "condition", id);
+                case "count", "limit" -> validateLoot(value, key, id);
+                case "predicate" -> {
+                    if (variant.equals("minecraft:entity_properties")) validateLoot(value, "emptyPredicate", id);
+                    if (variant.equals("minecraft:location_check")) validateLoot(value, "locationPredicate", id);
+                }
+                case "block" -> {
+                    if (kind.equals("locationPredicate")) validateLoot(value, "locationBlock", id);
+                }
+                case "entity" -> {
+                    if (!value.getAsString().equals("this")) throw new IllegalStateException(id + ": unsupported loot entity " + value);
+                }
+                case "parameters" -> validateLoot(value, "parameters", node.get("formula").getAsString(), id);
+                case "rolls", "bonus_rolls", "min", "max", "n", "p" -> {
+                    if (!isNumber(value)) throw new IllegalStateException(id + ": expected a numeric loot " + key);
+                }
+            }
+        }
+    }
+
+    private static boolean isNumber(JsonElement value) {
+        return value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber();
     }
 
     private static Map<String, Integer> itemMaxCounts() {
@@ -299,8 +402,10 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             }
             indices[i] = index;
         }
+        Identifier lootTable = block.getLootTableId();
         return new BlockData(firstStateId, defaultState, properties, palette, indices, overrides,
-            block.getSlipperiness(), block.getVelocityMultiplier());
+            block.getSlipperiness(), block.getVelocityMultiplier(), block.getBlastResistance(),
+            lootTable.equals(LootTables.EMPTY) ? null : lootTable.toString());
     }
 
     private static <T extends Comparable<T>> List<String> values(Property<T> property) {
@@ -415,6 +520,8 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         int[] states,
         Map<String, String> overrides,
         float slipperiness,
-        float velocityMultiplier
+        float velocityMultiplier,
+        float blastResistance,
+        String lootTable
     ) {}
 }

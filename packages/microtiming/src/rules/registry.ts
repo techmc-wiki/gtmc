@@ -1,4 +1,4 @@
-import type { Box, EntityKind, EntityState, FluidState, NewEntity } from "../entity/types"
+import type { Box, EntityKind, EntityState, FluidState, NewEntity, Vec3 } from "../entity/types"
 import { SimError } from "../errors"
 import {
   type ActionType,
@@ -61,9 +61,14 @@ export const CARPET_RULES = [
   "hopperNoItemCost",
   "dispenserNoItemCost",
   "dropperNoItemCost",
+  "explosionNoBlockDamage",
 ] as const
 export type CarpetRule = (typeof CARPET_RULES)[number]
 export type CarpetRules = Readonly<Record<CarpetRule, boolean>>
+
+export const GAME_RULES = ["doTileDrops"] as const
+export type GameRule = (typeof GAME_RULES)[number]
+export type GameRules = Readonly<Record<GameRule, boolean>>
 
 /** `net.minecraft.util.math.random.CheckedRandom`: Java's 48-bit LCG and its bounded draws. */
 export interface JavaRandom {
@@ -97,7 +102,7 @@ export interface RuleWorld {
   /** `ServerWorld#isInBlockTick`: true while scheduled ticks and block events run. */
   isInBlockTick(): boolean
   setBlockState(pos: Pos, state: StateId, flags: number, maxUpdateDepth?: number): boolean
-  breakBlock(pos: Pos, maxUpdateDepth: number): boolean
+  breakBlock(pos: Pos, drop: boolean, maxUpdateDepth: number): boolean
   removeBlock(pos: Pos, moved: boolean): boolean
   updateNeighborsAlways(core: Pos, sourceType: BlockType, callSite?: NcCallSite): void
   updateNeighborsExcept(core: Pos, sourceType: BlockType, except: Dir): void
@@ -133,6 +138,8 @@ export interface RuleWorld {
   sample(site: SampleSite, pos: Pos): JavaRandom
   /** Carpet rules declared by the interaction file; all false is vanilla. */
   readonly carpet: CarpetRules
+  /** Vanilla game rules declared by the interaction file; defaults are vanilla. */
+  readonly gamerules: GameRules
   /** `BlockEntity#markDirty`: `updateComparators` with the cell's current block; air does nothing. */
   markDirty(pos: Pos): void
   getHopperTimer(pos: Pos): HopperTimer
@@ -142,6 +149,9 @@ export interface RuleWorld {
   /** Opens a `transfer.begin` scope; inventory writes and comparator updates until `endTransfer` nest in it. */
   beginTransfer(mode: TransferMode, source: Pos, target: Pos): void
   endTransfer(moved: ItemStack | null): void
+  /** Opens a `explosion.begin` scope; block writes and entity spawns/removals until `endExplosion` nest in it. */
+  beginExplosion(origin: Vec3, power: number): void
+  endExplosion(): void
   /** Logs `counter.add`; counter totals never enter the world state. */
   addToCounter(color: string, item: ItemStack): void
   /** Logs `dispense {slot}` for the slot `chooseNonEmptySlot` returned; -1 when the inventory is empty. */
@@ -221,6 +231,8 @@ export interface BlockBehavior {
   ): true | BlockEventFailure
   onStateReplaced?(w: RuleWorld, pos: Pos, state: StateId, newState: StateId, moved: boolean): void
   onBlockAdded?(w: RuleWorld, pos: Pos, state: StateId, oldState: StateId, moved: boolean): void
+  /** `Block#onDestroyedByExplosion`, using the explosion's random stream. */
+  onDestroyedByExplosion?(w: RuleWorld, pos: Pos, random: JavaRandom): void
   prepare?(w: RuleWorld, pos: Pos, state: StateId, flags: number, maxUpdateDepth: number): void
   /** Face support for a moving piston, whose shape depends on its block entity. */
   sideShape?(w: RuleWorld, pos: Pos, state: StateId, face: Dir): number

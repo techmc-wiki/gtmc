@@ -91,7 +91,7 @@ it("rejects a random draw in an authored graph", () => {
   )
 })
 
-it("runs a quiet leaf's random tick with its expected wait and no lap count", () => {
+it("branches a quiet leaf's decay into its loot outcomes without changing the wait", () => {
   const pub = compileWith([...buttonCells, [leaf, leaves]], explore)
   const { nodes, branches, defaultRootNodeId } = pub.manifest
   const cold = nodes[defaultRootNodeId]
@@ -99,7 +99,19 @@ it("runs a quiet leaf's random tick with its expected wait and no lap count", ()
   expect(cold.randomTicks.waitGt).toBe(Math.round(4096 / 3))
   const [tick] = cold.randomTicks.branches
   if (!tick) throw new Error("missing leaf branch")
-  expect(cold.randomTicks.branches).toEqual([{ branch: tick.branch, weight: 1 }])
+  const noDrop = [0.05, 0.02, 0.005].reduce(
+    (weight, p) => weight * (1 - Math.ceil(p * 2 ** 24) / 2 ** 24),
+    1,
+  )
+  expect(tick.weight).toBeCloseTo(noDrop, 14)
+  const spawnEvents = cold.randomTicks.branches.flatMap(({ branch }) => {
+    const outcome = branches[branch]
+    if (!outcome) throw new Error("missing loot outcome")
+    return trackOf(pub, outcome).events.frames[0]?.filter((e) => e.kind === "entity.spawn") ?? []
+  })
+  expect(new Set(spawnEvents.map((e) => e.item?.id))).toEqual(
+    new Set(["minecraft:oak_sapling", "minecraft:stick", "minecraft:apple"]),
+  )
   const branch = branches[tick.branch]
   if (!branch) throw new Error("missing leaf branch track")
   expect(branch.end).toBe("quiet")

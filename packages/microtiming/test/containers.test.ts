@@ -613,7 +613,7 @@ it.each([CHEST, BARREL, HOPPER, DROPPER, DISPENSER, SHULKER])(
   "piston cannot carry %s; a shulker is destroyed and notifies comparators",
   (target) => {
     const read = comparator([6, 65, 4], "south", 1)
-    const world = placed(
+    const cold = placed(
       [
         [SOURCE, PISTON],
         [TARGET, target],
@@ -623,6 +623,10 @@ it.each([CHEST, BARREL, HOPPER, DROPPER, DISPENSER, SHULKER])(
       ],
       [[TARGET, { Items: [item(0, 1)] }], ...read.tiles],
     )
+    const world =
+      target === SHULKER
+        ? World.restore({ ...cold.ctx, gamerules: { doTileDrops: false } }, cold.record())
+        : cold
     world.entry({ type: "lever", id: "flip", at: SWITCH })
     const tick = world.step()
     if (target === SHULKER) {

@@ -21,9 +21,10 @@ const LEVER = "minecraft:lever[face=floor,facing=north,powered=false]"
 const rail = (powered: boolean, shape = "east_west", kind = "powered_rail") =>
   `minecraft:${kind}[powered=${powered},shape=${shape},waterlogged=false]`
 
-function flip(cells: [Pos, string][], at: Pos) {
+function flip(cells: [Pos, string][], at: Pos, doTileDrops = true) {
   const pub = compileWith(cells, {
     defaultRoot: "start",
+    gamerules: { doTileDrops },
     actions: { flip: { type: "lever", at } },
     nodes: { start: { on: { flip: { to: "end" } } }, end: { stop: true } },
   })
@@ -123,6 +124,7 @@ function importRails(cells: [Pos, string][]) {
       states: new StateTable(ruleset),
       bounds: { min: [2, 63, 2], max: [13, 69, 13] },
       placementOffset: [0, 0, 0],
+      gamerules: { doTileDrops: false },
     },
     decodeLitematic(blueprintOf(cells)),
   )
@@ -163,7 +165,7 @@ it("deactivates the chain when its source breaks, with observers queued by PP af
     [[7, 66, 6], observer],
   ])
 
-  world.breakBlock(source, 512)
+  world.breakBlock(source, false, 512)
   const { core, events } = world.entry(null)
   expect(core.delta).toEqual([
     { pos: source, state: null },
@@ -260,6 +262,7 @@ it("breaks when a sticky piston pulls away its support", () => {
       [onRail, rail(false)],
     ],
     at,
+    false,
   )
 
   expect(track.core.frames[0]!.delta).toContainEqual({ pos: support, state: null })
@@ -275,7 +278,7 @@ it("loses its raised-end support without losing its base support (AbstractRailBl
     [offset(slope, "down"), STONE],
     [raisedSupport, "minecraft:stone_slab[type=top,waterlogged=false]"],
   ])
-  world.breakBlock(raisedSupport, 512)
+  world.breakBlock(raisedSupport, false, 512)
   expect(world.entry(null).core.delta).toEqual([
     { pos: slope, state: null },
     { pos: raisedSupport, state: null },

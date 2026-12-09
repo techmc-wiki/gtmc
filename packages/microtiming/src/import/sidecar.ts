@@ -1,5 +1,5 @@
 import { SimError } from "../errors"
-import { CARPET_RULES, type CarpetRules } from "../rules/registry"
+import { CARPET_RULES, type CarpetRules, GAME_RULES, type GameRules } from "../rules/registry"
 import {
   ACTION_TYPES,
   type ActionType,
@@ -36,6 +36,7 @@ export interface Sidecar {
   bounds: { min: Pos; max: Pos }
   placementOffset: Pos
   carpet: CarpetRules
+  gamerules: GameRules
   random: RandomMode
   defaultRoot: string
   actions: Map<string, ActionDecl>
@@ -203,7 +204,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     readStrictJson(bytes, "interaction"),
     "",
     ["bounds", "defaultRoot"],
-    ["actions", "placementOffset", "nodes", "explore", "rules", "randomSamples"],
+    ["actions", "placementOffset", "nodes", "explore", "rules", "gamerules", "randomSamples"],
   )
   const carpet: Record<(typeof CARPET_RULES)[number], boolean> = {
     hopperCounters: false,
@@ -211,6 +212,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     hopperNoItemCost: false,
     dispenserNoItemCost: false,
     dropperNoItemCost: false,
+    explosionNoBlockDamage: false,
   }
   if (root.rules !== undefined) {
     const rules = fields(root.rules, "/rules", [], [...CARPET_RULES])
@@ -219,6 +221,16 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
       if (value === undefined) continue
       if (typeof value !== "boolean") schema(`/rules/${key}`, "expected boolean")
       carpet[key] = value
+    }
+  }
+  const gamerules = { doTileDrops: true }
+  if (root.gamerules !== undefined) {
+    const rules = fields(root.gamerules, "/gamerules", [], [...GAME_RULES])
+    for (const key of GAME_RULES) {
+      const value = rules[key]
+      if (value === undefined) continue
+      if (typeof value !== "boolean") schema(`/gamerules/${key}`, "expected boolean")
+      gamerules[key] = value
     }
   }
   const randomSamples =
@@ -342,6 +354,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     bounds: { min, max },
     placementOffset: offset,
     carpet,
+    gamerules,
     random,
     defaultRoot,
     actions,

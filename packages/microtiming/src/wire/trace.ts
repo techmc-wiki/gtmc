@@ -42,7 +42,7 @@ export type TraceFrame = {
 }
 
 export function formatTracePosition(
-  pos: Pos,
+  pos: readonly [number, number, number],
   { placementOffset, worldOrigin }: TraceCoordinates = {},
 ) {
   const x = pos[0] - (placementOffset?.[0] ?? 0) + (worldOrigin?.[0] ?? 0)
@@ -93,6 +93,7 @@ function observedState(e: TraceEvent): State | undefined {
 }
 
 function blockAt(e: TraceEvent): [Pos, State | undefined] | undefined {
+  if (e.kind === "explosion.begin") return undefined
   if ("item" in e && e.item && "pos" in e.item) return [e.item.pos, e.item.block]
   if ("key" in e) return [e.key.pos, e.key.block]
   // The neighbor position is not necessarily occupied by the block type passed as the sender.
@@ -122,6 +123,7 @@ function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): b
     case "entity.spawn":
     case "entity.remove":
     case "entity.merge":
+    case "explosion.begin":
     case "random.pick":
     case "random.sample":
     case "random.seed":

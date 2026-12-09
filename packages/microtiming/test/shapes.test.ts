@@ -4,7 +4,7 @@ import { coldWorld } from "../src/import/cold"
 import { decodeLitematic } from "../src/import/litematic"
 import { createRuleset, StateTable } from "../src/rules"
 import { buildTrace, buildTraceView, formatTraceText, type Pos } from "../src/wire"
-import { NOTIFY_ALL } from "../src/world/world"
+import { NOTIFY_ALL, World } from "../src/world/world"
 import { BOUNDS, blueprintOf, expectCode } from "./helpers"
 
 function loadWorld(cells: [Pos, string][]) {
@@ -378,14 +378,22 @@ it("offers a random decay tick only for unsupported nonpersistent leaves", () =>
     [[10, 66, 4], leaf(1)],
   ])
   expect(world.randomTickCandidates()).toEqual([{ pos: BASE, chance: 1 }])
-  expect(world.step(BASE).core.writes).toEqual([{ pos: BASE, state: null }])
+  const dropsOff = World.restore(
+    { ...world.ctx, gamerules: { doTileDrops: false } },
+    world.record(),
+  )
+  expect(dropsOff.step(BASE).core.writes).toEqual([{ pos: BASE, state: null }])
 })
 
-it("rejects a leaf decay that would remove water", () => {
+it("keeps water on leaf decay", () => {
   const world = loadWorld([
     [BASE, "minecraft:oak_leaves[distance=7,persistent=false,waterlogged=true]"],
   ])
-  expect(expectCode(() => world.step(BASE), "E_UNSUPPORTED_MECHANISM").message).toContain(
-    "water would flow",
+  const dropsOff = World.restore(
+    { ...world.ctx, gamerules: { doTileDrops: false } },
+    world.record(),
   )
+  expect(dropsOff.step(BASE).core.writes).toEqual([
+    { pos: BASE, state: "minecraft:water[level=0]" },
+  ])
 })

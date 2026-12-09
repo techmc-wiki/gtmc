@@ -342,7 +342,7 @@ it("breaks a fragile block at the front before inserting the moving head", () =>
       [FRONT, LEVER],
       [[6, 64, 5], STONE],
     ]),
-    toggle({}, { stop: true }),
+    { ...toggle({}, { stop: true }), gamerules: { doTileDrops: false } },
   )
   const { core, events } = trackOf(pub, branchFor(pub, pub.manifest.defaultRootNodeId, "flip"))
   const frame = events.frames[0]!
@@ -823,6 +823,7 @@ it("supports a torch on a closed fence gate until the gate opens", () => {
     ],
     {
       ...toggle({}, { stop: true }),
+      gamerules: { doTileDrops: false },
       actions: { flip: { type: "fence_gate", at: BASE } },
     },
   )

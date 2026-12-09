@@ -32,6 +32,7 @@ function cartState(pos: Vec3, vel: Vec3) {
     yaw: 0,
     yawFlipped: false,
     touchingWater: false,
+    wobble: 0,
     onGround: false,
     fallDistance: 0,
     slow: null,

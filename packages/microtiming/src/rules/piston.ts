@@ -1,3 +1,4 @@
+import { dropStacks } from "../entity/drop"
 import { SimError } from "../errors"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE, samePos } from "../world/geometry"
@@ -253,7 +254,9 @@ function move(
 
   for (let i = broken.length - 1; i >= 0; i--) {
     const p = broken[i]!
-    updates.push([p, w.getState(p)])
+    const state = w.getState(p)
+    updates.push([p, state])
+    dropStacks(w, p, state)
     w.setBlockState(p, AIR, NOTIFY_LISTENERS | FORCE_STATE)
   }
   for (let i = moved.length - 1; i >= 0; i--) {
@@ -389,7 +392,7 @@ const pistonHead: BlockTypeDef = {
     onStateReplaced(w, pos, state, next) {
       if (w.states.typeOf(next).id === HEAD) return
       const back = offset(pos, OPPOSITE[facingOf(w, state)])
-      if (isAttached(w, state, w.getState(back))) w.breakBlock(back, UPDATE_DEPTH)
+      if (isAttached(w, state, w.getState(back))) w.breakBlock(back, true, UPDATE_DEPTH)
     },
   },
 }

@@ -6,7 +6,7 @@ export type Box = readonly [number, number, number, number, number, number]
 /** Static water at a block: `level` 1..8 (8 = source / full) and the `falling` flag. */
 export type FluidState = readonly [level: number, falling: boolean]
 
-export const ENTITY_KINDS = ["item", "minecart", "hopper_minecart", "obstacle"] as const
+export const ENTITY_KINDS = ["item", "minecart", "hopper_minecart", "tnt", "obstacle"] as const
 export type EntityKind = (typeof ENTITY_KINDS)[number]
 
 /** Entity width and height (`EntityType#getDimensions`). */
@@ -14,6 +14,7 @@ export const ENTITY_SIZE = {
   item: [0.25, 0.25],
   minecart: [0.98, 0.7],
   hopper_minecart: [0.98, 0.7],
+  tnt: [0.98, 0.98],
 } as const satisfies Record<Exclude<EntityKind, "obstacle">, readonly [number, number]>
 
 interface Moving {
@@ -40,6 +41,7 @@ export type EntityState =
   | (Moving & {
       kind: "item"
       stack: ItemStack
+      health: number
       pickupDelay: number
       /** Base `Entity#age` modulo 40 (merge cadence 2/40, move cadence `(age + id) % 4`). */
       ageMod40: number
@@ -50,15 +52,23 @@ export type EntityState =
    * Minecarts skip `baseTick`: they read last tick's `touchingWater` and refresh it after moving,
    * so the flag persists between ticks (items recompute it before use and do not store it).
    */
-  | (Moving & { kind: "minecart"; yaw: number; yawFlipped: boolean; touchingWater: boolean })
+  | (Moving & {
+      kind: "minecart"
+      yaw: number
+      yawFlipped: boolean
+      touchingWater: boolean
+      wobble: number
+    })
   | (Moving & {
       kind: "hopper_minecart"
       yaw: number
       yawFlipped: boolean
       touchingWater: boolean
+      wobble: number
       items: (ItemStack | null)[]
       enabled: boolean
     })
+  | (Moving & { kind: "tnt"; fuse: number })
   /** An unsupported collidable entity (boat) kept as a fixed collision box; never ticks. */
   | { kind: "obstacle"; id: string; box: Box }
 

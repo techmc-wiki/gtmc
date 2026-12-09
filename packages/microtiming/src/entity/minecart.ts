@@ -221,6 +221,7 @@ function pushAway(cart: Cart, other: Cart): void {
 }
 
 export function tickMinecart(w: RuleWorld, cart: Cart): void {
+  if (cart.wobble > 0) cart.wobble = f(cart.wobble - 1)
   const previous = cart.pos
   const oldYaw = cart.yaw
   const [vx, vy, vz] = cart.vel

@@ -1,3 +1,4 @@
+import { dropStacks } from "../entity/drop"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { JavaHashSet } from "../world/java"
@@ -212,7 +213,10 @@ const wireBehavior: BlockBehavior = {
   },
   neighborUpdate(w, pos, state) {
     if (canStay(w, pos)) update(w, pos, state)
-    else w.removeBlock(pos, false)
+    else {
+      dropStacks(w, pos, state)
+      w.removeBlock(pos, false)
+    }
   },
   onBlockAdded(w, pos, state, oldState) {
     const type = w.states.typeOf(state)

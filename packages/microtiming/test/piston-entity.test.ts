@@ -35,6 +35,7 @@ function item(w: World, pos: Vec3, onGround = false) {
     ...movingFields(pos, onGround),
     kind: "item",
     pickupDelay: 0,
+    health: 5,
     ageMod40: 0,
     infiniteAge: false,
     stack: { id: "minecraft:stick", count: 1, tag: null },
@@ -143,6 +144,7 @@ it("moves a minecart by the part of an extending head's sweep that reaches it", 
     yaw: 0,
     yawFlipped: false,
     touchingWater: false,
+    wobble: 0,
   })
   if (cart.kind !== "minecart") throw new Error("Expected a minecart")
 

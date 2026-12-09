@@ -175,6 +175,7 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     id !== "minecraft:item" &&
     id !== "minecraft:minecart" &&
     id !== "minecraft:hopper_minecart" &&
+    id !== "minecraft:tnt" &&
     id !== "minecraft:boat" &&
     id !== "minecraft:chest_boat"
   ) {
@@ -231,11 +232,20 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
         ...base,
         kind: "item",
         stack,
+        health: ((nbtNumber(nbt.get("Health")) ?? 5) << 16) >> 16,
         pickupDelay: ((nbtNumber(nbt.get("PickupDelay")) ?? 0) << 16) >> 16,
         ageMod40: 0,
         infiniteAge: ((nbtNumber(nbt.get("Age")) ?? 0) << 16) >> 16 === -32768,
       })
     }
+    return
+  }
+  if (id === "minecraft:tnt") {
+    world.placeEntity({
+      ...base,
+      kind: "tnt",
+      fuse: ((nbtNumber(nbt.get("Fuse")) ?? 0) << 16) >> 16,
+    })
     return
   }
 
@@ -248,6 +258,7 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     yaw: Math.fround(Math.fround(finiteField(rotation?.[0], `${path}.Rotation[0]`)) % 360),
     yawFlipped: false,
     touchingWater: false,
+    wobble: 0,
   }
   world.placeEntity(
     id === "minecraft:minecart"

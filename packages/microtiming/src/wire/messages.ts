@@ -142,12 +142,15 @@ export const ZH: Catalog = {
       const item = moved ? `转移 ${stackText(moved, ZH, ctx.mode)}` : "未转移"
       return `${transferZh[mode]} ${displayLabel(node, ctx)}：${item}`
     },
+    "explosion.begin": ({ at, power }, _, ctx) =>
+      `爆炸 ${formatTracePosition(at, ctx)}（威力 ${power}）`,
     "entity.spawn": ({ entityKind, item }, _, { mode }) =>
       `生成实体：${item ? stackText(item, ZH, mode) : entityKind}`,
     "entity.remove": () => "移除实体",
     "entity.merge": ({ count }) => `合并物品实体：转移 ${count} 个物品`,
     "random.pick": ({ site, outcome, probability }) => {
       if (site === "entityInventory") return `随机选择实体库存（${percent.format(probability)}）`
+      if (site === "loot") return `掉落物（${percent.format(probability)}）`
       const result = outcome === 1 ? "成功" : "失败"
       const text =
         site === "dispenseSlot"
@@ -156,7 +159,7 @@ export const ZH: Catalog = {
       return `${text}（${percent.format(probability)}）`
     },
     "random.sample": ({ site, sample, samples }) =>
-      `${{ tree: "树形抽样", dispenseItem: "发射物品抽样", pushOut: "推出方块抽样" }[site]} ${sample + 1}/${samples}`,
+      `${{ tree: "树形抽样", dispenseItem: "发射物品抽样", pushOut: "推出方块抽样", tntPrime: "TNT 点燃方向", drop: "掉落位置", explosion: "爆炸" }[site]} ${sample + 1}/${samples}`,
     "random.seed": ({ seed, seeds }) => `随机种子 ${seed + 1}/${seeds}`,
     "randomTick.begin": () => "随机刻",
     "counter.add": ({ color, item }) =>
@@ -291,6 +294,8 @@ export const EN: Catalog = {
       const item = moved ? `Moved ${stackText(moved, EN, ctx.mode)}` : "Nothing moved"
       return `${transferEn[mode]} ${displayLabel(node, ctx)}: ${item}`
     },
+    "explosion.begin": ({ at, power }, _, ctx) =>
+      `Explosion ${formatTracePosition(at, ctx)} (power ${power})`,
     "entity.spawn": ({ entityKind, item }, _, { mode }) =>
       `Entity spawned: ${item ? stackText(item, EN, mode) : entityKind}`,
     "entity.remove": () => "Entity removed",
@@ -299,6 +304,7 @@ export const EN: Catalog = {
       if (site === "entityInventory") {
         return `Random entity inventory (${percent.format(probability)})`
       }
+      if (site === "loot") return `Block loot (${percent.format(probability)})`
       const result = outcome === 1 ? "succeeds" : "fails"
       const text =
         site === "dispenseSlot"
@@ -307,7 +313,7 @@ export const EN: Catalog = {
       return `${text} (${percent.format(probability)})`
     },
     "random.sample": ({ site, sample, samples }) =>
-      `${{ tree: "Tree shape sample", dispenseItem: "Dispensed item sample", pushOut: "Block escape sample" }[site]} ${sample + 1}/${samples}`,
+      `${{ tree: "Tree shape sample", dispenseItem: "Dispensed item sample", pushOut: "Block escape sample", tntPrime: "TNT launch", drop: "Drop position", explosion: "Explosion" }[site]} ${sample + 1}/${samples}`,
     "random.seed": ({ seed, seeds }) => `Random seed ${seed + 1}/${seeds}`,
     "randomTick.begin": () => "Random tick",
     "counter.add": ({ color, item }) =>
@@ -375,7 +381,7 @@ function displayLabel(
   node: Pick<NodeBase, "block" | "label" | "indexedLabel">,
   ctx: RenderContext,
 ): string | null {
-  if ("key" in node && node.key === "random.seed") return null
+  if ("key" in node && (node.key === "random.seed" || node.key === "explosion.begin")) return null
   if (ctx.indexedLabels && node.indexedLabel !== undefined) return node.indexedLabel
   if (node.label !== null) return node.label
   const { unknownBlock, scheduledQueue } = (ctx.lang === "zh" ? ZH : EN).fragments

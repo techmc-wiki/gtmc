@@ -1,3 +1,4 @@
+import { dropStacks } from "../entity/drop"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { NOTIFY_ALL } from "../world/world"
@@ -240,7 +241,8 @@ const leaves: BlockBehavior = {
     const { distance, persistent } = w.states.get(state).props
     return distance === "7" && persistent === "false" ? 1 : 0
   },
-  randomTick(w, pos) {
+  randomTick(w, pos, state) {
+    dropStacks(w, pos, state)
     w.removeBlock(pos, false)
   },
 }

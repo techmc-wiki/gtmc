@@ -1,3 +1,5 @@
+import { scatter } from "../entity/drop"
+import { spawnTnt } from "../entity/tnt"
 import { SimError } from "../errors"
 import type { Dir, ItemStack, Pos } from "../wire"
 import { offset, OFFSET, OPPOSITE, PP_ORDER } from "../world/geometry"
@@ -45,7 +47,13 @@ const containerBehavior: BlockBehavior = {
   comparatorOutput,
   onStateReplaced(w, pos, state, newState) {
     const type = w.states.typeOf(state)
-    if (type !== w.states.typeOf(newState) && w.getInventory(pos)) w.updateComparators(pos, type)
+    if (type === w.states.typeOf(newState)) return
+    const items = w.getInventory(pos)
+    if (!items) return
+    if (!blockTags.shulkerBoxes.has(type.id) && items.some((stack) => stack !== null)) {
+      scatter(w, pos, items, w.sample("drop", pos))
+    }
+    w.updateComparators(pos, type)
   },
 }
 
@@ -103,6 +111,7 @@ function spawnItem(w: RuleWorld, pos: Pos, facing: Dir, stack: ItemStack): void 
     supportingBlock: null,
     forceSupportUpdate: false,
     ageMod40: 0,
+    health: 5,
     pickupDelay: 0,
     infiniteAge: false,
   })
@@ -156,17 +165,21 @@ const ejectorBehavior: BlockBehavior = {
       }
     } else {
       const consume = stack.id === "minecraft:bone_meal" ? boneMeal(w, target) : true
-      if (stack.id !== "minecraft:bone_meal" && specialDispenseItems.has(stack.id)) {
-        throw new SimError(
-          "E_UNSUPPORTED_MECHANISM",
-          `unsupported dispenser behavior for ${stack.id}`,
-          {
-            pos,
-            item: stack.id,
-          },
-        )
+      if (stack.id === "minecraft:tnt") {
+        spawnTnt(w, target, w.sample("tntPrime", target))
+      } else if (stack.id !== "minecraft:bone_meal") {
+        if (specialDispenseItems.has(stack.id)) {
+          throw new SimError(
+            "E_UNSUPPORTED_MECHANISM",
+            `unsupported dispenser behavior for ${stack.id}`,
+            {
+              pos,
+              item: stack.id,
+            },
+          )
+        }
+        spawnItem(w, pos, facing, item)
       }
-      if (stack.id !== "minecraft:bone_meal") spawnItem(w, pos, facing, item)
       if (!w.carpet.dispenserNoItemCost) self.setStack(slot, consume ? rest : stack)
     }
   },

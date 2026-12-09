@@ -58,6 +58,10 @@ export interface MaterialBlock {
   readonly slipperiness: number
   /** `Block#getVelocityMultiplier`, Java `float`. */
   readonly velocityMultiplier: number
+  /** `Block#getBlastResistance`, Java `float`. */
+  readonly blastResistance: number
+  /** `Block#getLootTableId` (e.g. `minecraft:blocks/stone`); `null` for the empty table. */
+  readonly lootTable: string | null
 }
 
 export type CookingType = "smelting" | "smoking" | "blasting"

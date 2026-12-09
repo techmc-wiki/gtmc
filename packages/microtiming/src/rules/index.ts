@@ -14,6 +14,7 @@ import { type BlockTypeDef, Ruleset } from "./registry"
 import { saplings } from "./sapling"
 import { shapeBlocks } from "./shapes"
 import { redstoneBlock, redstoneLamp } from "./simple"
+import { tnt } from "./tnt"
 import { buttons, lever } from "./wall-mounted"
 
 const explicitRules: BlockTypeDef[] = [
@@ -35,6 +36,7 @@ const explicitRules: BlockTypeDef[] = [
   ...furnaces,
   ...composters,
   ...saplings,
+  tnt,
 ]
 const staticBlocks = staticBlockIds
   .filter((id) => id !== "minecraft:air" && !explicitRules.some((rule) => rule.id === id))

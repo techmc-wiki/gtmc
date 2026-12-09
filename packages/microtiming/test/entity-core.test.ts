@@ -29,6 +29,7 @@ function item(w: World, pos: Vec3) {
     supportingBlock: null,
     forceSupportUpdate: false,
     pickupDelay: 0,
+    health: 5,
     ageMod40: 0,
     infiniteAge: false,
     stack: { id: "minecraft:stick", count: 1, tag: null },

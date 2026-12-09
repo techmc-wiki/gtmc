@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test"
 
+import { lootTables } from "../src/rules/loot"
 import {
   blockTags,
   compostChance,
@@ -132,4 +133,28 @@ it("resolves the vanilla fall damage resetting block tag", () => {
   expect(fallDamageResetting.has("minecraft:vine")).toBe(true)
   expect(fallDamageResetting.has("minecraft:sweet_berry_bush")).toBe(true)
   expect(fallDamageResetting.has("minecraft:stone")).toBe(false)
+})
+
+it("dumps vanilla block blast resistance with float decimal values", () => {
+  expect(materialBlocks["minecraft:stone"]?.blastResistance).toBe(6)
+  expect(materialBlocks["minecraft:obsidian"]?.blastResistance).toBe(1200)
+  expect(materialBlocks["minecraft:glass"]?.blastResistance).toBe(0.3)
+  expect(materialBlocks["minecraft:hopper"]?.blastResistance).toBe(4.8)
+  expect(materialBlocks["minecraft:tnt"]?.blastResistance).toBe(0)
+  expect(materialBlocks["minecraft:moving_piston"]?.blastResistance).toBe(0)
+  expect(materialBlocks["minecraft:water"]?.blastResistance).toBe(100)
+})
+
+it("dumps block loot tables, including shared tables and blocks without drops", () => {
+  expect(materialBlocks["minecraft:stone"]?.lootTable).toBe("minecraft:blocks/stone")
+  expect(materialBlocks["minecraft:redstone_wall_torch"]?.lootTable).toBe(
+    "minecraft:blocks/redstone_torch",
+  )
+  expect(materialBlocks["minecraft:air"]?.lootTable).toBeNull()
+  const pools = lootTables["minecraft:blocks/oak_leaves"]?.pools
+  expect(pools).toHaveLength(3)
+  expect(pools?.[0]?.entries[0]?.type).toBe("minecraft:alternatives")
+  for (const [id, { lootTable }] of Object.entries(materialBlocks)) {
+    if (lootTable !== null) expect(Object.hasOwn(lootTables, lootTable), id).toBe(true)
+  }
 })

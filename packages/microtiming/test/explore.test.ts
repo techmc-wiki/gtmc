@@ -122,7 +122,12 @@ it("publishes a generated state as a stop when its only action removes itself", 
       [[0, 1, 0], "minecraft:stone"],
       [[0, 2, 0], "minecraft:lever[face=floor,facing=north,powered=false]"],
     ]),
-    sidecar: json({ ...base, explore: {}, actions: { flip: { type: "lever", at: [0, 2, 0] } } }),
+    sidecar: json({
+      ...base,
+      explore: {},
+      gamerules: { doTileDrops: false },
+      actions: { flip: { type: "lever", at: [0, 2, 0] } },
+    }),
   })
   const target = branchFor(pub, pub.manifest.defaultRootNodeId, "flip").targetNodeId
   expect(pub.manifest.nodes[target]).toMatchObject({ stop: true })

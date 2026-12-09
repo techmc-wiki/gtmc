@@ -19,6 +19,7 @@ export default defineConfig({
       "pnpm-workspace.yaml",
       "apps/web/public/baidu_verify_codeva-7UTEVaz1Ds.html",
       "packages/microtiming/src/rules/data/materials-1.20.1.json",
+      "packages/microtiming/src/rules/data/loot-1.20.1.json",
     ],
   },
   lint: {

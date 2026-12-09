@@ -47,6 +47,7 @@ function item(w: World, pos: Vec3, vel: Vec3 = [0, 0, 0], count = 1) {
     ageMod40: 0,
     infiniteAge: false,
     pickupDelay: 0,
+    health: 5,
   })
   if (entity.kind !== "item") throw new Error("expected item")
   return entity

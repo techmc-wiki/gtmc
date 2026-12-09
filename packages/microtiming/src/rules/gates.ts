@@ -1,3 +1,4 @@
+import { dropStacks } from "../entity/drop"
 import type { Dir, Pos, Priority } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { FORCE_STATE, NOTIFY_ALL, NOTIFY_LISTENERS } from "../world/world"
@@ -116,6 +117,7 @@ function gateBehavior(parts: GateParts): BlockBehavior {
         return
       }
       const type = w.states.typeOf(state)
+      dropStacks(w, pos, state)
       w.removeBlock(pos, false)
       for (const dir of VALUES_ORDER) w.updateNeighborsAlways(offset(pos, dir), type)
     },

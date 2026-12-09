@@ -132,7 +132,7 @@ function adjust(w: RuleWorld, entity: Moving, box: Box, [x, y, z]: Vec3): Vec3 {
       swept[4] + EPS,
       swept[5] + EPS,
     ],
-    entity.kind === "item" ? OBSTACLES : CART_COLLISIONS,
+    entity.kind === "item" || entity.kind === "tnt" ? OBSTACLES : CART_COLLISIONS,
   )) {
     if (other !== entity) collisions.push([boxOf(other)])
   }
@@ -340,7 +340,12 @@ export function move(w: RuleWorld, entity: EntityState, movement: Vec3): void {
   const type = w.states.typeOf(
     w.getState([Math.floor(entity.pos[0]), Math.floor(entity.pos[1]), Math.floor(entity.pos[2])]),
   )
-  if (entity.kind !== "item" && Object.hasOwn(RAIL_IDS, type.id)) return
+  if (
+    (entity.kind === "minecart" || entity.kind === "hopper_minecart") &&
+    Object.hasOwn(RAIL_IDS, type.id)
+  ) {
+    return
+  }
   let mult = f(type.materials.velocityMultiplier)
   if (mult === 1 && type.id !== "minecraft:water" && type.id !== "minecraft:bubble_column") {
     mult = f(
@@ -359,7 +364,7 @@ export function isSpaceEmpty(w: RuleWorld, entity: EntityState, box: Box): boole
   return !w
     .entitiesInBox(
       [x - EPS, y - EPS, z - EPS, maxX + EPS, maxY + EPS, maxZ + EPS],
-      entity.kind === "item" ? OBSTACLES : CART_COLLISIONS,
+      entity.kind === "item" || entity.kind === "tnt" ? OBSTACLES : CART_COLLISIONS,
     )
     .some((other) => other !== entity)
 }

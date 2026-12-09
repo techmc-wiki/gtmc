@@ -20,7 +20,6 @@ import { CheckedRandom } from "../world/random"
 import {
   type ActionInput,
   type CheckpointRecord,
-  type Frame,
   type RandomTickCandidate,
   type Randomness,
   type SimContext,
@@ -47,15 +46,16 @@ type RunEnd =
   | { kind: "fork" }
 type TrackRun = { track: TrackResult; record: CheckpointRecord; text: string; end: RunEnd }
 type ActionInputs = [ActionInput] | [ActionInput, ActionInput]
+type EntryChoice = { source: GraphNode; action: ActionInput }
 type GraphDecl =
   | NodeDecl
-  | { kind: "random"; branches: WeightedBranch[] }
-  | { kind: "fork"; branches: WeightedBranch[] }
-type ChoiceKey =
+  | { kind: "random" | "fork"; branches: WeightedBranch[]; entry?: EntryChoice }
+type Choice =
   | readonly ["random", readonly number[], number | null]
   | readonly ["randomTick", Pos, readonly number[], number | null]
   | readonly ["seed", number]
   | readonly ["randomTick", Pos, "seed", number]
+type ChoiceKey = Choice | readonly [string, Choice]
 
 class RandomCut {
   constructor(
@@ -74,17 +74,18 @@ class ScriptedRandomness implements Randomness {
 
   constructor(
     private readonly nodeId: Sha,
+    private readonly scriptTick: number,
     private readonly script?: Script,
   ) {}
 
   pick(_site: PickSite, _pos: Pos, weights: readonly number[]): number {
-    const pick = this.tick === 1 ? this.script?.picks[this.pickIndex++] : undefined
+    const pick = this.tick === this.scriptTick ? this.script?.picks[this.pickIndex++] : undefined
     if (pick === undefined) throw new RandomCut(this.tick, { kind: "pick", weights })
     return pick
   }
 
   sample() {
-    const script = this.tick === 1 ? this.script : undefined
+    const script = this.tick === this.scriptTick ? this.script : undefined
     if (!script || script.sample === null) throw new RandomCut(this.tick, { kind: "sample" })
     const { sample, samples } = script
     const hash = sha256(canonicalJson([this.nodeId, sample, this.streamIndex++]))
@@ -257,6 +258,16 @@ function policy(decl: GraphDecl): string {
 const branchEnd = (end: RunEnd): Branch["end"] =>
   end.kind === "quiet" || end.kind === "random" ? end.kind : "fixed"
 
+const checkGeneratedLabel = (label: string, pointer: string) => {
+  if (!NODE_LABEL.test(label)) {
+    throw new SimError(
+      "E_INTERACTION_SCHEMA",
+      `generated label "${label}" exceeds 128 characters`,
+      { pointer },
+    )
+  }
+}
+
 /** Compiles the reachable graph, including missing quiet edges at explored roots. */
 export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Graph {
   const nodes = new Map<Sha, GraphNode>()
@@ -274,6 +285,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     record: CheckpointRecord,
     text: string,
     decl: GraphDecl,
+    cells?: Change[],
   ) => {
     if (nodes.size >= GRAPH_LIMITS.nodes) {
       const rejected: unknown = JSON.parse(text)
@@ -301,7 +313,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       text,
       labels: [label],
       decl,
-      cells: World.restore(ctx, record).displayCells(),
+      cells: cells ?? World.restore(ctx, record).displayCells(),
     })
     labelToNode.set(label, id)
   }
@@ -365,35 +377,16 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   ): TrackRun => {
     const seed = choice && "seed" in choice ? choice : undefined
     const script = choice && "picks" in choice ? choice : undefined
+    const scriptTick = action === null ? 1 : 0
     const simulate = (end: EndCondition): TrackRun => {
       const randomness = seed
         ? new SeededRandomness(seed)
-        : new ScriptedRandomness(source.id, script)
+        : new ScriptedRandomness(source.id, scriptTick, script)
       const world = World.restore(ctx, source.record, randomness)
-      let entry: Frame
-      try {
-        entry = world.entry(action)
-      } catch (error) {
-        if (!(error instanceof RandomCut)) throw error
-        throw new SimError("E_ENGINE_FAULT", "random draw in an entry frame", { pointer })
-      }
+      if (action && randomness instanceof SeededRandomness) randomness.startTick(source.id)
+      const entry = world.entry(action, seed)
       const core: Core = { entryFrame: entry.core, frames: [] }
       const events: Events = { entryFrame: entry.events, frames: [] }
-      // Seed runs use entry(null), which emits no events or links at tick zero.
-      if (seed) {
-        events.entryFrame.push({
-          kind: "random.seed",
-          ...seed,
-          tick: 0,
-          seq: 0,
-          phase: "between_ticks",
-          parent: null,
-          updateEntryId: null,
-          fromEventId: null,
-          sourcePos: null,
-          targetPos: null,
-        })
-      }
       const seen = end === "auto" ? new Map<string, number>() : undefined
       const recent: string[] = []
       const finish = (
@@ -413,7 +406,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           if (tick === end) return finish({ kind: "ticks" })
         } else if (end === "entry") {
           return finish({ kind: world.isQuiet() ? "quiet" : "fork" })
-        } else if (tick !== 0 || choice === undefined) {
+        } else if (tick !== 0 || action !== null || choice === undefined) {
           if (world.isQuiet()) return finish({ kind: "quiet" })
           if (seen) {
             const record = world.record()
@@ -472,7 +465,13 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     try {
       return simulate(ticks)
     } catch (error) {
-      if (!(error instanceof RandomCut) || (error.tick === 1 && script !== undefined)) throw error
+      if (
+        !(error instanceof RandomCut) ||
+        error.tick === 0 ||
+        (error.tick === scriptTick && script)
+      ) {
+        throw error
+      }
       if (!explore) {
         throw new SimError("E_RANDOM_NEEDS_EXPLORE", "random draws require exploration", {
           pointer,
@@ -483,7 +482,13 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     }
   }
 
-  const enumerate = (node: GraphNode, pointer: string, samples: number, randomTick?: Pos) => {
+  const enumerate = (
+    node: GraphNode,
+    action: ActionInput | null,
+    pointer: string,
+    samples: number,
+    randomTick?: Pos,
+  ) => {
     const pending: { script: Script; weight: number }[] = [
       { script: { picks: [], sample: null, samples }, weight: 1 },
     ]
@@ -494,7 +499,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         outcomes.push({
           script,
           weight,
-          run: runTrack(node, null, "auto", pointer, script, randomTick),
+          run: runTrack(node, action, "auto", pointer, script, randomTick),
         })
       } catch (error) {
         if (!(error instanceof RandomCut)) throw error
@@ -613,13 +618,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     if (end.kind === "quiet") quietNodes.add(id)
     if (declared) return bind(declared.to, record, `${pointer}/to`, text, id)
     if (end.kind === "node" || matchIdentity(id, text, pointer)) return id
-    if (!NODE_LABEL.test(generated)) {
-      throw new SimError(
-        "E_INTERACTION_SCHEMA",
-        `generated label "${generated}" exceeds 128 characters`,
-        { pointer },
-      )
-    }
+    checkGeneratedLabel(generated, pointer)
     let decl: GraphDecl = exploredRoot
     if (end.kind === "random") decl = { kind: "random", branches: [] }
     if (end.kind === "fork") decl = { kind: "fork", branches: [] }
@@ -642,15 +641,60 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     const label = node.labels[0]!
     const pointer = declared?.pointer ?? `/nodes/${label}/on/${actionId}`
     const ticks = declared?.ticks ?? (random.kind === "seeds" ? "entry" : "auto")
-    const first = runTrack(node, inputs[0], ticks, pointer)
-    const second = inputs[1] && runTrack(node, inputs[1], ticks, pointer)
+    const generated = `${label}.${actionId ?? "next"}`
+    const [action, other] = inputs
+    let first: TrackRun
+    let second: TrackRun | undefined
+    try {
+      first = runTrack(node, action, ticks, pointer)
+      if (other) second = runTrack(node, other, ticks, pointer)
+    } catch (error) {
+      if (!(error instanceof RandomCut) || error.tick !== 0) throw error
+      if (!action || other) {
+        throw new SimError("E_ENGINE_FAULT", "random draw in an entry frame", { pointer })
+      }
+      if (!explore) {
+        throw new SimError("E_RANDOM_NEEDS_EXPLORE", "random draws require exploration", {
+          pointer,
+        })
+      }
+      checkGeneratedLabel(generated, pointer)
+      const target = sha256(canonicalJson(["entry", node.id, action.id]))
+      addNode(
+        generated,
+        target,
+        node.record,
+        node.text,
+        {
+          kind: random.kind === "seeds" ? "fork" : "random",
+          branches: [],
+          entry: { source: node, action },
+        },
+        node.cells,
+      )
+      pushEdge({
+        id: edgeId(node.id, actionId),
+        source: node.id,
+        target,
+        actionId,
+        end: "random",
+        tracks: {
+          track: {
+            durationGt: 0,
+            core: { entryFrame: { delta: [], writes: [], effects: [] }, frames: [] },
+            events: { entryFrame: [], frames: [] },
+          },
+        },
+      })
+      return
+    }
     if (second && (first.text !== second.text || first.end.kind !== second.end.kind)) {
       throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
         pointer,
         firstDifference: firstDifference(JSON.parse(first.text), JSON.parse(second.text)),
       })
     }
-    const target = resolveTarget(first, `${label}.${actionId ?? "next"}`, pointer, declared)
+    const target = resolveTarget(first, generated, pointer, declared)
     pushEdge({
       id: edgeId(node.id, actionId),
       source: node.id,
@@ -665,14 +709,17 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     node: GraphNode,
     branches: WeightedBranch[],
     candidates?: readonly RandomTickCandidate[],
+    entry?: EntryChoice,
   ) => {
     const label = node.labels[0]!
     const pointer = `/nodes/${label}`
+    const source = entry?.source ?? node
+    const action = entry?.action ?? null
     const sameTrack = new Map<string, WeightedBranch>()
     const total = candidates?.reduce((sum, { chance }) => sum + (3 / 4096) * chance, 0) ?? 0
     for (const candidate of candidates ?? [null]) {
       const rate = candidate ? ((3 / 4096) * candidate.chance) / total : 1
-      const addChoice = (run: TrackRun, choice: ChoiceKey, weight: number, seed?: number) => {
+      const addChoice = (run: TrackRun, choice: Choice, weight: number, seed?: number) => {
         const generated =
           seed !== undefined && !candidate
             ? `${label}.s${seed}`
@@ -684,7 +731,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           existing.weight += weight
           return
         }
-        const id = edgeId(node.id, null, choice)
+        const id = edgeId(node.id, null, action ? [action.id, choice] : choice)
         pushEdge({
           id,
           source: node.id,
@@ -700,10 +747,10 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       if (random.kind === "seeds") {
         const { seeds } = random
         for (let seed = 0; seed < seeds; seed++) {
-          const choice: ChoiceKey = candidate
+          const choice: Choice = candidate
             ? ["randomTick", candidate.pos, "seed", seed]
             : ["seed", seed]
-          const run = runTrack(node, null, "auto", pointer, { seed, seeds }, candidate?.pos)
+          const run = runTrack(source, action, "auto", pointer, { seed, seeds }, candidate?.pos)
           addChoice(run, choice, rate / seeds, seed)
         }
       } else {
@@ -711,8 +758,8 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           script: { picks, sample },
           run,
           weight,
-        } of enumerate(node, pointer, random.samples, candidate?.pos)) {
-          const choice: ChoiceKey = candidate
+        } of enumerate(source, action, pointer, random.samples, candidate?.pos)) {
+          const choice: Choice = candidate
             ? ["randomTick", candidate.pos, picks, sample]
             : ["random", picks, sample]
           addChoice(run, choice, rate * weight)
@@ -746,7 +793,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   for (const node of nodes.values()) {
     const { decl } = node
     if (decl.kind === "random" || decl.kind === "fork") {
-      runChoices(node, decl.branches)
+      runChoices(node, decl.branches, undefined, decl.entry)
       continue
     }
     if (decl.kind === "next") {

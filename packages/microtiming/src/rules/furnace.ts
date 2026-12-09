@@ -1,3 +1,4 @@
+import { scatter } from "../entity/drop"
 import type { Pos } from "../wire"
 import { NOTIFY_ALL } from "../world/world"
 import { comparatorFullness } from "./inventory"
@@ -92,9 +93,11 @@ export const furnaces: BlockTypeDef[] = Object.entries(furnaceTypes).map(([id, t
     },
     onStateReplaced(w, pos, state, newState) {
       const block = w.states.typeOf(state)
-      if (block !== w.states.typeOf(newState) && w.getInventory(pos)) {
-        w.updateComparators(pos, block)
-      }
+      if (block === w.states.typeOf(newState)) return
+      const items = w.getInventory(pos)
+      if (!items) return
+      if (items.some((stack) => stack !== null)) scatter(w, pos, items, w.sample("drop", pos))
+      w.updateComparators(pos, block)
     },
     tick(w, pos, state) {
       tick(w, pos, state, type)

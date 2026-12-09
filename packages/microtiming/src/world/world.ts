@@ -1,7 +1,8 @@
+import { dropStacks } from "../entity/drop"
 import { pistonCollisionBoxes, pushPistonEntities } from "../entity/piston-push"
 import { entityPosition, EntityStore } from "../entity/store"
 import { tickEntity } from "../entity/tick"
-import type { Box, EntityKind, EntityState, FluidState, NewEntity } from "../entity/types"
+import type { Box, EntityKind, EntityState, FluidState, NewEntity, Vec3 } from "../entity/types"
 import { SimError } from "../errors"
 import { faceBit, MaterialField, MaterialFlag } from "../rules/materials"
 import { HORIZONTAL } from "../rules/redstone"
@@ -12,6 +13,7 @@ import {
   CARPET_RULES,
   FaceSupport,
   type FurnaceTimer,
+  type GameRules,
   type HopperTimer,
   type Inventory,
   type JavaRandom,
@@ -74,6 +76,7 @@ export interface SimContext {
   readonly placementOffset: Pos
   /** Absent means vanilla (every rule off). */
   readonly carpet?: CarpetRules
+  readonly gamerules?: GameRules
 }
 
 /**
@@ -207,7 +210,9 @@ const VANILLA_CARPET: CarpetRules = {
   [CARPET_RULES[2]]: false,
   [CARPET_RULES[3]]: false,
   [CARPET_RULES[4]]: false,
+  [CARPET_RULES[5]]: false,
 }
+const VANILLA_GAME_RULES: GameRules = { doTileDrops: true }
 
 /** Restorable state at a tick boundary, with relative clocks and all block properties. */
 export interface CheckpointRecord {
@@ -233,6 +238,7 @@ export interface CheckpointRecord {
 export class World implements RuleWorld {
   readonly states: StateTable
   readonly carpet: CarpetRules
+  readonly gamerules: GameRules
   private readonly min: Pos
   private readonly size: Pos
   private readonly grid: Uint32Array
@@ -284,6 +290,7 @@ export class World implements RuleWorld {
   ) {
     this.states = ctx.states
     this.carpet = ctx.carpet ?? VANILLA_CARPET
+    this.gamerules = ctx.gamerules ?? VANILLA_GAME_RULES
     this.min = ctx.bounds.min
     this.size = ctx.bounds.max.map((c, a) => c - this.min[a]! + 1) as Pos
     this.grid = new Uint32Array(this.size[0] * this.size[1] * this.size[2])
@@ -523,19 +530,29 @@ export class World implements RuleWorld {
     return true
   }
 
-  breakBlock(p: Pos, maxUpdateDepth: number): boolean {
-    if (this.getState(p) === AIR) return false
-    return this.setBlockState(p, AIR, NOTIFY_ALL, maxUpdateDepth)
+  breakBlock(p: Pos, drop: boolean, maxUpdateDepth: number): boolean {
+    const old = this.getState(p)
+    if (this.states.get(old).material[MaterialField.flags] & MaterialFlag.air) return false
+    const fluid = this.fluidBlockState(p)
+    if (drop) dropStacks(this, p, old)
+    return this.setBlockState(p, fluid, NOTIFY_ALL, maxUpdateDepth)
   }
 
-  /** `World#removeBlock`: replaces with air; removing water is rejected. */
+  /** `World#removeBlock`: replaces the old block with its fluid state without drops. */
   removeBlock(p: Pos, moved: boolean): boolean {
-    return this.setBlockState(p, AIR, NOTIFY_ALL | (moved ? MOVED : 0))
+    return this.setBlockState(p, this.fluidBlockState(p), NOTIFY_ALL | (moved ? MOVED : 0))
+  }
+
+  private fluidBlockState(p: Pos): StateId {
+    const fluid = this.fluidAt(p)
+    if (!fluid) return AIR
+    const [level, falling] = fluid
+    return this.states.parse(`minecraft:water[level=${8 - level + (falling ? 8 : 0)}]`)
   }
 
   private replace(state: StateId, next: StateId, p: Pos, flags: number, depth: number) {
     if (next === state) return
-    if (next === AIR) this.breakBlock(p, depth)
+    if (next === AIR) this.breakBlock(p, (flags & SKIP_DROPS) === 0, depth)
     else this.setBlockState(p, next, flags & ~SKIP_DROPS, depth)
   }
 
@@ -724,6 +741,18 @@ export class World implements RuleWorld {
 
   endTransfer(moved: ItemStack | null) {
     this.rec.end({ kind: "transfer.end", moved })
+  }
+
+  beginExplosion(origin: Vec3, power: number) {
+    const [x, y, z] = origin
+    this.rec.begin(
+      { kind: "explosion.begin", origin, power },
+      { targetPos: [Math.floor(x), Math.floor(y), Math.floor(z)] },
+    )
+  }
+
+  endExplosion() {
+    this.rec.end({ kind: "explosion.end" })
   }
 
   addToCounter(color: string, item: ItemStack) {
@@ -1226,10 +1255,16 @@ export class World implements RuleWorld {
 
   // ---- advancing ----
 
-  /** Frame 0 of a track: at most one author action between ticks. */
-  entry(action: ActionInput | null): Frame {
+  /** Frame 0 of a track: a seed run's `random.seed` first, then at most one author action between ticks. */
+  entry(action: ActionInput | null, seed?: { seed: number; seeds: number }): Frame {
     this.rec.tick = 0
     this.rec.phase = "between_ticks"
+    if (seed) {
+      this.rec.emit(
+        { kind: "random.seed", ...seed },
+        { parent: null, sourcePos: null, targetPos: null },
+      )
+    }
     if (action) {
       const state = this.getState(action.at)
       const type = this.states.typeOf(state)

@@ -79,6 +79,7 @@ function entityFixture(): Uint8Array {
     string("id", "minecraft:item"),
     floats("Pos", [-0.5, 0.25, 0.5], 6),
     Buffer.from([...tagHeader(2, "PickupDelay"), 0, 15, ...tagHeader(2, "Age"), 0x80, 0]),
+    Buffer.from([...tagHeader(2, "Health"), 0, 3]),
     tagHeader(10, "Item"),
     ...stack,
     end,
@@ -119,6 +120,7 @@ describe("litematic decoding", () => {
         pos: [9.5, 65.25, 15.5],
         vel: [0.125, 0, -0.125],
         yaw: 90,
+        wobble: 0,
         onGround: true,
         fallDistance: 1,
         enabled: false,
@@ -135,6 +137,7 @@ describe("litematic decoding", () => {
         pos: [11.5, 65.25, 15.5],
         stack,
         pickupDelay: 15,
+        health: 3,
         ageMod40: 0,
         infiniteAge: true,
       },
@@ -219,7 +222,7 @@ describe("sidecar parsing", () => {
 
   it("defaults to vanilla rules and four samples", () => {
     const sidecar = parseSidecar(json(valid))
-    expect(Object.values(sidecar.carpet)).toEqual([false, false, false, false, false])
+    expect(Object.values(sidecar.carpet).every((enabled) => !enabled)).toBe(true)
     expect(sidecar.random).toEqual({ kind: "enumerate", samples: 4 })
   })
 

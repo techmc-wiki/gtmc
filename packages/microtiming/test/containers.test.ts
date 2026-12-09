@@ -454,7 +454,7 @@ it("rejects a declared return to a node that differs only by a consumed stack", 
       ),
     "E_TARGET_STATE_MISMATCH",
   )
-  expect(error.details.firstDifference).toMatch(/^cells\[\d+\]\[2\]\[1\]\[3\]\.count: 2 ≠ 1$/)
+  expect(error.details.firstDifference).toBe(`cells(${SOURCE.join(",")})[2][1][3].count: 2 ≠ 1`)
 })
 
 it("round-trips inventory tags through a checkpoint without aliasing mutable slots", () => {

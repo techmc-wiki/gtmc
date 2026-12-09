@@ -6,11 +6,12 @@ import { fileURLToPath } from "node:url"
 
 import { expect, it } from "vite-plus/test"
 
-import { buildGraph } from "../src/graph/build"
+import { publish } from "../src/artifacts/publish"
+import { buildGraph, GRAPH_LIMITS } from "../src/graph/build"
 import { loadGraph } from "../src/graph/load"
 import { parseSidecar } from "../src/import/sidecar"
 import { compile } from "../src/index"
-import { createRuleset, StateTable } from "../src/rules"
+import { createRuleset, Ruleset, StateTable } from "../src/rules"
 import type { Pos } from "../src/wire"
 import { World } from "../src/world/world"
 import { blueprintOf, branchFor, expectCode, trackOf } from "./helpers"
@@ -217,12 +218,13 @@ const clockCells: [Pos, string][] = [
   [[1, 1, 2], "minecraft:stone"],
   [[1, 1, 1], "minecraft:stone"],
 ]
-const clockSidecar = json({
+const clockConfig = {
   bounds: { min: [-2, 0, -3], max: [5, 4, 4] },
   defaultRoot: "cold",
   actions: { start: { type: "lever", at: [0, 2, -1] } },
   explore: {},
-})
+}
+const clockSidecar = json(clockConfig)
 
 it("closes a lever-started clock after one period and freezes identical objects", () => {
   const data = blueprintOf(clockCells)
@@ -244,10 +246,10 @@ it("closes a lever-started clock after one period and freezes identical objects"
   }, data)
 })
 
-it("closes a clock that repeatedly draws from a dropper refilled by a hopper", () => {
+function dropperLoop() {
   const dropper: Pos = [2, 2, 0]
   const hopper: Pos = [3, 2, 0]
-  const data = blueprintOf(
+  return blueprintOf(
     [
       ...clockCells,
       [dropper, "minecraft:dropper[facing=east,triggered=false]"],
@@ -267,6 +269,10 @@ it("closes a clock that repeatedly draws from a dropper refilled by a hopper", (
       [hopper, { id: "minecraft:hopper", Items: [], TransferCooldown: 0 }],
     ],
   )
+}
+
+it("closes a clock that repeatedly draws from a dropper refilled by a hopper", () => {
+  const data = dropperLoop()
   const pub = compile({ blueprint: data, sidecar: clockSidecar })
   const { branches, defaultRootNodeId, nodes } = pub.manifest
   const start = branchFor(pub, defaultRootNodeId, "start")
@@ -282,6 +288,122 @@ it("closes a clock that repeatedly draws from a dropper refilled by a hopper", (
     const branch = branches[node.random[0]?.branch ?? ""]
     if (!branch) throw new Error("missing random branch")
     at = branch.targetNodeId
+  }
+})
+
+it("builds the dropper loop with seed forks whose distinct outcomes share the seed weights", () => {
+  const fixture = {
+    blueprint: dropperLoop(),
+    sidecar: json({ ...clockConfig, explore: { seeds: 2 } }),
+  }
+  const { graph, sidecar, blueprint: decoded } = loadGraph(fixture)
+  const pub = publish(graph, { sidecar, blueprint: decoded, blueprintBytes: fixture.blueprint })
+  expect(compile(fixture).objects).toEqual(pub.objects)
+  const { branches, defaultRootNodeId, nodes } = pub.manifest
+  const start = branchFor(pub, defaultRootNodeId, "start")
+  expect(start.end).toBe("fixed")
+  expect(trackOf(pub, start).durationGt).toBe(0)
+  expect(graph.nodes.get(start.targetNodeId)?.decl.kind).toBe("fork")
+  for (const [id, node] of graph.nodes) {
+    if (id === defaultRootNodeId) continue
+    expect(node.decl.kind).toBe("fork")
+    const policy = nodes[id]
+    if (!policy || !("random" in policy)) throw new Error("expected a published fork")
+    const weights = policy.random.map(({ weight }) => weight)
+    expect(weights.reduce((sum, weight) => sum + weight, 0)).toBe(1)
+    expect(weights.every((weight) => weight === 0.5 || weight === 1)).toBe(true)
+    const outcomes = new Set<string>()
+    for (const { branch } of policy.random) {
+      const edge = branches[branch]
+      if (!edge) throw new Error("missing seed branch")
+      expect(graph.nodes.get(edge.targetNodeId)?.decl.kind).toBe("fork")
+      const track = trackOf(pub, edge)
+      expect(track.events.entryFrame[0]).toMatchObject({ kind: "random.seed", seeds: 2 })
+      // Seeds that reach the same node by the same changes merge into one branch.
+      const key = JSON.stringify([edge.targetNodeId, track.core])
+      expect(outcomes.has(key)).toBe(false)
+      outcomes.add(key)
+    }
+  }
+}, 15_000)
+
+it("merges every seed of a deterministic clock into one branch per fork", () => {
+  const pub = compile({
+    blueprint: blueprintOf(clockCells),
+    sidecar: json({ ...clockConfig, explore: { seeds: 4 } }),
+  })
+  for (const node of Object.values(pub.manifest.nodes)) {
+    if ("random" in node) expect(node.random.map(({ weight }) => weight)).toEqual([1])
+  }
+})
+
+it.each([false, true])("locates the filling container when closure fails (quiet=%s)", (quiet) => {
+  const click: Pos = [0, 0, 1]
+  const container: Pos = [1, 0, 1]
+  const ruleset = new Ruleset([
+    { id: "minecraft:barrel" },
+    {
+      id: "minecraft:stone_button",
+      action: "button",
+      behavior: {
+        onUse(w, pos, state) {
+          w.scheduleBlockTick(pos, w.states.typeOf(state), 1)
+          return "CONSUME"
+        },
+        scheduledTick(w, pos, state) {
+          const count = (w.getInventory(container)?.[0]?.count ?? 0) + 1
+          w.writeInventorySlot(container, 0, { id: "minecraft:stone", count, tag: null })
+          if (!quiet) {
+            w.writeInventorySlot(
+              container,
+              1,
+              count % 2 ? null : { id: "minecraft:dirt", count: 1, tag: null },
+            )
+            w.scheduleBlockTick(pos, w.states.typeOf(state), 1)
+          }
+        },
+      },
+    },
+  ])
+  const labels = ["cold", ...Array.from({ length: GRAPH_LIMITS.nodes }, (_, i) => `n${i + 1}`)]
+  const nodes = Object.fromEntries(
+    labels.map((label, i) => [
+      label,
+      i + 1 === labels.length ? { stop: true } : { on: { fill: { to: labels[i + 1] } } },
+    ]),
+  )
+  const sidecar = parseSidecar(
+    input({
+      actions: { fill: { type: "button", at: click } },
+      ...(quiet ? { nodes } : { explore: {} }),
+    }).sidecar,
+  )
+  const ctx = {
+    ruleset,
+    states: new StateTable(ruleset),
+    bounds: sidecar.bounds,
+    placementOffset: sidecar.placementOffset,
+  }
+  const world = new World(ctx)
+  world.place(
+    click,
+    ctx.states.parse("minecraft:stone_button[face=floor,facing=north,powered=false]"),
+  )
+  world.place(container, ctx.states.parse("minecraft:barrel[facing=up,open=false]"))
+  world.placeInventory(container, [
+    "inventory",
+    [{ id: "minecraft:stone", count: 1, tag: null }, null],
+  ])
+  const error = expectCode(
+    () => buildGraph(ctx, sidecar, world),
+    quiet ? "E_GRAPH_NODE_LIMIT" : "E_EDGE_TICK_LIMIT",
+  )
+  const countPath = `cells(${container.join(",")})[2][1][0].count`
+  if (quiet) {
+    expect(error.details.nearest).toBe("cold")
+    expect(error.details.differences).toEqual([`${countPath}: 1 ≠ ${GRAPH_LIMITS.nodes + 1}`])
+  } else {
+    expect(error.details.changing).toEqual([`${countPath}: 1201 ≠ 1200`])
   }
 })
 

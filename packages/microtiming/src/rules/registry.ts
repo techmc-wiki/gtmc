@@ -70,6 +70,14 @@ export interface JavaRandom {
   nextFloat(): number
   nextDouble(): number
   nextBoolean(): boolean
+  /**
+   * Threshold-only draws: `nextInt(bound) < below`, `nextFloat() < p`, `nextDouble() < p`.
+   * Ported code must use these whenever a draw only feeds a comparison, so a sampler can draw
+   * the outcome with the exact vanilla probability instead of quantizing the value.
+   */
+  nextIntBelow(bound: number, below: number): boolean
+  nextFloatBelow(p: number): boolean
+  nextDoubleBelow(p: number): boolean
 }
 
 /**

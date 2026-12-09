@@ -19,3 +19,16 @@ it("consumes draws for bound one and rejects signed-overflow candidates", () => 
   expect(random.nextInt(1073741825)).toBe(102948884)
   expect(random.nextBoolean()).toBe(false)
 })
+
+it.each([42n, -123n])("preserves the stream across threshold draws from seed %s", (seed) => {
+  const original = new CheckedRandom(seed)
+  const compared = new CheckedRandom(seed)
+  expect(compared.nextIntBelow(1, 0)).toBe(original.nextInt(1) < 0)
+  expect(compared.nextIntBelow(16, 8)).toBe(original.nextInt(16) < 8)
+  expect(compared.nextIntBelow(1073741825, 2 ** 29)).toBe(original.nextInt(1073741825) < 2 ** 29)
+  for (const threshold of [0, 0.45, 1]) {
+    expect(compared.nextFloatBelow(threshold)).toBe(original.nextFloat() < threshold)
+    expect(compared.nextDoubleBelow(threshold)).toBe(original.nextDouble() < threshold)
+    expect(compared.nextInt(1009)).toBe(original.nextInt(1009))
+  }
+})

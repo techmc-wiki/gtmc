@@ -1,12 +1,13 @@
 import { expect, it } from "vite-plus/test"
 
 import { buildGraph, sha256 } from "../src/graph/build"
+import { loadGraph } from "../src/graph/load"
 import { parseSidecar } from "../src/import/sidecar"
 import { Ruleset, StateTable } from "../src/rules"
 import { canonicalJson, type Pos } from "../src/wire"
 import { CheckedRandom } from "../src/world/random"
 import { World } from "../src/world/world"
-import { BOUNDS, branchFor, compileWith, expectCode, trackOf } from "./helpers"
+import { BOUNDS, blueprintOf, branchFor, compileWith, expectCode, trackOf } from "./helpers"
 import { json } from "./litematic"
 
 const at: Pos = [4, 65, 5]
@@ -229,5 +230,63 @@ it("orders choices by pick prefix and seeds each stream from the random checkpoi
         (value) => `minecraft:note_block[instrument=harp,note=${value},powered=false]`,
       ),
     )
+  }
+})
+
+it("uses seed draws for bone meal without cutting or enumerating the dispenser tick", () => {
+  const sapling: Pos = [6, 65, 5]
+  const blueprint = blueprintOf(
+    [
+      ...dispenserCells,
+      [sapling, "minecraft:birch_sapling[stage=1]"],
+      [[6, 64, 5], "minecraft:dirt"],
+    ],
+    [[source, { Items: [{ Slot: 0, id: "minecraft:bone_meal", Count: 1 }] }]],
+  )
+  const sidecar = json({
+    ...explore,
+    bounds: { min: BOUNDS.min, max: [13, 78, 13] },
+    explore: { seeds: 4 },
+  })
+  const { graph } = loadGraph({ blueprint, sidecar })
+  const fork = graph.labelToNode.get("cold.press")
+  expect(graph.nodes.get(fork ?? "")?.decl.kind).toBe("fork")
+  expect([...graph.nodes.values()].every((node) => node.decl.kind !== "random")).toBe(true)
+  const grew = new Set<boolean>()
+  for (const edge of graph.edges) {
+    if (edge.source !== fork) continue
+    expect(edge.end).toBe("quiet")
+    const target = graph.nodes.get(edge.target)
+    if (!target) throw new Error("missing seed target")
+    grew.add(target.cells.some(({ state }) => state?.startsWith("minecraft:birch_log")))
+  }
+  expect(grew).toEqual(new Set([false, true]))
+})
+
+it("runs each candidate with each seed and merges identical random tick tracks", () => {
+  const otherLeaf: Pos = [8, 65, 7]
+  const pub = compileWith([...buttonCells, [leaf, leaves], [otherLeaf, leaves]], {
+    ...explore,
+    explore: { seeds: 2 },
+  })
+  const { nodes, branches, defaultRootNodeId } = pub.manifest
+  const cold = nodes[defaultRootNodeId]
+  if (!cold || !("on" in cold) || !cold.randomTicks) throw new Error("expected random ticks")
+  expect(cold.randomTicks.waitGt).toBe(Math.round(4096 / 6))
+  expect(cold.randomTicks.branches).toEqual(
+    [leaf, otherLeaf].map((pos) => ({
+      branch: sha256(
+        canonicalJson(["edge-v1", defaultRootNodeId, null, ["randomTick", pos, "seed", 0]]),
+      ),
+      weight: 0.5,
+    })),
+  )
+  for (const [i, { branch }] of cold.randomTicks.branches.entries()) {
+    const edge = branches[branch]
+    if (!edge) throw new Error("missing random tick branch")
+    const { core, events, durationGt } = trackOf(pub, edge)
+    expect(durationGt).toBe(1)
+    expect(events.entryFrame[0]).toMatchObject({ kind: "random.seed", seed: 0, seeds: 2 })
+    expect(core.frames[0]?.delta).toEqual([{ pos: [leaf, otherLeaf][i], state: null }])
   }
 })

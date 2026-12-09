@@ -11,7 +11,7 @@ export function expandedSidecar(graph: Graph, sidecar: Sidecar): string {
     | { stop: true }
   > = {}
   for (const node of graph.nodes.values()) {
-    if (node.decl.kind === "random" || node.randomTicks) {
+    if (node.decl.kind === "random" || node.decl.kind === "fork" || node.randomTicks) {
       throw new SimError("E_RANDOM_NEEDS_EXPLORE", "keep the sidecar in explore form")
     }
     const label = node.labels[0]!

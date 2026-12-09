@@ -151,6 +151,7 @@ export const ZH: Catalog = {
       return `${text}（${percent.format(probability)}）`
     },
     "random.sample": ({ sample, samples }) => `树形抽样 ${sample + 1}/${samples}`,
+    "random.seed": ({ seed, seeds }) => `随机种子 ${seed + 1}/${seeds}`,
     "randomTick.begin": () => "随机刻",
     "counter.add": ({ color, item }) =>
       `计数器（${color}）+${item.count} ${item.id.replace(/^minecraft:/, "")}`,
@@ -293,6 +294,7 @@ export const EN: Catalog = {
       return `${text} (${percent.format(probability)})`
     },
     "random.sample": ({ sample, samples }) => `Tree shape sample ${sample + 1}/${samples}`,
+    "random.seed": ({ seed, seeds }) => `Random seed ${seed + 1}/${seeds}`,
     "randomTick.begin": () => "Random tick",
     "counter.add": ({ color, item }) =>
       `Counter (${color}) +${item.count} ${item.id.replace(/^minecraft:/, "")}`,
@@ -358,7 +360,8 @@ function stackText(stack: ItemStack | null, catalog: Catalog, mode: RenderContex
 function displayLabel(
   node: Pick<NodeBase, "block" | "label" | "indexedLabel">,
   ctx: RenderContext,
-): string {
+): string | null {
+  if ("key" in node && node.key === "random.seed") return null
   if (ctx.indexedLabels && node.indexedLabel !== undefined) return node.indexedLabel
   if (node.label !== null) return node.label
   const { unknownBlock, scheduledQueue } = (ctx.lang === "zh" ? ZH : EN).fragments

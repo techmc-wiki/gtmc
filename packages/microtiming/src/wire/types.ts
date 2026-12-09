@@ -236,6 +236,7 @@ export type TraceEventBody =
   | { kind: "transfer.end"; moved: ItemStack | null }
   | { kind: "random.pick"; site: PickSite; weights: number[]; outcome: number }
   | { kind: "random.sample"; site: SampleSite; sample: number; samples: number }
+  | { kind: "random.seed"; seed: number; seeds: number }
   | { kind: "randomTick.begin"; state: State }
   | { kind: "randomTick.end" }
   /** Carpet `hopperCounters`: the counter total is logged, never part of the world state. */
@@ -286,6 +287,7 @@ export const STEP_KINDS = {
   "transfer.end": true,
   "random.pick": true,
   "random.sample": true,
+  "random.seed": true,
   "randomTick.begin": true,
   "randomTick.end": true,
   "counter.add": true,

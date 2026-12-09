@@ -625,6 +625,18 @@ it("retains draws, sampled random ticks with mutations, and counter additions", 
   )
 })
 
+it.each(["compact", "full"] as const)("renders the entry seed in %s traces", (mode) => {
+  const { rows, add } = log()
+  add({ kind: "random.seed", seed: 1, seeds: 4 }, { targetPos: null })
+  const frames = trace(rows)
+  const view = buildTraceView(frames)
+  expect(formatTraceText(view, { mode, effectiveOnly: true })).toBe("[游戏刻 0]\n随机种子 2/4\n")
+  expect(formatTraceText(view, { mode, lang: "en", effectiveOnly: true })).toBe(
+    "[tick 0]\nRandom seed 2/4\n",
+  )
+  expect(buildSteps(frames)).toMatchObject([{ kind: "random.seed", effective: true }])
+})
+
 it("hides a rolled-back hopper pull but keeps a failed insert with a nested random draw", () => {
   const { rows, add } = log(1)
   const links = { sourcePos: [2, 4, 4] } satisfies Partial<EventBase>

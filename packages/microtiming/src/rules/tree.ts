@@ -124,7 +124,7 @@ function foliage(
           } else if (
             Math.abs(dx) === radius &&
             Math.abs(dz) === radius &&
-            (rng.nextInt(2) === 0 || dy === 0)
+            (rng.nextIntBelow(2, 1) || dy === 0)
           ) {
             continue
           }
@@ -230,7 +230,7 @@ export function generateTree(w: RuleWorld, pos: Pos, species: "oak" | "birch"): 
   }
 
   const rng = w.sample("tree", pos)
-  const fancy = species === "oak" && rng.nextInt(10) === 0
+  const fancy = species === "oak" && rng.nextIntBelow(10, 1)
   const sapling = w.getState(pos)
   w.setBlockState(pos, AIR, NO_REDRAW)
   const requested =

@@ -9,6 +9,7 @@ import {
   type Change,
   type Core,
   type Events,
+  isRecord,
   type PickSite,
   type Pos,
   type RandomTicks,
@@ -36,19 +37,25 @@ export interface TrackResult {
 }
 
 /** "auto" (explore only): run until quiet, a known node, or a repeat of an earlier tick of this run. */
-type EndCondition = "quiet" | "auto" | number
+type EndCondition = "quiet" | "auto" | "entry" | number
 type RunEnd =
   | { kind: "quiet" }
   | { kind: "ticks" }
   | { kind: "node" }
   | { kind: "cycle"; period: number }
   | { kind: "random" }
+  | { kind: "fork" }
 type TrackRun = { track: TrackResult; record: CheckpointRecord; text: string; end: RunEnd }
 type ActionInputs = [ActionInput] | [ActionInput, ActionInput]
-type GraphDecl = NodeDecl | { kind: "random"; branches: WeightedBranch[] }
+type GraphDecl =
+  | NodeDecl
+  | { kind: "random"; branches: WeightedBranch[] }
+  | { kind: "fork"; branches: WeightedBranch[] }
 type ChoiceKey =
   | readonly ["random", readonly number[], number | null]
   | readonly ["randomTick", Pos, readonly number[], number | null]
+  | readonly ["seed", number]
+  | readonly ["randomTick", Pos, "seed", number]
 
 class RandomCut {
   constructor(
@@ -57,7 +64,8 @@ class RandomCut {
   ) {}
 }
 
-type Script = { picks: readonly number[]; sample: number | null }
+type Script = { picks: readonly number[]; sample: number | null; samples: number }
+type Seed = { seed: number; seeds: number }
 
 class ScriptedRandomness implements Randomness {
   tick = 0
@@ -66,8 +74,7 @@ class ScriptedRandomness implements Randomness {
 
   constructor(
     private readonly nodeId: Sha,
-    private readonly samples: number,
-    private readonly script: Script | undefined,
+    private readonly script?: Script,
   ) {}
 
   pick(_site: PickSite, _pos: Pos, weights: readonly number[]): number {
@@ -77,13 +84,47 @@ class ScriptedRandomness implements Randomness {
   }
 
   sample() {
-    const sample = this.tick === 1 ? this.script?.sample : undefined
-    if (sample === undefined || sample === null) throw new RandomCut(this.tick, { kind: "sample" })
+    const script = this.tick === 1 ? this.script : undefined
+    if (!script || script.sample === null) throw new RandomCut(this.tick, { kind: "sample" })
+    const { sample, samples } = script
     const hash = sha256(canonicalJson([this.nodeId, sample, this.streamIndex++]))
     return Object.assign(new CheckedRandom(BigInt(`0x${hash.slice(0, 16)}`)), {
       sample,
-      samples: this.samples,
+      samples,
     })
+  }
+}
+
+class SeededRandomness implements Randomness {
+  private drawIndex = 0
+  private tickHash: Sha = ""
+
+  constructor(private readonly choice: Seed) {}
+
+  startTick(tickHash: Sha) {
+    this.tickHash = tickHash
+    this.drawIndex = 0
+  }
+
+  private stream() {
+    const hash = sha256(canonicalJson([this.choice.seed, this.tickHash, this.drawIndex++]))
+    return new CheckedRandom(BigInt(`0x${hash.slice(0, 16)}`))
+  }
+
+  pick(_site: PickSite, _pos: Pos, weights: readonly number[]): number {
+    const draw = this.stream().nextDouble()
+    let cumulative = 0
+    for (const [outcome, weight] of weights.entries()) {
+      cumulative += weight
+      if (draw < cumulative) return outcome
+    }
+    // Floating-point weights can add up to just below one.
+    return weights.length - 1
+  }
+
+  sample() {
+    const { seed, seeds } = this.choice
+    return Object.assign(this.stream(), { sample: seed, samples: seeds })
   }
 }
 
@@ -134,26 +175,69 @@ export function edgeId(
   )
 }
 
-/** The first differing field of two canonical records, e.g. `blockTicks[0][2]: 1 ≠ 2`. */
-export function firstDifference(a: unknown, b: unknown, path = ""): string | null {
-  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
-    return a === b ? null : `${path || "/"}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`
-  }
+function visitDifferences(
+  a: unknown,
+  b: unknown,
+  visit: (path: string, a: unknown, b: unknown) => boolean,
+  path = "",
+): boolean {
+  if (a === b) return true
   if (Array.isArray(a) && Array.isArray(b)) {
-    for (let i = 0; i < Math.max(a.length, b.length); i++) {
-      if (i >= a.length || i >= b.length) return `${path}.length: ${a.length} ≠ ${b.length}`
-      const d = firstDifference(a[i], b[i], `${path}[${i}]`)
-      if (d) return d
+    for (let i = 0; i < Math.min(a.length, b.length); i++) {
+      const row: unknown = a[i]
+      const pos: unknown = Array.isArray(row) ? row[0] : undefined
+      const segment =
+        Array.isArray(pos) && pos.length === 3 && pos.every((c) => typeof c === "number")
+          ? `(${pos.join(",")})`
+          : `[${i}]`
+      if (!visitDifferences(row, b[i], visit, `${path}${segment}`)) return false
     }
-    return null
+    return a.length === b.length || visit(path ? `${path}.length` : "length", a.length, b.length)
   }
-  const ra = a as Record<string, unknown>
-  const rb = b as Record<string, unknown>
-  for (const key of [...new Set([...Object.keys(ra), ...Object.keys(rb)])].toSorted()) {
-    const d = firstDifference(ra[key], rb[key], path ? `${path}.${key}` : key)
-    if (d) return d
+  if (isRecord(a) && isRecord(b)) {
+    for (const key of [...new Set([...Object.keys(a), ...Object.keys(b)])].toSorted()) {
+      if (!visitDifferences(a[key], b[key], visit, path ? `${path}.${key}` : key)) return false
+    }
+    return true
   }
-  return null
+  return visit(path || "/", a, b)
+}
+
+const formatDifference = (path: string, a: unknown, b: unknown) =>
+  `${path}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`
+
+/** Differing leaves of canonical records, in traversal order. */
+export function differences(a: unknown, b: unknown, limit: number): string[] {
+  const result: string[] = []
+  if (limit > 0) {
+    visitDifferences(a, b, (path, before, after) => {
+      result.push(formatDifference(path, before, after))
+      return result.length < limit
+    })
+  }
+  return result
+}
+
+export function firstDifference(a: unknown, b: unknown): string | null {
+  return differences(a, b, 1)[0] ?? null
+}
+
+function changing(finalText: string, recent: readonly string[], tick: number): string[] {
+  const final: unknown = JSON.parse(finalText)
+  let shared: Map<string, string> | undefined
+  for (let age = 1; age <= recent.length; age++) {
+    // The ring contains each of these ticks, starting with the immediately preceding tick.
+    const previous: unknown = JSON.parse(recent[(tick - age) % recent.length]!)
+    const next = new Map<string, string>()
+    visitDifferences(final, previous, (path, a, b) => {
+      const first = shared ? shared.get(path) : formatDifference(path, a, b)
+      if (first !== undefined) next.set(path, first)
+      return true
+    })
+    if (next.size === 0) return []
+    shared = next
+  }
+  return shared ? [...shared.values()].slice(0, 16) : []
 }
 
 const edgePolicy = (e: EdgeDecl) => ({ ticks: e.ticks, to: e.to })
@@ -166,7 +250,7 @@ function policy(decl: GraphDecl): string {
     })
   }
   if (decl.kind === "next") return canonicalJson({ next: edgePolicy(decl.next) })
-  if (decl.kind === "random") return canonicalJson({ random: true })
+  if (decl.kind === "random" || decl.kind === "fork") return canonicalJson({ random: true })
   return canonicalJson({ stop: true })
 }
 
@@ -180,6 +264,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   const edges: GraphEdge[] = []
   let graphGt = 0
   const explore = sidecar.explore
+  const random = sidecar.random
   const exploredRoot: NodeDecl = { kind: "root", on: new Map() }
   const quietNodes = new Set<Sha>()
 
@@ -191,9 +276,23 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     decl: GraphDecl,
   ) => {
     if (nodes.size >= GRAPH_LIMITS.nodes) {
+      const rejected: unknown = JSON.parse(text)
+      let nearest: string | undefined
+      let count = Infinity
+      let paths: string[] = []
+      for (const existing of nodes.values()) {
+        const diff = differences(JSON.parse(existing.text), rejected, count)
+        if (diff.length < count) {
+          nearest = existing.labels[0]
+          count = diff.length
+          paths = diff.slice(0, 16)
+        }
+      }
       throw new SimError("E_GRAPH_NODE_LIMIT", "too many nodes", {
         completed: nodes.size,
         limit: GRAPH_LIMITS.nodes,
+        nearest,
+        differences: paths,
       })
     }
     nodes.set(id, {
@@ -261,11 +360,15 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     action: ActionInput | null,
     ticks: EndCondition,
     pointer: string,
-    script?: Script,
+    choice?: Script | Seed,
     randomTick?: Pos,
   ): TrackRun => {
+    const seed = choice && "seed" in choice ? choice : undefined
+    const script = choice && "picks" in choice ? choice : undefined
     const simulate = (end: EndCondition): TrackRun => {
-      const randomness = new ScriptedRandomness(source.id, sidecar.randomSamples, script)
+      const randomness = seed
+        ? new SeededRandomness(seed)
+        : new ScriptedRandomness(source.id, script)
       const world = World.restore(ctx, source.record, randomness)
       let entry: Frame
       try {
@@ -276,7 +379,23 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       }
       const core: Core = { entryFrame: entry.core, frames: [] }
       const events: Events = { entryFrame: entry.events, frames: [] }
+      // Seed runs use entry(null), which emits no events or links at tick zero.
+      if (seed) {
+        events.entryFrame.push({
+          kind: "random.seed",
+          ...seed,
+          tick: 0,
+          seq: 0,
+          phase: "between_ticks",
+          parent: null,
+          updateEntryId: null,
+          fromEventId: null,
+          sourcePos: null,
+          targetPos: null,
+        })
+      }
       const seen = end === "auto" ? new Map<string, number>() : undefined
+      const recent: string[] = []
       const finish = (
         outcome: RunEnd,
         record = world.record(),
@@ -288,22 +407,38 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         end: outcome,
       })
       while (true) {
-        const tick = randomness.tick
+        const tick = core.frames.length
+        let tickHash: Sha | undefined
         if (typeof end === "number") {
           if (tick === end) return finish({ kind: "ticks" })
-        } else if (tick !== 0 || script === undefined) {
+        } else if (end === "entry") {
+          return finish({ kind: world.isQuiet() ? "quiet" : "fork" })
+        } else if (tick !== 0 || choice === undefined) {
           if (world.isQuiet()) return finish({ kind: "quiet" })
           if (seen) {
             const record = world.record()
             const text = canonicalJson(checkpointIdentity(record))
-            if (matchIdentity(sha256(text), text, pointer)) {
+            tickHash = sha256(text)
+            if (matchIdentity(tickHash, text, pointer)) {
               return finish({ kind: "node" }, record, text)
             }
             const start = seen.get(text)
             if (start !== undefined) {
-              return { ...simulate(start), end: { kind: "cycle", period: tick - start } }
+              const result: RunEnd = seed
+                ? { kind: "fork" }
+                : { kind: "cycle", period: tick - start }
+              return { ...simulate(start), end: result }
             }
             seen.set(text, tick)
+            if (tick === GRAPH_LIMITS.edgeGt) {
+              throw new SimError("E_EDGE_TICK_LIMIT", "edge runs too long", {
+                pointer,
+                completed: tick,
+                limit: GRAPH_LIMITS.edgeGt,
+                changing: changing(text, recent, tick),
+              })
+            }
+            recent[tick % 40] = text
           }
         }
         if (core.frames.length >= GRAPH_LIMITS.edgeGt) {
@@ -321,8 +456,15 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           })
         }
         graphGt++
-        randomness.tick++
-        const frame = world.step(randomness.tick === 1 ? randomTick : undefined)
+        if (randomness instanceof SeededRandomness) {
+          randomness.startTick(
+            tickHash ??
+              (tick === 0 ? source.id : sha256(canonicalJson(checkpointIdentity(world.record())))),
+          )
+        } else {
+          randomness.tick = tick + 1
+        }
+        const frame = world.step(tick === 0 ? randomTick : undefined)
         core.frames.push(frame.core)
         events.frames.push(frame.events)
       }
@@ -341,9 +483,9 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     }
   }
 
-  const enumerate = (node: GraphNode, pointer: string, randomTick?: Pos) => {
+  const enumerate = (node: GraphNode, pointer: string, samples: number, randomTick?: Pos) => {
     const pending: { script: Script; weight: number }[] = [
-      { script: { picks: [], sample: null }, weight: 1 },
+      { script: { picks: [], sample: null, samples }, weight: 1 },
     ]
     const outcomes: { script: Script; weight: number; run: TrackRun }[] = []
     for (let next = pending.pop(); next; next = pending.pop()) {
@@ -369,10 +511,10 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
             }
           }
         } else {
-          for (let sample = sidecar.randomSamples - 1; sample >= 0; sample--) {
+          for (let sample = samples - 1; sample >= 0; sample--) {
             pending.push({
-              script: { picks: script.picks, sample },
-              weight: weight / sidecar.randomSamples,
+              script: { ...script, sample },
+              weight: weight / samples,
             })
           }
         }
@@ -480,6 +622,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     }
     let decl: GraphDecl = exploredRoot
     if (end.kind === "random") decl = { kind: "random", branches: [] }
+    if (end.kind === "fork") decl = { kind: "fork", branches: [] }
     if (end.kind === "cycle") {
       decl = {
         kind: "next",
@@ -498,7 +641,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   ) => {
     const label = node.labels[0]!
     const pointer = declared?.pointer ?? `/nodes/${label}/on/${actionId}`
-    const ticks = declared?.ticks ?? "auto"
+    const ticks = declared?.ticks ?? (random.kind === "seeds" ? "entry" : "auto")
     const first = runTrack(node, inputs[0], ticks, pointer)
     const second = inputs[1] && runTrack(node, inputs[1], ticks, pointer)
     if (second && (first.text !== second.text || first.end.kind !== second.end.kind)) {
@@ -529,22 +672,18 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     const total = candidates?.reduce((sum, { chance }) => sum + (3 / 4096) * chance, 0) ?? 0
     for (const candidate of candidates ?? [null]) {
       const rate = candidate ? ((3 / 4096) * candidate.chance) / total : 1
-      for (const {
-        script: { picks, sample },
-        run,
-        weight,
-      } of enumerate(node, pointer, candidate?.pos)) {
-        const generated = `${label}.${branches.length}${candidate ? "t" : ""}`
+      const addChoice = (run: TrackRun, choice: ChoiceKey, weight: number, seed?: number) => {
+        const generated =
+          seed !== undefined && !candidate
+            ? `${label}.s${seed}`
+            : `${label}.${branches.length}${candidate ? "t" : ""}`
         const target = resolveTarget(run, generated, pointer)
         const key = canonicalJson([target, run.track.core])
         const existing = sameTrack.get(key)
         if (existing) {
-          existing.weight += rate * weight
-          continue
+          existing.weight += weight
+          return
         }
-        const choice: ChoiceKey = candidate
-          ? ["randomTick", candidate.pos, picks, sample]
-          : ["random", picks, sample]
         const id = edgeId(node.id, null, choice)
         pushEdge({
           id,
@@ -554,9 +693,30 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           end: branchEnd(run.end),
           tracks: { track: run.track },
         })
-        const branch = { branch: id, weight: rate * weight }
+        const branch = { branch: id, weight }
         branches.push(branch)
         sameTrack.set(key, branch)
+      }
+      if (random.kind === "seeds") {
+        const { seeds } = random
+        for (let seed = 0; seed < seeds; seed++) {
+          const choice: ChoiceKey = candidate
+            ? ["randomTick", candidate.pos, "seed", seed]
+            : ["seed", seed]
+          const run = runTrack(node, null, "auto", pointer, { seed, seeds }, candidate?.pos)
+          addChoice(run, choice, rate / seeds, seed)
+        }
+      } else {
+        for (const {
+          script: { picks, sample },
+          run,
+          weight,
+        } of enumerate(node, pointer, random.samples, candidate?.pos)) {
+          const choice: ChoiceKey = candidate
+            ? ["randomTick", candidate.pos, picks, sample]
+            : ["random", picks, sample]
+          addChoice(run, choice, rate * weight)
+        }
       }
     }
     return total
@@ -585,7 +745,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   // Map iteration consumes newly bound states in insertion order (FIFO).
   for (const node of nodes.values()) {
     const { decl } = node
-    if (decl.kind === "random") {
+    if (decl.kind === "random" || decl.kind === "fork") {
       runChoices(node, decl.branches)
       continue
     }

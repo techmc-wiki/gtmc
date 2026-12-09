@@ -248,6 +248,7 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
       case "stop":
         policy = node.randomTicks ? { stop: true, randomTicks: node.randomTicks } : { stop: true }
         break
+      case "fork":
       case "random":
         policy = { random: decl.branches }
         break

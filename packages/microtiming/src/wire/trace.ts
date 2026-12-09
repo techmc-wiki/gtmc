@@ -121,6 +121,7 @@ function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): b
     case "torch.burnout":
     case "random.pick":
     case "random.sample":
+    case "random.seed":
     case "counter.add":
     case "noteParticle":
       return true

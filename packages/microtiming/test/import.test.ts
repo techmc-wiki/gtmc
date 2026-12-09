@@ -91,7 +91,7 @@ describe("sidecar parsing", () => {
   it("defaults to vanilla rules and four samples", () => {
     const sidecar = parseSidecar(json(valid))
     expect(Object.values(sidecar.carpet)).toEqual([false, false, false, false, false])
-    expect(sidecar.randomSamples).toBe(4)
+    expect(sidecar.random).toEqual({ kind: "enumerate", samples: 4 })
   })
 
   it("preserves explicit rule switches and the sample count", () => {
@@ -99,7 +99,30 @@ describe("sidecar parsing", () => {
       json({ ...valid, rules: { hopperCounters: true }, randomSamples: 16 }),
     )
     expect(sidecar.carpet).toMatchObject({ hopperCounters: true, hopperNoItemCost: false })
-    expect(sidecar.randomSamples).toBe(16)
+    expect(sidecar.random).toEqual({ kind: "enumerate", samples: 16 })
+  })
+
+  const { nodes: _nodes, ...explored } = valid
+
+  it.each([1, 8])("accepts %i exploration seeds", (seeds) => {
+    expect(parseSidecar(json({ ...explored, explore: { seeds } })).random).toEqual({
+      kind: "seeds",
+      seeds,
+    })
+  })
+
+  it.each([0, 9, 1.5])("rejects %i exploration seeds", (seeds) => {
+    const parse = () => parseSidecar(json({ ...explored, explore: { seeds } }))
+    expect(codeOf(parse)).toBe("E_INTERACTION_SCHEMA")
+  })
+
+  it.each([
+    { explore: { seeds: 2, enumerate: true } },
+    { explore: { seeds: 2 }, randomSamples: 2 },
+  ])("rejects mixed random configuration %j", (config) => {
+    expect(codeOf(() => parseSidecar(json({ ...explored, ...config })))).toBe(
+      "E_INTERACTION_SCHEMA",
+    )
   })
 
   it.each([

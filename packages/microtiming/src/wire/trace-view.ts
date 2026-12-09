@@ -90,6 +90,7 @@ export type TraceParamsMap = {
   "transfer.begin": Origin & { mode: TransferMode; moved: ItemStack | null }
   "random.pick": Origin & { site: PickSite; outcome: number; probability: number }
   "random.sample": Origin & { site: SampleSite; sample: number; samples: number }
+  "random.seed": Origin & { seed: number; seeds: number }
   "randomTick.begin": Origin
   "counter.add": Origin & { color: string; item: ItemStack }
   noteParticle: Origin & { note: number; sourceEventId: EventId }
@@ -530,6 +531,8 @@ export function buildTraceView(
           params: { ...origin, site: e.site, sample: e.sample, samples: e.samples },
           ...base,
         }
+      case "random.seed":
+        return { key, params: { ...origin, seed: e.seed, seeds: e.seeds }, ...base }
       case "counter.add":
         return { key, params: { ...origin, color: e.color, item: e.item }, ...base }
       case "noteParticle":

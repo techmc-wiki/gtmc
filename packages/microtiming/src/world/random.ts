@@ -39,4 +39,16 @@ export class CheckedRandom implements JavaRandom {
   nextBoolean(): boolean {
     return this.next(1n) !== 0
   }
+
+  nextIntBelow(bound: number, below: number): boolean {
+    return this.nextInt(bound) < below
+  }
+
+  nextFloatBelow(p: number): boolean {
+    return this.nextFloat() < p
+  }
+
+  nextDoubleBelow(p: number): boolean {
+    return this.nextDouble() < p
+  }
 }

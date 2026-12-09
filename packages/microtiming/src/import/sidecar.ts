@@ -25,12 +25,18 @@ export interface ActionDecl {
   at: Pos
   half?: DoorHalf
 }
+/**
+ * How random draws build: `enumerate` branches every draw (picks fully, streams as `samples`
+ * seeded samples); `seeds` forks N seeds only after clicks and at repeated states, and draws
+ * everything else from the seed.
+ */
+export type RandomMode = { kind: "enumerate"; samples: number } | { kind: "seeds"; seeds: number }
 /** A validated sidecar. Positions are already in simulation coordinates `B = S + placementOffset`. */
 export interface Sidecar {
   bounds: { min: Pos; max: Pos }
   placementOffset: Pos
   carpet: CarpetRules
-  randomSamples: number
+  random: RandomMode
   defaultRoot: string
   actions: Map<string, ActionDecl>
   nodes: Map<string, NodeDecl>
@@ -248,7 +254,22 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
   }
 
   const exploreFields =
-    root.explore === undefined ? undefined : fields(root.explore, "/explore", [], ["actions"])
+    root.explore === undefined
+      ? undefined
+      : fields(root.explore, "/explore", [], ["actions", "enumerate", "seeds"])
+  let random: RandomMode = { kind: "enumerate", samples: randomSamples }
+  if (exploreFields?.enumerate !== undefined && exploreFields.enumerate !== true) {
+    schema("/explore/enumerate", "expected true")
+  }
+  if (exploreFields?.seeds !== undefined) {
+    if (exploreFields.enumerate !== undefined) {
+      schema("/explore/seeds", "seeds and enumerate are mutually exclusive")
+    }
+    if (root.randomSamples !== undefined) {
+      schema("/randomSamples", "randomSamples applies to enumerate only")
+    }
+    random = { kind: "seeds", seeds: intIn(exploreFields.seeds, "/explore/seeds", 1, 8) }
+  }
   if (exploreFields && root.nodes !== undefined) {
     schema("/nodes", "nodes and explore are mutually exclusive")
   }
@@ -321,7 +342,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     bounds: { min, max },
     placementOffset: offset,
     carpet,
-    randomSamples,
+    random,
     defaultRoot,
     actions,
     nodes,

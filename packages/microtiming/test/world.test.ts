@@ -281,6 +281,9 @@ it("delegates weighted picks and traces only actual draws", () => {
     nextFloat: () => 0.5,
     nextDouble: () => 0.5,
     nextBoolean: () => false,
+    nextIntBelow: () => false,
+    nextFloatBelow: () => false,
+    nextDoubleBelow: () => false,
   }
   const world = World.restore(ctx, initial.record(), {
     pick(site, target, weights) {

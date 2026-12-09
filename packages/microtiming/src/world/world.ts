@@ -104,6 +104,8 @@ export interface ActionInput {
   readonly type: ActionType
   readonly at: Pos
   readonly half?: DoorHalf
+  /** See `ActionDecl.cutUnpress`. */
+  readonly cutUnpress?: true
 }
 
 export interface Frame {
@@ -246,6 +248,7 @@ export class World implements RuleWorld {
   private nextSubTickOrder = 0
   private readonly ticks: ScheduledQueue
   private ready: ScheduledTick[] = []
+  private cutTarget: Pos | undefined
   private blockEvents: BlockEvent[] = []
   private readonly blockEventKeys = new Set<string>()
   private readonly updater = {
@@ -1266,6 +1269,7 @@ export class World implements RuleWorld {
       )
     }
     if (action) {
+      if (action.cutUnpress) this.cutTarget = action.at
       const state = this.getState(action.at)
       const type = this.states.typeOf(state)
       const head = { actionId: action.id, actionType: action.type, block: type.id }
@@ -1278,6 +1282,7 @@ export class World implements RuleWorld {
       }
       this.rec.end({ kind: "action.end", actionId: action.id, result: "CONSUME" })
     }
+    this.cutUnpress(this.settled)
     return this.commit()
   }
 
@@ -1304,6 +1309,7 @@ export class World implements RuleWorld {
     this.tickEntities()
     this.rec.phase = "blockEntities"
     this.tickBlockEntities()
+    this.cutUnpress(!this.changed)
     const frame = this.commit()
     this.settled = !this.changed
     return frame
@@ -1339,14 +1345,32 @@ export class World implements RuleWorld {
   }
 
   isQuiet(): boolean {
+    return this.ticks.size === 0 && this.isOtherwiseQuiet(this.settled)
+  }
+
+  private isOtherwiseQuiet(settled: boolean): boolean {
     return (
-      this.ticks.size === 0 &&
       this.ready.length === 0 &&
       this.blockEvents.length === 0 &&
       this.pistons.size === 0 &&
       (this.gameTime === 0 ? !this.entities.hasMoving() : this.entitiesSettled) &&
-      (this.settled || (this.hopperTimers.size === 0 && this.furnaceTimers.size === 0))
+      (settled || (this.hopperTimers.size === 0 && this.furnaceTimers.size === 0))
     )
+  }
+
+  private cutUnpress(settled: boolean): void {
+    const target = this.cutTarget
+    if (target === undefined || this.ticks.size !== 1 || !this.isOtherwiseQuiet(settled)) return
+    const type = this.states.typeOf(this.getState(target))
+    const item = this.ticks.waitingItem(this.cellOf(target), type.index)
+    if (item === undefined) return
+    this.ticks.pop()
+    this.ticks.readyKeys.delete(this.ticks.key(item.cell, item.type))
+    this.rec.emit(
+      { kind: "tileTick.cut", item: this.scheduled(item) },
+      { parent: null, sourcePos: null, targetPos: target, fromEventId: item.origin },
+    )
+    this.cutTarget = undefined
   }
 
   private runBlockTicks() {

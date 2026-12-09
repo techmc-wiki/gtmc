@@ -42,6 +42,7 @@ export type TraceParamsMap = {
   "update.enqueue": Origin & { entryKind: UpdateEntryKind }
   "tileTick.execute.begin": Origin
   "tileTick.skip": Origin & { reason: Skip }
+  "tileTick.cut": Origin & { dueTick: number }
   "blockEvent.enqueue": Origin & { eventType: number; data: number }
   "blockEvent.duplicate": Origin & { eventType: number; data: number }
   "blockEvent.dequeue": Origin & { eventType: number; data: number }
@@ -392,6 +393,12 @@ export function buildTraceView(
         return {
           key,
           params: { ...origin, entryKind: e.entryKind },
+          ...base,
+        } satisfies TraceViewNode
+      case "tileTick.cut":
+        return {
+          key,
+          params: { ...origin, dueTick: e.item.triggerTick + baseTick },
           ...base,
         } satisfies TraceViewNode
       case "tileTick.skip":

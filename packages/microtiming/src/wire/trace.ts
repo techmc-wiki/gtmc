@@ -116,6 +116,7 @@ function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): b
   switch (e.kind) {
     case "world.write":
     case "tileTick.enqueue":
+    case "tileTick.cut":
     case "blockEvent.enqueue":
     case "ticker.register":
     case "ticker.remove":

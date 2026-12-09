@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vite-plus/test"
 
+import { loadGraph } from "../src/graph/load"
 import type { Pos } from "../src/wire"
-import { branchFor, compileWith, expectCode, readTrack, runs, steps, trackOf } from "./helpers"
+import {
+  BOUNDS,
+  blueprintOf,
+  branchFor,
+  compileWith,
+  expectCode,
+  readTrack,
+  runs,
+  steps,
+  trackOf,
+} from "./helpers"
+import { json } from "./litematic"
 
 const STONE = "minecraft:stone"
 const lever = (face: string, facing: string, powered = false) =>
@@ -111,6 +123,113 @@ describe("note block (USE-03)", () => {
 const note = (pitch: number) => `minecraft:note_block[instrument=harp,note=${pitch},powered=false]`
 const observer = (powered: boolean) => `minecraft:observer[facing=west,powered=${powered}]`
 const lampState = (lit: boolean) => `minecraft:redstone_lamp[lit=${lit}]`
+const button = (powered: boolean) =>
+  `minecraft:stone_button[face=floor,facing=north,powered=${powered}]`
+
+describe("button cutUnpress", () => {
+  const at: Pos = [5, 65, 5]
+  const lone: [Pos, string][] = [
+    [at, button(false)],
+    [[5, 64, 5], STONE],
+  ]
+  const actions = (cutUnpress?: true) => ({ press: { type: "button", at, cutUnpress } })
+  const sidecar = (cutUnpress?: true) => ({
+    defaultRoot: "cold",
+    actions: actions(cutUnpress),
+    explore: {},
+  })
+
+  function circuit(repeaters: number): [Pos, string][] {
+    const cells = [...lone]
+    for (let x = 6; x < 6 + repeaters; x++) {
+      cells.push(
+        [[x, 65, 5], "minecraft:repeater[delay=4,facing=west,locked=false,powered=false]"],
+        [[x, 64, 5], STONE],
+      )
+    }
+    cells.push([[6 + repeaters, 65, 5], lampState(false)])
+    return cells
+  }
+
+  function checkpoint(cutUnpress?: true) {
+    const pub = compileWith(circuit(1), {
+      defaultRoot: "cold",
+      actions: actions(cutUnpress),
+      nodes: { cold: { on: { press: { ticks: 1, to: "pressed" } } }, pressed: { stop: true } },
+    })
+    return branchFor(pub, pub.manifest.defaultRootNodeId, "press").targetNodeId
+  }
+
+  it("cuts a lone release in the entry frame and makes another press unavailable", () => {
+    const pub = compileWith(lone, sidecar(true))
+    const branch = branchFor(pub, pub.manifest.defaultRootNodeId, "press")
+    const { events, durationGt } = trackOf(pub, branch)
+    expect(branch.end).toBe("quiet")
+    expect(durationGt).toBe(0)
+    expect(pub.cells.get(branch.targetNodeId)).toContainEqual({ pos: at, state: button(true) })
+    expect(pub.manifest.nodes[branch.targetNodeId]).toMatchObject({ stop: true })
+    const enqueue = events.entryFrame.find((e) => e.kind === "tileTick.enqueue")
+    if (!enqueue || !("track" in branch)) throw new Error("expected a scheduled button release")
+    const origin = [enqueue.tick, enqueue.seq]
+    expect(events.entryFrame.filter((e) => e.kind === "tileTick.cut")).toMatchObject([
+      { item: { triggerTick: 20 }, targetPos: at, parent: null, fromEventId: origin },
+    ])
+    const view = pub.views.get(branch.track.view.sha256)
+    expect(view?.[0]?.roots.filter((node) => node.key === "tileTick.cut")).toMatchObject([
+      { params: { dueTick: 20, origin }, effective: true },
+    ])
+    expect(view?.[0]?.roots.find((node) => node.key === "tileTick.cut")?.failure).toBeUndefined()
+    const { graph } = loadGraph({
+      blueprint: blueprintOf(lone),
+      sidecar: json({ bounds: BOUNDS, ...sidecar(true) }),
+    })
+    expect(graph.nodes.get(branch.targetNodeId)?.record.blockTicks).toEqual([])
+  })
+
+  it("releases at tick 20 when the action does not request a cut", () => {
+    const pub = compileWith(lone, sidecar())
+    const cold = pub.manifest.defaultRootNodeId
+    const branch = branchFor(pub, cold, "press")
+    const { core, durationGt } = trackOf(pub, branch)
+    expect(durationGt).toBe(20)
+    expect(core.frames[19]?.delta).toContainEqual({ pos: at, state: button(false) })
+    expect(branch.targetNodeId).toBe(cold)
+  })
+
+  it("waits for a repeater and leaves the button pressed and its lamp lit", () => {
+    const pub = compileWith(circuit(1), sidecar(true))
+    const branch = branchFor(pub, pub.manifest.defaultRootNodeId, "press")
+    const { events, durationGt } = trackOf(pub, branch)
+    expect(branch.end).toBe("quiet")
+    expect(durationGt).toBe(8)
+    expect(events.frames[7]?.filter((e) => e.kind === "tileTick.cut")).toMatchObject([
+      { item: { triggerTick: 20 } },
+    ])
+    expect(pub.cells.get(branch.targetNodeId)).toEqual(
+      expect.arrayContaining([
+        { pos: at, state: button(true) },
+        { pos: [7, 65, 5], state: lampState(true) },
+      ]),
+    )
+  })
+
+  it("releases normally when a repeater chain is still pending at tick 20", () => {
+    const pub = compileWith(circuit(3), sidecar(true))
+    const cold = pub.manifest.defaultRootNodeId
+    const branch = branchFor(pub, cold, "press")
+    const { core, events } = trackOf(pub, branch)
+    expect(core.frames[19]?.delta).toContainEqual({ pos: at, state: button(false) })
+    expect(core.frames[23]?.delta).toContainEqual({ pos: [9, 65, 5], state: lampState(true) })
+    expect(
+      [events.entryFrame, ...events.frames].flat().some((e) => e.kind === "tileTick.cut"),
+    ).toBe(false)
+    expect(branch.targetNodeId).toBe(cold)
+  })
+
+  it("does not put a pending cut in checkpoint identity", () => {
+    expect(checkpoint(true)).toBe(checkpoint())
+  })
+})
 
 describe("note block graph identity", () => {
   const N: Pos = [5, 65, 5]

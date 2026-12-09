@@ -86,6 +86,7 @@ export const ZH: Catalog = {
     "tileTick.execute.begin": () => "执行计划刻事件 @计划刻",
     "tileTick.skip": (_, __, { mode }) =>
       mode === "compact" ? "执行计划刻事件失败：方块类型不符" : "跳过计划刻事件：方块类型不符",
+    "tileTick.cut": ({ dueTick }) => `保持按下：不再执行弹起的计划刻（到期刻 ${dueTick}）`,
     "blockEvent.enqueue": ({ eventType, data }) =>
       `添加方块事件（类型 ${eventType}，数据 ${data}）`,
     "blockEvent.duplicate": ({ eventType, data }, _, { mode }) =>
@@ -236,6 +237,7 @@ export const EN: Catalog = {
       mode === "compact"
         ? "scheduled tick execution failed: block type mismatch"
         : "scheduled tick skipped: block type mismatch",
+    "tileTick.cut": ({ dueTick }) => `held down: release scheduled tick (due ${dueTick}) cut`,
     "blockEvent.enqueue": ({ eventType, data }) =>
       `block event added (type ${eventType}, data ${data})`,
     "blockEvent.duplicate": ({ eventType, data }, _, { mode }) =>

@@ -548,7 +548,9 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   /** The concrete inputs of a declared action at this root: one per clickable door half. */
   const inputsFor = (world: World, actionId: string): ActionInputs => {
     const action = sidecar.actions.get(actionId)!
-    if (action.type !== "door") return [{ id: actionId, type: action.type, at: action.at }]
+    if (action.type !== "door") {
+      return [{ id: actionId, type: action.type, at: action.at, cutUnpress: action.cutUnpress }]
+    }
     const halves = doorHalves(world, action.at)
     if (action.half) {
       return [{ id: actionId, type: "door", at: halves[action.half], half: action.half }]

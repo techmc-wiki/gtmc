@@ -31,6 +31,8 @@ export interface ActionDecl {
   /** Simulation coordinates `B`. */
   at: Pos
   half?: DoorHalf
+  /** Buttons only: end the run when its release tick is all that is left, leaving it pressed. */
+  cutUnpress?: true
 }
 /**
  * How random draws build: `enumerate` branches every draw (picks fully, streams as `samples`
@@ -257,7 +259,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     for (const [id, raw] of Object.entries(root.actions)) {
       const p = `/actions/${id}`
       label(id, p, ACTION_ID)
-      const a = fields(raw, p, ["type", "at"], ["half"])
+      const a = fields(raw, p, ["type", "at"], ["half", "cutUnpress"])
       if (!isActionType(a.type)) schema(`${p}/type`, `expected one of ${ACTION_TYPES.join("|")}`)
       const decl: ActionDecl = {
         type: a.type,
@@ -267,6 +269,11 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
         if (decl.type !== "door") schema(`${p}/half`, "only doors take half")
         if (a.half !== "lower" && a.half !== "upper") schema(`${p}/half`, "expected lower|upper")
         decl.half = a.half
+      }
+      if (a.cutUnpress !== undefined) {
+        if (decl.type !== "button") schema(`${p}/cutUnpress`, "only buttons take cutUnpress")
+        if (a.cutUnpress !== true) schema(`${p}/cutUnpress`, "expected true")
+        decl.cutUnpress = true
       }
       actions.set(id, decl)
     }

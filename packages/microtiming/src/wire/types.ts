@@ -204,6 +204,8 @@ export type TraceEventBody =
   | { kind: "tileTick.execute.begin"; item: Scheduled; state: State }
   | { kind: "tileTick.execute.end"; item: Scheduled }
   | { kind: "tileTick.skip"; item: Scheduled; reason: Skip; state: State }
+  /** A `cutUnpress` button's release tick, dropped once nothing else is pending. */
+  | { kind: "tileTick.cut"; item: Scheduled }
   | {
       kind: "blockEvent.enqueue" | "blockEvent.duplicate" | "blockEvent.dequeue"
       key: BlockEventKey
@@ -270,6 +272,7 @@ export const STEP_KINDS = {
   "tileTick.execute.begin": true,
   "tileTick.execute.end": true,
   "tileTick.skip": true,
+  "tileTick.cut": true,
   "blockEvent.enqueue": true,
   "blockEvent.duplicate": true,
   "blockEvent.dequeue": true,

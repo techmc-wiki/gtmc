@@ -3,8 +3,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react"
 
-import { addSiteScrollListener } from "@/hooks/site-scroll-root"
-
 /** Width of one blur layer's slice of the blend margin. */
 const BLUR_STEP = 20
 const OUTLINE_BLUR_LAYERS = [1, 2, 4, 8, 16].map((blur, index) => ({
@@ -15,6 +13,14 @@ const OUTLINE_BLUR_LAYERS = [1, 2, 4, 8, 16].map((blur, index) => ({
     "--fade-end": `${(index + 1) * BLUR_STEP}px`,
   } as CSSProperties,
 }))
+
+type AddScrollListener = (listener: EventListener, options?: AddEventListenerOptions) => () => void
+
+const addWindowScrollListener: AddScrollListener = (listener, options) => {
+  window.addEventListener("scroll", listener, options)
+  return () => window.removeEventListener("scroll", listener, options)
+}
+
 /** Blend margin the stacked layers taper across, outside the widest label. */
 const BLUR_BLEED = BLUR_STEP * OUTLINE_BLUR_LAYERS.length
 /** How far the backdrop reaches above and below the outline rows. */
@@ -34,9 +40,12 @@ export type ProximitySection = {
 export default function ProximitySidebar({
   sections,
   ariaLabel,
+  addScrollListener = addWindowScrollListener,
 }: {
   sections: ProximitySection[]
   ariaLabel: string
+  /** Subscribes to the scroll that moves `sections`; defaults to the window. */
+  addScrollListener?: AddScrollListener
 }) {
   const [activeId, setActiveId] = useState(sections[0]?.id)
   const [expanded, setExpanded] = useState(false)
@@ -71,16 +80,14 @@ export default function ProximitySidebar({
       if (!frame) frame = requestAnimationFrame(update)
     }
     update()
-    const removeScrollListener = addSiteScrollListener(schedule, {
-      passive: true,
-    })
+    const removeScrollListener = addScrollListener(schedule, { passive: true })
     window.addEventListener("resize", schedule)
     return () => {
       cancelAnimationFrame(frame)
       removeScrollListener()
       window.removeEventListener("resize", schedule)
     }
-  }, [sections])
+  }, [sections, addScrollListener])
 
   // The backdrop is measured from the widest title so it hugs the outline
   // instead of covering the navigation's whole (mostly empty) column, and every

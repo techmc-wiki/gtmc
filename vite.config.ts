@@ -90,6 +90,44 @@ export default defineConfig({
         version: "19.2.7",
       },
     },
+    overrides: [
+      {
+        // `components/ui` holds app-agnostic primitives; routing, i18n, auth,
+        // theme, and feature code belong in the components that use them.
+        files: ["apps/web/components/ui/**"],
+        rules: {
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: [
+                    "@/**",
+                    "!@/components/ui/**",
+                    "!@/lib/cn",
+                    "!@/hooks/use-copy-to-clipboard",
+                  ],
+                  message:
+                    "components/ui may only import other ui primitives, @/lib/cn, and generic hooks; move app-coupled components out of components/ui.",
+                },
+                {
+                  group: [
+                    "next",
+                    "next/**",
+                    "next-intl",
+                    "next-intl/**",
+                    "next-auth",
+                    "next-auth/**",
+                  ],
+                  message:
+                    "components/ui must not depend on Next routing, i18n, or auth; inject them from the caller or move the component out of components/ui.",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
   },
   staged: {
     "*.{ts,tsx,js,jsx,mjs}": "vp check --fix",

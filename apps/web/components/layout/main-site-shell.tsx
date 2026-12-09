@@ -5,11 +5,11 @@ import { AuthAwareDesktopNav, AuthAwareMobileNav } from "@/components/layout/aut
 import { AuthIsland } from "@/components/layout/auth-island"
 import { AuthSessionProvider } from "@/components/layout/auth-session-provider"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
+import { Logo } from "@/components/layout/logo"
 import { SiteHeader } from "@/components/layout/nav"
+import { SiteToaster } from "@/components/layout/site-toaster"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { SearchCommand } from "@/components/search/search-command"
-import { Logo } from "@/components/ui/logo"
-import { Toaster } from "@/components/ui/shadcn/sonner"
 
 function buildNavLinks(t: Awaited<ReturnType<typeof getTranslations<"Nav">>>) {
   return [
@@ -86,7 +86,7 @@ export async function MainSiteShell({
   return (
     <AuthSessionProvider>
       <div className="text-tech-main selection:bg-tech-main/20 selection:text-tech-main-dark relative min-h-screen w-full font-sans">
-        <Toaster />
+        <SiteToaster />
         <a
           href="#main-content"
           className="focus:bg-surface-overlay focus:border-tech-main focus:text-tech-main-dark sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:border focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:outline-none">

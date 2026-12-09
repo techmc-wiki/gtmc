@@ -6,7 +6,7 @@ import * as React from "react"
 import type { OutlineItem } from "@/app/[locale]/(public)/articles/outline/use-outline"
 import ProximitySidebar from "@/components/ui/shadcn/proximity-sidebar"
 import { ScrollProgress } from "@/components/ui/shadcn/scroll-progress"
-import { SITE_SCROLL_ROOT_ID } from "@/hooks/site-scroll-root"
+import { addSiteScrollListener, SITE_SCROLL_ROOT_ID } from "@/hooks/site-scroll-root"
 
 export function ArticleOutlineNavigation({
   outline,
@@ -39,7 +39,13 @@ export function ArticleOutlineNavigation({
 
   return (
     <div className="sticky top-24 flex h-[calc(100dvh-7rem)] min-h-0 flex-col">
-      {outline.length > 0 && <ProximitySidebar sections={outline} ariaLabel={t("railLabel")} />}
+      {outline.length > 0 && (
+        <ProximitySidebar
+          sections={outline}
+          ariaLabel={t("railLabel")}
+          addScrollListener={addSiteScrollListener}
+        />
+      )}
     </div>
   )
 }

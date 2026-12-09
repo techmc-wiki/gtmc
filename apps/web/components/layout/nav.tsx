@@ -5,8 +5,8 @@ import { useTranslations } from "next-intl"
 import * as React from "react"
 
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
+import { Logo } from "@/components/layout/logo"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
-import { Logo } from "@/components/ui/logo"
 import { Button } from "@/components/ui/shadcn/button"
 import {
   Sheet,

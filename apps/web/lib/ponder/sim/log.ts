@@ -66,12 +66,21 @@ export function kindOf(key: string): LogKind | null {
   return null
 }
 
-function pruneNodes(nodes: TraceViewNode[], kinds: LogFilter["kinds"]): TraceViewNode[] {
+/**
+ * Drops nodes of unchecked kinds and hoists their children in place. Failure rows
+ * always stay, but the scopes around them follow the filter. `update.*` rows are
+ * directions of the NC or PP update that owns them, so they take their parent's kind.
+ */
+function pruneNodes(
+  nodes: TraceViewNode[],
+  kinds: LogFilter["kinds"],
+  parentKind: LogKind | null,
+): TraceViewNode[] {
   let result: TraceViewNode[] | undefined
   for (const [index, node] of nodes.entries()) {
-    const children = pruneNodes(node.children, kinds)
-    const kind = kindOf(node.key)
-    if (kind !== null && !kinds[kind] && !node.failure && !node.containsFailure) {
+    const kind = (node.key.startsWith("update.") && parentKind) || kindOf(node.key)
+    const children = pruneNodes(node.children, kinds, kind)
+    if (kind !== null && !kinds[kind] && !node.failure) {
       result ??= nodes.slice(0, index)
       for (const child of children) result.push(child)
     } else if (children !== node.children) {
@@ -87,7 +96,7 @@ function pruneNodes(nodes: TraceViewNode[], kinds: LogFilter["kinds"]): TraceVie
 function pruneKinds(view: readonly TraceViewFrame[], kinds: LogFilter["kinds"]) {
   if (Object.values(kinds).every(Boolean)) return view
   return view.map((frame) => {
-    const roots = pruneNodes(frame.roots, kinds)
+    const roots = pruneNodes(frame.roots, kinds, null)
     return roots === frame.roots ? frame : { ...frame, roots }
   })
 }
@@ -120,6 +129,20 @@ export function buildLogLines(
     }
     return { line, step }
   })
+}
+
+/** Indices of the steps the panel shows a line for; event playback dwells only on these. */
+export function visibleStepIndices(
+  view: readonly TraceViewFrame[],
+  steps: readonly Step[],
+  filter: LogFilter,
+  lang: "zh" | "en",
+): Set<number> {
+  const visible = new Set<number>()
+  for (const { step } of buildLogLines(view, steps, filter, lang)) {
+    if (step !== null) visible.add(step)
+  }
+  return visible
 }
 
 /** Index of the last line whose step is at or before `position`; -1 when none. */

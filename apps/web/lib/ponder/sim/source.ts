@@ -2,6 +2,7 @@ import {
   assertStatesSupported,
   type CoreHalf,
   emitBranch,
+  LEAD_TICKS,
   type PlayMode,
   type SimPublication,
   templateOf,
@@ -33,6 +34,7 @@ export interface SimSceneSource extends PonderSceneSource {
     mode: PlayMode,
     half: CoreHalf,
     locale: string,
+    paced: ReadonlySet<number>,
   ): SimSceneBranch
 }
 
@@ -66,13 +68,15 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
             program: (builder, util) => {
               builder.removeShadow()
               builder.world().showIndependentSectionImmediately(util.select().everywhere())
+              // Ponder builds the section on the next tick; branch scenes and reset seek past it.
+              builder.idle(LEAD_TICKS)
             },
           },
         ],
         templates: [templateFor(publication.manifest.defaultRootNodeId)],
       }
     },
-    branchScene(branch, core, steps, mode, half, locale): SimSceneBranch {
+    branchScene(branch, core, steps, mode, half, locale, paced): SimSceneBranch {
       const track = "track" in branch ? branch.track : branch.doorTracks[half]
       return {
         storyBoard: {
@@ -88,6 +92,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
               publication.manifest.intro ?? [],
               track.presentation ?? [],
               publication.manifest.bounds.min,
+              paced,
             )
           },
         },

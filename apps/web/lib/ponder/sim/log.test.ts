@@ -91,7 +91,7 @@ for (const mode of ["compact", "full"] as const) {
   })
 }
 
-test("prunes unchecked NC nodes, promotes writes, and retains failure scopes", () => {
+test("prunes unchecked NC scopes, promotes writes, and hoists failures out of them", () => {
   const base = { block: null, label: null, eventIds: [] }
   const child: TraceViewNode = {
     ...base,
@@ -115,11 +115,19 @@ test("prunes unchecked NC nodes, promotes writes, and retains failure scopes", (
     failure: true,
     children: [],
   }
+  const direction: TraceViewNode = {
+    ...base,
+    key: "update.direction",
+    params: { direction: "up" },
+    effective: false,
+    containsFailure: true,
+    children: [failure],
+  }
   const scope: TraceViewNode = {
     ...parent,
     effective: false,
     containsFailure: true,
-    children: [failure],
+    children: [direction],
   }
   const unfiltered = [frame(0, [parent, scope])]
   const filter = {
@@ -128,7 +136,7 @@ test("prunes unchecked NC nodes, promotes writes, and retains failure scopes", (
     effective: false,
     kinds: { ...ALL_KINDS.kinds, nc: false },
   } as const
-  const expected = formatTraceText([frame(0, [child, scope])], {
+  const expected = formatTraceText([frame(0, [child, failure])], {
     lang: "en",
     mode: "full",
     effectiveOnly: true,

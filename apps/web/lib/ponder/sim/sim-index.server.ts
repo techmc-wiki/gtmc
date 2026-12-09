@@ -7,8 +7,9 @@ import type { SimIndex } from "./sim-index"
 
 let index: SimIndex | undefined
 
+/** Production reads the index once; development rereads it, since `generate-sim-assets` replaces it and prunes old objects. */
 export function getSimIndex(): SimIndex {
-  if (index !== undefined) return index
+  if (index !== undefined && process.env.NODE_ENV === "production") return index
 
   try {
     const text = fs.readFileSync(path.join(process.cwd(), "data", "sim-index.json"), "utf-8")

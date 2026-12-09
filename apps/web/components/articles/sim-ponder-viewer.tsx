@@ -33,7 +33,12 @@ import { cn } from "@/lib/cn"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import { pickChoice, policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
 import { buildHints, type Hint, type HintKind, hintVisible } from "@/lib/ponder/sim/hints"
-import { buildLogLines, copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/ponder/sim/log"
+import {
+  copyAsText,
+  DEFAULT_LOG_FILTER,
+  type LogFilter,
+  visibleStepIndices,
+} from "@/lib/ponder/sim/log"
 import { pickAction } from "@/lib/ponder/sim/pick"
 import { type SimSceneSource, simSceneSource } from "@/lib/ponder/sim/source"
 
@@ -70,6 +75,17 @@ interface RunData {
   readonly view: TraceViewFrame[]
 }
 
+/** The run of the scene on screen, with the filter its event pacing was built for. */
+interface ActiveRun extends RunData {
+  readonly filter: LogFilter
+  /** `eventFrames` of the scene: event mode dwells only on steps the filter shows. */
+  readonly frames: readonly number[]
+}
+
+function langOf(locale: string): "zh" | "en" {
+  return locale === "zh" ? "zh" : "en"
+}
+
 interface ActiveBranch {
   readonly id: Sha
   readonly half: CoreHalf
@@ -98,6 +114,7 @@ const EMPTY_SUBSCRIBE = () => () => {}
 const NULL_SNAPSHOT = () => null
 const MAX_CACHED_RUNS = 8
 const MAX_HISTORY = 64
+const NO_FRAMES: readonly number[] = []
 const HOVER_SLOT = "log-hover"
 
 function messageOf(error: unknown): string {
@@ -216,8 +233,8 @@ interface PlaybackState {
   setMode: Dispatch<SetStateAction<PlayMode>>
   activeBranch: ActiveBranch | null
   setActiveBranch: Dispatch<SetStateAction<ActiveBranch | null>>
-  activeRun: RunData | null
-  setActiveRun: Dispatch<SetStateAction<RunData | null>>
+  activeRun: ActiveRun | null
+  setActiveRun: Dispatch<SetStateAction<ActiveRun | null>>
   trail: TrailEntry[]
   setTrail: Dispatch<SetStateAction<TrailEntry[]>>
   filter: LogFilter
@@ -229,6 +246,7 @@ interface PlaybackState {
   runError: string | null
   setRunError: Dispatch<SetStateAction<string | null>>
   modeRef: RefObject<PlayMode>
+  filterRef: RefObject<LogFilter>
   finishedHandledRef: RefObject<boolean>
   startingRef: RefObject<boolean>
 }
@@ -310,6 +328,7 @@ function useSceneLoader(
   publication: SimPublication | null,
   publicationRef: RefObject<SimPublication | null>,
   localeRef: RefObject<string>,
+  filterRef: RefObject<LogFilter>,
   loadRun: (branchId: Sha, half: CoreHalf) => Promise<RunData>,
 ) {
   const [player, setPlayer] = useState<PonderPlayer | null>(null)
@@ -338,7 +357,7 @@ function useSceneLoader(
       branchId: Sha,
       half: CoreHalf,
       playMode: PlayMode,
-    ): Promise<{ index: number; run: RunData }> => {
+    ): Promise<{ index: number; run: ActiveRun }> => {
       const current = playerRef.current
       const sceneSource = sourceRef.current
       const loaded = publicationRef.current
@@ -347,15 +366,19 @@ function useSceneLoader(
       }
 
       const run = await loadRun(branchId, half)
+      const filter = filterRef.current
+      const paced = visibleStepIndices(run.view, run.steps, filter, langOf(localeRef.current))
+      const active: ActiveRun = { ...run, filter, frames: eventFrames(run.steps, paced) }
       let cache = sceneCacheRef.current
       if (!cache || cache.player !== current) {
         cache = { player: current, scenes: new Map() }
         sceneCacheRef.current = cache
       }
 
-      const key = `${branchId}:${playMode}:${half}`
+      // Event pacing follows the filter; tick scenes do not depend on it.
+      const key = `${branchId}:${playMode}:${half}${playMode === "event" ? `:${JSON.stringify(filter)}` : ""}`
       const existing = cache.scenes.get(key)
-      if (existing !== undefined) return { index: existing, run }
+      if (existing !== undefined) return { index: existing, run: active }
 
       const branch = loaded.manifest.branches[branchId]
       if (!branch) throw new Error(`publication at ${root}: unknown branch ${branchId}`)
@@ -366,12 +389,13 @@ function useSceneLoader(
         playMode,
         half,
         localeRef.current,
+        paced,
       )
       const index = current.addScene(built.storyBoard, built.template)
       cache.scenes.set(key, index)
-      return { index, run }
+      return { index, run: active }
     },
-    [loadRun, root, localeRef, publicationRef, sceneCacheRef, sourceRef, playerRef],
+    [loadRun, root, localeRef, filterRef, publicationRef, sceneCacheRef, sourceRef, playerRef],
   )
 
   return { player, playerRef, source, handlePlayer, ensureScene }
@@ -382,19 +406,23 @@ function usePlaybackState(): PlaybackState {
   const [status, setStatus] = useState<Status>("waiting")
   const [mode, setMode] = useState<PlayMode>("tick")
   const [activeBranch, setActiveBranch] = useState<ActiveBranch | null>(null)
-  const [activeRun, setActiveRun] = useState<RunData | null>(null)
+  const [activeRun, setActiveRun] = useState<ActiveRun | null>(null)
   const [trail, setTrail] = useState<TrailEntry[]>([])
   const [filter, setFilter] = useState<LogFilter>(DEFAULT_LOG_FILTER)
   const [panelRun, setPanelRun] = useState<RunData | null>(null)
   const [panelLoading, setPanelLoading] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
   const modeRef = useRef<PlayMode>(mode)
+  const filterRef = useRef<LogFilter>(filter)
   const finishedHandledRef = useRef(false)
   const startingRef = useRef(false)
 
   useEffect(() => {
     modeRef.current = mode
   }, [mode, modeRef])
+  useEffect(() => {
+    filterRef.current = filter
+  }, [filter, filterRef])
 
   return {
     nodeId,
@@ -418,6 +446,7 @@ function usePlaybackState(): PlaybackState {
     runError,
     setRunError,
     modeRef,
+    filterRef,
     finishedHandledRef,
     startingRef,
   }
@@ -495,7 +524,7 @@ function usePlaybackTransitions(input: {
     branchId: Sha,
     half: CoreHalf,
     playMode: PlayMode,
-  ) => Promise<{ index: number; run: RunData }>
+  ) => Promise<{ index: number; run: ActiveRun }>
   snapshot: PonderPlayerSnapshot | null
   state: PlaybackState
   pushHistory: (branchId: Sha, playMode: PlayMode, half: CoreHalf) => void
@@ -535,7 +564,7 @@ function usePlaybackTransitions(input: {
           if (!current) return
           // The run continues the shown picture and the reader's camera.
           current.setIndex(index, { keepCamera: true })
-          current.seek(playMode === "event" ? LEAD_TICKS : 0)
+          current.seek(LEAD_TICKS)
           current.play()
           setActiveBranch({ id: branchId, half })
           setActiveRun(run)
@@ -601,6 +630,7 @@ function usePlaybackTransitions(input: {
       const current = playerRef.current
       if (!current) return
       current.setIndex(index, { keepCamera: true })
+      current.seek(LEAD_TICKS)
       current.play()
       setActiveBranch({ id: next.branchId, half })
       setActiveRun(run)
@@ -647,7 +677,7 @@ function usePlaybackTransport(input: {
     branchId: Sha,
     half: CoreHalf,
     playMode: PlayMode,
-  ) => Promise<{ index: number; run: RunData }>
+  ) => Promise<{ index: number; run: ActiveRun }>
   snapshot: PonderPlayerSnapshot | null
   state: PlaybackState
 }) {
@@ -685,8 +715,7 @@ function usePlaybackTransport(input: {
     const current = playerRef.current
     if (!current) return
     current.setIndex(0)
-    // The idle scene shows the structure from its first instruction, which only runs on a tick.
-    current.play()
+    current.seek(LEAD_TICKS)
   }, [
     publicationRef,
     playerRef,
@@ -724,8 +753,8 @@ function usePlaybackTransport(input: {
           const target = playerRef.current
           if (!target) return
           target.setIndex(index, { keepCamera: true })
-          // Event scenes start at their source state hold; tick scenes play from the start.
-          target.seek(next === "event" ? LEAD_TICKS : 0)
+          target.seek(LEAD_TICKS)
+          // Event scenes hold their source state; tick scenes keep playing.
           if (next === "tick") target.play()
           setActiveRun(run)
         })
@@ -742,7 +771,7 @@ function usePlaybackTransport(input: {
 function usePlaybackTimeline(
   snapshot: PonderPlayerSnapshot | null,
   mode: PlayMode,
-  activeRun: RunData | null,
+  activeRun: ActiveRun | null,
   panelRun: RunData | null,
   filter: LogFilter,
   lang: "zh" | "en",
@@ -757,7 +786,7 @@ function usePlaybackTimeline(
     if (!activeRun) return -1
     return stepAtTick(activeRun.steps, tickIndex)
   }, [activeRun, tickIndex])
-  const frames = useMemo(() => (activeRun ? eventFrames(activeRun.steps) : []), [activeRun])
+  const frames = activeRun?.frames ?? NO_FRAMES
   // Effective steps in scene order, with strictly increasing frames.
   const effective = useMemo(
     () =>
@@ -779,10 +808,7 @@ function usePlaybackTimeline(
   // Visible steps: the log's own filter state decides which events are steppable.
   const visibleSteps = useMemo(() => {
     if (!activeRun || activeRun.steps.length === 0) return []
-    const visible = new Set<number>()
-    for (const { step } of buildLogLines(activeRun.view, activeRun.steps, filter, lang)) {
-      if (step !== null) visible.add(step)
-    }
+    const visible = visibleStepIndices(activeRun.view, activeRun.steps, filter, lang)
     const entries: { index: number; step: Step }[] = []
     for (const [index, step] of activeRun.steps.entries()) {
       if (visible.has(index)) entries.push({ index, step })
@@ -965,7 +991,7 @@ function useCanvasActions(
 function useSimulationSession(root: string, manifest: Sha) {
   const t = useTranslations("ponderPlayback")
   const locale = useLocale()
-  const lang: "zh" | "en" = locale === "zh" ? "zh" : "en"
+  const lang = langOf(locale)
   const label = useCallback(
     (key: string, fallback: string, values?: Record<string, string | number>): string => {
       let raw: string
@@ -994,14 +1020,15 @@ function useSimulationSession(root: string, manifest: Sha) {
   const gpuAvailable = useSyncExternalStore(NO_SUBSCRIBE, gpuSnapshot, GPU_SERVER_SNAPSHOT)
 
   const publication = useSimPublication(root, manifest)
+  const state = usePlaybackState()
   const scene = useSceneLoader(
     root,
     publication.publication,
     publication.publicationRef,
     localeRef,
+    state.filterRef,
     publication.loadRun,
   )
-  const state = usePlaybackState()
   const { setNodeId } = state
   const snapshot = usePlayerSnapshot(scene.player)
   const deviceLost = snapshot?.status === "device-lost"
@@ -1103,6 +1130,27 @@ function useSimulationSession(root: string, manifest: Sha) {
     seekTick,
     seekStep,
   } = timeline
+
+  // Event pacing is part of the scene; rebuild it for a new filter and stay on the current step.
+  const refilter = useEffectEvent((filter: LogFilter) => {
+    const run = state.activeRun
+    const branch = state.activeBranch
+    if (!run || !branch || state.mode !== "event" || run.filter === filter) return
+    const step = timeline.stepIndex
+    const playing = snapshot?.playing ?? false
+    void scene
+      .ensureScene(branch.id, branch.half, "event")
+      .then(({ index, run: next }) => {
+        const current = scene.playerRef.current
+        if (!current) return
+        current.setIndex(index, { keepCamera: true })
+        current.seek(next.frames[step] ?? LEAD_TICKS)
+        if (playing) current.play()
+        state.setActiveRun(next)
+      })
+      .catch((error: unknown) => state.setRunError(messageOf(error)))
+  })
+  useEffect(() => refilter(state.filter), [state.filter])
   const nav = useMemo((): SimLogNavProps | null => {
     const run = state.activeRun
     if (!run) return null

@@ -42,9 +42,9 @@ const CUBE_EDGES: readonly (readonly [number, number])[] = Array.from({ length: 
   [1, 2, 4].filter((bit) => (i & bit) === 0).map((bit) => [i, i | bit] as const),
 ).flat()
 
-interface Pop {
-  readonly hint: Hint
-  readonly born: number
+type Pop = { readonly hint: Hint; readonly born: number }
+interface Pops {
+  readonly items: readonly Pop[]
 }
 
 export interface SimEventHintsProps {
@@ -61,6 +61,8 @@ export interface SimEventHintsProps {
   labels: Record<HintKind, string>
   boundsMin: Pos
 }
+
+type HintState = Omit<SimEventHintsProps, "canvas"> & { previous: number }
 
 function cross(o: [number, number], a: [number, number], b: [number, number]): number {
   return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
@@ -89,6 +91,32 @@ function chipText(hint: Hint, labels: SimEventHintsProps["labels"]): string {
 }
 
 /**
+ * Clears on a new hints array or mode, spawns only crossed steps on a
+ * contiguous forward move, and replaces the pops on any other seek.
+ */
+function spawn(previous: Pops, before: HintState, input: HintState, now: number): Pops {
+  const { hints, mode, from, position } = input
+  const restarted = before.hints !== hints || before.mode !== mode
+  if (restarted || !hints || position < 0) return { items: [] }
+  if (position === before.previous) return previous
+
+  const first =
+    position > before.previous && from <= before.previous + 1 ? before.previous + 1 : from
+  const spawned = new Map<string, Hint>()
+  for (const hint of hints) {
+    if (hint.start > position) break
+    if (hint.start < first) continue
+    if (mode === "event" && STACK_HINTS.has(hint.kind)) continue
+    // The latest hint of a kind on a block wins, so a busy tick stays readable.
+    const key = `${hint.kind}:${hint.pos.join()}`
+    spawned.delete(key)
+    spawned.set(key, hint)
+  }
+  const fresh = [...spawned.values()].slice(-MAX_POPS).map((hint) => ({ hint, born: now }))
+  return { items: position > before.previous ? [...previous.items, ...fresh] : fresh }
+}
+
+/**
  * Pops a chip and a block outline over the block each event touches: scheduled
  * ticks and block events being added or run, block state changes. In event
  * mode an NC or PP update keeps its chip up, slightly see-through, for the
@@ -106,17 +134,23 @@ export function SimEventHints({
   boundsMin,
 }: SimEventHintsProps): ReactNode {
   const overlayRef = useRef<HTMLCanvasElement | null>(null)
-  const popsRef = useRef<Pop[]>([])
+  const popsRef = useRef<Pops>({ items: [] })
   const rafRef = useRef(0)
-  const previousRef = useRef(position)
-  const hintsRef = useRef(hints)
-  const modeRef = useRef(mode)
-  const { size } = useMirroredCanvas(canvas, overlayRef)
-  const stateRef = useRef({ scene, view, position, labels, boundsMin, size })
-
   const requestDrawRef = useRef<() => void>(() => {})
+  const sizeRef = useMirroredCanvas(canvas, overlayRef, requestDrawRef)
+  const stateRef = useRef<HintState>({
+    hints,
+    mode,
+    from,
+    position,
+    previous: position,
+    scene,
+    view,
+    labels,
+    boundsMin,
+  })
 
-  // The draw loop only reads refs, so it is installed once.
+  // The draw loop reads only the state ref, so it is installed once.
   useEffect(() => {
     const draw = (now: number): void => {
       rafRef.current = 0
@@ -124,10 +158,10 @@ export function SimEventHints({
       const context = overlay?.getContext("2d")
       if (!overlay || !context) return
       const current = stateRef.current
-      const { width, height, dpr } = current.size
+      const { width, height, dpr } = sizeRef.current
       context.setTransform(dpr, 0, 0, dpr, 0, 0)
       context.clearRect(0, 0, width, height)
-      const shown = hintsRef.current
+      const shown = current.hints
       const liveScene = current.scene
       if (!liveScene || !shown || width <= 0 || height <= 0) return
 
@@ -188,17 +222,16 @@ export function SimEventHints({
         context.fillText(text, left + CHIP_PAD_X, top + CHIP_HEIGHT / 2)
       }
 
-      if (modeRef.current === "event") {
+      if (current.mode === "event") {
         for (const hint of shown) {
           if (hint.start > current.position) break
-          if (STACK_HINTS.has(hint.kind) && hint.end >= current.position) {
-            drawHint(hint, STACK_ALPHA, 0)
-          }
+          const stackedHint = STACK_HINTS.has(hint.kind) && hint.end >= current.position
+          if (stackedHint) drawHint(hint, STACK_ALPHA, 0)
         }
       }
 
       const alive: Pop[] = []
-      for (const pop of popsRef.current) {
+      for (const pop of popsRef.current.items) {
         const age = now - pop.born
         if (age >= POP_LIFE_MS) continue
         alive.push(pop)
@@ -212,7 +245,7 @@ export function SimEventHints({
         drawHint(pop.hint, Math.max(alpha, 0), rise)
       }
       context.globalAlpha = 1
-      popsRef.current = alive
+      popsRef.current = { items: alive }
       if (alive.length > 0) rafRef.current = requestAnimationFrame(draw)
     }
     requestDrawRef.current = () => {
@@ -223,46 +256,25 @@ export function SimEventHints({
       rafRef.current = 0
       requestDrawRef.current = () => {}
     }
-  }, [])
+  }, [sizeRef])
 
-  // The camera, labels, size and stack hints follow the latest props.
+  // Fold the latest props into the draw state, advance the chip machine, redraw.
   useEffect(() => {
-    stateRef.current = { scene, view, position, labels, boundsMin, size }
-    requestDrawRef.current()
-  }, [scene, view, position, labels, boundsMin, size])
-
-  // Spawn chips for the steps the new frame shows; a contiguous forward move
-  // only spawns the steps it crossed.
-  useEffect(() => {
-    const restarted = hintsRef.current !== hints || modeRef.current !== mode
-    hintsRef.current = hints
-    modeRef.current = mode
-    const previous = previousRef.current
-    previousRef.current = position
-
-    if (restarted || !hints || position < 0) {
-      popsRef.current = []
-      requestDrawRef.current()
-      return
+    const next: HintState = {
+      hints,
+      mode,
+      from,
+      position,
+      previous: position,
+      scene,
+      view,
+      labels,
+      boundsMin,
     }
-    if (position === previous) return
-
-    const first = position > previous && from <= previous + 1 ? previous + 1 : from
-    const spawned = new Map<string, Hint>()
-    for (const hint of hints) {
-      if (hint.start > position) break
-      if (hint.start < first) continue
-      if (mode === "event" && STACK_HINTS.has(hint.kind)) continue
-      // The latest hint of a kind on a block wins, so a busy tick stays readable.
-      const key = `${hint.kind}:${hint.pos.join()}`
-      spawned.delete(key)
-      spawned.set(key, hint)
-    }
-    const now = performance.now()
-    const fresh = [...spawned.values()].slice(-MAX_POPS).map((hint) => ({ hint, born: now }))
-    popsRef.current = position > previous ? [...popsRef.current, ...fresh] : fresh
+    popsRef.current = spawn(popsRef.current, stateRef.current, next, performance.now())
+    stateRef.current = next
     requestDrawRef.current()
-  }, [hints, mode, from, position])
+  }, [hints, mode, from, position, scene, view, labels, boundsMin])
 
   const host = canvas?.parentElement
   return host

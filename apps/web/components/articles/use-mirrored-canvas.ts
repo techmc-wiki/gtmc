@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react"
+import { type RefObject, useEffect, useRef } from "react"
 
 export interface OverlaySize {
   width: number
@@ -8,26 +8,20 @@ export interface OverlaySize {
 
 const EMPTY_SIZE: OverlaySize = { width: 0, height: 0, dpr: 1 }
 
-export interface MirroredCanvas {
-  /** Latest size, for draw loops that read refs. */
-  readonly sizeRef: RefObject<OverlaySize>
-  /** The same size as state, for overlays that redraw when it changes. */
-  readonly size: OverlaySize
-}
-
 /**
  * Sizes an overlay canvas to the Ponder canvas, pixels at the device ratio.
  *
  * The overlay must be portalled into the Ponder canvas's parent with
  * `OVERLAY_CLASS`, so the browser keeps both boxes aligned through any layout
- * change; only the pixel size is tracked here.
+ * change; only the pixel size is tracked here. `redraw` runs after every
+ * measurement so ref-driven draw loops can repaint at the new size.
  */
 export function useMirroredCanvas(
   canvas: HTMLCanvasElement | null,
   overlayRef: RefObject<HTMLCanvasElement | null>,
-): MirroredCanvas {
+  redraw: RefObject<() => void>,
+): RefObject<OverlaySize> {
   const sizeRef = useRef(EMPTY_SIZE)
-  const [size, setSize] = useState(EMPTY_SIZE)
 
   useEffect(() => {
     const overlay = overlayRef.current
@@ -43,7 +37,7 @@ export function useMirroredCanvas(
       if (overlay.width !== pixelWidth) overlay.width = pixelWidth
       if (overlay.height !== pixelHeight) overlay.height = pixelHeight
       sizeRef.current = { width, height, dpr }
-      setSize(sizeRef.current)
+      redraw.current()
     }
 
     measure()
@@ -55,9 +49,9 @@ export function useMirroredCanvas(
       observer.disconnect()
       window.removeEventListener("resize", measure)
     }
-  }, [canvas, overlayRef, sizeRef])
+  }, [canvas, overlayRef, redraw])
 
-  return { sizeRef, size }
+  return sizeRef
 }
 
 export const OVERLAY_CLASS = "pointer-events-none absolute inset-0 size-full"

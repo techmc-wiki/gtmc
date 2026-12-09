@@ -35,15 +35,26 @@ const PALETTES = [
 export type PlayMode = "tick" | "event"
 
 /**
+ * Scene time of each step in an event scene. Only effective events take a
+ * scene tick of their own; an ineffective event shares the time of the latest
+ * effective event before it (or the lead, before any), so playback skips it
+ * while seeking can still land on it.
+ */
+export function eventFrames(steps: readonly Step[]): number[] {
+  let time = LEAD_TICKS
+  return steps.map((step) => (step.effective ? ++time : time))
+}
+
+/**
  * Emits one branch as a scene program.
  *
  * The scene opens on the source state with no entrance, so a run continues
  * the picture the reader already sees. Tick mode shows the entry frame at
  * `LEAD_TICKS` and squashes each later game tick into one scene tick. Event
- * mode spends one scene tick per recorded event, so `seek(LEAD_TICKS)` shows
- * the source and `seek(LEAD_TICKS + i + 1)` the world right after `steps[i]`.
- * Author additions only add non-blocking instructions after the write they
- * anchor to, keeping both timings exact.
+ * mode follows `eventFrames`: `seek(LEAD_TICKS)` shows the source and
+ * `seek(eventFrames(steps)[i])` the world right after `steps[i]`. Author
+ * additions only add non-blocking instructions after the write they anchor
+ * to, keeping both timings exact.
  */
 export function emitBranch(
   builder: SceneBuilder,
@@ -141,6 +152,7 @@ export function emitBranch(
   }
 
   for (const step of steps) {
+    if (!step.effective) continue
     applyThrough(step.writes)
     builder.idle(1)
   }

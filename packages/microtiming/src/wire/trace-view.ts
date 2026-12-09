@@ -743,6 +743,7 @@ export function buildSteps(frames: readonly TraceFrame[]): Step[] {
         tick: event.tick,
         seq: event.seq,
         kind: event.kind,
+        phase: event.phase,
         block: row.block?.type ?? null,
         effective: row.effective,
         pos:

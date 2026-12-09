@@ -2,11 +2,12 @@
 
 import type { Pos } from "@gtmc/microtiming/wire"
 import { computeCamera, type CameraView, type PonderScene, type SceneCamera } from "@gtmc/ponder"
-import { type ReactElement, useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
+import { createPortal } from "react-dom"
 
 import { type Hint, type HintKind, STACK_HINTS } from "@/lib/ponder/sim/hints"
 
-import { useMirroredCanvas } from "./use-mirrored-canvas"
+import { OVERLAY_CLASS, useMirroredCanvas } from "./use-mirrored-canvas"
 
 const POP_IN_MS = 160
 const POP_HOLD_MS = 900
@@ -102,7 +103,7 @@ export function SimEventHints({
   position,
   labels,
   boundsMin,
-}: SimEventHintsProps): ReactElement {
+}: SimEventHintsProps): ReactNode {
   const overlayRef = useRef<HTMLCanvasElement | null>(null)
   const popsRef = useRef<Pop[]>([])
   const rafRef = useRef(0)
@@ -262,12 +263,8 @@ export function SimEventHints({
     requestDrawRef.current()
   }, [hints, mode, from, position])
 
-  return (
-    <canvas
-      ref={overlayRef}
-      aria-hidden
-      className="pointer-events-none absolute"
-      style={{ left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none" }}
-    />
-  )
+  const host = canvas?.parentElement
+  return host
+    ? createPortal(<canvas ref={overlayRef} aria-hidden className={OVERLAY_CLASS} />, host)
+    : null
 }

@@ -5,6 +5,7 @@ import type {
   Effect,
   EventId,
   Events,
+  Phase,
   Pos,
   State,
   TraceEvent,
@@ -22,7 +23,12 @@ export type TraceBuildOptions = TraceCoordinates & {
   blockIndexes?: Readonly<BlockIndexes>
 }
 
-export type TraceParticle = Effect & { kind: "noteParticle"; tick: number; seq: number }
+export type TraceParticle = Effect & {
+  kind: "noteParticle"
+  tick: number
+  seq: number
+  phase: Phase
+}
 export type TraceBlock = { pos: Pos; type: string | null; index?: number }
 export type TraceRow = {
   event: TraceEvent | TraceParticle
@@ -192,11 +198,16 @@ export function buildTrace(
     if (particles) {
       for (const [i, effect] of effects.entries()) {
         const source = effect.sourceEventId[1]
+        const sourceEvent = log.find((event) => event.seq === source)
+        if (!sourceEvent) {
+          throw new Error(`note particle: source event ${tick}:${source} is missing`)
+        }
         const particle: TraceParticle = {
           ...effect,
           kind: "noteParticle",
           tick,
           seq: log.length + i,
+          phase: sourceEvent.phase,
         }
         const list = particles.get(source)
         if (list) list.push(particle)

@@ -3,9 +3,10 @@
 import { noteColor } from "@gtmc/microtiming/ponder"
 import type { Core, Effect, Pos } from "@gtmc/microtiming/wire"
 import { computeCamera, type CameraView, type PonderScene, type SceneCamera } from "@gtmc/ponder"
-import { type ReactElement, useEffect, useRef } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
+import { createPortal } from "react-dom"
 
-import { useMirroredCanvas } from "./use-mirrored-canvas"
+import { OVERLAY_CLASS, useMirroredCanvas } from "./use-mirrored-canvas"
 
 /** How long a spawned note particle stays on screen. */
 const SPRITE_LIFE_MS = 600
@@ -87,7 +88,7 @@ export function SimParticleOverlay({
   mode,
   position,
   boundsMin,
-}: SimParticleOverlayProps): ReactElement {
+}: SimParticleOverlayProps): ReactNode {
   const overlayRef = useRef<HTMLCanvasElement | null>(null)
   const spritesRef = useRef<Sprite[]>([])
   const rafRef = useRef(0)
@@ -213,12 +214,8 @@ export function SimParticleOverlay({
     if (spritesRef.current.length > 0) startLoopRef.current()
   }, [canvas, scene, core, mode, position, boundsMin])
 
-  return (
-    <canvas
-      ref={overlayRef}
-      aria-hidden
-      className="pointer-events-none absolute"
-      style={{ left: 0, top: 0, width: "100%", height: "100%", pointerEvents: "none" }}
-    />
-  )
+  const host = canvas?.parentElement
+  return host
+    ? createPortal(<canvas ref={overlayRef} aria-hidden className={OVERLAY_CLASS} />, host)
+    : null
 }

@@ -16,8 +16,11 @@ export interface MirroredCanvas {
 }
 
 /**
- * Keeps an absolutely positioned overlay canvas on top of the Ponder canvas:
- * same CSS box, pixels at the device ratio.
+ * Sizes an overlay canvas to the Ponder canvas, pixels at the device ratio.
+ *
+ * The overlay must be portalled into the Ponder canvas's parent with
+ * `OVERLAY_CLASS`, so the browser keeps both boxes aligned through any layout
+ * change; only the pixel size is tracked here.
  */
 export function useMirroredCanvas(
   canvas: HTMLCanvasElement | null,
@@ -31,18 +34,10 @@ export function useMirroredCanvas(
     if (!canvas || !overlay) return
 
     const measure = (): void => {
-      const rect = canvas.getBoundingClientRect()
-      const anchor = overlay.offsetParent
-      const base = anchor instanceof HTMLElement ? anchor.getBoundingClientRect() : null
-      const width = Math.max(0, rect.width)
-      const height = Math.max(0, rect.height)
+      // Same box the player projects into, so overlay pixels land on its blocks.
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
       const dpr = Math.max(1, window.devicePixelRatio || 1)
-
-      overlay.style.left = `${rect.left - (base?.left ?? 0)}px`
-      overlay.style.top = `${rect.top - (base?.top ?? 0)}px`
-      overlay.style.width = `${width}px`
-      overlay.style.height = `${height}px`
-
       const pixelWidth = Math.max(1, Math.round(width * dpr))
       const pixelHeight = Math.max(1, Math.round(height * dpr))
       if (overlay.width !== pixelWidth) overlay.width = pixelWidth
@@ -54,7 +49,6 @@ export function useMirroredCanvas(
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(canvas)
-    if (canvas.parentElement) observer.observe(canvas.parentElement)
     window.addEventListener("resize", measure, { passive: true })
 
     return () => {
@@ -65,3 +59,5 @@ export function useMirroredCanvas(
 
   return { sizeRef, size }
 }
+
+export const OVERLAY_CLASS = "pointer-events-none absolute inset-0 size-full"

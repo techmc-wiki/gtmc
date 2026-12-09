@@ -2,6 +2,7 @@
 
 import {
   type CoreHalf,
+  eventFrames,
   LEAD_TICKS,
   loadBranchCore,
   loadBranchSteps,
@@ -40,6 +41,7 @@ import PonderViewer from "./ponder-viewer"
 import { SimEventHints } from "./sim-event-hints"
 import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
+import { type Stage, STAGE_OF_PHASE, SimStageIndicator } from "./sim-stage-indicator"
 import { SimViewControls } from "./sim-view-controls"
 
 export interface SimPonderViewerProps {
@@ -705,12 +707,23 @@ function usePlaybackTimeline(
     if (!activeRun) return -1
     return stepAtTick(activeRun.steps, tickIndex)
   }, [activeRun, tickIndex])
-  // Event scenes spend one scene tick per step after the lead, see `emitBranch`.
-  const stepIndex = activeRun
-    ? mode === "event"
-      ? Math.min(Math.max(playTime - LEAD_TICKS - 1, -1), activeRun.steps.length - 1)
-      : tickStepIndex
-    : -1
+  const frames = useMemo(() => (activeRun ? eventFrames(activeRun.steps) : []), [activeRun])
+  // Effective steps in scene order; the one at `k` owns scene tick `LEAD_TICKS + 1 + k`.
+  const effective = useMemo(
+    () =>
+      activeRun ? activeRun.steps.flatMap((step, index) => (step.effective ? [index] : [])) : [],
+    [activeRun],
+  )
+  // An ineffective step has no scene tick of its own; seeking to one pins it on
+  // its shared tick until playback moves on.
+  const [pinned, setPinned] = useState<{ run: RunData; step: number; time: number } | null>(null)
+  const eventStep =
+    pinned && pinned.run === activeRun && pinned.time === playTime
+      ? pinned.step
+      : playTime <= LEAD_TICKS
+        ? -1
+        : (effective[Math.min(playTime - LEAD_TICKS, effective.length) - 1] ?? -1)
+  const stepIndex = activeRun ? (mode === "event" ? eventStep : tickStepIndex) : -1
   // First step the current frame shows: the step itself in event mode, the tick's first in tick mode.
   const frameStart =
     activeRun && mode === "tick" ? stepAtTick(activeRun.steps, tickIndex - 1) + 1 : stepIndex
@@ -767,12 +780,13 @@ function usePlaybackTimeline(
   const seekStep = useCallback(
     (globalIndex: number) => {
       const current = playerRef.current
-      const step = activeRun?.steps[globalIndex]
-      if (!current || !step) return
+      const time = frames[globalIndex]
+      if (!current || !activeRun || time === undefined) return
       current.pause()
-      current.seek(LEAD_TICKS + globalIndex + 1)
+      current.seek(time)
+      setPinned({ run: activeRun, step: globalIndex, time })
     },
-    [activeRun, playerRef],
+    [activeRun, frames, playerRef],
   )
 
   const currentStep = activeRun?.steps[stepIndex] ?? null
@@ -973,6 +987,17 @@ function useSimulationSession(root: string, manifest: Sha) {
     }),
     [label],
   )
+  const stageLabels = useMemo(
+    (): Record<Stage, string> => ({
+      input: label("stage.input", "Input"),
+      tileTicks: label("stage.tileTicks", "Scheduled ticks"),
+      randomTicks: label("stage.randomTicks", "Random ticks"),
+      blockEvents: label("stage.blockEvents", "Block events"),
+      entities: label("stage.entities", "Entities"),
+      blockEntities: label("stage.blockEntities", "Block entities"),
+    }),
+    [label],
+  )
 
   const history = usePlaybackHistory(
     state.activeRun,
@@ -1006,6 +1031,15 @@ function useSimulationSession(root: string, manifest: Sha) {
     scene.playerRef,
     blockAt,
   )
+  const indicator = useMemo(() => {
+    if (!state.activeRun) return null
+    const step = timeline.currentStep
+    const tick = state.mode === "tick" ? timeline.tickIndex : (step?.tick ?? 0)
+    return {
+      tickLabel: label("stage.tick", "Tick {tick}", { tick }),
+      stage: state.mode === "event" && step ? STAGE_OF_PHASE[step.phase] : null,
+    }
+  }, [state.activeRun, state.mode, timeline.currentStep, timeline.tickIndex, label])
   const onHover = useCanvasActions(
     canvasEl,
     scene.player,
@@ -1067,6 +1101,8 @@ function useSimulationSession(root: string, manifest: Sha) {
     hints: visibleHints,
     hintFrom: timeline.frameStart,
     hintLabels,
+    indicator,
+    stageLabels,
     publication: publication.publication,
     snapshot,
     canPlay,
@@ -1118,6 +1154,8 @@ interface StageViewProps {
   hints: readonly Hint[] | null
   hintFrom: number
   hintLabels: Record<HintKind, string>
+  indicator: { tickLabel: string; stage: Stage | null } | null
+  stageLabels: Record<Stage, string>
   publication: SimPublication | null
 }
 
@@ -1134,6 +1172,8 @@ function StageView({
   hints,
   hintFrom,
   hintLabels,
+  indicator,
+  stageLabels,
   publication,
 }: StageViewProps) {
   return (
@@ -1169,6 +1209,14 @@ function StageView({
           position={activeRun === null ? -1 : stepIndex}
           labels={hintLabels}
           boundsMin={publication?.manifest.bounds.min ?? [0, 0, 0]}
+        />
+      ) : null}
+      {source && canRender && indicator ? (
+        <SimStageIndicator
+          canvas={canvasEl}
+          tickLabel={indicator.tickLabel}
+          stage={indicator.stage}
+          stageLabels={stageLabels}
         />
       ) : null}
     </>
@@ -1416,6 +1464,8 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     hints,
     hintFrom,
     hintLabels,
+    indicator,
+    stageLabels,
     publication,
     snapshot,
     canPlay,
@@ -1470,6 +1520,8 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             hints={hints}
             hintFrom={hintFrom}
             hintLabels={hintLabels}
+            indicator={indicator}
+            stageLabels={stageLabels}
             publication={publication}
           />
           <SimViewControls containerRef={wrapperRef} canvas={canvasEl} player={player} />

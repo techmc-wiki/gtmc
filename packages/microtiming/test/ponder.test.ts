@@ -12,6 +12,7 @@ import {
   assertStatesSupported,
   type BranchCores,
   emitBranch,
+  eventFrames,
   LEAD_TICKS,
   loadBranchSteps,
   loadBranchView,
@@ -101,21 +102,22 @@ const CORE: Core = {
   ],
 }
 
-/** The CORE run's events: writes interleaved with events that write nothing. */
+/** The CORE run's events: writes, an effective event that writes nothing, and an ineffective one. */
 const STEPS: Step[] = (
   [
-    ["action.begin", 0],
-    ["world.write", 1],
-    ["tileTick.enqueue", 1],
-    ["world.write", 2],
-    ["world.write", 3],
+    ["action.begin", 0, true],
+    ["world.write", 1, true],
+    ["tileTick.query", 1, false],
+    ["world.write", 2, true],
+    ["world.write", 3, true],
   ] as const
-).map(([kind, writes], seq) => ({
+).map(([kind, writes, effective], seq) => ({
   tick: 0,
   seq,
   kind,
+  phase: "between_ticks",
   block: null,
-  effective: true,
+  effective,
   pos: null,
   parent: null,
   writes,
@@ -158,6 +160,7 @@ const LOWER_STEPS: Step[] = [
     tick: 0,
     seq: 0,
     kind: "world.write",
+    phase: "between_ticks",
     block: "minecraft:oak_door",
     effective: true,
     pos: [1, 0, 0],
@@ -172,6 +175,7 @@ const UPPER_STEPS: Step[] = [
     tick: 1,
     seq: 0,
     kind: "world.write",
+    phase: "blockTicks.run",
     block: "minecraft:oak_door",
     effective: false,
     pos: [1, 1, 0],
@@ -315,31 +319,38 @@ describe("ponder publication layer", () => {
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
   })
 
-  test("event mode holds the source for LEAD_TICKS then one event per tick", () => {
+  test("event mode holds the source for LEAD_TICKS then one effective event per tick", () => {
     const scene = sceneFor(CORE, TEMPLATE, "event")
     scene.begin()
 
-    expect(scene.totalTime).toBe(LEAD_TICKS + STEPS.length)
+    const frames = eventFrames(STEPS)
+    // The ineffective query shares the frame of the write before it.
+    expect(frames).toEqual([
+      LEAD_TICKS + 1,
+      LEAD_TICKS + 2,
+      LEAD_TICKS + 2,
+      LEAD_TICKS + 3,
+      LEAD_TICKS + 4,
+    ])
+    expect(scene.totalTime).toBe(LEAD_TICKS + 4)
 
     scene.seekToTime(LEAD_TICKS)
     // Source state: no write applied yet, but the section exists.
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
 
-    // `seek(LEAD_TICKS + i + 1)` shows the world right after step `i`.
-    scene.seekToTime(LEAD_TICKS + 1)
+    // `seek(frames[i])` shows the world right after step `i`.
+    scene.seekToTime(frames[0]!)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
 
-    scene.seekToTime(LEAD_TICKS + 2)
+    scene.seekToTime(frames[2]!)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("true")
-
-    scene.seekToTime(LEAD_TICKS + 3)
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:stone")
 
-    scene.seekToTime(LEAD_TICKS + 4)
+    scene.seekToTime(frames[3]!)
     expect(scene.level.getBlock([0, 0, 0])?.state.name).toBe("minecraft:white_concrete")
 
-    scene.seekToTime(LEAD_TICKS + 5)
+    scene.seekToTime(frames[4]!)
     expect(scene.level.getBlock([1, 0, 0])?.state.get("lit")).toBe("false")
   })
 

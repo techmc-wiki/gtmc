@@ -800,6 +800,15 @@
       "nc": "NC 更新",
       "pp": "PP 更新",
       "write": "状态改变"
+    },
+    "stage": {
+      "tick": "游戏刻 {tick}",
+      "input": "玩家操作",
+      "tileTicks": "计划刻",
+      "randomTicks": "随机刻",
+      "blockEvents": "方块事件",
+      "entities": "实体",
+      "blockEntities": "方块实体"
     }
   }
 }

@@ -99,6 +99,8 @@ export type Step = {
   tick: number
   seq: number
   kind: StepKind
+  /** Tick phase the event ran in; a note particle takes its source event's phase. */
+  phase: Phase
   /** Registry id of the event's block, or null when no block is attached. */
   block: string | null
   effective: boolean

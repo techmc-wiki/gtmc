@@ -800,6 +800,15 @@
       "nc": "NC update",
       "pp": "PP update",
       "write": "State change"
+    },
+    "stage": {
+      "tick": "Tick {tick}",
+      "input": "Input",
+      "tileTicks": "Scheduled ticks",
+      "randomTicks": "Random ticks",
+      "blockEvents": "Block events",
+      "entities": "Entities",
+      "blockEntities": "Block entities"
     }
   }
 }

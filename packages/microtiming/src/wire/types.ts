@@ -50,7 +50,6 @@ export type Branch = {
   sourceNodeId: Sha
   targetNodeId: Sha
   end: "quiet" | "fixed" | "random"
-  maxLaps?: number
 } & ({ track: Track } | { doorTracks: { lower: Track; upper: Track } })
 export type Action = { at: Pos } & (
   | { type: Exclude<ActionType, "door"> }

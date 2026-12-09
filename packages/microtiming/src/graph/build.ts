@@ -28,7 +28,6 @@ import {
 import { checkpointIdentity } from "./identity"
 
 export const GRAPH_LIMITS = { nodes: 64, edges: 128, edgeGt: 1200, graphGt: 8192 } as const
-const DEFAULT_MAX_LAPS = 8
 
 export interface TrackResult {
   durationGt: number
@@ -36,10 +35,17 @@ export interface TrackResult {
   events: Events
 }
 
-type EndCondition = "quiet" | number
-type TrackRun = { track: TrackResult; record: CheckpointRecord; remaining?: EndCondition }
+/** "auto" (explore only): run until quiet, a known node, or a repeat of an earlier tick of this run. */
+type EndCondition = "quiet" | "auto" | number
+type RunEnd =
+  | { kind: "quiet" }
+  | { kind: "ticks" }
+  | { kind: "node" }
+  | { kind: "cycle"; period: number }
+  | { kind: "random" }
+type TrackRun = { track: TrackResult; record: CheckpointRecord; text: string; end: RunEnd }
 type ActionInputs = [ActionInput] | [ActionInput, ActionInput]
-type GraphDecl = NodeDecl | { kind: "random"; ticks: EndCondition; branches: WeightedBranch[] }
+type GraphDecl = NodeDecl | { kind: "random"; branches: WeightedBranch[] }
 type ChoiceKey =
   | readonly ["random", readonly number[], number | null]
   | readonly ["randomTick", Pos, readonly number[], number | null]
@@ -100,7 +106,6 @@ export interface GraphEdge {
   target: Sha
   actionId: string | null
   end: Branch["end"]
-  maxLaps?: number
   /** One track, or one per door half when the action does not name a half. */
   tracks: { track: TrackResult } | { lower: TrackResult; upper: TrackResult }
 }
@@ -151,11 +156,7 @@ export function firstDifference(a: unknown, b: unknown, path = ""): string | nul
   return null
 }
 
-const edgePolicy = (e: { ticks: unknown; to: string; maxLaps?: number }) => ({
-  ticks: e.ticks,
-  to: e.to,
-  maxLaps: e.maxLaps,
-})
+const edgePolicy = (e: EdgeDecl) => ({ ticks: e.ticks, to: e.to })
 
 /** Policy of a label for merge checks; the JSON pointer is provenance, not policy. */
 function policy(decl: GraphDecl): string {
@@ -165,9 +166,12 @@ function policy(decl: GraphDecl): string {
     })
   }
   if (decl.kind === "next") return canonicalJson({ next: edgePolicy(decl.next) })
-  if (decl.kind === "random") return canonicalJson({ random: decl.ticks })
+  if (decl.kind === "random") return canonicalJson({ random: true })
   return canonicalJson({ stop: true })
 }
+
+const branchEnd = (end: RunEnd): Branch["end"] =>
+  end.kind === "quiet" || end.kind === "random" ? end.kind : "fixed"
 
 /** Compiles the reachable graph, including missing quiet edges at explored roots. */
 export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Graph {
@@ -260,7 +264,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     script?: Script,
     randomTick?: Pos,
   ): TrackRun => {
-    const simulate = (end: EndCondition) => {
+    const simulate = (end: EndCondition): TrackRun => {
       const randomness = new ScriptedRandomness(source.id, sidecar.randomSamples, script)
       const world = World.restore(ctx, source.record, randomness)
       let entry: Frame
@@ -297,7 +301,6 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         core.frames.push(frame.core)
         events.frames.push(frame.events)
       }
-      return { track: { durationGt: core.frames.length, core, events }, record: world.record() }
     }
     try {
       return simulate(ticks)
@@ -309,11 +312,11 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         })
       }
       const completed = error.tick - 1
-      return { ...simulate(completed), remaining: ticks === "quiet" ? ticks : ticks - completed }
+      return { ...simulate(completed), end: { kind: "random" } }
     }
   }
 
-  const enumerate = (node: GraphNode, ticks: EndCondition, pointer: string, randomTick?: Pos) => {
+  const enumerate = (node: GraphNode, pointer: string, randomTick?: Pos) => {
     const pending: { script: Script; weight: number }[] = [
       { script: { picks: [], sample: null }, weight: 1 },
     ]
@@ -324,7 +327,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         outcomes.push({
           script,
           weight,
-          run: runTrack(node, null, ticks, pointer, script, randomTick),
+          run: runTrack(node, null, "auto", pointer, script, randomTick),
         })
       } catch (error) {
         if (!(error instanceof RandomCut)) throw error
@@ -434,48 +437,31 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
 
   const resolveTarget = (
     run: TrackRun,
-    text: string,
     generated: string,
     pointer: string,
-    end: Branch["end"],
     declared?: EdgeDecl,
   ) => {
+    const { record, text, end } = run
     const id = sha256(text)
-    if (end === "quiet") quietNodes.add(id)
-    if (declared) return bind(declared.to, run.record, `${pointer}/to`, text, id)
-    const merged = matchIdentity(id, text, pointer)
-    const remaining = run.remaining
-    if (merged) {
-      const previous = merged.decl.kind === "random" ? merged.decl.ticks : undefined
-      if (previous !== remaining) {
-        throw new SimError(
-          "E_NODE_POLICY_CONFLICT",
-          `node "${merged.labels[0]}" has conflicting end conditions`,
-          { pointer },
-        )
-      }
-    } else {
-      if (!NODE_LABEL.test(generated)) {
-        throw new SimError(
-          "E_INTERACTION_SCHEMA",
-          `generated label "${generated}" exceeds 128 characters`,
-          { pointer },
-        )
-      }
-      addNode(
-        generated,
-        id,
-        run.record,
-        text,
-        remaining === undefined
-          ? exploredRoot
-          : {
-              kind: "random",
-              ticks: remaining,
-              branches: [],
-            },
+    if (end.kind === "quiet") quietNodes.add(id)
+    if (declared) return bind(declared.to, record, `${pointer}/to`, text, id)
+    if (end.kind === "node" || matchIdentity(id, text, pointer)) return id
+    if (!NODE_LABEL.test(generated)) {
+      throw new SimError(
+        "E_INTERACTION_SCHEMA",
+        `generated label "${generated}" exceeds 128 characters`,
+        { pointer },
       )
     }
+    let decl: GraphDecl = exploredRoot
+    if (end.kind === "random") decl = { kind: "random", branches: [] }
+    if (end.kind === "cycle") {
+      decl = {
+        kind: "next",
+        next: { ticks: end.period, to: generated, pointer: `/nodes/${generated}/next` },
+      }
+    }
+    addNode(generated, id, record, text, decl)
     return id
   }
 
@@ -487,42 +473,28 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   ) => {
     const label = node.labels[0]!
     const pointer = declared?.pointer ?? `/nodes/${label}/on/${actionId}`
-    const ticks = declared?.ticks ?? "quiet"
+    const ticks = declared?.ticks ?? "auto"
     const first = runTrack(node, inputs[0], ticks, pointer)
     const second = inputs[1] && runTrack(node, inputs[1], ticks, pointer)
-    const text = canonicalJson(checkpointIdentity(first.record))
-    if (second) {
-      const otherText = canonicalJson(checkpointIdentity(second.record))
-      if (text !== otherText || first.remaining !== second.remaining) {
-        throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
-          pointer,
-          firstDifference: firstDifference(JSON.parse(text), JSON.parse(otherText)),
-        })
-      }
+    if (second && (first.text !== second.text || first.end.kind !== second.end.kind)) {
+      throw new SimError("E_DOOR_HALF_STATE_MISMATCH", "the two door halves end differently", {
+        pointer,
+        firstDifference: firstDifference(JSON.parse(first.text), JSON.parse(second.text)),
+      })
     }
-    const end = first.remaining !== undefined ? "random" : ticks === "quiet" ? "quiet" : "fixed"
-    const target = resolveTarget(
-      first,
-      text,
-      `${label}.${actionId ?? "next"}`,
-      pointer,
-      end,
-      declared,
-    )
+    const target = resolveTarget(first, `${label}.${actionId ?? "next"}`, pointer, declared)
     pushEdge({
       id: edgeId(node.id, actionId),
       source: node.id,
       target,
       actionId,
-      end,
-      maxLaps: declared?.maxLaps,
+      end: branchEnd(first.end),
       tracks: second ? { lower: first.track, upper: second.track } : { track: first.track },
     })
   }
 
   const runChoices = (
     node: GraphNode,
-    ticks: EndCondition,
     branches: WeightedBranch[],
     candidates?: readonly RandomTickCandidate[],
   ) => {
@@ -536,11 +508,9 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         script: { picks, sample },
         run,
         weight,
-      } of enumerate(node, ticks, pointer, candidate?.pos)) {
-        const end = run.remaining !== undefined ? "random" : ticks === "quiet" ? "quiet" : "fixed"
-        const text = canonicalJson(checkpointIdentity(run.record))
+      } of enumerate(node, pointer, candidate?.pos)) {
         const generated = `${label}.${branches.length}${candidate ? "t" : ""}`
-        const target = resolveTarget(run, text, generated, pointer, end)
+        const target = resolveTarget(run, generated, pointer)
         const key = canonicalJson([target, run.track.core])
         const existing = sameTrack.get(key)
         if (existing) {
@@ -551,7 +521,14 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
           ? ["randomTick", candidate.pos, picks, sample]
           : ["random", picks, sample]
         const id = edgeId(node.id, null, choice)
-        pushEdge({ id, source: node.id, target, actionId: null, end, tracks: { track: run.track } })
+        pushEdge({
+          id,
+          source: node.id,
+          target,
+          actionId: null,
+          end: branchEnd(run.end),
+          tracks: { track: run.track },
+        })
         const branch = { branch: id, weight: rate * weight }
         branches.push(branch)
         sameTrack.set(key, branch)
@@ -584,7 +561,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
   for (const node of nodes.values()) {
     const { decl } = node
     if (decl.kind === "random") {
-      runChoices(node, decl.ticks, decl.branches)
+      runChoices(node, decl.branches)
       continue
     }
     if (decl.kind === "next") {
@@ -616,7 +593,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       const candidates = world.randomTickCandidates()
       if (candidates.length) {
         const branches: WeightedBranch[] = []
-        const totalRate = runChoices(node, "quiet", branches, candidates)
+        const totalRate = runChoices(node, branches, candidates)
         node.randomTicks = { waitGt: Math.round(1 / totalRate), branches }
       }
     }
@@ -645,53 +622,5 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
       )
     }
   }
-  assignLaps(nodes, edges)
   return { defaultRootId, coldCells: cold.displayCells(), nodes, labelToNode, edges }
-}
-
-/**
- * Finds the fully automatic cycles (non-root nodes chained by `next`) and gives each exactly one
- * lap-counting edge: the declared one, or the edge leaving the node with the smallest label.
- */
-function assignLaps(nodes: Map<Sha, GraphNode>, edges: GraphEdge[]) {
-  const nextEdge = new Map<Sha, GraphEdge>()
-  for (const e of edges) if (nodes.get(e.source)!.decl.kind === "next") nextEdge.set(e.source, e)
-  const inCycle = new Set<GraphEdge>()
-  const state = new Map<Sha, "visiting" | "done">()
-  for (const start of nextEdge.keys()) {
-    const path: Sha[] = []
-    let at: Sha | undefined = start
-    while (at !== undefined && nextEdge.has(at) && !state.has(at)) {
-      state.set(at, "visiting")
-      path.push(at)
-      at = nextEdge.get(at)!.target
-    }
-    if (at !== undefined && state.get(at) === "visiting") {
-      const cycle = path.slice(path.indexOf(at)).map((n) => nextEdge.get(n)!)
-      cycle.forEach((e) => inCycle.add(e))
-      const declared = cycle.filter((e) => e.maxLaps !== undefined)
-      if (declared.length > 1) {
-        throw new SimError(
-          "E_INTERACTION_SCHEMA",
-          "an automatic cycle declares maxLaps more than once",
-          {
-            pointer: `/nodes/${nodes.get(declared[1]!.source)!.labels[0]}/next/maxLaps`,
-          },
-        )
-      }
-      if (declared.length === 0) {
-        const smallest = (e: GraphEdge) => [...nodes.get(e.source)!.labels].toSorted()[0]!
-        cycle.toSorted((a, b) => (smallest(a) < smallest(b) ? -1 : 1))[0]!.maxLaps =
-          DEFAULT_MAX_LAPS
-      }
-    }
-    for (const n of path) state.set(n, "done")
-  }
-  for (const e of edges) {
-    if (e.maxLaps !== undefined && !inCycle.has(e)) {
-      throw new SimError("E_INTERACTION_SCHEMA", "maxLaps outside an automatic cycle", {
-        pointer: `/nodes/${nodes.get(e.source)!.labels[0]}/next/maxLaps`,
-      })
-    }
-  }
 }

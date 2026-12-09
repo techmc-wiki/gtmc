@@ -284,7 +284,6 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
       end: edge.end,
-      maxLaps: edge.maxLaps,
       ...("track" in t
         ? { track: track(t.track) }
         : { doorTracks: { lower: track(t.lower), upper: track(t.upper) } }),

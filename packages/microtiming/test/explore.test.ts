@@ -13,7 +13,7 @@ import { compile } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
 import type { Pos } from "../src/wire"
 import { World } from "../src/world/world"
-import { blueprintOf, branchFor, expectCode } from "./helpers"
+import { blueprintOf, branchFor, expectCode, trackOf } from "./helpers"
 import { json } from "./litematic"
 
 const observer = (facing: string) => `minecraft:observer[facing=${facing},powered=false]`
@@ -185,6 +185,87 @@ function withExploreCli(
     rmSync(dir, { recursive: true, force: true })
   }
 }
+
+const clockCells: [Pos, string][] = [
+  [[0, 2, -1], "minecraft:lever[face=wall,facing=north,powered=true]"],
+  [[0, 2, 0], "minecraft:stone"],
+  [[1, 2, 0], "minecraft:redstone_wall_torch[facing=east,lit=false]"],
+  [[0, 2, 1], "minecraft:repeater[delay=4,facing=south,locked=false,powered=false]"],
+  [[0, 2, 2], "minecraft:redstone_wire[east=side,north=side,power=0,south=none,west=none]"],
+  [[1, 2, 2], "minecraft:redstone_wire[east=none,north=side,power=0,south=none,west=side]"],
+  [[1, 2, 1], "minecraft:redstone_wire[east=none,north=none,power=0,south=side,west=none]"],
+  [[0, 1, 1], "minecraft:stone"],
+  [[0, 1, 2], "minecraft:stone"],
+  [[1, 1, 2], "minecraft:stone"],
+  [[1, 1, 1], "minecraft:stone"],
+]
+const clockSidecar = json({
+  bounds: { min: [-2, 0, -3], max: [5, 4, 4] },
+  defaultRoot: "cold",
+  actions: { start: { type: "lever", at: [0, 2, -1] } },
+  explore: {},
+})
+
+it("closes a lever-started clock after one period and freezes identical objects", () => {
+  const data = blueprintOf(clockCells)
+  const pub = compile({ blueprint: data, sidecar: clockSidecar })
+  const { branches, defaultRootNodeId, nodes } = pub.manifest
+  const start = branchFor(pub, defaultRootNodeId, "start")
+  const cycle = nodes[start.targetNodeId]
+  if (!cycle || !("next" in cycle)) throw new Error("expected a cycle node")
+  const lap = branches[cycle.next]
+  if (!lap) throw new Error("missing cycle branch")
+  expect(start.end).toBe("fixed")
+  expect(lap.targetNodeId).toBe(start.targetNodeId)
+  expect(trackOf(pub, lap).durationGt).toBe(20)
+  expect(JSON.stringify(pub.manifest)).not.toContain("maxLaps")
+  withExploreCli((explore, file) => {
+    writeFileSync(file, clockSidecar)
+    explore("--write")
+    expect(compile({ blueprint: data, sidecar: readFileSync(file) }).objects).toEqual(pub.objects)
+  }, data)
+})
+
+it("closes a clock that repeatedly draws from a dropper refilled by a hopper", () => {
+  const dropper: Pos = [2, 2, 0]
+  const hopper: Pos = [3, 2, 0]
+  const data = blueprintOf(
+    [
+      ...clockCells,
+      [dropper, "minecraft:dropper[facing=east,triggered=false]"],
+      [hopper, "minecraft:hopper[enabled=true,facing=west]"],
+    ],
+    [
+      [
+        dropper,
+        {
+          id: "minecraft:dropper",
+          Items: [
+            { Slot: 1, id: "minecraft:stone", Count: 1 },
+            { Slot: 7, id: "minecraft:granite", Count: 1 },
+          ],
+        },
+      ],
+      [hopper, { id: "minecraft:hopper", Items: [], TransferCooldown: 0 }],
+    ],
+  )
+  const pub = compile({ blueprint: data, sidecar: clockSidecar })
+  const { branches, defaultRootNodeId, nodes } = pub.manifest
+  const start = branchFor(pub, defaultRootNodeId, "start")
+  const initial = nodes[start.targetNodeId]
+  if (!initial || !("random" in initial)) throw new Error("expected the initial draw")
+  expect(initial.random.map(({ weight }) => weight)).toEqual([0.5, 0.5])
+  const seen = new Set<string>()
+  let at = start.targetNodeId
+  while (!seen.has(at)) {
+    seen.add(at)
+    const node = nodes[at]
+    if (!node || !("random" in node)) throw new Error("expected a random node")
+    const branch = branches[node.random[0]?.branch ?? ""]
+    if (!branch) throw new Error("missing random branch")
+    at = branch.targetNodeId
+  }
+})
 
 it("prints the expanded sidecar and writes a byte-identical manifest on recompilation", () => {
   withExploreCli((explore, file) => {

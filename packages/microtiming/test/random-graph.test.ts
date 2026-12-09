@@ -56,7 +56,6 @@ it.each(["minecraft:granite", "minecraft:stone"])(
       const outcome = pub.manifest.branches[branch]
       if (!outcome) throw new Error("missing random branch")
       expect(outcome.end).toBe("quiet")
-      expect(outcome.maxLaps).toBeUndefined()
       const track = trackOf(pub, outcome)
       expect(track.durationGt).toBe(17)
       expect(track.events.entryFrame).toEqual([])
@@ -98,7 +97,6 @@ it("runs a quiet leaf's random tick with its expected wait and no lap count", ()
   expect(cold.randomTicks.branches).toEqual([{ branch: tick.branch, weight: 1 }])
   const branch = branches[tick.branch]
   if (!branch) throw new Error("missing leaf branch track")
-  expect(branch.maxLaps).toBeUndefined()
   expect(branch.end).toBe("quiet")
   const { core, events, durationGt } = trackOf(pub, branch)
   expect(durationGt).toBe(1)
@@ -145,7 +143,6 @@ it("merges same-target outcomes with the same core even when draw events differ"
   const edge = graph.edges.find((e) => e.source === random.id)
   if (!edge || !("track" in edge.tracks)) throw new Error("missing merged track")
   expect(edge.target).toBe(graph.defaultRootId)
-  expect(edge.maxLaps).toBeUndefined()
   expect(
     edge.tracks.track.events.frames[0]?.find((event) => event.kind === "random.pick")?.outcome,
   ).toBe(0)

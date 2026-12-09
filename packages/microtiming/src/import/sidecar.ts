@@ -13,7 +13,6 @@ import { LIMITS } from "./litematic"
 export interface EdgeDecl {
   ticks: "quiet" | number
   to: string
-  maxLaps?: number
   pointer: string
 }
 export type NodeDecl =
@@ -173,10 +172,8 @@ function edge(v: unknown, pointer: string, manual: boolean): EdgeDecl {
   )
   let ticks: EdgeDecl["ticks"]
   if (manual && (e.ticks === undefined || e.ticks === "quiet")) ticks = "quiet"
-  else ticks = intIn(e.ticks, `${pointer}/ticks`, 1, MAX_EDGE_GT)
-  const out: EdgeDecl = { ticks, to: label(e.to, `${pointer}/to`, NODE_LABEL), pointer }
-  if (e.maxLaps !== undefined) out.maxLaps = intIn(e.maxLaps, `${pointer}/maxLaps`, 1, 16)
-  return out
+  else ticks = intIn(e.ticks, `${pointer}/ticks`, manual ? 0 : 1, MAX_EDGE_GT)
+  return { ticks, to: label(e.to, `${pointer}/to`, NODE_LABEL), pointer }
 }
 
 export interface ExploreOptions {

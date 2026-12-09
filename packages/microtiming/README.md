@@ -76,10 +76,10 @@ which actions to try. To start over from the blueprint, `--fresh` discards all e
 | `defaultRoot` | Label assigned to the schematic's initial state. It must declare `on` or be expanded by `explore`. |
 | `actions` | Action ID → `{ type, at, half? }`. `type` is `button`, `lever`, `note_block`, `door`, or `fence_gate`. `half` (`lower` / `upper`) is for doors only; without it, both halves are simulated and must reach the same state. |
 | `nodes` | Label → exactly one of the forms below. |
-| `explore` | Optional `{ "actions": ["<id>", ...] }`, instead of `nodes`. Use `{}` to try every declared action. Actions run to `quiet` in ID order. A new state is named `<source>.<action>`; unavailable actions are skipped. A generated node with no usable action is a stop. |
+| `explore` | Optional `{ "actions": ["<id>", ...] }`, instead of `nodes`. Use `{}` to try every declared action. Actions run in ID order until the structure is quiet, reaches a known state, or repeats a state seen earlier in the same branch; a repeat at ticks s and t becomes a `next` node at tick s with a `t - s` tick branch back to itself. A new state is named `<source>.<action>`; unavailable actions are skipped. A generated node with no usable action is a stop. Exploration ends when no new state appears, so endless clocks build as cycles. |
 
-- `{ "on": { "<action>": { "to": "<node>", "ticks": "quiet" } } }`: a root that offers interactions. `ticks` is `"quiet"` (default: run until no scheduled tick, block event, or moving piston remains) or a fixed `1…1200`.
-- `{ "next": { "to": "<node>", "ticks": 8, "maxLaps": 4 } }`: an automatic branch with fixed `ticks`. Cycles are formed by pointing back to an earlier node. Playback repeats a cycle at most `maxLaps` times (`1…16`, default 8; one marker per cycle). The build simulates each branch once, so cycles never loop at build time.
+- `{ "on": { "<action>": { "to": "<node>", "ticks": "quiet" } } }`: a root that offers interactions. `ticks` is `"quiet"` (default: run until no scheduled tick, block event, or moving piston remains) or a fixed `0…1200` (`0` runs only the click).
+- `{ "next": { "to": "<node>", "ticks": 8 } }`: an automatic branch with fixed `ticks` (`1…1200`). Cycles are formed by pointing back to an earlier node and repeat until the reader pauses or resets. The build simulates each branch once, so cycles never loop at build time.
 - `{ "stop": true }`: a terminal node.
 
 Node labels match `^[a-z][a-z0-9.-]{0,127}$`; action IDs match `^[a-z][a-z0-9-]{0,47}$`. Nodes are identified by world state: two labels that reach the same state are the same node, and every arrival at a label must produce the same state. Note-block pitch is ignored for identity. Interactions are available only at `on` roots; a running branch is never interrupted by another interaction.
@@ -102,7 +102,7 @@ Every object is stored at `<sha256>/<kind>.<ext>` and deduplicated by content. J
 
 | Object | Content |
 | --- | --- |
-| `manifest.json` | `blueprint` ref, `bounds`, `placementOffset`, `actions`, `defaultRootNodeId`, `nodes` (node ID → snapshot plus `on` / `next` / `stop`), `branches` (branch ID → source, target, end kind, `maxLaps?`, and one `track` or door `doorTracks`), and `blockIndexes`. |
+| `manifest.json` | `blueprint` ref, `bounds`, `placementOffset`, `actions`, `defaultRootNodeId`, `nodes` (node ID → snapshot plus `on` / `next` / `stop`), `branches` (branch ID → source, target, end kind, and one `track` or door `doorTracks`), and `blockIndexes`. |
 | `blueprint.litematic` | The input schematic, unchanged. |
 | `snapshot.json` | Display cells of a node that differs from the schematic. |
 | `core.json` | Per frame (entry frame + one per game tick): the net block changes and note particles. Moving pistons carry render data with progress. |

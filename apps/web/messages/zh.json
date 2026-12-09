@@ -675,7 +675,6 @@
       "running": "正在运行 {action}。",
       "runningGeneric": "正在运行仿真。",
       "finished": "仿真已结束。",
-      "lapLimit": "已达到 {laps} 次循环上限，已停止。",
       "waiting": "点击高亮方块：{actions}",
       "waitingEmpty": "等待下一步操作。"
     },

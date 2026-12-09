@@ -675,7 +675,6 @@
       "running": "Running {action}.",
       "runningGeneric": "Running the simulation.",
       "finished": "The simulation has finished.",
-      "lapLimit": "Stopped after {laps} laps.",
       "waiting": "Click a highlighted block: {actions}",
       "waitingEmpty": "Waiting for the next step."
     },

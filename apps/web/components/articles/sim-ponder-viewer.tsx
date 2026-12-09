@@ -55,7 +55,7 @@ export interface SimPonderViewerProps {
   manifest: Sha
 }
 
-type Status = "waiting" | "playing" | "finished" | "lapLimit"
+type Status = "waiting" | "playing" | "finished"
 
 /** One fetched run: its core, its ordered steps, and its typed trace view. */
 interface RunData {
@@ -81,7 +81,6 @@ const EMPTY_SUBSCRIBE = () => () => {}
 const NULL_SNAPSHOT = () => null
 const MAX_CACHED_RUNS = 8
 const MAX_HISTORY = 64
-const MAX_LAPS = 8
 const HOVER_SLOT = "log-hover"
 
 function messageOf(error: unknown): string {
@@ -167,8 +166,6 @@ interface PlaybackState {
   setStatus: Dispatch<SetStateAction<Status>>
   mode: PlayMode
   setMode: Dispatch<SetStateAction<PlayMode>>
-  laps: number
-  setLaps: Dispatch<SetStateAction<number>>
   activeBranch: ActiveBranch | null
   setActiveBranch: Dispatch<SetStateAction<ActiveBranch | null>>
   activeRun: RunData | null
@@ -337,7 +334,6 @@ function usePlaybackState(): PlaybackState {
   const [nodeId, setNodeId] = useState("")
   const [status, setStatus] = useState<Status>("waiting")
   const [mode, setMode] = useState<PlayMode>("tick")
-  const [laps, setLaps] = useState(0)
   const [activeBranch, setActiveBranch] = useState<ActiveBranch | null>(null)
   const [activeRun, setActiveRun] = useState<RunData | null>(null)
   const [trail, setTrail] = useState<{ action: string; to: Sha }[]>([])
@@ -360,8 +356,6 @@ function usePlaybackState(): PlaybackState {
     setStatus,
     mode,
     setMode,
-    laps,
-    setLaps,
     activeBranch,
     setActiveBranch,
     activeRun,
@@ -469,14 +463,12 @@ function usePlaybackTransitions(input: {
   const { root, publicationRef, playerRef, ensureScene, snapshot, state, pushHistory } = input
   const {
     activeBranch,
-    laps,
     nodeId,
     status,
     setStatus,
     setRunError,
     setTrail,
     setNodeId,
-    setLaps,
     setActiveBranch,
     setActiveRun,
     modeRef,
@@ -493,7 +485,6 @@ function usePlaybackTransitions(input: {
       setRunError(null)
       setTrail((previous) => [...previous, { action: action.action, to: action.to }])
       setNodeId(action.to)
-      setLaps(0)
       // The previous branch is still finished until the new scene begins; don't
       // treat that leftover finish as the new branch ending.
       finishedHandledRef.current = true
@@ -528,7 +519,6 @@ function usePlaybackTransitions(input: {
       setRunError,
       setTrail,
       setNodeId,
-      setLaps,
       setActiveBranch,
       setActiveRun,
     ],
@@ -555,17 +545,9 @@ function usePlaybackTransitions(input: {
       return
     }
 
-    const maxLaps = branch.maxLaps ?? MAX_LAPS
-    if (laps + 1 > maxLaps) {
-      setStatus("lapLimit")
-      playerRef.current?.setIndex(0)
-      return
-    }
-
     const playMode = modeRef.current
     // A door branch plays two distinct tracks; keep the half the run entered with.
     const half = activeBranch?.half ?? "lower"
-    setLaps(laps + 1)
     setNodeId(next.to)
     try {
       const { index, run } = await ensureScene(next.branchId, half, playMode, "instant")
@@ -583,7 +565,6 @@ function usePlaybackTransitions(input: {
   }, [
     activeBranch,
     ensureScene,
-    laps,
     nodeId,
     pushHistory,
     root,
@@ -592,7 +573,6 @@ function usePlaybackTransitions(input: {
     modeRef,
     setStatus,
     setRunError,
-    setLaps,
     setNodeId,
     setActiveBranch,
     setActiveRun,
@@ -632,7 +612,6 @@ function usePlaybackTransport(input: {
     activeRun,
     setStatus,
     setMode,
-    setLaps,
     setActiveBranch,
     setActiveRun,
     setTrail,
@@ -648,7 +627,6 @@ function usePlaybackTransport(input: {
   const reset = useCallback(() => {
     const loaded = publicationRef.current
     setTrail([])
-    setLaps(0)
     setStatus("waiting")
     setActiveBranch(null)
     setActiveRun(null)
@@ -664,7 +642,6 @@ function usePlaybackTransport(input: {
     publicationRef,
     playerRef,
     setTrail,
-    setLaps,
     setStatus,
     setActiveBranch,
     setActiveRun,
@@ -1035,9 +1012,6 @@ function useSimulationSession(root: string, manifest: Sha) {
         : label("status.runningGeneric", "Running the simulation.")
     }
     if (state.status === "finished") return label("status.finished", "The simulation has finished.")
-    if (state.status === "lapLimit") {
-      return label("status.lapLimit", "Stopped after {laps} laps.", { laps: state.laps })
-    }
     if (!policy || policy.kind !== "actions") {
       return label("status.waitingEmpty", "Waiting for the next step.")
     }
@@ -1048,7 +1022,7 @@ function useSimulationSession(root: string, manifest: Sha) {
       })
       .join(", ")
     return label("status.waiting", "Click a highlighted block: {actions}", { actions: hints })
-  }, [state.status, state.trail, label, policy, state.laps])
+  }, [state.status, state.trail, label, policy])
 
   const copyLog = useCallback(() => {
     if (!timeline.displayedRun) return

@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 
 import { type Hint, type HintKind, STACK_HINTS } from "@/lib/ponder/sim/hints"
+import { LOG_KIND_COLORS } from "@/lib/ponder/sim/log"
 
 import { OVERLAY_CLASS, useMirroredCanvas } from "./use-mirrored-canvas"
 
@@ -27,13 +28,13 @@ const CHIP_LIFT = 6
 const MAX_DETAIL = 40
 
 const COLORS: Record<HintKind, string> = {
-  tileTickAdd: "#d97706",
-  tileTickRun: "#d97706",
-  blockEventAdd: "#9333ea",
-  blockEventRun: "#9333ea",
-  nc: "#0284c7",
-  pp: "#16a34a",
-  write: "#e11d48",
+  tileTickAdd: LOG_KIND_COLORS.tick,
+  tileTickRun: LOG_KIND_COLORS.tick,
+  blockEventAdd: LOG_KIND_COLORS.blockEvent,
+  blockEventRun: LOG_KIND_COLORS.blockEvent,
+  nc: LOG_KIND_COLORS.nc,
+  pp: LOG_KIND_COLORS.pp,
+  write: LOG_KIND_COLORS.write,
 }
 
 // Corner `i` of a unit cube is offset by bit 0 on x, bit 1 on y, bit 2 on z.

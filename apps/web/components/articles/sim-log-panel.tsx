@@ -1,7 +1,7 @@
 "use client"
 
 import type { Pos, Step, TraceViewFrame, TraceViewNode } from "@gtmc/microtiming/wire"
-import { Copy } from "lucide-react"
+import { Copy, MousePointerClick } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
@@ -13,10 +13,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/shadcn/select"
+import { cn } from "@/lib/cn"
 import {
   buildLogLines,
   currentLineIndex,
   eventKey,
+  kindOf,
+  LOG_KIND_COLORS,
   type LogFilter,
   type LogKind,
   type LogLine,
@@ -44,7 +47,7 @@ export interface SimLogPanelProps {
   lang: "zh" | "en"
 }
 
-const ROW_HEIGHT = 22
+const ROW_HEIGHT = 24
 const OVERSCAN = 8
 const HISTORY_LIMIT = 64
 const EARLIER = "__earlier__"
@@ -67,6 +70,84 @@ function rowPositions(node: TraceViewNode): Pos[] {
   const positions = new Map<string, Pos>()
   positionsOf(node, positions)
   return [...positions.values()]
+}
+
+function KindDot({ color, title }: { color: string; title?: string }): ReactNode {
+  return (
+    <span
+      aria-hidden={title === undefined}
+      title={title}
+      className="ring-tech-bg/80 size-2 shrink-0 rounded-full ring-1"
+      style={{ backgroundColor: color }}
+    />
+  )
+}
+
+/** The styled content of one row; `line.text` stays the copyable plain form. */
+function LineContent({
+  line,
+  tickLabel,
+  kindLabel,
+  ineffectiveLabel,
+}: {
+  line: LogLine["line"]
+  tickLabel: string
+  kindLabel: (kind: LogKind) => string
+  ineffectiveLabel: string
+}): ReactNode {
+  if (line.kind === "tick") {
+    const entry = line.entry.trim()
+    return (
+      <>
+        <span className="bg-tech-main-dark text-tech-bg rounded-[3px] px-1.5 font-sans text-[11px] leading-4 font-semibold tracking-wide">
+          {tickLabel} {line.tick}
+        </span>
+        {entry ? (
+          <span className="text-tech-signal flex items-center gap-1 font-sans font-medium">
+            <MousePointerClick aria-hidden className="size-3.5" />
+            {entry}
+          </span>
+        ) : null}
+      </>
+    )
+  }
+
+  const { node } = line
+  const closing = line.kind === "closing"
+  const kind = kindOf(node.key)
+  return (
+    <>
+      <span className="text-tech-main/35">{line.lead}</span>
+      {closing ? null : kind ? (
+        <KindDot color={LOG_KIND_COLORS[kind]} title={kindLabel(kind)} />
+      ) : (
+        <KindDot color="var(--color-tech-accent)" />
+      )}
+      {line.label === null ? null : (
+        <span className="bg-tech-accent/45 text-tech-main-dark rounded-[3px] px-1 font-medium">
+          {line.label}
+        </span>
+      )}
+      <span
+        className={cn(
+          closing
+            ? "text-tech-main/55 italic"
+            : node.failure
+              ? "text-ansi-red font-medium"
+              : node.effective
+                ? "text-tech-main-dark"
+                : "text-tech-main/60",
+          !closing && line.lead === "" && "font-semibold",
+        )}>
+        {line.body}
+      </span>
+      {node.effective ? null : (
+        <span className="border-tech-line text-tech-main/60 rounded-[3px] border px-1 font-sans text-[10px] leading-3.5">
+          {ineffectiveLabel}
+        </span>
+      )}
+    </>
+  )
 }
 
 const TOGGLE_CLASS =
@@ -250,8 +331,9 @@ export const SimLogPanel = memo(function SimLogPanel({
               key={kind}
               type="button"
               aria-pressed={filter.kinds[kind]}
-              className={TOGGLE_CLASS}
+              className={cn(TOGGLE_CLASS, "flex items-center gap-1")}
               onClick={() => setKind(kind, !filter.kinds[kind])}>
+              <KindDot color={LOG_KIND_COLORS[kind]} />
               {label(`kinds.${kind}`, fallback)}
             </button>
           ))}
@@ -291,30 +373,45 @@ export const SimLogPanel = memo(function SimLogPanel({
                 origin && origin !== "checkpoint" && origin[0] < line.tick
                   ? indexByEvent.get(eventKey(origin))
                   : undefined
+              const isTick = line.kind === "tick"
+              const content = (
+                <LineContent
+                  line={line}
+                  tickLabel={label("controls.tick", "Tick")}
+                  kindLabel={(kind) => label(`kinds.${kind}`, kind)}
+                  ineffectiveLabel={label("ineffective", "ineffective")}
+                />
+              )
               return (
                 <div
                   key={index}
-                  className={`text-tech-main absolute left-0 flex w-max min-w-full items-center gap-1 px-2 font-mono text-xs whitespace-pre ${
-                    index === current ? "bg-tech-line/40" : "hover:bg-tech-line/20"
-                  } ${step !== null && step > stepIndex ? "opacity-50" : ""}`}
+                  className={cn(
+                    "text-tech-main absolute left-0 flex w-max min-w-full items-center gap-1 px-2 font-mono text-xs whitespace-pre",
+                    isTick && "bg-tech-main/[0.06] border-tech-line/70 border-t",
+                    node?.failure && "bg-ansi-red/[0.07]",
+                    index === current
+                      ? "bg-tech-signal/10 shadow-[inset_3px_0_0_var(--color-tech-signal)]"
+                      : "hover:bg-tech-line/30",
+                    step !== null && step > stepIndex && "opacity-40",
+                  )}
                   style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
                   onMouseEnter={node ? () => sendHover(rowPositions(node)) : undefined}
                   onMouseLeave={node ? () => sendHover([]) : undefined}>
                   {selectable ? (
                     <button
                       type="button"
-                      className="h-full flex-1 cursor-pointer text-left"
+                      className="flex h-full flex-1 cursor-pointer items-center gap-1.5 text-left"
                       aria-current={index === current || undefined}
                       onClick={() => onSelectLine(entry)}>
-                      {line.text}
+                      {content}
                     </button>
                   ) : (
-                    <span>{line.text}</span>
+                    <span className="flex flex-1 items-center gap-1.5">{content}</span>
                   )}
                   {originIndex !== undefined ? (
                     <button
                       type="button"
-                      className="text-tech-signal shrink-0"
+                      className="text-tech-signal hover:bg-tech-signal/10 shrink-0 rounded-[3px] px-1"
                       aria-label={label("jumpToParent", "jump to the parent event")}
                       onClick={() => scrollToLine(originIndex)}>
                       ↩

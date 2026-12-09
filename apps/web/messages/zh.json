@@ -813,6 +813,7 @@
       "blockEntities": "方块实体",
       "previousTick": "上一刻",
       "nextTick": "下一刻"
-    }
+    },
+    "ineffective": "无效"
   }
 }

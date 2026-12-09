@@ -813,6 +813,7 @@
       "blockEntities": "Block entities",
       "previousTick": "Previous tick",
       "nextTick": "Next tick"
-    }
+    },
+    "ineffective": "ineffective"
   }
 }

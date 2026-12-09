@@ -11,6 +11,15 @@ import {
 /** Kind groups the reader can switch on and off. */
 export type LogKind = "tick" | "blockEvent" | "nc" | "pp" | "write"
 
+/** One colour per kind, shared by the log and the in-scene event hints. */
+export const LOG_KIND_COLORS: Record<LogKind, string> = {
+  tick: "#d97706",
+  blockEvent: "#9333ea",
+  nc: "#0284c7",
+  pp: "#16a34a",
+  write: "#e11d48",
+}
+
 export interface LogFilter {
   detail: "compact" | "full"
   kinds: Record<LogKind, boolean>
@@ -47,7 +56,8 @@ const KIND_GROUP_BY_PREFIX: ReadonlyArray<readonly [string, LogKind]> = [
   ["torch.", "write"],
 ]
 
-function kindOf(key: string): LogKind | null {
+/** The kind group of a trace node key; null for keys no filter controls (actions, randomness, entities). */
+export function kindOf(key: string): LogKind | null {
   for (const [prefix, group] of KIND_GROUP_BY_PREFIX) {
     if (key.startsWith(prefix)) return group
   }

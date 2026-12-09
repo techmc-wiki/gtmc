@@ -1,4 +1,11 @@
-import type { ActionType, DoorHalf, InteractionManifest, Pos, Sha } from "@gtmc/microtiming/wire"
+import type {
+  ActionType,
+  DoorHalf,
+  InteractionManifest,
+  Pos,
+  Sha,
+  WeightedBranch,
+} from "@gtmc/microtiming/wire"
 
 /** One clickable action at a node: the block to click and the branch it selects. */
 export interface NodeAction {
@@ -16,11 +23,61 @@ export interface NodeAction {
   readonly half?: DoorHalf
 }
 
+/** One published random outcome: the branch, the node it ends at, and its probability. */
+export interface WeightedChoice {
+  readonly branchId: Sha
+  readonly to: Sha
+  readonly weight: number
+}
+
+/** Random ticks a resting node offers: after about `waitGt` idle game ticks, one choice plays. */
+export interface RandomTickOffer {
+  readonly waitGt: number
+  readonly choices: WeightedChoice[]
+}
+
 /** What the graph state machine may do once the scene rests at a node. */
 export type NodePolicy =
-  | { readonly kind: "actions"; readonly actions: NodeAction[] }
+  | {
+      readonly kind: "actions"
+      readonly actions: NodeAction[]
+      readonly randomTicks?: RandomTickOffer
+    }
   | { readonly kind: "next"; readonly branchId: Sha; readonly to: Sha }
-  | { readonly kind: "stop" }
+  | { readonly kind: "random"; readonly choices: WeightedChoice[] }
+  | { readonly kind: "stop"; readonly randomTicks?: RandomTickOffer }
+
+function choicesOf(manifest: InteractionManifest, weighted: readonly WeightedBranch[]) {
+  return weighted.map(({ branch, weight }): WeightedChoice => {
+    const target = manifest.branches[branch]
+    if (!target) throw new Error(`publication: unknown branch ${branch}`)
+    return { branchId: branch, to: target.targetNodeId, weight }
+  })
+}
+
+function offerOf(
+  manifest: InteractionManifest,
+  node: { randomTicks?: { waitGt: number; branches: WeightedBranch[] } },
+): { randomTicks?: RandomTickOffer } {
+  if (!node.randomTicks) return {}
+  const { waitGt, branches } = node.randomTicks
+  return { randomTicks: { waitGt, choices: choicesOf(manifest, branches) } }
+}
+
+/**
+ * Picks one choice by weight. `roll` is in `[0, 1)` (`Math.random()` in the viewer); the last
+ * choice absorbs floating-point drift so a roll close to 1 still lands.
+ */
+export function pickChoice(choices: readonly WeightedChoice[], roll: number): WeightedChoice {
+  let rest = roll
+  for (const choice of choices) {
+    rest -= choice.weight
+    if (rest < 0) return choice
+  }
+  const last = choices.at(-1)
+  if (!last) throw new Error("publication: random node without outcomes")
+  return last
+}
 
 /**
  * Resolves a manifest node into the interaction the viewer offers there.
@@ -52,7 +109,7 @@ export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy
           : {}),
       }
     })
-    return { kind: "actions", actions }
+    return { kind: "actions", actions, ...offerOf(manifest, node) }
   }
 
   if ("next" in node) {
@@ -61,5 +118,7 @@ export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy
     return { kind: "next", branchId: node.next, to: branch.targetNodeId }
   }
 
-  return { kind: "stop" }
+  if ("random" in node) return { kind: "random", choices: choicesOf(manifest, node.random) }
+
+  return { kind: "stop", ...offerOf(manifest, node) }
 }

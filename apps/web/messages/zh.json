@@ -671,9 +671,11 @@
     "loadFailed": "Ponder 场景加载失败"
   },
   "ponderPlayback": {
+    "randomTick": "随机刻（约 {gt} gt）",
     "status": {
       "running": "正在运行 {action}。",
       "runningGeneric": "正在运行仿真。",
+      "runningRandom": "正在运行随机结果。",
       "finished": "仿真已结束。",
       "waiting": "点击高亮方块：{actions}",
       "waitingEmpty": "等待下一步操作。"

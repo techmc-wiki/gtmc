@@ -31,7 +31,7 @@ import {
 
 import { IconButton } from "@/components/ui/icon-button"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
-import { policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
+import { pickChoice, policyOf, type NodeAction, type NodePolicy } from "@/lib/ponder/sim/graph"
 import {
   buildLogRows,
   copyAsText,
@@ -71,6 +71,20 @@ interface ActiveBranch {
   readonly half: CoreHalf
   readonly lead: SceneLead
 }
+
+const RANDOM_OUTCOME = { key: "status.runningRandom", fallback: "Running a random outcome." }
+
+interface TrailEntry {
+  readonly label: string | typeof RANDOM_OUTCOME
+  readonly to: Sha
+}
+
+interface BranchTarget {
+  readonly branchId: Sha
+  readonly to: Sha
+}
+
+type BeginAction = (branch: BranchTarget, label: TrailEntry["label"], half: CoreHalf) => void
 
 interface HistoryEntry {
   readonly id: string
@@ -170,8 +184,8 @@ interface PlaybackState {
   setActiveBranch: Dispatch<SetStateAction<ActiveBranch | null>>
   activeRun: RunData | null
   setActiveRun: Dispatch<SetStateAction<RunData | null>>
-  trail: { action: string; to: Sha }[]
-  setTrail: Dispatch<SetStateAction<{ action: string; to: Sha }[]>>
+  trail: TrailEntry[]
+  setTrail: Dispatch<SetStateAction<TrailEntry[]>>
   filter: LogFilter
   setFilter: Dispatch<SetStateAction<LogFilter>>
   panelRun: RunData | null
@@ -336,7 +350,7 @@ function usePlaybackState(): PlaybackState {
   const [mode, setMode] = useState<PlayMode>("tick")
   const [activeBranch, setActiveBranch] = useState<ActiveBranch | null>(null)
   const [activeRun, setActiveRun] = useState<RunData | null>(null)
-  const [trail, setTrail] = useState<{ action: string; to: Sha }[]>([])
+  const [trail, setTrail] = useState<TrailEntry[]>([])
   const [filter, setFilter] = useState<LogFilter>(DEFAULT_LOG_FILTER)
   const [panelRun, setPanelRun] = useState<RunData | null>(null)
   const [panelLoading, setPanelLoading] = useState(false)
@@ -447,7 +461,6 @@ function usePlaybackHistory(
 }
 
 function usePlaybackTransitions(input: {
-  root: string
   publicationRef: RefObject<SimPublication | null>
   playerRef: RefObject<PonderPlayer | null>
   ensureScene: (
@@ -460,7 +473,7 @@ function usePlaybackTransitions(input: {
   state: PlaybackState
   pushHistory: (branchId: Sha, playMode: PlayMode, half: CoreHalf) => void
 }) {
-  const { root, publicationRef, playerRef, ensureScene, snapshot, state, pushHistory } = input
+  const { publicationRef, playerRef, ensureScene, snapshot, state, pushHistory } = input
   const {
     activeBranch,
     nodeId,
@@ -476,29 +489,29 @@ function usePlaybackTransitions(input: {
     startingRef,
   } = state
 
-  const beginAction = useCallback(
-    (action: NodeAction, half: CoreHalf) => {
+  const beginAction = useCallback<BeginAction>(
+    ({ branchId, to }, label, half) => {
       if (startingRef.current) return
       startingRef.current = true
       const playMode = modeRef.current
       setStatus("playing")
       setRunError(null)
-      setTrail((previous) => [...previous, { action: action.action, to: action.to }])
-      setNodeId(action.to)
+      setTrail((previous) => [...previous, { label, to }])
+      setNodeId(to)
       // The previous branch is still finished until the new scene begins; don't
       // treat that leftover finish as the new branch ending.
       finishedHandledRef.current = true
 
-      void ensureScene(action.branchId, half, playMode, "fade")
+      void ensureScene(branchId, half, playMode, "fade")
         .then(({ index, run }) => {
           const current = playerRef.current
           if (!current) return
           current.setIndex(index)
           current.seek(playMode === "event" ? EVENT_LEAD_TICKS : 0)
           current.play()
-          setActiveBranch({ id: action.branchId, half, lead: "fade" })
+          setActiveBranch({ id: branchId, half, lead: "fade" })
           setActiveRun(run)
-          pushHistory(action.branchId, playMode, half)
+          pushHistory(branchId, playMode, half)
         })
         .catch((error: unknown) => {
           setStatus("waiting")
@@ -527,22 +540,28 @@ function usePlaybackTransitions(input: {
   const advanceRun = useCallback(async () => {
     const loaded = publicationRef.current
     if (!loaded) return
-    const next = policyOf(loaded.manifest, nodeId)
-
-    if (next.kind === "actions") {
-      setStatus("waiting")
-      return
-    }
-    if (next.kind === "stop") {
-      setStatus("finished")
-      return
-    }
-
-    const branch = loaded.manifest.branches[next.branchId]
-    if (!branch) {
-      setStatus("finished")
-      setRunError(`publication at ${root}: unknown branch ${next.branchId}`)
-      return
+    const policy = policyOf(loaded.manifest, nodeId)
+    let next: BranchTarget
+    switch (policy.kind) {
+      case "next":
+        next = policy
+        break
+      case "random": {
+        const choice = pickChoice(policy.choices, Math.random())
+        setTrail((previous) => [...previous, { label: RANDOM_OUTCOME, to: choice.to }])
+        next = choice
+        break
+      }
+      case "actions":
+        setStatus("waiting")
+        return
+      case "stop":
+        setStatus("finished")
+        return
+      default: {
+        const unexpected: never = policy
+        throw new Error(`Unexpected node policy: ${unexpected}`)
+      }
     }
 
     const playMode = modeRef.current
@@ -567,12 +586,12 @@ function usePlaybackTransitions(input: {
     ensureScene,
     nodeId,
     pushHistory,
-    root,
     publicationRef,
     playerRef,
     modeRef,
     setStatus,
     setRunError,
+    setTrail,
     setNodeId,
     setActiveBranch,
     setActiveRun,
@@ -804,12 +823,12 @@ function useCanvasActions(
   status: Status,
   policy: NodePolicy | null,
   publication: SimPublication | null,
-  beginAction: (action: NodeAction, half: CoreHalf) => void,
+  beginAction: BeginAction,
   playerRef: RefObject<PonderPlayer | null>,
   publicationRef: RefObject<SimPublication | null>,
 ) {
   const beginPickedAction = useEffectEvent((action: NodeAction, half: CoreHalf) => {
-    beginAction(action, half)
+    beginAction(action, action.action, half)
   })
 
   // Canvas picking, only at a waiting node with declared actions.
@@ -961,7 +980,6 @@ function useSimulationSession(root: string, manifest: Sha) {
     state.setRunError,
   )
   const transitions = usePlaybackTransitions({
-    root,
     publicationRef: publication.publicationRef,
     playerRef: scene.playerRef,
     ensureScene: scene.ensureScene,
@@ -1006,9 +1024,10 @@ function useSimulationSession(root: string, manifest: Sha) {
 
   const statusText = useMemo(() => {
     if (state.status === "playing") {
-      const action = state.trail[state.trail.length - 1]?.action
-      return action
-        ? label("status.running", "Running {action}.", { action })
+      const trailLabel = state.trail.at(-1)?.label
+      if (typeof trailLabel === "object") return label(trailLabel.key, trailLabel.fallback)
+      return trailLabel
+        ? label("status.running", "Running {action}.", { action: trailLabel })
         : label("status.runningGeneric", "Running the simulation.")
     }
     if (state.status === "finished") return label("status.finished", "The simulation has finished.")
@@ -1256,7 +1275,7 @@ interface StatusBarProps {
   status: Status
   statusText: string
   policy: NodePolicy | null
-  beginAction: (action: NodeAction, half: CoreHalf) => void
+  beginAction: BeginAction
   problems: string[]
   mode: PlayMode
   previousVisible: { index: number; step: Step } | null
@@ -1281,28 +1300,39 @@ function StatusBar({
   currentBlock,
   label,
 }: StatusBarProps) {
+  const offer =
+    status !== "playing" && (policy?.kind === "actions" || policy?.kind === "stop")
+      ? policy.randomTicks
+      : undefined
+  const branchButtonClass =
+    "border-tech-line text-tech-main hover:bg-surface-overlay border px-2 py-0.5 font-mono text-xs"
+
   return (
     <>
-      {status === "waiting" ? (
-        <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
-          <span className="text-tech-main text-xs">{statusText}</span>
-          {policy?.kind === "actions"
-            ? policy.actions.map((action) => (
-                <button
-                  key={action.action}
-                  type="button"
-                  className="border-tech-line text-tech-main hover:bg-surface-overlay border px-2 py-0.5 font-mono text-xs"
-                  onClick={() => beginAction(action, action.half ?? "lower")}>
-                  {action.action}
-                </button>
-              ))
-            : null}
-        </div>
-      ) : (
-        <div className="border-tech-line border-t px-3 py-2">
-          <span className="text-tech-main text-xs">{statusText}</span>
-        </div>
-      )}
+      <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-3 py-2">
+        <span className="text-tech-main text-xs">{statusText}</span>
+        {status === "waiting" && policy?.kind === "actions"
+          ? policy.actions.map((action) => (
+              <button
+                key={action.action}
+                type="button"
+                className={branchButtonClass}
+                onClick={() => beginAction(action, action.action, action.half ?? "lower")}>
+                {action.action}
+              </button>
+            ))
+          : null}
+        {offer ? (
+          <button
+            type="button"
+            className={branchButtonClass}
+            onClick={() =>
+              beginAction(pickChoice(offer.choices, Math.random()), RANDOM_OUTCOME, "lower")
+            }>
+            {label("randomTick", "Random tick (~{gt} gt)", { gt: offer.waitGt })}
+          </button>
+        ) : null}
+      </div>
 
       {problems.map((problem) => (
         <p

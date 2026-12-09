@@ -671,9 +671,11 @@
     "loadFailed": "The Ponder scene failed to load"
   },
   "ponderPlayback": {
+    "randomTick": "Random tick (~{gt} gt)",
     "status": {
       "running": "Running {action}.",
       "runningGeneric": "Running the simulation.",
+      "runningRandom": "Running a random outcome.",
       "finished": "The simulation has finished.",
       "waiting": "Click a highlighted block: {actions}",
       "waitingEmpty": "Waiting for the next step."

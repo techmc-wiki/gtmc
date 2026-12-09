@@ -86,6 +86,47 @@ it("launches a resting item upward on slime, then follows the airborne item traj
   }
 })
 
+it("launches an item from an upward piston and follows its trajectory until it lands on slime", () => {
+  const w = world()
+  const lever: Pos = [-1, -2, 0]
+  w.place([-1, -3, 0], w.states.parse("minecraft:stone"))
+  w.place(lever, w.states.parse("minecraft:lever[face=floor,facing=north,powered=false]"))
+  w.place([0, -2, 0], w.states.parse("minecraft:piston[extended=false,facing=up]"))
+  w.place([0, -1, 0], w.states.parse("minecraft:slime_block"))
+  const entity = item(w, [0.5, 0, 0.5], true)
+
+  w.entry({ id: "extend", type: "lever", at: lever })
+  w.step()
+
+  // The item is flush with the old slime top. The first half-block sweep adds 0.01,
+  // subject to the per-tick clamp, and sets upward velocity to the direction's offset.
+  let y = Math.min(0.5 + 0.01, 0.51)
+  let vy = 1
+  expect(entity.pos).toEqual([0.5, y, 0.5])
+  expect(entity.vel).toEqual([0, vy, 0])
+  expect(entity.onGround).toBe(false)
+
+  const slimeTop = 1
+  for (let tick = 2; ; tick++) {
+    const beforeDrag = vy - 0.04
+    const lands = beforeDrag < 0 && y + beforeDrag < slimeTop
+    y = lands ? slimeTop : y + beforeDrag
+    // Slime reverses a non-living entity's downward speed at 80%, before item drag.
+    vy = (lands ? -beforeDrag * 0.8 : beforeDrag) * 0.98
+
+    w.step()
+
+    expect(entity.pos[0], `tick ${tick} x`).toBe(0.5)
+    expect(entity.pos[1], `tick ${tick} y`).toBeCloseTo(y, 12)
+    expect(entity.pos[2], `tick ${tick} z`).toBe(0.5)
+    expect(entity.vel[0], `tick ${tick} vx`).toBe(0)
+    expect(entity.vel[1], `tick ${tick} vy`).toBeCloseTo(vy, 12)
+    expect(entity.vel[2], `tick ${tick} vz`).toBe(0)
+    expect(entity.onGround, `tick ${tick} on ground`).toBe(lands)
+    if (lands) break
+  }
+})
+
 it("moves a minecart by the part of an extending head's sweep that reaches it", () => {
   const w = world()
   const pos: Pos = [1, 0, 0]

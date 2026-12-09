@@ -3,15 +3,8 @@
 import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { Focus } from "lucide-react"
 import { useTranslations } from "next-intl"
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react"
+import type { ReactNode, RefObject } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/shadcn/kbd"
@@ -30,6 +23,33 @@ const TOUCH_HINT_CLASS =
 const HINT_NOTICE_CLASS =
   "border-tech-main/70 bg-surface-overlay text-tech-main shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-tech-main)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--color-tech-main)_50%,transparent)]"
 
+type ViewHint = "wheel" | "swipe"
+
+/** Whether the camera owns the reader's input, and the hint the idle overlay shows. */
+type ViewEngagement = { kind: "idle"; hint: ViewHint | null } | { kind: "engaged" }
+
+type EngagementEvent =
+  | { type: "engage" }
+  | { type: "release" }
+  | { type: "hint"; hint: ViewHint }
+  | { type: "clearHint" }
+
+const IDLE: ViewEngagement = { kind: "idle", hint: null }
+
+/** Engaging clears any hint; hints and their clearing apply only while idle. */
+function reduceEngagement(state: ViewEngagement, event: EngagementEvent): ViewEngagement {
+  switch (event.type) {
+    case "engage":
+      return { kind: "engaged" }
+    case "release":
+      return IDLE
+    case "hint":
+      return state.kind === "idle" ? { kind: "idle", hint: event.hint } : state
+    case "clearHint":
+      return state.kind === "idle" ? IDLE : state
+  }
+}
+
 const emptySubscribe = () => () => {}
 const emptySnapshot = () => null
 const subscribeTouchPrimary = (onChange: () => void) => {
@@ -38,48 +58,18 @@ const subscribeTouchPrimary = (onChange: () => void) => {
   return () => query.removeEventListener("change", onChange)
 }
 
-/** The ring that tells the reader the camera now owns their input. */
-function ViewFocusRing({ engaged }: { engaged: boolean }): ReactNode {
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute inset-0 rounded-sm border-2 border-transparent transition-colors",
-        engaged && "border-tech-main/70",
-      )}
-    />
-  )
-}
-
-function ViewResetButton({ player, label }: { player: PonderPlayer; label: string }): ReactNode {
-  return (
-    <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 border backdrop-blur-md">
-      <IconButton className="size-7" label={label} onClick={() => player.setView(IDENTITY_VIEW)}>
-        <Focus aria-hidden />
-      </IconButton>
-    </div>
-  )
-}
-
-function ViewWheelHint({ text }: { text: string }): ReactNode {
-  return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-      <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
-        {text}
-      </div>
-    </div>
-  )
-}
-
-interface ViewTouchHintProps {
+function ViewTouchHint({
+  engaged,
+  swiped,
+  labels,
+  onRelease,
+}: {
   engaged: boolean
   /** A horizontal drag was just detected, so the idle hint points it out. */
   swiped: boolean
   labels: { active: string; exit: string; idle: string }
   onRelease: () => void
-}
-
-function ViewTouchHint({ engaged, swiped, labels, onRelease }: ViewTouchHintProps): ReactNode {
+}): ReactNode {
   const className = cn(TOUCH_HINT_CLASS, !engaged && swiped && HINT_NOTICE_CLASS)
   return (
     <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center font-mono">
@@ -147,16 +137,17 @@ export function SimViewControls({
     () => window.matchMedia(COARSE_POINTER_QUERY).matches,
     () => false,
   )
-  const [active, setActive] = useState(false)
-  const [hint, setHint] = useState<"wheel" | "swipe" | null>(null)
+  const [engagement, dispatch] = useReducer(reduceEngagement, IDLE)
   const activeRef = useRef(false)
   const gesturesRef = useRef<ViewGestures | null>(null)
-  const updateActive = useCallback((next: boolean) => {
+  const setActive = useCallback((next: boolean) => {
     activeRef.current = next
     gesturesRef.current?.setActive(next)
-    setActive(next)
-    if (next) setHint(null)
+    dispatch(next ? { type: "engage" } : { type: "release" })
   }, [])
+  const active = engagement.kind === "engaged"
+  const hint = engagement.kind === "idle" ? engagement.hint : null
+  const engaged = active || fullscreen
 
   useEffect(() => {
     const container = containerRef.current
@@ -168,58 +159,45 @@ export function SimViewControls({
     const { signal } = controller
     const touchPrimary = window.matchMedia(COARSE_POINTER_QUERY)
     container.classList.add("group/sim-view")
-    let timer: number | undefined
     const fingers = new Set<number>()
-    let tap: { id: number; x: number; y: number; time: number; moved: boolean } | null = null
+    let tap: PointerEvent | null = null
+    let moved = false
 
-    const showHint = (next: "wheel" | "swipe") => {
-      setHint(next)
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => setHint(null), HINT_MS)
-    }
     canvas.addEventListener(
       "pointerdown",
       (event) => {
         if (event.pointerType !== "touch") {
-          updateActive(true)
+          setActive(true)
           return
         }
         fingers.add(event.pointerId)
-        tap =
-          fingers.size === 1 && !activeRef.current
-            ? {
-                id: event.pointerId,
-                x: event.clientX,
-                y: event.clientY,
-                time: event.timeStamp,
-                moved: false,
-              }
-            : null
+        tap = fingers.size === 1 && !activeRef.current ? event : null
+        moved = false
       },
       { signal, capture: true },
     )
     canvas.addEventListener(
       "pointermove",
       (event) => {
-        if (tap?.id !== event.pointerId) return
-        const dx = Math.abs(event.clientX - tap.x)
-        const dy = Math.abs(event.clientY - tap.y)
-        tap.moved ||= Math.hypot(dx, dy) > TAP_SLOP_PX
-        if (dx >= SWIPE_HINT_PX && dx > dy) showHint("swipe")
+        if (tap?.pointerId !== event.pointerId) return
+        const dx = Math.abs(event.clientX - tap.clientX)
+        const dy = Math.abs(event.clientY - tap.clientY)
+        moved ||= Math.hypot(dx, dy) > TAP_SLOP_PX
+        if (dx >= SWIPE_HINT_PX && dx > dy) dispatch({ type: "hint", hint: "swipe" })
       },
       { signal },
     )
     const endTouch = (event: PointerEvent) => {
       if (!fingers.delete(event.pointerId)) return
-      const wasTap =
-        tap?.id === event.pointerId &&
-        !tap.moved &&
+      const hit =
+        tap?.pointerId === event.pointerId &&
+        !moved &&
         !activeRef.current &&
         event.type === "pointerup" &&
-        Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= TAP_SLOP_PX &&
-        event.timeStamp - tap.time <= TAP_MAX_MS
+        Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) <= TAP_SLOP_PX &&
+        event.timeStamp - tap.timeStamp <= TAP_MAX_MS
       tap = null
-      if (wasTap) updateActive(true)
+      if (hit) setActive(true)
     }
     canvas.addEventListener("pointerup", endTouch, { signal })
     canvas.addEventListener("pointercancel", endTouch, { signal })
@@ -227,7 +205,7 @@ export function SimViewControls({
     canvas.addEventListener(
       "wheel",
       () => {
-        if (!activeRef.current && !touchPrimary.matches) showHint("wheel")
+        if (!activeRef.current && !touchPrimary.matches) dispatch({ type: "hint", hint: "wheel" })
       },
       { passive: true, signal },
     )
@@ -239,7 +217,7 @@ export function SimViewControls({
           event.target instanceof Node &&
           !container.contains(event.target)
         ) {
-          updateActive(false)
+          setActive(false)
         }
       },
       { signal },
@@ -247,37 +225,62 @@ export function SimViewControls({
     document.addEventListener(
       "keydown",
       (event) => {
-        if (activeRef.current && event.key === "Escape") updateActive(false)
+        if (activeRef.current && event.key === "Escape") setActive(false)
       },
       { signal },
     )
     const observer = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) updateActive(false)
+      if (!entry.isIntersecting) setActive(false)
     })
     observer.observe(container)
     return () => {
       observer.disconnect()
-      window.clearTimeout(timer)
       controller.abort()
       container.classList.remove("group/sim-view")
       gesturesRef.current = null
       gestures.dispose()
     }
-  }, [canvas, containerRef, player, updateActive])
+  }, [canvas, containerRef, player, setActive])
 
-  const engaged = active || fullscreen
   useEffect(() => {
     gesturesRef.current?.setActive(engaged)
   }, [engaged])
+
+  useEffect(() => {
+    if (engagement.kind === "idle" && engagement.hint === null) return
+    const timer = window.setTimeout(() => dispatch({ type: "clearHint" }), HINT_MS)
+    return () => window.clearTimeout(timer)
+  }, [engagement])
 
   if (!canvas || !player) return null
   const showReset = snapshot !== null && snapshot.view !== IDENTITY_VIEW
   const showWheelHint = !engaged && !isTouch && hint === "wheel"
   return (
     <>
-      <ViewFocusRing engaged={engaged} />
-      {showReset ? <ViewResetButton player={player} label={t("resetView")} /> : null}
-      {showWheelHint ? <ViewWheelHint text={hints("wheelHint")} /> : null}
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-0 rounded-sm border-2 border-transparent transition-colors",
+          engaged && "border-tech-main/70",
+        )}
+      />
+      {showReset ? (
+        <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 border backdrop-blur-md">
+          <IconButton
+            className="size-7"
+            label={t("resetView")}
+            onClick={() => player.setView(IDENTITY_VIEW)}>
+            <Focus aria-hidden />
+          </IconButton>
+        </div>
+      ) : null}
+      {showWheelHint ? (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
+            {hints("wheelHint")}
+          </div>
+        </div>
+      ) : null}
       {isTouch ? (
         <ViewTouchHint
           engaged={engaged}
@@ -287,7 +290,7 @@ export function SimViewControls({
             exit: hints("touchExitHint"),
             idle: hints("touchHint"),
           }}
-          onRelease={() => updateActive(false)}
+          onRelease={() => setActive(false)}
         />
       ) : (
         <ViewPointerHint active={active} engaged={engaged} />

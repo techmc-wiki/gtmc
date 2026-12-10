@@ -72,7 +72,9 @@ export default async function SimulationPage({ params }: SimulationPageProps) {
   const t = await getTranslations({ locale, namespace: "Microtiming" })
 
   return (
-    <div className="flex h-(--main-fill) min-h-[30rem] flex-col">
+    // A workspace, not prose: pull up over all but 0.5rem of main's top padding (1rem,
+    // sm 1.5rem, lg 2rem) and give that height to the scene.
+    <div className="-mt-2 flex h-[calc(var(--main-fill)+0.5rem)] min-h-[30rem] flex-col sm:-mt-4 sm:h-[calc(var(--main-fill)+1rem)] lg:-mt-6 lg:h-[calc(var(--main-fill)+1.5rem)]">
       <HideFooter />
       <div className="mb-2 flex items-center justify-between gap-3">
         <h1 className="text-tech-main-dark truncate font-mono text-sm tracking-[0.08em] uppercase">

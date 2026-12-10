@@ -85,7 +85,7 @@ test("publishes valid referenced simulations, records a broken one, and omits st
   try {
     const articlesPath = path.join(root, "articles")
     const artifactDir = path.join(root, "data", "articles")
-    const outputDir = path.join(root, "public", "sim")
+    const outputDir = path.join(root, "public", "microtiming-assets")
     mkdirSync(path.join(articlesPath, "A"), { recursive: true })
     mkdirSync(artifactDir, { recursive: true })
     const blueprint = leverBlueprint()

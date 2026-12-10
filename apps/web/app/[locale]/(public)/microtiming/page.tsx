@@ -14,8 +14,8 @@ interface MicrotimingPageProps {
 
 export async function generateMetadata({ params }: MicrotimingPageProps): Promise<Metadata> {
   const { locale } = await params
-  const t = await getTranslations({ locale, namespace: "Simulations" })
-  const canonical = toAbsoluteUrl(`/${locale}/simulations`)
+  const t = await getTranslations({ locale, namespace: "Microtiming" })
+  const canonical = toAbsoluteUrl(`/${locale}/microtiming`)
 
   return {
     title: t("pageTitle"),
@@ -23,9 +23,9 @@ export async function generateMetadata({ params }: MicrotimingPageProps): Promis
     alternates: {
       canonical,
       languages: {
-        en: toAbsoluteUrl("/en/simulations"),
-        zh: toAbsoluteUrl("/zh/simulations"),
-        "x-default": toAbsoluteUrl("/zh/simulations"),
+        en: toAbsoluteUrl("/en/microtiming"),
+        zh: toAbsoluteUrl("/zh/microtiming"),
+        "x-default": toAbsoluteUrl("/zh/microtiming"),
       },
     },
     openGraph: {
@@ -44,7 +44,7 @@ export async function generateMetadata({ params }: MicrotimingPageProps): Promis
 
 export default async function MicrotimingPage({ params }: MicrotimingPageProps) {
   const { locale } = await params
-  const t = await getTranslations({ locale, namespace: "Simulations" })
+  const t = await getTranslations({ locale, namespace: "Microtiming" })
   const microtimings = publishedMicrotimings(getMicrotimingIndex())
 
   return (

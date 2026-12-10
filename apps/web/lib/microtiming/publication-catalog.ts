@@ -3,13 +3,13 @@ import type { Sha } from "@gtmc/microtiming/wire"
 import type { MicrotimingIndex } from "./microtiming-index"
 
 /** Locale-less prefix of the standalone viewer routes; `Link` adds the locale. */
-export const MICROTIMING_ROUTE = "/simulations"
+export const MICROTIMING_ROUTE = "/microtiming"
 
 const SCHEMATIC_EXTENSION = ".litematic"
 
 /** One compiled publication, addressable at `${MICROTIMING_ROUTE}/${segments.join("/")}`. */
 export interface PublishedMicrotiming {
-  /** `data/sim-index.json` key: the schematic's path inside the articles repository. */
+  /** `data/microtiming-index.json` key: the schematic's path inside the articles repository. */
   repoPath: string
   /** Percent-encoded route segments below `MICROTIMING_ROUTE`. */
   segments: string[]

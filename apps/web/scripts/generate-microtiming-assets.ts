@@ -16,10 +16,13 @@ try {
   const { referenceCount, index } = generateMicrotimingAssets({
     articlesPath: workspacePath("content", "articles"),
     artifactDir: path.join(process.cwd(), "data", "articles"),
-    outputDir: path.join(process.cwd(), "public", "sim"),
+    outputDir: path.join(process.cwd(), "public", "microtiming-assets"),
     resources: createPonderResources(resourcesJson),
   })
-  fs.writeFileSync(path.join(process.cwd(), "data", "sim-index.json"), JSON.stringify(index))
+  fs.writeFileSync(
+    path.join(process.cwd(), "data", "microtiming-index.json"),
+    JSON.stringify(index),
+  )
 
   let compiled = 0
   let rejected = 0

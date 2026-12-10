@@ -12,7 +12,10 @@ export function getMicrotimingIndex(): MicrotimingIndex {
   if (index !== undefined && process.env.NODE_ENV === "production") return index
 
   try {
-    const text = fs.readFileSync(path.join(process.cwd(), "data", "sim-index.json"), "utf-8")
+    const text = fs.readFileSync(
+      path.join(process.cwd(), "data", "microtiming-index.json"),
+      "utf-8",
+    )
     index = JSON.parse(text) as MicrotimingIndex
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error

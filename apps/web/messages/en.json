@@ -461,15 +461,24 @@
     "startReading": "Start reading",
     "tocTitle": "Contents"
   },
+  "Microtiming": {
+    "backToIndex": "All simulations",
+    "detailDescription": "Interactive tick-level simulation of {title}: actions, automatic transitions, and the block event log beside the scene.",
+    "empty": "No simulation has been compiled into this build yet.",
+    "open": "Open scene",
+    "pageDescription": "Interactive replay of compiled redstone devices at tick granularity: one scene per branch, the author's declared actions as the only input, and the event log beside the stage.",
+    "pageTitle": "Micro Timing Simulator",
+    "sceneCount": "{count, plural, one {# scene} other {# scenes}}"
+  },
   "Nav": {
     "about": "About",
     "articles": "Articles",
     "authors": "Authors",
     "drafts": "My drafts",
     "glossary": "Glossary",
+    "microtiming": "Micro Timing Simulator",
     "pdf": "PDF",
-    "properties": "Properties",
-    "simulations": "Micro Timing Simulator"
+    "properties": "Properties"
   },
   "not-found": {
     "description": "The page you are looking for doesn't exist or has been moved. Please check the URL and try again.",
@@ -559,15 +568,6 @@
     "searchAriaLabel": "Search articles",
     "selectResult": "Select {title}",
     "tryDifferentKeywords": "Try different keywords"
-  },
-  "Simulations": {
-    "backToIndex": "All simulations",
-    "detailDescription": "Interactive tick-level simulation of {title}: actions, automatic transitions, and the block event log beside the scene.",
-    "empty": "No simulation has been compiled into this build yet.",
-    "open": "Open scene",
-    "pageDescription": "Interactive replay of compiled redstone devices at tick granularity: one scene per branch, the author's declared actions as the only input, and the event log beside the stage.",
-    "pageTitle": "Micro Timing Simulator",
-    "sceneCount": "{count, plural, one {# scene} other {# scenes}}"
   },
   "Status": {
     "archived": "Archived",

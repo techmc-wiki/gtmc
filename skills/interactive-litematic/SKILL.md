@@ -127,7 +127,7 @@ vpx packages/microtiming/src/cli.ts --blueprint <file> --interaction <file> \
 
 In `apps/web`: `pnpm build:content`, then restart the dev server with `.next/cache` removed.
 The build log line `microtiming-assets.generated compiled=… referenced=… rejected=…` and
-`apps/web/data/sim-index.json` show which schematics became interactive; an entry with `error`
+`apps/web/data/microtiming-index.json` show which schematics became interactive; an entry with `error`
 renders as the ordinary viewer.
 
 ## Rules and game rules

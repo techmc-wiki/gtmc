@@ -36,7 +36,7 @@ import PonderViewer from "./ponder-viewer"
 import { useMicrotimingSession } from "./use-microtiming-session"
 
 export interface MicrotimingPonderViewerProps {
-  /** Publication base URL, for example `/sim/<sha256>`. */
+  /** Publication base URL, for example `/microtiming-assets/<sha256>`. */
   root: string
   /** SHA-256 of the publication's manifest object, printed by the microtiming CLI. */
   manifest: Sha

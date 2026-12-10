@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: SimulationPageProps): Promise
     notFound()
   }
 
-  const t = await getTranslations({ locale, namespace: "Simulations" })
+  const t = await getTranslations({ locale, namespace: "Microtiming" })
   const canonical = toAbsoluteUrl(`/${locale}${microtiming.href}`)
   const description = t("detailDescription", { title: microtiming.title })
 
@@ -69,7 +69,7 @@ export default async function SimulationPage({ params }: SimulationPageProps) {
     notFound()
   }
 
-  const t = await getTranslations({ locale, namespace: "Simulations" })
+  const t = await getTranslations({ locale, namespace: "Microtiming" })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

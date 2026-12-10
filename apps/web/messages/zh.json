@@ -852,14 +852,6 @@
       "previousTick": "上一刻",
       "nextTick": "下一刻"
     },
-    "ineffective": "无效",
-    "stack": {
-      "add": "添加步骤",
-      "remove": "移除步骤",
-      "search": "搜索运行",
-      "empty": "没有可添加的运行",
-      "live": "当前",
-      "title": "运行"
-    }
+    "ineffective": "无效"
   }
 }

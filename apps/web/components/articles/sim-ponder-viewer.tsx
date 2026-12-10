@@ -29,10 +29,9 @@ import type { SimSceneSource } from "@/lib/ponder/sim/source"
 import PonderViewer from "./ponder-viewer"
 import { SimActionHints } from "./sim-action-hints"
 import { SimEventHints } from "./sim-event-hints"
-import { SimLogPanel, type LogRunView } from "./sim-log-panel"
+import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
 import { RouteBar } from "./sim-route"
-import { SimStackPanel } from "./sim-stack-panel"
 import { SimTickBanner } from "./sim-tick-banner"
 import { TransportBar } from "./sim-transport"
 import { SimViewControls } from "./sim-view-controls"
@@ -260,42 +259,6 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     () => (s.publication ? graphViewOf(s.publication.manifest, s.playback.nodeId, s.label) : ""),
     [s.publication, s.playback.nodeId, s.label],
   )
-  /** The log reads the focused run; the live one until the reader picks a pinned step. */
-  const logRun = useMemo<LogRunView | null>(() => {
-    const focused = s.steps.find((step) => step.id === s.focusedStepId)
-    if (focused) {
-      return {
-        run: focused.run,
-        stepIndex: (focused.run?.steps.length ?? 0) - 1,
-        selectable: false,
-        following: false,
-        status: focused.status,
-        error: focused.error,
-      }
-    }
-    if (s.live) {
-      return {
-        run: s.live.run,
-        stepIndex: s.live.stepIndex,
-        selectable: true,
-        following: true,
-        status: "ready",
-        error: null,
-      }
-    }
-    const last = s.steps.at(-1)
-    return last
-      ? {
-          run: last.run,
-          stepIndex: (last.run?.steps.length ?? 0) - 1,
-          selectable: false,
-          following: false,
-          status: last.status,
-          error: last.error,
-        }
-      : null
-  }, [s.focusedStepId, s.live, s.steps])
-
   const stage = (
     <div className={chrome.stage}>
       <div ref={wrapperRef} className={chrome.overlay}>
@@ -328,17 +291,6 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
 
       <RouteBar
         graph={graph}
-        stack={
-          <SimStackPanel
-            live={s.live}
-            steps={s.steps}
-            history={s.history}
-            focusedStepId={s.focusedStepId}
-            onFocusStep={s.focusStep}
-            onToggleStep={s.toggleStep}
-            portal={filled ? shell : null}
-          />
-        }
         phase={s.phase}
         playing={playing}
         policy={s.policy}
@@ -346,8 +298,6 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         onAction={s.beginAction}
         onRandomTick={s.randomTick}
         onRestart={s.restart}
-        stepCounts={s.stepCounts}
-        focusedAction={s.focusedAction}
       />
 
       <TransportBar
@@ -371,7 +321,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const trace = (
     <aside className={cn(chrome.trace, !wide && "border-t")}>
       <SimLogPanel
-        run={logRun}
+        run={s.logRun}
         filter={s.filter}
         onFilterChange={s.setFilter}
         onHover={s.onHover}

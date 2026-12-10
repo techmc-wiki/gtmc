@@ -98,9 +98,12 @@ export async function MainSiteShell({
         <div className="flex min-h-screen w-full flex-col overflow-x-clip">
           <div className="h-16 shrink-0 md:h-20" aria-hidden="true" />
 
+          {/* `--main-fill` is the height left inside `main` once the header spacer and this
+              padding are taken; a page that must fit one viewport sizes itself with it.
+              Keep it in step with the spacer and padding classes. */}
           <main
             id="main-content"
-            className="relative flex w-full flex-1 flex-col p-4 sm:p-6 lg:px-12 lg:py-8">
+            className="relative flex w-full flex-1 flex-col p-4 [--main-fill:calc(100dvh-6rem)] sm:p-6 sm:[--main-fill:calc(100dvh-7rem)] md:[--main-fill:calc(100dvh-8rem)] lg:px-12 lg:py-8 lg:[--main-fill:calc(100dvh-9rem)]">
             {children}
           </main>
         </div>

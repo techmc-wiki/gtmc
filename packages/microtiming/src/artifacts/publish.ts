@@ -16,6 +16,7 @@ import {
   type InteractionManifest,
   type ManifestNode,
   type NodePolicy,
+  type NodeSnapshot,
   type PresentationAddition,
   type Ref,
   type Sha,
@@ -227,9 +228,13 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   const nodes: Record<Sha, ManifestNode> = {}
   for (const node of graph.nodes.values()) {
     cells.set(node.id, node.cells)
+    const { blockTicks, blockEvents } = node.record
+    const value: NodeSnapshot = { cells: node.cells }
+    if (blockTicks.length) value.blockTicks = blockTicks
+    if (blockEvents.length) value.blockEvents = blockEvents
     const snapshot: SnapshotRef = {
       kind: "snapshot",
-      object: put("snapshot", canonicalBytes({ cells: node.cells })),
+      object: put("snapshot", canonicalBytes(value)),
     }
     const decl = node.decl
     let policy: NodePolicy

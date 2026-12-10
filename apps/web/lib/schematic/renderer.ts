@@ -147,6 +147,11 @@ export class SchematicRenderer {
         ? draw(this.#gpu, {
             shader: blockShader,
             geometry: geo.slice({ firstIndex: 0, indexCount: opaqueIndexCount }),
+            // Zero-thickness cutouts (redstone dust, rails, plants) ship both
+            // faces of one plane. Drawing them unculled leaves two coplanar,
+            // oppositely wound triangles whose interpolated depths differ by a
+            // ulp, so they z-fight into stripes that crawl as the camera moves.
+            cull: "back",
             depth: OPAQUE_DEPTH,
             set: { ...bindings, params: this.#opaqueParams },
             label: "schematic-opaque",
@@ -157,6 +162,7 @@ export class SchematicRenderer {
         ? draw(this.#gpu, {
             shader: blockShader,
             geometry: geo.slice({ firstIndex: opaqueIndexCount, indexCount: blendedIndexCount }),
+            cull: "back",
             blend: "alpha",
             depth: BLENDED_DEPTH,
             set: { ...bindings, params: this.#blendedParams },

@@ -39,6 +39,14 @@ export interface AtlasLevel {
 /**
  * Box-filtered mip chain for an atlas. WebGPU allocates mip storage but never
  * fills it, so the renderer uploads these levels itself.
+ *
+ * Alpha is coverage-preserving: a texel whose box holds any fully opaque texel
+ * stays opaque. Hard-alpha sprites (redstone dust, rails, plants) are mostly
+ * holes at 1:1, so averaging their alpha drops every mip under the opaque
+ * pass's cutoff and makes them wink in and out as the sampled mip changes with
+ * view angle. RGB is averaged weighted by alpha, the premultiplied result, so
+ * the surviving texels keep the sprite's colour instead of darkening towards
+ * the transparent black around it.
  */
 export function buildMipChain(atlas: AtlasData): AtlasLevel[] {
   const levels: AtlasLevel[] = [{ width: atlas.width, height: atlas.height, data: atlas.rgba }]
@@ -62,12 +70,28 @@ export function buildMipChain(atlas: AtlasData): AtlasLevel[] {
         const i01 = (y1 * width + x0) * 4
         const i11 = (y1 * width + x1) * 4
         const out = (y * nextWidth + x) * 4
-        for (let channel = 0; channel < 4; channel++) {
-          const a = source[i00 + channel] ?? 0
-          const b = source[i10 + channel] ?? 0
-          const c = source[i01 + channel] ?? 0
-          const d = source[i11 + channel] ?? 0
-          next[out + channel] = (a + b + c + d) >> 2
+
+        const a00 = source[i00 + 3] ?? 0
+        const a10 = source[i10 + 3] ?? 0
+        const a01 = source[i01 + 3] ?? 0
+        const a11 = source[i11 + 3] ?? 0
+        const coverage = a00 + a10 + a01 + a11
+        const opaque = a00 === 255 || a10 === 255 || a01 === 255 || a11 === 255
+
+        next[out + 3] = opaque ? 255 : coverage >> 2
+        if (coverage === 0) {
+          next[out] = 0
+          next[out + 1] = 0
+          next[out + 2] = 0
+        } else {
+          for (let channel = 0; channel < 3; channel++) {
+            next[out + channel] =
+              ((source[i00 + channel] ?? 0) * a00 +
+                (source[i10 + channel] ?? 0) * a10 +
+                (source[i01 + channel] ?? 0) * a01 +
+                (source[i11 + channel] ?? 0) * a11) /
+              coverage
+          }
         }
       }
     }

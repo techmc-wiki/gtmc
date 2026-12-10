@@ -89,7 +89,7 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, "..", ".."),
   outputFileTracingIncludes: {
     "/*": ["data/manifest.json"],
-    "/\\[locale\\]/articles/\\[\\[\\.\\.\\.slug\\]\\]": ["data/articles/**"],
+    "/\\[locale\\]/articles/\\[\\[\\.\\.\\.slug\\]\\]": ["data/articles/**", "data/sim-index.json"],
     "/\\[locale\\]/glossary": ["data/glossary*.json"],
     "/api/glossary": ["data/glossary*.json"],
     "/api/properties": ["../../content/properties/data/*.json"],

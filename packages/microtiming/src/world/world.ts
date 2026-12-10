@@ -45,6 +45,8 @@ import {
   type Priority,
   type SampleSite,
   type Scheduled,
+  type SnapshotBlockEvent,
+  type SnapshotTick,
   type TraceEvent,
   type TransferMode,
 } from "../wire"
@@ -223,9 +225,9 @@ export interface CheckpointRecord {
   placementOffset: Pos
   gameTime: 0
   cells: [Pos, string, CellData][]
-  blockTicks: [Pos, string, number, Priority, number][]
+  blockTicks: SnapshotTick[]
   nextSubTickOrder: number
-  blockEvents: [Pos, string, number, number][]
+  blockEvents: SnapshotBlockEvent[]
   tickerActive: Pos[]
   tickerPending: Pos[]
   burnout: [Pos, number][]

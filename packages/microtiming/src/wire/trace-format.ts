@@ -8,13 +8,26 @@ export type TraceTextOptions = Partial<RenderContext> & { effectiveOnly?: boolea
 /**
  * One line of the readable trace. `formatTraceText` is these lines joined, so
  * a reader that shows lines shows exactly the text export.
+ *
+ * The structured fields split `text` for styled readers: a tick line is
+ * `[tick N]` then `entry`; a node or closing line is `lead`, `[label] ` when
+ * `label` is set, `body`, then the ineffective suffix when `!node.effective`.
  */
 export type TraceLine =
   /** `eventIds` are the compact header's absorbed action events; empty otherwise. */
-  | { kind: "tick"; text: string; tick: number; eventIds: EventId[] }
-  | { kind: "node"; text: string; tick: number; node: TraceViewNode }
+  | { kind: "tick"; text: string; tick: number; eventIds: EventId[]; entry: string }
+  | ({ kind: "node"; node: TraceViewNode } & LineParts)
   /** Completion line of `node`; it stands for no event of its own. */
-  | { kind: "closing"; text: string; tick: number; node: TraceViewNode }
+  | ({ kind: "closing"; node: TraceViewNode } & LineParts)
+
+type LineParts = {
+  text: string
+  tick: number
+  /** Tree glyphs or indentation. */
+  lead: string
+  label: string | null
+  body: string
+}
 
 /** Projects the published tree into the requested mode and lays out its text. */
 export function formatTraceText(
@@ -93,7 +106,7 @@ export function formatTraceLines(
           ? f.playerHeader
           : ""
     const eventIds = compact && action ? action.eventIds : []
-    lines.push({ kind: "tick", text: f.tick(tick) + entry, tick, eventIds })
+    lines.push({ kind: "tick", text: f.tick(tick) + entry, tick, eventIds, entry })
     renderNodes(roots, 0, "", null)
   }
   return lines
@@ -131,11 +144,12 @@ export function formatTraceLines(
     const lead = tree
       ? `${prefix}${direction ? "* " : root ? "" : last ? "└── " : "├── "}`
       : `${"  ".repeat(depth + 1)}${direction ? "* " : ""}`
-    const heading = !direction && (!tree || root || label !== parentLabel) ? name : ""
+    const heading = !direction && (!tree || root || label !== parentLabel) ? label : null
     const colon = tree && root && !direction && children.length ? f.colon : ""
     const ineffective = node.effective ? "" : f.ineffective
-    const text = `${lead}${heading}${renderNode(node, ctx)}${colon}${ineffective}`
-    lines.push({ kind: "node", text, tick, node })
+    const body = `${renderNode(node, ctx)}${colon}`
+    const text = `${lead}${heading === null ? "" : `[${heading}] `}${body}${ineffective}`
+    lines.push({ kind: "node", text, tick, node, lead, label: heading, body })
 
     const first = children[0]
     if (
@@ -153,13 +167,16 @@ export function formatTraceLines(
     const closing = closingText(node, tree, compact, f)
     if (closing) {
       const origin = !tree && "origin" in node.params ? f.origin(node.params.origin, ctx) : ""
+      const closingLead = tree ? childPrefix : lead
+      const closingBody = tree ? `* ${closing} *` : `${closing}${origin}`
       lines.push({
         kind: "closing",
-        text: tree
-          ? `${childPrefix}* ${closing} *${ineffective}`
-          : `${lead}${name}${closing}${origin}${ineffective}`,
+        text: `${closingLead}${tree ? "" : name}${closingBody}${ineffective}`,
         tick,
         node,
+        lead: closingLead,
+        label: tree ? null : label,
+        body: closingBody,
       })
     }
   }

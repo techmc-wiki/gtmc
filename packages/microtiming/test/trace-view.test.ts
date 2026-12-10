@@ -186,6 +186,7 @@ describe("typed trace view", () => {
         tick: 1,
         seq: 5,
         kind: "noteParticle",
+        phase: "blockEvents",
         block: "minecraft:piston",
         effective: true,
         pos,

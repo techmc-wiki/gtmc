@@ -2,8 +2,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
+import { initSidecar } from "./graph/init"
 import { loadGraph } from "./graph/load"
 import { expandedSidecar } from "./graph/sidecar-output"
+import { formatSummary } from "./graph/summary"
 import { compile, objectPath, SimError } from "./index"
 import {
   buildTrace,
@@ -12,6 +14,72 @@ import {
   type TraceTextOptions,
   type Track,
 } from "./wire"
+
+function runInit(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      blueprint: { type: "string" },
+      out: { type: "string" },
+      force: { type: "boolean" },
+    },
+  })
+  const defaultOut = values.blueprint?.replace(/\.litematic$/i, ".interaction.json")
+  const out = values.out ?? (defaultOut !== values.blueprint ? defaultOut : undefined)
+  if (!values.blueprint || !out) {
+    console.error("usage: cli.ts init --blueprint <file> [--out <file>] [--force]")
+    process.exit(2)
+  }
+  if (!values.force && existsSync(out)) {
+    console.error(`${out} exists; pass --force to overwrite`)
+    process.exit(2)
+  }
+  const blueprint = readFileSync(values.blueprint)
+  const result = initSidecar(blueprint)
+  const sidecar = Buffer.from(result.sidecar)
+  mkdirSync(path.dirname(out), { recursive: true })
+  writeFileSync(out, sidecar)
+  console.log(`wrote ${out}`)
+  for (const { id, type, at, state } of result.actions) {
+    console.log(`  ${id}  ${type}  (${at})  ${state.replace(/^minecraft:/, "")}`)
+  }
+  for (const { at, state, reason } of result.skipped) {
+    console.log(`  skipped (${at}) ${state.replace(/^minecraft:/, "")}: ${reason}`)
+  }
+  try {
+    const { graph } = loadGraph({ blueprint, sidecar })
+    console.log(`${graph.nodes.size} nodes, ${graph.edges.length} branches`)
+  } catch (error) {
+    if (error instanceof SimError) {
+      console.error("interaction file kept; fix it, then run summary")
+      if (JSON.stringify(error.details).includes("burnout")) {
+        console.error(
+          'hint: torches burn out here; consider "rules": { "redstoneTorchNoBurnout": true }',
+        )
+      }
+    }
+    throw error
+  }
+}
+
+function runSummary(args: string[]) {
+  const { values } = parseArgs({
+    args,
+    options: {
+      blueprint: { type: "string" },
+      interaction: { type: "string" },
+    },
+  })
+  if (!values.blueprint || !values.interaction) {
+    console.error("usage: cli.ts summary --blueprint <file> --interaction <file>")
+    process.exit(2)
+  }
+  const { graph } = loadGraph({
+    blueprint: readFileSync(values.blueprint),
+    sidecar: readFileSync(values.interaction),
+  })
+  process.stdout.write(formatSummary(graph))
+}
 
 function runExplore(args: string[]) {
   const { values } = parseArgs({
@@ -141,6 +209,8 @@ function runCompile() {
 
 try {
   if (process.argv[2] === "explore") runExplore(process.argv.slice(3))
+  else if (process.argv[2] === "init") runInit(process.argv.slice(3))
+  else if (process.argv[2] === "summary") runSummary(process.argv.slice(3))
   else runCompile()
 } catch (error) {
   if (!(error instanceof SimError)) throw error

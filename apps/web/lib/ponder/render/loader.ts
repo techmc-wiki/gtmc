@@ -10,6 +10,8 @@ import {
 
 import { PONDER_RESOURCES_ROUTE, resolvePonderModule } from "@/lib/ponder/assets"
 
+import type { PonderSceneSource } from "./source"
+
 interface LoadedResources {
   resources: PonderResources
   atlas: ImageBitmap
@@ -61,4 +63,18 @@ export async function loadPonderModule(
   )
 
   return { storyBoards, templates }
+}
+
+const moduleSceneSources = new Map<string, PonderSceneSource>()
+
+export function moduleSceneSource(src: string): PonderSceneSource {
+  let source = moduleSceneSources.get(src)
+  if (!source) {
+    source = {
+      key: src,
+      load: (resources) => loadPonderModule(src, resources),
+    }
+    moduleSceneSources.set(src, source)
+  }
+  return source
 }

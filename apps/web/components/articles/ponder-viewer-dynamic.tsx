@@ -18,6 +18,6 @@ function PonderViewerFallback() {
 }
 
 export function PonderViewerDynamic(props: PonderViewerProps) {
-  // Keyed by src so switching articles starts a fresh player instead of resetting state in place.
-  return <PonderViewer key={props.src} {...props} />
+  // Keyed by source so switching articles starts a fresh player instead of resetting state in place.
+  return <PonderViewer key={props.source.key} {...props} />
 }

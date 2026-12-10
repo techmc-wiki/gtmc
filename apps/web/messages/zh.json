@@ -21,6 +21,7 @@
     "touchActiveHint": "单指旋转 · 双指缩放或平移",
     "touchExitHint": "轻点退出",
     "webgpuUnavailable": "此浏览器无法显示 3D 结构查看器。",
+    "simulationFailed": "交互模拟构建失败，已改为显示静态投影。",
     "deviceLost": "图形设备已丢失，请刷新页面查看结构。"
   },
   "About": {
@@ -669,5 +670,222 @@
     "webgpuUnavailable": "此浏览器无法显示动画场景，以下为场景步骤。",
     "deviceLost": "图形设备已丢失，以下为场景步骤。",
     "loadFailed": "Ponder 场景加载失败"
+  },
+  "ponderPlayback": {
+    "randomTick": "随机刻（约 {gt} gt）",
+    "route": {
+      "label": "路线",
+      "start": "起点",
+      "afterRun": "本条运行结束后",
+      "runAgain": "重新运行",
+      "auto": "自动",
+      "random": "随机",
+      "randomTicks": "随机刻",
+      "state": "状态 {n}",
+      "inputs": "{n} 个输入"
+    },
+    "trace": "轨迹",
+    "panels": {
+      "scene": "场景",
+      "route": "路线",
+      "trace": "轨迹",
+      "queue": "队列"
+    },
+    "queue": {
+      "ticks": "计划刻",
+      "blockEvents": "方块事件",
+      "empty": "队列为空",
+      "now": "本刻",
+      "ahead": "{n} 刻后",
+      "priorityValue": "优先级 {n}",
+      "typeData": "类型 {type} · 数据 {data}",
+      "atTick": "第 {tick} 刻",
+      "adds": "登记",
+      "duplicate": "重复登记",
+      "alreadyQueued": "已在队列中，未加入",
+      "refTick": "计划刻 #{n}",
+      "refBlockEvent": "方块事件 #{n}",
+      "status": {
+        "waiting": "等待",
+        "collected": "已取出",
+        "running": "执行中",
+        "done": "已执行",
+        "skipped": "已跳过",
+        "cut": "已剪除",
+        "failed": "执行失败"
+      }
+    },
+    "filter": "筛选",
+    "reset": "重置",
+    "status": {
+      "finished": "仿真已结束",
+      "waitingInput": "选择输入"
+    },
+    "controls": {
+      "run": "仿真运行",
+      "play": "播放",
+      "pause": "暂停",
+      "reset": "重置",
+      "resetView": "重置视角",
+      "mode": "模式",
+      "tick": "游戏刻",
+      "ticks": "游戏刻",
+      "events": "事件",
+      "fullscreen": "全屏",
+      "exitFullscreen": "退出全屏",
+      "resizeTrace": "调整轨迹面板宽度",
+      "expand": "展开{name}",
+      "collapse": "收起{name}",
+      "zoomIn": "放大",
+      "zoomOut": "缩小"
+    },
+    "event": {
+      "previous": "上一事件",
+      "next": "下一事件",
+      "noBlock": "无方块",
+      "empty": "未选择事件",
+      "kind": {
+        "action": {
+          "begin": "开始动作",
+          "end": "结束动作"
+        },
+        "tileTick": {
+          "query": "查询计划刻",
+          "enqueue": "添加计划刻",
+          "duplicate": "重复计划刻",
+          "reject": "拒绝计划刻",
+          "dequeue": "取出计划刻",
+          "limit": "计划刻上限",
+          "skip": "跳过计划刻",
+          "execute": {
+            "begin": "执行计划刻",
+            "end": "结束计划刻"
+          },
+          "cut": "保持按下"
+        },
+        "update": {
+          "enqueue": "更新入队",
+          "direction": "更新方向",
+          "run": "更新执行"
+        },
+        "blockEvent": {
+          "enqueue": "添加方块事件",
+          "duplicate": "重复方块事件",
+          "dequeue": "取出方块事件",
+          "reject": "拒绝方块事件",
+          "skip": "跳过方块事件",
+          "execute": {
+            "begin": "执行方块事件",
+            "end": "结束方块事件"
+          }
+        },
+        "nc": {
+          "call": "发出 NC 更新",
+          "dispatch": "分发 NC 更新",
+          "drop": "丢弃 NC 更新",
+          "respond": {
+            "begin": "NC 更新响应",
+            "end": "结束 NC 响应"
+          }
+        },
+        "pp": {
+          "call": "发出 PP 更新",
+          "drop": "丢弃 PP 更新",
+          "group": "PP 更新组",
+          "respond": {
+            "begin": "PP 更新响应",
+            "end": "结束 PP 响应"
+          }
+        },
+        "world": {
+          "write": "方块写入",
+          "comparatorOutput": "比较器输出",
+          "inventory": "容器变更"
+        },
+        "dispense": "发射",
+        "ticker": {
+          "register": "注册更新器",
+          "remove": "移除更新器",
+          "skip": "跳过更新器",
+          "execute": {
+            "begin": "执行更新器",
+            "end": "结束更新器"
+          }
+        },
+        "torch": {
+          "burnout": "红石火把烧毁"
+        },
+        "noteParticle": "音符粒子",
+        "transfer": {
+          "begin": "物品转移",
+          "end": "结束物品转移"
+        },
+        "explosion": {
+          "begin": "爆炸",
+          "end": "结束爆炸"
+        },
+        "entity": {
+          "spawn": "生成实体",
+          "remove": "移除实体",
+          "merge": "合并物品"
+        },
+        "random": {
+          "pick": "随机选择",
+          "sample": "随机采样",
+          "seed": "随机种子"
+        },
+        "randomTick": {
+          "begin": "随机刻",
+          "end": "结束随机刻"
+        },
+        "counter": {
+          "add": "漏斗计数器"
+        }
+      }
+    },
+    "notice": {
+      "deviceLost": "图形设备已丢失，改为显示运行日志。",
+      "noWebGpu": "当前浏览器不支持 WebGPU，改为显示运行日志。"
+    },
+    "kinds": {
+      "tick": "计划刻",
+      "blockEvent": "方块事件",
+      "nc": "NC 更新",
+      "pp": "PP 更新",
+      "write": "方块写入"
+    },
+    "showIneffective": "显示无效项",
+    "earlier": "更早的运行",
+    "copy": "复制为文本",
+    "loading": "正在加载事件…",
+    "empty": "没有匹配的事件",
+    "idle": "选择动作",
+    "jumpToParent": "跳转到父事件",
+    "detail": {
+      "label": "详细程度",
+      "compact": "精简",
+      "full": "完整"
+    },
+    "hints": {
+      "tileTickAdd": "添加计划刻",
+      "tileTickRun": "执行计划刻",
+      "blockEventAdd": "添加方块事件",
+      "blockEventRun": "执行方块事件",
+      "ncTarget": "NC 更新",
+      "ppTarget": "PP 更新",
+      "write": "状态改变"
+    },
+    "stage": {
+      "tick": "游戏刻 {tick}",
+      "input": "玩家操作",
+      "tileTicks": "计划刻",
+      "randomTicks": "随机刻",
+      "blockEvents": "方块事件",
+      "entities": "实体",
+      "blockEntities": "方块实体",
+      "previousTick": "上一刻",
+      "nextTick": "下一刻"
+    },
+    "ineffective": "无效"
   }
 }

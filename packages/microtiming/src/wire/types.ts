@@ -25,6 +25,21 @@ export type ItemStack = { readonly id: string; readonly count: number; readonly 
 export type Cell = { state: State; renderData?: PistonRender }
 export type Change = Cell & { pos: Pos }
 export type SnapshotRef = { kind: "snapshot"; object: Ref }
+/** A waiting scheduled tick: due tick relative to the node, and its rank among the node's ticks. */
+export type SnapshotTick = [
+  pos: Pos,
+  block: string,
+  dueTick: number,
+  priority: Priority,
+  order: number,
+]
+export type SnapshotBlockEvent = [pos: Pos, block: string, eventType: number, data: number]
+/** `snapshot.json`; the queue fields are omitted when empty. */
+export type NodeSnapshot = {
+  cells: Change[]
+  blockTicks?: SnapshotTick[]
+  blockEvents?: SnapshotBlockEvent[]
+}
 export type Track = {
   durationGt: number
   core: Ref
@@ -99,6 +114,8 @@ export type Step = {
   tick: number
   seq: number
   kind: StepKind
+  /** Tick phase the event ran in; a note particle takes its source event's phase. */
+  phase: Phase
   /** Registry id of the event's block, or null when no block is attached. */
   block: string | null
   effective: boolean

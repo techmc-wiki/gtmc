@@ -243,6 +243,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.44.2
         version: 6.44.2
+      '@gtmc/microtiming':
+        specifier: workspace:*
+        version: link:../../packages/microtiming
       '@gtmc/ponder':
         specifier: workspace:*
         version: link:../../packages/ponder
@@ -433,6 +436,9 @@ importers:
 
   packages/microtiming:
     devDependencies:
+      '@gtmc/ponder':
+        specifier: workspace:*
+        version: link:../ponder
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.11

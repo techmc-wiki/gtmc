@@ -30,6 +30,7 @@ const first: Step = {
   tick: 0,
   seq: 1,
   kind: "world.write",
+  phase: "blockTicks.run",
   block: "minecraft:stone",
   pos,
   effective: true,

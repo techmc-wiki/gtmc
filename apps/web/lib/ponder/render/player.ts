@@ -1,7 +1,9 @@
 import {
+  type CameraView,
   computeCamera,
   computeOverlay,
   createScene,
+  IDENTITY_VIEW,
   type OverlaySnapshot,
   type PonderResources,
   type PonderScene,
@@ -17,6 +19,7 @@ import { PonderRenderer } from "./renderer"
 
 const TICK_MS = 50
 const MAX_DELTA_MS = 250
+const MAX_CACHED_SCENES = 12
 const EMPTY_OVERLAY: OverlaySnapshot = { texts: [], inputs: [] }
 
 export interface PonderPlayerOptions {
@@ -40,6 +43,8 @@ export interface PonderPlayerSnapshot {
   readonly title: string
   readonly component: string | null
   readonly overlay: OverlaySnapshot
+  /** The reader's camera; see `PonderPlayer.setView`. */
+  readonly view: CameraView
 }
 
 function equalOverlay(a: OverlaySnapshot, b: OverlaySnapshot): boolean {
@@ -85,6 +90,8 @@ function equalOverlay(a: OverlaySnapshot, b: OverlaySnapshot): boolean {
 export class PonderPlayer {
   readonly renderer: PonderRenderer
   readonly #options: PonderPlayerOptions
+  readonly #storyBoards: PonderStoryBoard[]
+  readonly #templates: StructureTemplate[]
   readonly #scenes = new Map<number, PonderScene>()
   readonly #listeners = new Set<() => void>()
   readonly #unsubscribeLoss: () => void
@@ -103,10 +110,13 @@ export class PonderPlayer {
   #pixelWidth = 0
   #pixelHeight = 0
   #disposed = false
+  #view: CameraView = IDENTITY_VIEW
 
   constructor(options: PonderPlayerOptions) {
     this.#options = options
-    const { canvas, resources, gpuAssets, storyBoards, locale } = options
+    const { canvas, resources, gpuAssets, storyBoards, templates, locale } = options
+    this.#storyBoards = [...storyBoards]
+    this.#templates = [...templates]
     this.#scene = this.#getScene(0)
     this.#scene.begin()
     this.#snapshot = {
@@ -117,10 +127,11 @@ export class PonderPlayer {
       totalTime: this.#scene.totalTime,
       keyframes: [...this.#scene.keyframes],
       index: 0,
-      count: storyBoards.length,
+      count: this.#storyBoards.length,
       title: resolveText(this.#scene.title, locale),
-      component: storyBoards[0].component ?? null,
+      component: this.#storyBoards[0].component ?? null,
       overlay: EMPTY_OVERLAY,
+      view: this.#view,
     }
     this.renderer = new PonderRenderer(
       gpuAssets.gpu,
@@ -147,10 +158,42 @@ export class PonderPlayer {
 
   readonly getSnapshot = (): PonderPlayerSnapshot => this.#snapshot
 
-  setIndex(index: number): void {
-    if (index === this.#index || index < 0 || index >= this.#options.storyBoards.length) return
+  getScene(): PonderScene {
+    return this.#scene
+  }
+
+  /** Forces the next frame to redraw, for changes made to a paused scene. */
+  invalidate(): void {
+    this.#dirty = true
+  }
+
+  /** Sets the reader's camera; it persists across scenes until set again. */
+  setView(view: CameraView): void {
+    this.#view = view
+    this.#dirty = true
+    this.#publish(this.#snapshot.overlay)
+  }
+
+  addScene(storyBoard: PonderStoryBoard, template: StructureTemplate): number {
+    this.#storyBoards.push(storyBoard)
+    this.#templates.push(template)
+    this.#publish(this.#snapshot.overlay)
+    return this.#storyBoards.length - 1
+  }
+
+  setIndex(index: number, options?: { keepCamera?: boolean }): void {
+    if (index === this.#index || index < 0 || index >= this.#storyBoards.length) return
+    // A new scene begins at the authored camera; carry the current view over when
+    // a run continues into the next branch.
+    const camera = options?.keepCamera
+      ? { x: this.#scene.xRotation.get(1), y: this.#scene.yRotation.get(1) }
+      : null
     this.#scene = this.#getScene(index)
     this.#scene.begin()
+    if (camera) {
+      this.#scene.xRotation.startWithValue(camera.x)
+      this.#scene.yRotation.startWithValue(camera.y)
+    }
     this.#index = index
     this.#playing = false
     this.#resetInterpolation()
@@ -203,13 +246,34 @@ export class PonderPlayer {
   }
 
   #getScene(index: number): PonderScene {
-    let scene = this.#scenes.get(index)
-    if (!scene) {
-      const { storyBoards, templates, resources } = this.#options
-      scene = createScene(storyBoards[index], templates[index], resources)
-      this.#scenes.set(index, scene)
+    const cached = this.#scenes.get(index)
+    if (cached) {
+      // Re-insert so Map iteration order tracks recency.
+      this.#scenes.delete(index)
+      this.#scenes.set(index, cached)
+      return cached
     }
+    const scene = createScene(
+      this.#storyBoards[index],
+      this.#templates[index],
+      this.#options.resources,
+    )
+    this.#scenes.set(index, scene)
+    this.#evictScenes()
     return scene
+  }
+
+  #evictScenes(): void {
+    while (this.#scenes.size > MAX_CACHED_SCENES) {
+      let evicted = false
+      for (const [index, scene] of this.#scenes) {
+        if (scene === this.#scene) continue
+        this.#scenes.delete(index)
+        evicted = true
+        break
+      }
+      if (!evicted) break
+    }
   }
 
   #resetInterpolation(): void {
@@ -267,7 +331,7 @@ export class PonderPlayer {
       return
     }
 
-    const camera = computeCamera(this.#scene, width, height, this.#partialTick)
+    const camera = computeCamera(this.#scene, width, height, this.#partialTick, this.#view)
     this.renderer.encode(frame, this.#scene, camera, this.#partialTick)
     this.#cssWidth = width
     this.#cssHeight = height
@@ -294,8 +358,10 @@ export class PonderPlayer {
       previous.time === time &&
       previous.totalTime === totalTime &&
       previous.index === this.#index &&
+      previous.count === this.#storyBoards.length &&
       sameKeyframes &&
-      sameOverlay
+      sameOverlay &&
+      previous.view === this.#view
     ) {
       return
     }
@@ -309,12 +375,13 @@ export class PonderPlayer {
       totalTime,
       keyframes: sameKeyframes ? previous.keyframes : [...keyframes],
       index: this.#index,
-      count: previous.count,
+      count: this.#storyBoards.length,
       title: indexChanged ? resolveText(this.#scene.title, this.#options.locale) : previous.title,
       component: indexChanged
-        ? (this.#options.storyBoards[this.#index].component ?? null)
+        ? (this.#storyBoards[this.#index].component ?? null)
         : previous.component,
       overlay: sameOverlay ? previous.overlay : overlay,
+      view: this.#view,
     }
     // An item icon mounted by a listener opens its own frame; wait for this frame to submit.
     if (inFrame) queueMicrotask(this.#notify)

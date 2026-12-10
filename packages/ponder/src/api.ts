@@ -49,6 +49,12 @@ export interface SceneBuilder {
   configureBasePlate(xOffset: number, zOffset: number, basePlateSize: number): void
   scaleSceneView(factor: number): void
   removeShadow(): void
+  /**
+   * Renders with the Litematica viewer's perspective camera instead of Ponder's
+   * orthographic one; see `Projection`. Base plate offsets and `yOffset` then do not
+   * move the camera.
+   */
+  usePerspective(): void
   setSceneOffsetY(yOffset: number): void
   showBasePlate(): void
   addInstruction(callback: (scene: SceneContext) => void): void

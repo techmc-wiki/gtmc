@@ -3,13 +3,18 @@ import {
   createAnsiColorTagName,
   type AnsiColorName,
 } from "@gtmc/ssg/markdown/ansi-colors"
+import { useTranslations } from "next-intl"
 import type { ReactNode } from "react"
 
 import { LitematicaViewerDynamic } from "@/components/articles/litematica-viewer-dynamic"
 import { PonderViewerDynamic } from "@/components/articles/ponder-viewer-dynamic"
+import { SimPonderViewerDynamic } from "@/components/articles/sim-ponder-viewer-dynamic"
 import { MermaidDiagram } from "@/components/markdown/mermaid-diagram"
 import { PeopleMention } from "@/components/markdown/people-mention"
 import type { MarkdownComponent, MarkdownComponentProps } from "@/lib/markdown/component-types"
+import { moduleSceneSource } from "@/lib/ponder/render/loader"
+import { SIM_ASSET_ROUTE, type SimIndex } from "@/lib/ponder/sim/sim-index"
+import { normalizeSchematicRepoPath } from "@/lib/schematic/assets"
 
 import { createAComponent } from "./a-component"
 import { AdvancedSectionDivComponent } from "./advanced-section"
@@ -58,6 +63,7 @@ export function getMarkdownComponents(
   locale?: string,
   headingAction?: ReactNode,
   assetUrls?: Record<string, string>,
+  simIndex?: SimIndex,
 ): Record<string, MarkdownComponent> {
   const aComponent = createAComponent(rawPath, locale)
   const imageComponent = createImageComponent(rawPath, assetUrls)
@@ -124,16 +130,39 @@ export function getMarkdownComponents(
   return {
     ...withH1Action,
     ...(hasLitematicaViewer && {
-      litematicaviewer: ({ url, ...rest }: MarkdownComponentProps) => (
-        <LitematicaViewerDynamic url={url as string} {...rest} />
-      ),
+      litematicaviewer: ({ url, ...rest }: MarkdownComponentProps) => {
+        if (typeof url !== "string") return null
+        const repoPath = simIndex ? normalizeSchematicRepoPath(url) : null
+        const entry = repoPath === null ? undefined : simIndex?.[repoPath]
+        if (entry && "manifest" in entry) {
+          return <SimPonderViewerDynamic root={SIM_ASSET_ROUTE} manifest={entry.manifest} />
+        }
+        const viewer = <LitematicaViewerDynamic url={url} {...rest} />
+        return entry ? (
+          <>
+            <SimulationFailureNote error={entry.error} />
+            {viewer}
+          </>
+        ) : (
+          viewer
+        )
+      },
     }),
     ...(hasPonderViewer && {
       ponderviewer: ({ src }: MarkdownComponentProps) => (
-        <PonderViewerDynamic src={src as string} />
+        <PonderViewerDynamic source={moduleSceneSource(src as string)} />
       ),
     }),
   }
+}
+
+function SimulationFailureNote({ error }: { error: string }) {
+  const t = useTranslations("LitematicaViewer")
+  return (
+    <p className="text-tech-main/70 mb-2 text-xs">
+      {t("simulationFailed")} <code>{error}</code>
+    </p>
+  )
 }
 
 function HiddenComponent({ className, children, node: _node, ...props }: MarkdownComponentProps) {

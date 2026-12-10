@@ -21,6 +21,7 @@
     "touchActiveHint": "One finger rotates · two fingers zoom or pan",
     "touchExitHint": "Tap to exit",
     "webgpuUnavailable": "This browser cannot display the 3D schematic viewer.",
+    "simulationFailed": "Interactive simulation failed to build; showing the static schematic.",
     "deviceLost": "The graphics device was lost. Reload the page to view the schematic."
   },
   "About": {
@@ -669,5 +670,222 @@
     "webgpuUnavailable": "This browser cannot display the animated scene. Its steps are listed below.",
     "deviceLost": "The graphics device was lost. The scene's steps are listed below.",
     "loadFailed": "The Ponder scene failed to load"
+  },
+  "ponderPlayback": {
+    "randomTick": "Random tick (~{gt} gt)",
+    "route": {
+      "label": "Route",
+      "start": "Start",
+      "afterRun": "After this run",
+      "runAgain": "Run again",
+      "auto": "auto",
+      "random": "random",
+      "randomTicks": "random tick",
+      "state": "State {n}",
+      "inputs": "{n} inputs"
+    },
+    "trace": "Trace",
+    "panels": {
+      "scene": "Scene",
+      "route": "Route",
+      "trace": "Trace",
+      "queue": "Queues"
+    },
+    "queue": {
+      "ticks": "Scheduled ticks",
+      "blockEvents": "Block events",
+      "empty": "Empty",
+      "now": "this tick",
+      "ahead": "in {n} ticks",
+      "priorityValue": "priority {n}",
+      "typeData": "type {type} · data {data}",
+      "atTick": "tick {tick}",
+      "adds": "Adds",
+      "duplicate": "Duplicate add",
+      "alreadyQueued": "already queued, not added",
+      "refTick": "Scheduled tick #{n}",
+      "refBlockEvent": "Block event #{n}",
+      "status": {
+        "waiting": "Waiting",
+        "collected": "Collected",
+        "running": "Running",
+        "done": "Done",
+        "skipped": "Skipped",
+        "cut": "Cut",
+        "failed": "Failed"
+      }
+    },
+    "filter": "Filter",
+    "reset": "Reset",
+    "status": {
+      "finished": "The simulation has finished",
+      "waitingInput": "Choose an input"
+    },
+    "controls": {
+      "run": "Simulation run",
+      "play": "Play",
+      "pause": "Pause",
+      "reset": "Reset",
+      "resetView": "Reset view",
+      "mode": "Mode",
+      "tick": "Tick",
+      "ticks": "ticks",
+      "events": "events",
+      "fullscreen": "Fullscreen",
+      "exitFullscreen": "Exit fullscreen",
+      "resizeTrace": "Resize the trace panel",
+      "expand": "Expand {name}",
+      "collapse": "Collapse {name}",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
+    },
+    "event": {
+      "previous": "Previous event",
+      "next": "Next event",
+      "noBlock": "no block",
+      "empty": "No event selected",
+      "kind": {
+        "action": {
+          "begin": "Action begin",
+          "end": "Action end"
+        },
+        "tileTick": {
+          "query": "Schedule query",
+          "enqueue": "Schedule tick",
+          "duplicate": "Duplicate schedule",
+          "reject": "Rejected schedule",
+          "dequeue": "Take schedule",
+          "limit": "Schedule limit",
+          "skip": "Skipped tick",
+          "execute": {
+            "begin": "Tick execution",
+            "end": "Tick execution end"
+          },
+          "cut": "Held pressed"
+        },
+        "update": {
+          "enqueue": "Queue update",
+          "direction": "Update direction",
+          "run": "Update run"
+        },
+        "blockEvent": {
+          "enqueue": "Block event",
+          "duplicate": "Duplicate block event",
+          "dequeue": "Take block event",
+          "reject": "Rejected block event",
+          "skip": "Skipped block event",
+          "execute": {
+            "begin": "Block event execution",
+            "end": "Block event end"
+          }
+        },
+        "nc": {
+          "call": "Neighbor update call",
+          "dispatch": "Neighbor dispatch",
+          "drop": "Dropped NC update",
+          "respond": {
+            "begin": "Neighbor response",
+            "end": "Neighbor response end"
+          }
+        },
+        "pp": {
+          "call": "Block update call",
+          "drop": "Dropped PP update",
+          "group": "Block update group",
+          "respond": {
+            "begin": "Block update response",
+            "end": "Block update response end"
+          }
+        },
+        "world": {
+          "write": "World write",
+          "comparatorOutput": "Comparator output",
+          "inventory": "Inventory change"
+        },
+        "dispense": "Dispense",
+        "ticker": {
+          "register": "Ticker register",
+          "remove": "Ticker remove",
+          "skip": "Skipped ticker",
+          "execute": {
+            "begin": "Ticker execution",
+            "end": "Ticker end"
+          }
+        },
+        "torch": {
+          "burnout": "Torch burnout"
+        },
+        "noteParticle": "Note particle",
+        "transfer": {
+          "begin": "Item transfer",
+          "end": "Item transfer end"
+        },
+        "explosion": {
+          "begin": "Explosion",
+          "end": "Explosion end"
+        },
+        "entity": {
+          "spawn": "Entity spawn",
+          "remove": "Entity removal",
+          "merge": "Item merge"
+        },
+        "random": {
+          "pick": "Random pick",
+          "sample": "Random sample",
+          "seed": "Random seed"
+        },
+        "randomTick": {
+          "begin": "Random tick",
+          "end": "Random tick end"
+        },
+        "counter": {
+          "add": "Hopper counter"
+        }
+      }
+    },
+    "notice": {
+      "deviceLost": "The GPU device was lost; showing the run log instead.",
+      "noWebGpu": "WebGPU is unavailable; showing the run log instead."
+    },
+    "kinds": {
+      "tick": "Scheduled tick",
+      "blockEvent": "Block event",
+      "nc": "Neighbor update",
+      "pp": "Block update",
+      "write": "World write"
+    },
+    "showIneffective": "Show ineffective",
+    "earlier": "Earlier runs",
+    "copy": "Copy as text",
+    "loading": "Loading events…",
+    "empty": "No matching events",
+    "idle": "Choose an action",
+    "jumpToParent": "Jump to the parent event",
+    "detail": {
+      "label": "Detail",
+      "compact": "Compact",
+      "full": "Full"
+    },
+    "hints": {
+      "tileTickAdd": "Add scheduled tick",
+      "tileTickRun": "Run scheduled tick",
+      "blockEventAdd": "Add block event",
+      "blockEventRun": "Run block event",
+      "ncTarget": "NC update",
+      "ppTarget": "PP update",
+      "write": "State change"
+    },
+    "stage": {
+      "tick": "Tick {tick}",
+      "input": "Input",
+      "tileTicks": "Scheduled ticks",
+      "randomTicks": "Random ticks",
+      "blockEvents": "Block events",
+      "entities": "Entities",
+      "blockEntities": "Block entities",
+      "previousTick": "Previous tick",
+      "nextTick": "Next tick"
+    },
+    "ineffective": "ineffective"
   }
 }

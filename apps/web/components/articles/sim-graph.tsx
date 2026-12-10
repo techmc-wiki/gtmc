@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 
 import { cn } from "@/lib/cn"
 import { getMermaidConfig } from "@/lib/markdown/mermaid-config"
@@ -35,6 +35,9 @@ export function SimGraph({ source, className }: SimGraphProps) {
   const { resolvedTheme } = useTheme()
   const reactId = useId()
   const containerRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<{ id: number; x: number; y: number; left: number; top: number } | null>(
+    null,
+  )
   const [state, setState] = useState<RenderState>("loading")
   const diagramId = `sim-graph-${reactId.replaceAll(/[^a-zA-Z0-9_-]/g, "")}`
 
@@ -84,12 +87,42 @@ export function SimGraph({ source, className }: SimGraphProps) {
     }
   }, [diagramId, resolvedTheme, source])
 
+  // Drag the diagram to pan it; touch keeps the native scroll.
+  const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const host = containerRef.current
+    if (!host || event.pointerType === "touch" || event.button !== 0) return
+    dragRef.current = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      left: host.scrollLeft,
+      top: host.scrollTop,
+    }
+    host.setPointerCapture(event.pointerId)
+  }
+  const pan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const host = containerRef.current
+    const drag = dragRef.current
+    if (!host || !drag || drag.id !== event.pointerId) return
+    host.scrollLeft = drag.left - (event.clientX - drag.x)
+    host.scrollTop = drag.top - (event.clientY - drag.y)
+  }
+  const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.id !== event.pointerId) return
+    dragRef.current = null
+    containerRef.current?.releasePointerCapture?.(event.pointerId)
+  }
+
   return (
     <div
       ref={containerRef}
       aria-hidden={state !== "ready"}
+      onPointerDown={startPan}
+      onPointerMove={pan}
+      onPointerUp={endPan}
+      onPointerCancel={endPan}
       className={cn(
-        "custom-bottom-scrollbar [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-none",
+        "custom-bottom-scrollbar cursor-grab select-none active:cursor-grabbing [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-none",
         state === "loading" && "min-h-16",
         state === "error" && "hidden",
         className,

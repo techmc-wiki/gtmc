@@ -545,6 +545,38 @@ export function useSimSession(root: string, manifest: Sha) {
     playerRef.current?.setIndex(0)
     playerRef.current?.seek(LEAD_TICKS)
   }, [ready, setPin])
+  /**
+   * Jump to another node's own snapshot: no run and no trail, so its policy decides what
+   * the reader may do next. The scene is built once per node and kept in the scene cache.
+   */
+  const jumpTo = useCallback(
+    (nodeId: Sha) => {
+      if (nodeId === playback.nodeId) return
+      const current = playerRef.current
+      if (!current || !source) return
+      // A jump cancels whatever build was in flight; its late result must not replace this.
+      attemptRef.current += 1
+      current.pause()
+      let cache = sceneCacheRef.current
+      if (!cache || cache.player !== current) {
+        cache = { player: current, scenes: new Map() }
+        sceneCacheRef.current = cache
+      }
+      const key = `node:${nodeId}`
+      let index = cache.scenes.get(key)
+      if (index === undefined) {
+        const scene = source.nodeScene(nodeId)
+        index = current.addScene(scene.storyBoard, scene.template)
+        cache.scenes.set(key, index)
+      }
+      current.setIndex(index, { keepCamera: true })
+      // The snapshot's section is built on the first tick; land after it, paused.
+      current.seek(LEAD_TICKS)
+      setPin({ kind: "track" })
+      dispatch({ type: "goto", node: nodeId })
+    },
+    [playback.nodeId, setPin, source],
+  )
   const playPause = useCallback(() => {
     if (!playerRef.current || !active) return
     if (playing) playerRef.current.pause()
@@ -684,6 +716,7 @@ export function useSimSession(root: string, manifest: Sha) {
     beginAction,
     randomTick,
     restart,
+    jumpTo,
     playPause,
     switchMode,
     mode,

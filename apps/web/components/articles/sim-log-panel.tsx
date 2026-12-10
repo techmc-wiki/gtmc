@@ -35,13 +35,19 @@ export interface SimLogPanelProps {
   /** Null while no run exists: the panel then only explains how to start one. */
   run: LogRunView | null
   filter: LogFilter
-  onFilterChange: (next: LogFilter) => void
   onSelectLine: (line: LogLine) => void
   onHover: (positions: readonly Pos[]) => void
+  lang: "zh" | "en"
+}
+
+/** The filter and copy controls the viewer renders in the trace panel's header. */
+export interface TraceControlsProps {
+  filter: LogFilter
+  onFilterChange: (next: LogFilter) => void
   onCopy: () => void
   /** Where popups mount; the fullscreen element while fullscreen, else the page. */
   portal: HTMLElement | null
-  lang: "zh" | "en"
+  label: (key: string, fallback: string) => string
 }
 
 const TOGGLE_CLASS =
@@ -55,16 +61,17 @@ const KINDS = [
   ["write", "write"],
 ] as const satisfies ReadonlyArray<readonly [LogKind, string]>
 
-type Label = (key: string, fallback: string) => string
-type FilterProps = Pick<SimLogPanelProps, "filter" | "onFilterChange"> & { label: Label }
+type Label = TraceControlsProps["label"]
+type FilterProps = Pick<TraceControlsProps, "filter" | "onFilterChange"> & { label: Label }
 
-function TraceHeader({
+/** The trace panel's header controls: the kind filter and the copy button. */
+export function TraceControls({
   filter,
   onFilterChange,
   onCopy,
   portal,
   label,
-}: Omit<FilterProps, "label"> & { portal: HTMLElement | null; onCopy: () => void; label: Label }) {
+}: TraceControlsProps) {
   const hiddenKinds = Object.values(filter.kinds).filter((visible) => !visible).length
   const nonDefault =
     filter.detail !== DEFAULT_LOG_FILTER.detail ||
@@ -75,36 +82,31 @@ function TraceHeader({
   const filterLabel = label("filter", "filter")
 
   return (
-    <header className="border-tech-line flex items-center gap-1.5 border-b px-2 py-1.5">
-      <span className="text-tech-main/65 shrink-0 font-mono text-xs tracking-[0.06em] uppercase">
-        {label("trace", "trace")}
-      </span>
-      <div className="ml-auto flex shrink-0 items-center gap-1">
-        <Popover>
-          <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label={hiddenKinds > 0 ? `${filterLabel} (${hiddenKinds})` : filterLabel}
-              className={cn(
-                "hover:bg-accent relative grid size-6 place-items-center",
-                nonDefault && "text-tech-signal",
-              )}>
-              <Funnel aria-hidden className="size-4" />
-              {nonDefault ? (
-                <span className="bg-tech-signal absolute top-1 right-1 size-1 rounded-full" />
-              ) : null}
-            </button>
-          </PopoverTrigger>
-          <PopoverContent align="end" container={portal} className="w-64 p-3">
-            <TraceFilter filter={filter} onFilterChange={onFilterChange} label={label} />
-          </PopoverContent>
-        </Popover>
+    <>
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-label={hiddenKinds > 0 ? `${filterLabel} (${hiddenKinds})` : filterLabel}
+            className={cn(
+              "hover:bg-accent relative grid size-6 place-items-center",
+              nonDefault && "text-tech-signal",
+            )}>
+            <Funnel aria-hidden className="size-4" />
+            {nonDefault ? (
+              <span className="bg-tech-signal absolute top-1 right-1 size-1 rounded-full" />
+            ) : null}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" container={portal} className="w-64 p-3">
+          <TraceFilter filter={filter} onFilterChange={onFilterChange} label={label} />
+        </PopoverContent>
+      </Popover>
 
-        <IconButton className="size-6" label={label("copy", "copy as text")} onClick={onCopy}>
-          <Copy aria-hidden />
-        </IconButton>
-      </div>
-    </header>
+      <IconButton className="size-6" label={label("copy", "copy as text")} onClick={onCopy}>
+        <Copy aria-hidden />
+      </IconButton>
+    </>
   )
 }
 
@@ -173,11 +175,8 @@ function TraceFilter({ filter, onFilterChange, label }: FilterProps) {
 export const SimLogPanel = memo(function SimLogPanel({
   run,
   filter,
-  onFilterChange,
   onSelectLine,
   onHover,
-  onCopy,
-  portal,
   lang,
 }: SimLogPanelProps) {
   const t = useTranslations("ponderPlayback")
@@ -192,14 +191,7 @@ export const SimLogPanel = memo(function SimLogPanel({
   const current = useMemo(() => (run ? currentLineIndex(lines, run.stepIndex) : 0), [lines, run])
 
   return (
-    <section className="flex h-full min-h-0 w-full min-w-0 flex-col">
-      <TraceHeader
-        filter={filter}
-        onFilterChange={onFilterChange}
-        onCopy={onCopy}
-        portal={portal}
-        label={label}
-      />
+    <div className="flex h-[min(24rem,50vh)] w-full min-w-0 flex-col">
       <div className="min-h-0 flex-1">
         {run === null || run.run === null ? (
           <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">
@@ -227,6 +219,6 @@ export const SimLogPanel = memo(function SimLogPanel({
           />
         )}
       </div>
-    </section>
+    </div>
   )
 })

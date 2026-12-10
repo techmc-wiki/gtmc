@@ -3,25 +3,12 @@
 import type { PlayMode, SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/shadcn/resizable"
 import { cn } from "@/lib/cn"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import type { NodeAction } from "@/lib/ponder/sim/graph"
-import { graphViewOf } from "@/lib/ponder/sim/graph-view"
+import { type GraphView, graphViewOf } from "@/lib/ponder/sim/graph-view"
 import type { Hint, HintKind } from "@/lib/ponder/sim/hints"
 import { type ActiveRun, liveRun } from "@/lib/ponder/sim/playback"
 import type { SimSceneSource } from "@/lib/ponder/sim/source"
@@ -29,7 +16,8 @@ import type { SimSceneSource } from "@/lib/ponder/sim/source"
 import PonderViewer from "./ponder-viewer"
 import { SimActionHints } from "./sim-action-hints"
 import { SimEventHints } from "./sim-event-hints"
-import { SimLogPanel } from "./sim-log-panel"
+import { SimLogPanel, TraceControls } from "./sim-log-panel"
+import { PlayerPanel } from "./sim-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
 import { RouteBar } from "./sim-route"
 import { SimTickBanner } from "./sim-tick-banner"
@@ -49,25 +37,6 @@ const FULLSCREEN_SUPPORTED = (): boolean =>
   typeof document !== "undefined" && document.fullscreenEnabled
 const FULLSCREEN_SERVER = () => false
 const ZERO_MIN: Pos = [0, 0, 0]
-/** Below this the trace cannot sit beside the stage; it stacks underneath instead. */
-const WIDE_PLAYER = 672
-const TRACE_WIDTH = 288
-const TRACE_WIDTH_FULLSCREEN = 352
-
-/** Whether the player is wide enough to split the stage and the trace side by side. */
-function useWideContainer(element: HTMLElement | null): boolean {
-  const [wide, setWide] = useState(true)
-  // Before paint, so a narrow player never flashes a horizontal split.
-  useLayoutEffect(() => {
-    if (!element) return
-    const measure = () => setWide(element.clientWidth >= WIDE_PLAYER)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [element])
-  return wide
-}
 
 /** Element fullscreen is a client capability; the server snapshot below is the fallback. */
 function useFullscreen(
@@ -220,21 +189,16 @@ function GpuNotice({
   )
 }
 
-/** Class names of the player chrome; the split and the stacked box differ only in layout. */
+/** Class names of the player chrome; the accordion panels add their own borders. */
 function chromeOf(filled: boolean) {
   return {
     shell: cn("@container w-full", filled ? "bg-tech-bg flex h-full flex-col" : "my-8"),
-    split: cn(
-      "border-tech-line bg-surface-overlay w-full items-stretch border",
-      filled ? "min-h-0 flex-1" : "h-auto",
-    ),
-    stack: cn(
-      "border-tech-line bg-surface-overlay grid w-full border",
-      filled && "min-h-0 flex-1 grid-rows-[minmax(0,1fr)_auto]",
+    card: cn(
+      "border-tech-line bg-surface-overlay flex w-full flex-col border",
+      filled && "min-h-0 flex-1 overflow-y-auto",
     ),
     stage: cn("@container min-w-0", filled && "flex h-full min-h-0 flex-col"),
     overlay: cn("relative", filled && "min-h-0 flex-1"),
-    trace: cn("border-tech-line h-full min-w-0"),
   }
 }
 
@@ -250,13 +214,15 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
   const fullscreen = useFullscreen(shell)
   const filled = fullscreen?.active === true
-  const wide = useWideContainer(shell)
   const live = liveRun(s.playback)
   const playing = s.snapshot?.playing === true
   const tickBanner = tickBannerOf(s.mode, live, s.stepIndex, s.cursor.tickLabel)
   const chrome = chromeOf(filled)
-  const graph = useMemo(
-    () => (s.publication ? graphViewOf(s.publication.manifest, s.playback.nodeId, s.label) : ""),
+  const graph = useMemo<GraphView>(
+    () =>
+      s.publication
+        ? graphViewOf(s.publication.manifest, s.playback.nodeId, s.label)
+        : { source: "", nodeIds: new Map<string, Sha>() },
     [s.publication, s.playback.nodeId, s.label],
   )
   const stage = (
@@ -288,80 +254,82 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
           fullscreen={filled}
         />
       </div>
-
-      <RouteBar
-        graph={graph}
-        phase={s.phase}
-        playing={playing}
-        policy={s.policy}
-        label={s.label}
-        onAction={s.beginAction}
-        onRandomTick={s.randomTick}
-        onRestart={s.restart}
-      />
-
-      <TransportBar
-        snapshot={s.snapshot}
-        canPlay={s.canPlay}
-        label={s.label}
-        playPause={s.playPause}
-        reset={s.restart}
-        player={s.player}
-        mode={s.mode}
-        switchMode={s.switchMode}
-        activeRun={live}
-        seekTick={s.seekTick}
-        seekStep={s.seekStep}
-        fullscreen={fullscreen}
-        cursor={s.cursor}
-      />
     </div>
   )
 
   const trace = (
-    <aside className={cn(chrome.trace, !wide && "border-t")}>
-      <SimLogPanel
-        run={s.logRun}
-        filter={s.filter}
-        onFilterChange={s.setFilter}
-        onHover={s.onHover}
-        onCopy={s.copyLog}
-        onSelectLine={(line) => {
-          if (s.mode === "tick") s.seekTick(line.line.tick)
-          else if (line.step !== null) s.seekStep(line.step)
-        }}
-        portal={filled ? shell : null}
-        lang={s.lang}
-      />
-    </aside>
+    <SimLogPanel
+      run={s.logRun}
+      filter={s.filter}
+      onHover={s.onHover}
+      onSelectLine={(line) => {
+        if (s.mode === "tick") s.seekTick(line.line.tick)
+        else if (line.step !== null) s.seekStep(line.step)
+      }}
+      lang={s.lang}
+    />
   )
 
   return (
     <div ref={setShell} className={chrome.shell}>
-      {wide ? (
-        <ResizablePanelGroup orientation="horizontal" className={chrome.split}>
-          <ResizablePanel minSize="22rem" className="min-w-0">
-            {stage}
-          </ResizablePanel>
-          <ResizableHandle
-            withHandle
-            aria-label={s.label("controls.resizeTrace", "Resize the trace panel")}
-          />
-          <ResizablePanel
-            defaultSize={filled ? TRACE_WIDTH_FULLSCREEN : TRACE_WIDTH}
-            minSize="14rem"
-            maxSize="45%"
-            groupResizeBehavior="preserve-pixel-size"
-            className="min-w-0">
-            {trace}
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      ) : (
-        <div className={chrome.stack}>
+      <div className={chrome.card}>
+        <PlayerPanel
+          title={s.label("panels.scene", "Scene")}
+          defaultOpen
+          className={cn(
+            filled && "flex min-h-0 flex-col data-[open=true]:min-h-64 data-[open=true]:flex-1",
+          )}>
           {stage}
+        </PlayerPanel>
+
+        <PlayerPanel title={s.label("panels.route", "Route")} className="border-tech-line border-t">
+          <RouteBar
+            graph={graph.source}
+            nodeIds={graph.nodeIds}
+            onSelectNode={s.jumpTo}
+            phase={s.phase}
+            playing={playing}
+            policy={s.policy}
+            label={s.label}
+            onAction={s.beginAction}
+            onRandomTick={s.randomTick}
+            onRestart={s.restart}
+          />
+        </PlayerPanel>
+
+        <PlayerPanel
+          title={s.label("panels.trace", "Trace")}
+          className="border-tech-line border-t"
+          actions={
+            <TraceControls
+              filter={s.filter}
+              onFilterChange={s.setFilter}
+              onCopy={s.copyLog}
+              portal={filled ? shell : null}
+              label={s.label}
+            />
+          }>
           {trace}
+        </PlayerPanel>
+
+        <div className="mt-auto">
+          <TransportBar
+            snapshot={s.snapshot}
+            canPlay={s.canPlay}
+            label={s.label}
+            playPause={s.playPause}
+            reset={s.restart}
+            player={s.player}
+            mode={s.mode}
+            switchMode={s.switchMode}
+            activeRun={live}
+            seekTick={s.seekTick}
+            seekStep={s.seekStep}
+            fullscreen={fullscreen}
+            cursor={s.cursor}
+          />
         </div>
-      )}
+      </div>
 
       {s.problems.map((problem) => (
         <p

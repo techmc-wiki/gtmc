@@ -104,6 +104,8 @@ export type PlaybackEvent =
   | { readonly type: "ended"; readonly attempt: number }
   /** Rebuild the current edge's scene for the other time granularity. */
   | { readonly type: "rebuild"; readonly mode: PlayMode; readonly attempt: number }
+  /** Jump straight to a node's resting snapshot; the walked trail is dropped. */
+  | { readonly type: "goto"; readonly node: Sha }
   | { readonly type: "reset"; readonly root: Sha }
 
 export function initialPlayback(root: Sha, mode: PlayMode = "tick"): PlaybackState {
@@ -153,6 +155,15 @@ export function reduce(state: PlaybackState, event: PlaybackEvent): PlaybackStat
           state.run.kind === "playing" || state.run.kind === "resting"
             ? { kind: "building", attempt: event.attempt, edge: state.run.edge }
             : state.run,
+      }
+    case "goto":
+      // The node's own resting snapshot: no run and no history, but the log keeps its last run.
+      return {
+        ...state,
+        nodeId: event.node,
+        trail: [],
+        run: { kind: "idle" },
+        lastRun: state.lastRun,
       }
     case "reset":
       return { ...state, nodeId: event.root, trail: [], run: { kind: "idle" } }

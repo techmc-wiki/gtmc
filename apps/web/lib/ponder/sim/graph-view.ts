@@ -51,11 +51,19 @@ function routeName(edges: Edge[], t: Translate): string {
   return parts.join(" · ")
 }
 
+export interface GraphView {
+  /** The mermaid flowchart, with the node the walk rests at marked `current`. */
+  readonly source: string
+  /** Mermaid node id (`nN`) to the published node it draws, so a click can jump there. */
+  readonly nodeIds: ReadonlyMap<string, Sha>
+}
+
 /**
  * The published graph as a mermaid flowchart, with the node the walk rests at marked
- * `current`. Nodes are numbered breadth-first from the root so the shape is stable.
+ * `current`. Nodes are numbered breadth-first from the root so the shape is stable, and
+ * `nodeIds` maps each drawn id back to the node behind it.
  */
-export function graphViewOf(manifest: InteractionManifest, current: Sha, t: Translate): string {
+export function graphViewOf(manifest: InteractionManifest, current: Sha, t: Translate): GraphView {
   const order: Sha[] = []
   const seen = new Set<Sha>()
   const queue: Sha[] = [manifest.defaultRootNodeId]
@@ -105,5 +113,8 @@ export function graphViewOf(manifest: InteractionManifest, current: Sha, t: Tran
   lines.push(`  classDef current stroke:${ACCENT},stroke-width:2px,color:${ACCENT}`)
   const mark = key.get(current)
   if (mark) lines.push(`  class ${mark} current`)
-  return lines.join("\n")
+  return {
+    source: lines.join("\n"),
+    nodeIds: new Map([...key].map(([id, node]) => [node, id])),
+  }
 }

@@ -1,14 +1,8 @@
 "use client"
 
+import type { Sha } from "@gtmc/microtiming/wire"
 import { Minus, Plus } from "lucide-react"
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-} from "react"
+import { useCallback, useEffect, useId, useRef, useState } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { cn } from "@/lib/cn"
@@ -20,6 +14,10 @@ type Translate = (key: string, fallback: string, values?: Record<string, string 
 interface SimGraphProps {
   /** A mermaid flowchart; an empty string hides the graph. */
   source: string
+  /** Mermaid node id (`nN`) to the published node it draws. */
+  nodeIds?: ReadonlyMap<string, Sha>
+  /** Receives the node a click or Enter/Space on a drawn node selects. */
+  onSelectNode?: (node: Sha) => void
   label: Translate
   className?: string
 }
@@ -56,10 +54,43 @@ function naturalSize(svg: string): string {
 
 /** How much of the diagram must stay inside the cell, in px, on every axis. */
 const PAN_MARGIN = 32
+/** A pointer that moved further than this is a pan, not a click on a node. */
+const PAN_SLOP = 6
+/** A click this soon after a wheel event belongs to the zoom gesture, not to a node. */
+const CLICK_AFTER_ZOOM_MS = 150
 /** Zoom limits and the step of the corner buttons. */
 const MIN_SCALE = 0.5
 const MAX_SCALE = 3
 const ZOOM_STEP = 1.25
+
+/**
+ * Mermaid 12 draws a node as `<g class="node" id="<diagram>-flowchart-n3-7">` and keeps no
+ * data attribute; only mermaid's own trailing index changes per render.
+ */
+const NODE_KEY = /(?:^|-)flowchart-(n\d+)-\d+$/
+
+/**
+ * Makes every node with a published snapshot a focusable button, except the one the walk
+ * rests at: that node is already where a click would go.
+ */
+function decorateNodes(host: HTMLElement, nodeIds: ReadonlyMap<string, Sha> | undefined) {
+  for (const node of host.querySelectorAll<SVGGElement>("g.node")) {
+    const key = NODE_KEY.exec(node.id)?.[1] ?? null
+    const jumpable =
+      key !== null && nodeIds?.get(key) !== undefined && !node.classList.contains("current")
+    if (jumpable) {
+      node.setAttribute("role", "button")
+      node.setAttribute("tabindex", "0")
+      node.setAttribute("data-sim-node", "")
+      node.style.cursor = "pointer"
+    } else {
+      node.removeAttribute("role")
+      node.removeAttribute("tabindex")
+      node.removeAttribute("data-sim-node")
+      node.style.removeProperty("cursor")
+    }
+  }
+}
 
 /** Clamps one axis so at least PAN_MARGIN px of a `size`-px diagram stays in a `view`-px cell. */
 function clampAxis(value: number, size: number, view: number): number {
@@ -116,13 +147,18 @@ function centreDiagram(
 }
 
 /** Draws the published state graph and marks the node the walk rests at. */
-export function SimGraph({ source, label, className }: SimGraphProps) {
+export function SimGraph({ source, nodeIds, onSelectNode, label, className }: SimGraphProps) {
   const { resolvedTheme } = useTheme()
   const reactId = useId()
   const cellRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<View>({ x: 0, y: 0, scale: 1 })
   const sizeRef = useRef<Size | null>(null)
+  const nodeIdsRef = useRef(nodeIds)
+  const selectRef = useRef(onSelectNode)
+  const suppressClickRef = useRef(false)
+  const wheelAtRef = useRef(0)
+  const pressRef = useRef<Element | null>(null)
   const dragRef = useRef<{
     id: number
     x: number
@@ -131,10 +167,21 @@ export function SimGraph({ source, label, className }: SimGraphProps) {
     panY: number
     viewW: number
     viewH: number
+    moved: boolean
   } | null>(null)
   const [state, setState] = useState<RenderState>("loading")
   const [scale, setScale] = useState(1)
   const diagramId = `sim-graph-${reactId.replaceAll(/[^a-zA-Z0-9_-]/g, "")}`
+
+  // Decoration reads the map at injection time; a new map alone re-decorates below.
+  useEffect(() => {
+    nodeIdsRef.current = nodeIds
+  }, [nodeIds])
+
+  // Gestures are registered once, so the selection callback reaches them through a ref.
+  useEffect(() => {
+    selectRef.current = onSelectNode
+  }, [onSelectNode])
 
   useEffect(() => {
     let cancelled = false
@@ -168,6 +215,7 @@ export function SimGraph({ source, label, className }: SimGraphProps) {
         if (cancelled || !mounted) return
         mounted.innerHTML = naturalSize(svg)
         bindFunctions?.(mounted)
+        decorateNodes(mounted, nodeIdsRef.current)
 
         const target = cellRef.current ? centreDiagram(mounted, cellRef.current, zoom) : null
         if (target) {
@@ -187,6 +235,12 @@ export function SimGraph({ source, label, className }: SimGraphProps) {
       cancelled = true
     }
   }, [diagramId, resolvedTheme, source])
+
+  // The map can arrive or change without a new source; decoration is idempotent.
+  useEffect(() => {
+    const host = hostRef.current
+    if (host && state === "ready") decorateNodes(host, nodeIds)
+  }, [nodeIds, state])
 
   /** Zooms about a point given in the cell's own coordinates, keeping that point fixed. */
   const zoomAt = useCallback((cx: number, cy: number, factor: number) => {
@@ -216,6 +270,7 @@ export function SimGraph({ source, label, className }: SimGraphProps) {
 
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
+      wheelAtRef.current = performance.now()
       const box = cell.getBoundingClientRect()
       zoomAt(event.clientX - box.left, event.clientY - box.top, 0.95 ** (event.deltaY / 100))
     }
@@ -230,55 +285,119 @@ export function SimGraph({ source, label, className }: SimGraphProps) {
     zoomAt(cell.clientWidth / 2, cell.clientHeight / 2, factor)
   }
 
-  // Drag pans the diagram in both axes; touch keeps the browser's native gesture.
-  const startPan = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === "touch" || event.button !== 0) return
-    const target = event.target
-    if (target instanceof Element && target.closest("button")) return
-    event.preventDefault()
-    const cell = event.currentTarget
-    dragRef.current = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      panX: viewRef.current.x,
-      panY: viewRef.current.y,
-      viewW: cell.clientWidth,
-      viewH: cell.clientHeight,
+  /** The node an event landed on, when the map has a snapshot for it and it is not current. */
+  const jumpTarget = useCallback((target: EventTarget | null): Sha | null => {
+    if (!(target instanceof Element)) return null
+    const node = target.closest("g.node")
+    if (!node || node.classList.contains("current")) return null
+    const key = NODE_KEY.exec(node.id)?.[1]
+    return key ? (nodeIdsRef.current?.get(key) ?? null) : null
+  }, [])
+
+  // The cell is a plain div, so its gestures are native listeners: nothing here is a JSX
+  // interaction handler, and none of it lands on an a11y rule.
+  useEffect(() => {
+    const cell = cellRef.current
+    if (!cell) return
+
+    // Drag pans the diagram in both axes; touch keeps the browser's native gesture.
+    const startPan = (event: PointerEvent) => {
+      // Pointer capture can retarget the click to the cell; remember what was actually pressed.
+      pressRef.current = event.target instanceof Element ? event.target : null
+      if (event.pointerType === "touch" || event.button !== 0) return
+      const target = event.target
+      if (target instanceof Element && target.closest("button")) return
+      event.preventDefault()
+      suppressClickRef.current = false
+      dragRef.current = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        panX: viewRef.current.x,
+        panY: viewRef.current.y,
+        viewW: cell.clientWidth,
+        viewH: cell.clientHeight,
+        moved: false,
+      }
+      cell.setPointerCapture(event.pointerId)
+      // Only while dragging: a permanent hint would keep a GPU layer alive.
+      if (hostRef.current) hostRef.current.style.willChange = "transform"
     }
-    cell.setPointerCapture(event.pointerId)
-    // Only while dragging: a permanent hint would keep a GPU layer alive.
-    if (hostRef.current) hostRef.current.style.willChange = "transform"
-  }
 
-  const pan = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current
-    if (!drag || drag.id !== event.pointerId) return
+    const pan = (event: PointerEvent) => {
+      const drag = dragRef.current
+      if (!drag || drag.id !== event.pointerId) return
 
-    const size = sizeRef.current
-    const rawX = drag.panX + event.clientX - drag.x
-    const rawY = drag.panY + event.clientY - drag.y
-    const zoom = viewRef.current.scale
-    const width = size ? size.width * zoom : 0
-    const height = size ? size.height * zoom : 0
-    const view = {
-      scale: zoom,
-      x: size ? clampAxis(rawX, width, drag.viewW) : rawX,
-      y: size ? clampAxis(rawY, height, drag.viewH) : rawY,
+      if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > PAN_SLOP) {
+        drag.moved = true
+      }
+      const size = sizeRef.current
+      const rawX = drag.panX + event.clientX - drag.x
+      const rawY = drag.panY + event.clientY - drag.y
+      const zoom = viewRef.current.scale
+      const width = size ? size.width * zoom : 0
+      const height = size ? size.height * zoom : 0
+      const view = {
+        scale: zoom,
+        x: size ? clampAxis(rawX, width, drag.viewW) : rawX,
+        y: size ? clampAxis(rawY, height, drag.viewH) : rawY,
+      }
+
+      viewRef.current = view
+      moveHost(hostRef.current, view)
     }
 
-    viewRef.current = view
-    moveHost(hostRef.current, view)
-  }
-
-  const endPan = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (dragRef.current?.id !== event.pointerId) return
-    dragRef.current = null
-    if (hostRef.current) hostRef.current.style.willChange = ""
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+    const endPan = (event: PointerEvent) => {
+      const drag = dragRef.current
+      if (!drag || drag.id !== event.pointerId) return
+      // A fast drag can end before a move event reports it; measure the release too.
+      const moved =
+        drag.moved || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) > PAN_SLOP
+      // The browser reports the click after this; a real pan must not select its node.
+      suppressClickRef.current = moved
+      dragRef.current = null
+      if (hostRef.current) hostRef.current.style.willChange = ""
+      if (cell.hasPointerCapture(event.pointerId)) {
+        cell.releasePointerCapture(event.pointerId)
+      }
     }
-  }
+
+    const onClick = (event: MouseEvent) => {
+      if (suppressClickRef.current) {
+        suppressClickRef.current = false
+        return
+      }
+      // The wheel zooms in place; a click right after it belongs to that gesture.
+      if (performance.now() - wheelAtRef.current < CLICK_AFTER_ZOOM_MS) return
+      // Capture can retarget the click to the cell itself; only then trust the pressed target.
+      const pressed = event.target === cell ? pressRef.current : null
+      const node = jumpTarget(event.target) ?? jumpTarget(pressed)
+      if (node !== null) selectRef.current?.(node)
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" && event.key !== " ") return
+      const node = jumpTarget(event.target)
+      if (node === null) return
+      event.preventDefault()
+      selectRef.current?.(node)
+    }
+
+    cell.addEventListener("pointerdown", startPan)
+    cell.addEventListener("pointermove", pan)
+    cell.addEventListener("pointerup", endPan)
+    cell.addEventListener("pointercancel", endPan)
+    cell.addEventListener("click", onClick)
+    cell.addEventListener("keydown", onKeyDown)
+    return () => {
+      cell.removeEventListener("pointerdown", startPan)
+      cell.removeEventListener("pointermove", pan)
+      cell.removeEventListener("pointerup", endPan)
+      cell.removeEventListener("pointercancel", endPan)
+      cell.removeEventListener("click", onClick)
+      cell.removeEventListener("keydown", onKeyDown)
+    }
+  }, [jumpTarget])
 
   const ready = state === "ready"
 
@@ -286,10 +405,6 @@ export function SimGraph({ source, label, className }: SimGraphProps) {
     <div
       ref={cellRef}
       aria-hidden={!ready}
-      onPointerDown={startPan}
-      onPointerMove={pan}
-      onPointerUp={endPan}
-      onPointerCancel={endPan}
       className={cn(
         "relative overflow-hidden cursor-grab select-none active:cursor-grabbing",
         state === "loading" && "min-h-16",

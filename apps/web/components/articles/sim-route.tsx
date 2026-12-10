@@ -1,5 +1,6 @@
 "use client"
 
+import type { Sha } from "@gtmc/microtiming/wire"
 import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/shadcn/badge"
@@ -14,6 +15,9 @@ type Translate = (key: string, fallback: string, values?: Record<string, string 
 export interface RouteBarProps {
   /** The published graph as a mermaid flowchart, current node already marked. */
   graph: string
+  /** Graph node key to manifest node, for clicking a node in the diagram. */
+  nodeIds?: ReadonlyMap<string, Sha>
+  onSelectNode?: (node: Sha) => void
   phase: Phase
   playing: boolean
   policy: NodePolicy | null
@@ -25,17 +29,23 @@ export interface RouteBarProps {
 
 /** The published graph on the left, the current node's edges on the right. */
 export function RouteBar(props: RouteBarProps) {
-  const { graph, phase, policy, label } = props
+  const { graph, nodeIds, onSelectNode, phase, policy, label } = props
   const ending =
     phase === "finished" || phase === "failed" || (phase === "waiting" && policy?.kind === "stop")
 
   return (
-    <section className="border-tech-line flex flex-col border-t @2xl:h-52 @2xl:flex-row @2xl:items-stretch">
+    <div className="flex flex-col @2xl:h-52 @2xl:flex-row @2xl:items-stretch">
       <nav aria-label={label("route.label", "Route")} className="flex min-w-0 flex-1">
-        <SimGraph source={graph} label={label} className="max-h-56 min-h-16 min-w-0 flex-1" />
+        <SimGraph
+          source={graph}
+          nodeIds={nodeIds}
+          onSelectNode={onSelectNode}
+          label={label}
+          className="max-h-56 min-h-16 min-w-0 flex-1"
+        />
       </nav>
       <RouteChoices {...props} ending={ending} />
-    </section>
+    </div>
   )
 }
 

@@ -685,6 +685,11 @@
       "inputs": "{n} 个输入"
     },
     "trace": "轨迹",
+    "panels": {
+      "scene": "场景",
+      "route": "路线",
+      "trace": "轨迹"
+    },
     "filter": "筛选",
     "reset": "重置",
     "status": {
@@ -704,6 +709,8 @@
       "fullscreen": "全屏",
       "exitFullscreen": "退出全屏",
       "resizeTrace": "调整轨迹面板宽度",
+      "expand": "展开{name}",
+      "collapse": "收起{name}",
       "zoomIn": "放大",
       "zoomOut": "缩小"
     },

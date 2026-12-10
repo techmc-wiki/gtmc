@@ -685,6 +685,11 @@
       "inputs": "{n} inputs"
     },
     "trace": "Trace",
+    "panels": {
+      "scene": "Scene",
+      "route": "Route",
+      "trace": "Trace"
+    },
     "filter": "Filter",
     "reset": "Reset",
     "status": {
@@ -704,6 +709,8 @@
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
       "resizeTrace": "Resize the trace panel",
+      "expand": "Expand {name}",
+      "collapse": "Collapse {name}",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out"
     },

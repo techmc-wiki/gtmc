@@ -18,11 +18,28 @@ export interface SimSceneBranch {
 }
 
 /**
+ * The scene that stands a snapshot's structure up and lets it rest there: no run and no
+ * events. Ponder draws blocks only through a section it builds on the first tick, so
+ * callers seek past that tick before showing the scene.
+ */
+function standingBoard(): PonderStoryBoard {
+  return {
+    schematic: "",
+    program: (builder, util) => {
+      builder.removeShadow()
+      builder.world().showIndependentSectionImmediately(util.select().everywhere())
+      builder.idle(LEAD_TICKS)
+    },
+  }
+}
+
+/**
  * Storyboards and templates for one published simulation.
  *
  * Loading resolves the resources every later scene needs and validates the
  * publication states once; the player gets exactly the idle scene then.
- * Branch scenes are built on demand, one per branch, mode, and half.
+ * Branch scenes are built on demand, one per branch, mode, and half; a node's
+ * own snapshot is built on demand too, for jumping to it.
  */
 export interface SimSceneSource extends PonderSceneSource {
   readonly publication: SimPublication
@@ -36,6 +53,8 @@ export interface SimSceneSource extends PonderSceneSource {
     locale: string,
     paced: ReadonlySet<number>,
   ): SimSceneBranch
+  /** One node's own snapshot, with nothing playing: a place to rest, not a run. */
+  nodeScene(nodeId: string): SimSceneBranch
 }
 
 export function simSceneSource(publication: SimPublication): SimSceneSource {
@@ -62,17 +81,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
       resources = next
       assertStatesSupported(publication, next)
       return {
-        storyBoards: [
-          {
-            schematic: "",
-            program: (builder, util) => {
-              builder.removeShadow()
-              builder.world().showIndependentSectionImmediately(util.select().everywhere())
-              // Ponder builds the section on the next tick; branch scenes and reset seek past it.
-              builder.idle(LEAD_TICKS)
-            },
-          },
-        ],
+        storyBoards: [standingBoard()],
         templates: [templateFor(publication.manifest.defaultRootNodeId)],
       }
     },
@@ -97,6 +106,12 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
           },
         },
         template: templateFor(branch.sourceNodeId),
+      }
+    },
+    nodeScene(nodeId): SimSceneBranch {
+      return {
+        storyBoard: standingBoard(),
+        template: templateFor(nodeId),
       }
     },
   }

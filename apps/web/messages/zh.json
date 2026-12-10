@@ -676,9 +676,7 @@
     "route": {
       "label": "路线",
       "start": "起点",
-      "next": "下一步",
       "afterRun": "本条运行结束后",
-      "end": "路线终点",
       "runAgain": "重新运行",
       "auto": "自动",
       "random": "随机",
@@ -689,8 +687,8 @@
     "reset": "重置",
     "filterNote": "回放按当前筛选推进。",
     "status": {
-      "finished": "仿真已结束。",
-      "waitingInput": "等待输入。"
+      "finished": "仿真已结束",
+      "waitingInput": "等待输入"
     },
     "controls": {
       "run": "仿真运行",

@@ -676,9 +676,7 @@
     "route": {
       "label": "Route",
       "start": "Start",
-      "next": "Next",
-      "afterRun": "after this run",
-      "end": "End of route",
+      "afterRun": "After this run",
       "runAgain": "Run again",
       "auto": "auto",
       "random": "random",
@@ -689,8 +687,8 @@
     "reset": "Reset",
     "filterNote": "Playback follows these filters.",
     "status": {
-      "finished": "The simulation has finished.",
-      "waitingInput": "Waiting for input."
+      "finished": "The simulation has finished",
+      "waitingInput": "Waiting for input"
     },
     "controls": {
       "run": "Simulation run",

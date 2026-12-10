@@ -30,14 +30,25 @@ export function RouteBar(props: RouteBarProps) {
   const arrived = phase !== "playing"
   const ending =
     phase === "finished" || phase === "failed" || (phase === "waiting" && policy?.kind === "stop")
+  // Nothing walked yet: the strip would be a lone start dot in an empty band, so only the
+  // choices show, as a single row of next edges.
+  const walked = trail.length > 0
 
   return (
-    <section className="border-tech-line flex flex-col border-t @2xl:min-h-20 @2xl:flex-row @2xl:items-stretch">
-      <span className="text-tech-main/60 flex h-8 w-full shrink-0 items-center pl-3 font-mono text-xs tracking-[0.06em] uppercase @2xl:h-auto @2xl:w-14">
-        {label("route.label", "Route")}
-      </span>
-      <RouteTrail trail={trail} playing={playing} arrived={arrived} label={label} />
-      <RouteChoices {...props} ending={ending} />
+    <section
+      className={cn(
+        "border-tech-line flex flex-col border-t",
+        walked && "@2xl:min-h-20 @2xl:flex-row @2xl:items-stretch",
+      )}>
+      {walked ? (
+        <>
+          <span className="text-tech-main/60 flex h-8 w-full shrink-0 items-center pl-3 font-mono text-xs tracking-[0.06em] uppercase @2xl:h-auto @2xl:w-14">
+            {label("route.label", "Route")}
+          </span>
+          <RouteTrail trail={trail} playing={playing} arrived={arrived} label={label} />
+        </>
+      ) : null}
+      <RouteChoices {...props} ending={ending} walked={walked} />
     </section>
   )
 }
@@ -95,8 +106,26 @@ function RouteTrail({
   )
 }
 
-function RouteChoices({ ending, ...props }: RouteBarProps & { ending: boolean }) {
-  const { policy, label } = props
+/** One line, one style: what the node is doing, so the row never moves between states. */
+function statusOf(phase: Phase, label: Translate): string {
+  switch (phase) {
+    case "waiting":
+      return label("status.waitingInput", "Waiting for input")
+    case "playing":
+      return label("route.afterRun", "After this run")
+    case "finished":
+      return label("status.finished", "The simulation has finished")
+    case "failed":
+      return ""
+  }
+}
+
+function RouteChoices({
+  ending,
+  walked,
+  ...props
+}: RouteBarProps & { ending: boolean; walked: boolean }) {
+  const { phase, policy, label } = props
   let body: ReactNode = null
   if (ending) body = <RouteEnd {...props} />
   else if (policy?.kind === "actions") body = <RouteActions {...props} actions={policy.actions} />
@@ -121,15 +150,15 @@ function RouteChoices({ ending, ...props }: RouteBarProps & { ending: boolean })
   }
 
   return (
-    <div className="border-tech-line flex max-h-44 w-full shrink-0 flex-col gap-1 overflow-y-auto border-t px-3 py-2 @2xl:w-80 @2xl:border-t-0 @2xl:border-l">
-      <span className="text-tech-main/60 font-mono text-xs tracking-[0.06em] uppercase">
-        {ending ? label("route.end", "End of route") : label("route.next", "Next")}
-        {props.playing && !ending ? (
-          <span className="tracking-normal normal-case">
-            {" "}
-            {label("route.afterRun", "after this run")}
-          </span>
-        ) : null}
+    <div
+      className={cn(
+        "border-tech-line flex w-full shrink-0 px-3 py-2",
+        walked
+          ? "max-h-56 flex-col gap-1 overflow-y-auto border-t @2xl:w-80 @2xl:border-t-0 @2xl:border-l"
+          : "flex-row flex-wrap items-center gap-2",
+      )}>
+      <span className="text-tech-main/55 min-h-4 shrink-0 truncate font-mono text-xs leading-4">
+        {statusOf(phase, label)}
       </span>
       {body}
     </div>
@@ -143,11 +172,6 @@ function RouteActions(props: RouteBarProps & { actions: readonly NodeAction[] })
 
   return (
     <>
-      {canInteract ? (
-        <p className="text-tech-main-dark m-0 truncate text-sm">
-          {label("status.waitingInput", "Waiting for input.")}
-        </p>
-      ) : null}
       {actions.map((action) => (
         <button
           key={action.action}
@@ -169,16 +193,11 @@ function RouteActions(props: RouteBarProps & { actions: readonly NodeAction[] })
   )
 }
 
-function RouteEnd({ phase, playing, policy, label, onRandomTick, onRestart }: RouteBarProps) {
+function RouteEnd({ playing, policy, label, onRandomTick, onRestart }: RouteBarProps) {
   const offer = policy !== null && "randomTicks" in policy ? policy.randomTicks : undefined
 
   return (
     <>
-      {phase === "finished" ? (
-        <p className="text-tech-main-dark m-0 truncate text-sm">
-          {label("status.finished", "The simulation has finished.")}
-        </p>
-      ) : null}
       <button type="button" className={ROUTE_EDGE_BUTTON} onClick={onRestart}>
         {label("route.runAgain", "Run again")}
       </button>

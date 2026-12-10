@@ -249,9 +249,7 @@ export const SimLogPanel = memo(function SimLogPanel({
   )
 
   return (
-    <section
-      aria-label={label("trace", "trace")}
-      className="flex min-h-0 w-full min-w-0 flex-1 flex-col">
+    <section className="flex h-full min-h-0 w-full min-w-0 flex-col">
       <TraceHeader
         history={history}
         live={live}

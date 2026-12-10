@@ -702,7 +702,8 @@
       "ticks": "游戏刻",
       "events": "事件",
       "fullscreen": "全屏",
-      "exitFullscreen": "退出全屏"
+      "exitFullscreen": "退出全屏",
+      "resizeTrace": "调整轨迹面板宽度"
     },
     "event": {
       "previous": "上一事件",

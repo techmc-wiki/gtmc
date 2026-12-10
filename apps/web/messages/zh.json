@@ -741,6 +741,10 @@
       "fullscreen": "全屏",
       "exitFullscreen": "退出全屏",
       "openPage": "独立页面",
+      "mode": "模式",
+      "ticks": "游戏刻",
+      "events": "事件",
+      "speed": "播放速度",
       "resizeTrace": "调整轨迹面板宽度",
       "expand": "展开{name}",
       "collapse": "收起{name}",
@@ -898,7 +902,9 @@
       "randomTicks": "随机刻",
       "blockEvents": "方块事件",
       "entities": "实体",
-      "blockEntities": "方块实体"
+      "blockEntities": "方块实体",
+      "previousTick": "上一刻",
+      "nextTick": "下一刻"
     },
     "ineffective": "无效"
   }

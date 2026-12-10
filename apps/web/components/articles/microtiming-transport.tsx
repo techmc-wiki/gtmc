@@ -1,21 +1,24 @@
 "use client"
 
-import type { Step } from "@gtmc/microtiming/wire"
+import type { PlayMode } from "@gtmc/microtiming/ponder"
 import {
   ChevronLeft,
   ChevronRight,
+  Gauge,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   RotateCcw,
 } from "lucide-react"
+import { useState } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
-import type { ActiveRun } from "@/lib/microtiming/playback"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 
 import { PonderTimeline } from "./ponder-timeline"
+import { PLAYBACK_SPEEDS, type PlaybackSpeed } from "./use-microtiming-session"
 
 type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string
 
@@ -23,24 +26,36 @@ export interface TransportCursor {
   readonly tickLabel: string
   readonly stage: string | null
   readonly position: string
-  /** The step ordinal the runner is on. */
+  /** Position in the current mode: the tick index, or the paced step ordinal in event mode. */
   readonly ordinal: number
-  readonly steps: readonly { readonly index: number; readonly step: Step }[]
+  /** Last valid `ordinal`; `0` with no run on stage. */
+  readonly length: number
+  readonly seek: (ordinal: number) => void
   readonly previous: (() => void) | null
   readonly next: (() => void) | null
   readonly previousLabel: string
   readonly nextLabel: string
 }
 
-interface TransportBarProps {
+/** Mode and speed controls, shared by the inline bar and the full transport. */
+export interface PlaybackControlsProps {
+  label: Translate
+  mode: PlayMode
+  switchMode: (next: PlayMode) => void
+  speed: PlaybackSpeed
+  setSpeed: (speed: PlaybackSpeed) => void
+  /** Where the speed menu mounts; element fullscreen hides anything outside it. */
+  portal: HTMLElement | null
+}
+
+interface TransportBarProps extends PlaybackControlsProps {
   snapshot: PonderPlayerSnapshot | null
   canPlay: boolean
-  label: Translate
   playPause: () => void
   reset: () => void
   player: PonderPlayer | null
-  activeRun: ActiveRun | null
-  seekStep: (index: number) => void
+  /** False while nothing plays: the timeline shows an empty track. */
+  hasRun: boolean
   /** Null where the browser has no fullscreen for elements (iPhone Safari). */
   fullscreen: { active: boolean; toggle: () => void } | null
   cursor: TransportCursor
@@ -49,10 +64,10 @@ interface TransportBarProps {
 export function TransportBar(props: TransportBarProps) {
   const { label, cursor, fullscreen } = props
   const playing = props.snapshot?.playing ?? false
-  const runLabel = label("controls.run", "Simulation run")
 
   return (
     <div className="border-tech-line flex flex-wrap items-center gap-1 border-t px-2 py-2">
+      <ModeSwitch mode={props.mode} switchMode={props.switchMode} label={label} />
       <IconButton
         className="size-7"
         label={playing ? label("controls.pause", "Pause") : label("controls.play", "Play")}
@@ -90,12 +105,20 @@ export function TransportBar(props: TransportBarProps) {
           )}
           <span className="text-tech-main/60 ml-auto shrink-0 tabular-nums">{cursor.position}</span>
         </div>
-        <TransportTimeline {...props} runLabel={runLabel} />
+        <div className="mt-1 flex">
+          <RunTimeline hasRun={props.hasRun} cursor={cursor} label={label} />
+        </div>
       </div>
 
+      <SpeedSwitch
+        speed={props.speed}
+        setSpeed={props.setSpeed}
+        portal={props.portal}
+        label={label}
+      />
       {fullscreen ? (
         <IconButton
-          className="ml-auto size-7"
+          className="size-7"
           label={
             fullscreen.active
               ? label("controls.exitFullscreen", "Exit fullscreen")
@@ -109,24 +132,100 @@ export function TransportBar(props: TransportBarProps) {
   )
 }
 
-/** Always the slider's height, so the bar does not grow when a run starts. */
-function TransportTimeline(props: TransportBarProps & { runLabel: string }) {
-  const { activeRun, cursor, runLabel, seekStep } = props
+const MODES: readonly { mode: PlayMode; key: string; fallback: string }[] = [
+  { mode: "tick", key: "controls.ticks", fallback: "ticks" },
+  { mode: "event", key: "controls.events", fallback: "events" },
+]
+
+export function ModeSwitch({
+  mode,
+  switchMode,
+  label,
+}: Pick<PlaybackControlsProps, "mode" | "switchMode" | "label">) {
+  return (
+    <fieldset className="border-tech-line m-0 flex shrink-0 border p-0 font-mono text-xs">
+      <legend className="sr-only">{label("controls.mode", "Mode")}</legend>
+      {MODES.map((entry) => (
+        <button
+          key={entry.mode}
+          type="button"
+          aria-pressed={mode === entry.mode}
+          className="text-tech-main/70 hover:text-tech-signal focus-visible:text-tech-signal aria-pressed:bg-tech-signal aria-pressed:text-tech-bg aria-pressed:hover:text-tech-bg px-2 py-1 tracking-[0.06em] whitespace-nowrap uppercase transition-colors outline-none"
+          onClick={() => switchMode(entry.mode)}>
+          {label(entry.key, entry.fallback)}
+        </button>
+      ))}
+    </fieldset>
+  )
+}
+
+const speedText = (speed: PlaybackSpeed): string => `${speed.toFixed(speed === 0.25 ? 2 : 1)}×`
+
+export function SpeedSwitch({
+  speed,
+  setSpeed,
+  portal,
+  label,
+}: Pick<PlaybackControlsProps, "speed" | "setSpeed" | "portal" | "label">) {
+  const [open, setOpen] = useState(false)
+  const speedLabel = label("controls.speed", "Playback speed")
 
   return (
-    <div className="mt-1 flex h-6 items-center">
-      {!activeRun ? (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`${speedLabel}: ${speedText(speed)}`}
+            className="border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex shrink-0 items-center gap-1.5 border px-2 py-1 font-mono text-xs tabular-nums transition-colors outline-none"
+          />
+        }>
+        <Gauge aria-hidden className="size-3.5" />
+        {speedText(speed)}
+      </PopoverTrigger>
+      <PopoverContent align="end" container={portal} className="w-auto p-1">
+        <fieldset className="m-0 flex flex-col border-0 p-0 font-mono text-xs">
+          <legend className="sr-only">{speedLabel}</legend>
+          {PLAYBACK_SPEEDS.map((entry) => (
+            <button
+              key={entry}
+              type="button"
+              aria-pressed={speed === entry}
+              className="text-tech-main/75 hover:bg-accent aria-pressed:text-tech-signal px-3 py-1 text-right tabular-nums outline-none aria-pressed:font-semibold"
+              onClick={() => {
+                setSpeed(entry)
+                setOpen(false)
+              }}>
+              {speedText(entry)}
+            </button>
+          ))}
+        </fieldset>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** Always the slider's height, so the bar does not grow when a run starts. */
+export function RunTimeline({
+  hasRun,
+  cursor,
+  label,
+}: {
+  hasRun: boolean
+  cursor: TransportCursor
+  label: Translate
+}) {
+  return (
+    <div className="flex h-6 min-w-0 flex-1 items-center">
+      {!hasRun ? (
         <div aria-hidden className="bg-tech-line/50 h-1 w-full" />
       ) : (
         <PonderTimeline
           time={cursor.ordinal}
-          totalTime={Math.max(cursor.steps.length - 1, 0)}
+          totalTime={cursor.length}
           keyframes={[]}
-          label={runLabel}
-          onSeek={(ordinal) => {
-            const entry = cursor.steps[ordinal]
-            if (entry) seekStep(entry.index)
-          }}
+          label={label("controls.run", "Simulation run")}
+          onSeek={cursor.seek}
         />
       )}
     </div>

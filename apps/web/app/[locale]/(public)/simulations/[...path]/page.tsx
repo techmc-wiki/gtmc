@@ -5,12 +5,7 @@ import { notFound } from "next/navigation"
 import { SimPonderViewerDynamic } from "@/components/articles/sim-ponder-viewer-dynamic"
 import { HideFooter } from "@/components/layout/footer-context"
 import { Link } from "@/i18n/navigation"
-import { routing } from "@/i18n/routing"
-import {
-  findSimulation,
-  publishedSimulations,
-  SIMULATIONS_ROUTE,
-} from "@/lib/ponder/sim/publication-catalog"
+import { findSimulation, SIMULATIONS_ROUTE } from "@/lib/ponder/sim/publication-catalog"
 import { SIM_ASSET_ROUTE } from "@/lib/ponder/sim/sim-index"
 import { getSimIndex } from "@/lib/ponder/sim/sim-index.server"
 import { toAbsoluteUrl } from "@/lib/site-url"
@@ -23,12 +18,10 @@ interface SimulationPageProps {
 // worth sharing across links and prefetching still works.
 export const instant = false
 
-export function generateStaticParams(): { locale: string; path: string[] }[] {
-  const simulations = publishedSimulations(getSimIndex())
-  return routing.locales.flatMap((locale) =>
-    simulations.map((simulation) => ({ locale, path: simulation.segments })),
-  )
-}
+// No `generateStaticParams`: a checkout without compiled publications (no
+// `.interaction.json` beside any schematic) legitimately has zero routes, and
+// Cache Components rejects an empty result at build time. The route renders on
+// demand instead; the index is a small local read.
 
 export async function generateMetadata({ params }: SimulationPageProps): Promise<Metadata> {
   const { locale, path } = await params

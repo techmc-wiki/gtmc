@@ -160,7 +160,6 @@ function StageView(props: StageViewProps) {
           scene={scene}
           view={view}
           hints={hints}
-          mode={mode}
           from={hintFrom}
           position={activeRun === null ? -1 : stepIndex}
           labels={hintLabels}

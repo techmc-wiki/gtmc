@@ -7,47 +7,36 @@ export type HintKind =
   | "tileTickRun"
   | "blockEventAdd"
   | "blockEventRun"
-  | "ncCore"
-  | "ppCore"
   | "ncTarget"
   | "ppTarget"
   | "write"
 
-/** Chip text per kind, plus the suffix of a core waiting on a deeper update stack. */
-export type HintLabels = Record<HintKind, string> & { updating: string }
-
-/** Update cores: in event mode they stay up through the update stack they start. */
-export const STACK_HINTS: ReadonlySet<HintKind> = new Set(["ncCore", "ppCore"])
+export type HintLabels = Record<HintKind, string>
 
 const GROUP: Record<HintKind, LogKind> = {
   tileTickAdd: "tick",
   tileTickRun: "tick",
   blockEventAdd: "blockEvent",
   blockEventRun: "blockEvent",
-  ncCore: "nc",
-  ppCore: "pp",
   ncTarget: "nc",
   ppTarget: "pp",
   write: "write",
 }
 
-/** One in-viewer hint over a block; `start` and `end` are step indices. */
+/** One in-viewer hint over a block, appearing at step `start`. */
 export interface Hint {
   readonly kind: HintKind
   readonly pos: Pos
   /** Text after the kind label: a delay or the changed properties. */
   readonly detail: string | null
   readonly effective: boolean
-  /** Step at which the hint appears. */
   readonly start: number
-  /** Last step under the hint's node; for an update core this ends its update stack. */
-  readonly end: number
 }
 
 type HintHead = Pick<Hint, "kind" | "pos" | "detail">
 type TargetKind = "ncTarget" | "ppTarget"
 
-/** `target` is the kind of the update directions `node` may hold, null outside a core. */
+/** `target` is the kind of the update directions `node` may hold, null outside an update. */
 function headOf(node: TraceViewNode, target: TargetKind | null): HintHead | null {
   const at = (kind: HintKind, detail: string | null): HintHead | null =>
     node.block ? { kind, pos: node.block.pos, detail } : null
@@ -62,10 +51,8 @@ function headOf(node: TraceViewNode, target: TargetKind | null): HintHead | null
       return at("blockEventRun", null)
     case "nc.call": {
       const { pos, core } = node.params
-      return pos ? { kind: core ? "ncCore" : "ncTarget", pos, detail: null } : null
+      return !core && pos ? { kind: "ncTarget", pos, detail: null } : null
     }
-    case "pp.group":
-      return { kind: "ppCore", pos: node.params.pos, detail: null }
     case "update.direction":
       return target && !node.params.outside ? at(target, node.params.changed ?? null) : null
     case "world.write":
@@ -75,7 +62,7 @@ function headOf(node: TraceViewNode, target: TargetKind | null): HintHead | null
   }
 }
 
-/** The direction kind a node's children carry: a core's, kept through a compact run. */
+/** The direction kind a node's children carry, kept through a compact run. */
 function targetsOf(node: TraceViewNode, inherited: TargetKind | null): TargetKind | null {
   switch (node.key) {
     case "nc.call":
@@ -93,16 +80,12 @@ function targetsOf(node: TraceViewNode, inherited: TargetKind | null): TargetKin
 export function buildHints(view: readonly TraceViewFrame[], steps: readonly Step[]): Hint[] {
   const lookup = stepLookup(steps)
   const hints: Hint[] = []
-  // Returns the last step under `node`, or -1 when none of its events is a step.
-  const visit = (node: TraceViewNode, target: TargetKind | null): number => {
-    let end = -1
-    for (const id of node.eventIds) end = Math.max(end, lookup.indexOf(id) ?? -1)
-    const inner = targetsOf(node, target)
-    for (const child of node.children) end = Math.max(end, visit(child, inner))
+  const visit = (node: TraceViewNode, target: TargetKind | null): void => {
     const head = headOf(node, target)
     const start = lookup.placeOf(node)
-    if (head && start !== null) hints.push({ ...head, effective: node.effective, start, end })
-    return end
+    if (head && start !== null) hints.push({ ...head, effective: node.effective, start })
+    const inner = targetsOf(node, target)
+    for (const child of node.children) visit(child, inner)
   }
   for (const frame of view) {
     for (const root of frame.roots) visit(root, null)

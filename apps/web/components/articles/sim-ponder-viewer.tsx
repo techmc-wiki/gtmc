@@ -299,6 +299,8 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         onAction={s.beginAction}
         onRandomTick={s.randomTick}
         onRestart={s.restart}
+        stepCounts={s.stepCounts}
+        focusedAction={s.focusedAction}
       />
 
       <TransportBar
@@ -322,25 +324,21 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const trace = (
     <aside className={cn(chrome.trace, !wide && "border-t")}>
       <SimLogPanel
-        edgeLabel={s.traceLabel}
-        frames={s.displayedRun?.view ?? null}
-        steps={s.displayedRun?.steps ?? null}
-        stepIndex={s.displayedPosition}
-        selectable={s.selectable}
-        following={playing}
-        onSelectLine={(line) => {
-          if (s.mode === "tick") s.seekTick(line.line.tick)
-          else if (line.step !== null) s.seekStep(line.step)
-        }}
+        live={s.live}
+        steps={s.steps}
+        history={s.history}
+        onToggleStep={s.toggleStep}
+        onFocusStep={s.focusStep}
+        focusedStepId={s.focusedStepId}
         filter={s.filter}
         onFilterChange={s.setFilter}
         onHover={s.onHover}
         onCopy={s.copyLog}
-        history={s.history}
-        activeHistoryId={s.activeHistoryId}
-        onSelectHistory={s.selectHistory}
+        onSelectLine={(line) => {
+          if (s.mode === "tick") s.seekTick(line.line.tick)
+          else if (line.step !== null) s.seekStep(line.step)
+        }}
         portal={filled ? shell : null}
-        loading={s.logLoading}
         lang={s.lang}
       />
     </aside>

@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/shadcn/badge"
 import { Button } from "@/components/ui/shadcn/button"
+import { cn } from "@/lib/cn"
 import type { NodeAction, NodePolicy, RandomTickOffer } from "@/lib/ponder/sim/graph"
 import type { Phase } from "@/lib/ponder/sim/playback"
 
@@ -17,6 +18,10 @@ export interface RouteBarProps {
   phase: Phase
   playing: boolean
   policy: NodePolicy | null
+  /** Pinned runs per manifest input, shown as counts on the action buttons. */
+  stepCounts: Readonly<Record<string, number>>
+  /** The input whose pinned runs are focused, if any. */
+  focusedAction: string | null
   label: Translate
   onAction: (action: NodeAction) => void
   onRandomTick: (offer: RandomTickOffer) => void
@@ -87,25 +92,45 @@ function RouteChoices({ ending, ...props }: RouteBarProps & { ending: boolean })
 }
 
 function RouteActions(props: RouteBarProps & { actions: readonly NodeAction[] }) {
-  const { actions, phase, playing, policy, label, onAction, onRandomTick } = props
+  const {
+    actions,
+    phase,
+    playing,
+    policy,
+    stepCounts,
+    focusedAction,
+    label,
+    onAction,
+    onRandomTick,
+  } = props
   const canInteract = phase === "waiting" && !playing
   const offer = policy !== null && "randomTicks" in policy ? policy.randomTicks : undefined
 
   return (
     <>
-      {actions.map((action) => (
-        <Button
-          key={action.action}
-          type="button"
-          variant="outline"
-          size="xs"
-          className="max-w-full justify-start"
-          disabled={!canInteract}
-          title={`(${action.at.join(", ")})`}
-          onClick={() => onAction(action)}>
-          <span className="truncate">{action.action}</span>
-        </Button>
-      ))}
+      {actions.map((action) => {
+        const count = stepCounts[action.action] ?? 0
+        const focused = focusedAction === action.action
+
+        return (
+          <Button
+            key={action.action}
+            type="button"
+            variant="outline"
+            size="xs"
+            className={cn(
+              "max-w-full justify-start",
+              focused && "ring-1 ring-tech-signal text-tech-signal",
+            )}
+            aria-current={focused ? "true" : undefined}
+            disabled={!canInteract}
+            title={`(${action.at.join(", ")})`}
+            onClick={() => onAction(action)}>
+            <span className="truncate">{action.action}</span>
+            {count > 0 ? <Badge variant="neutral">{count}</Badge> : null}
+          </Button>
+        )
+      })}
       <RandomTickEdge
         offer={offer}
         disabled={!canInteract}

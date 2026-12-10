@@ -821,7 +821,6 @@
       "write": "方块写入"
     },
     "showIneffective": "显示无效项",
-    "history": "运行历史",
     "earlier": "更早的运行",
     "copy": "复制为文本",
     "loading": "正在加载事件…",
@@ -853,6 +852,14 @@
       "previousTick": "上一刻",
       "nextTick": "下一刻"
     },
-    "ineffective": "无效"
+    "ineffective": "无效",
+    "stack": {
+      "add": "添加步骤",
+      "remove": "移除步骤",
+      "focus": "定位输入",
+      "search": "搜索运行",
+      "empty": "没有可添加的运行",
+      "live": "当前"
+    }
   }
 }

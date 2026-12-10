@@ -28,6 +28,18 @@ export function paceRun(run: RunData, filter: LogFilter, lang: "zh" | "en"): Act
   return { ...run, filter, paced, frames: eventFrames(run.steps, paced) }
 }
 
+/** A run the reader pinned in the trace stack, loaded on demand. */
+export interface PinnedRun {
+  readonly id: string
+  readonly label: string
+  readonly mode: PlayMode
+  /** Manifest input that started the run; null for automatic and random edges. */
+  readonly action: string | null
+  readonly status: "loading" | "ready" | "failed"
+  readonly run: RunData | null
+  readonly error: string | null
+}
+
 /** One walked edge: the branch that played, the node it ended at and its reader-facing name. */
 export interface TrailEdge {
   /** Unique per walk, so the route can key on it. */

@@ -821,7 +821,6 @@
       "write": "World write"
     },
     "showIneffective": "Show ineffective",
-    "history": "Run history",
     "earlier": "Earlier runs",
     "copy": "Copy as text",
     "loading": "Loading events…",
@@ -853,6 +852,14 @@
       "previousTick": "Previous tick",
       "nextTick": "Next tick"
     },
-    "ineffective": "ineffective"
+    "ineffective": "ineffective",
+    "stack": {
+      "add": "Add step",
+      "remove": "Remove step",
+      "focus": "Focus input",
+      "search": "Search runs",
+      "empty": "No runs to add",
+      "live": "Live"
+    }
   }
 }

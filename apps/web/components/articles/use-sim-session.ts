@@ -42,10 +42,9 @@ import {
   paceRun,
   phaseOf,
   type Phase,
-  type PlaybackState,
+  type PinnedRun,
   reduce,
   type RunData,
-  shownRun,
   type TrailEdge,
 } from "@/lib/ponder/sim/playback"
 import { simSceneSource } from "@/lib/ponder/sim/source"
@@ -71,17 +70,6 @@ type Publication =
   | { kind: "ready"; publication: SimPublication }
   | { kind: "failed"; error: string }
 
-/** The log's source: the live run follows the player; a history run is pinned and loaded. */
-type LogSource =
-  | { kind: "live" }
-  | {
-      kind: "history"
-      id: string
-      status: "loading" | "ready" | "failed"
-      run: ActiveRun | null
-      error: string | null
-    }
-
 /** A seek to an ineffective step holds it until playback moves off that exact time. */
 type CursorPin = { kind: "track" } | { kind: "pin"; run: ActiveRun; step: number; time: number }
 
@@ -90,6 +78,9 @@ interface HistoryEntry {
   readonly label: string
   readonly branchId: Sha
   readonly half: CoreHalf
+  readonly mode: PlayMode
+  /** Manifest input that started the run; null for automatic and random edges. */
+  readonly action: string | null
 }
 
 const messageOf = (error: unknown): string =>
@@ -163,36 +154,6 @@ function visibleOf(active: ActiveRun | null, stepIndex: number) {
     ),
     previous: steps.findLast((entry) => entry.index < stepIndex) ?? null,
     next: steps.find((entry) => entry.index > stepIndex) ?? null,
-  }
-}
-
-/** What the trace panel shows: the live run following the player, or a pinned history run. */
-function logViewOf(
-  source: LogSource,
-  playback: PlaybackState,
-  stepIndex: number,
-  history: readonly HistoryEntry[],
-  activeHistoryId: string,
-) {
-  const traceLabel =
-    history.find((entry) => entry.id === activeHistoryId)?.label ??
-    playback.trail.at(-1)?.label ??
-    null
-  if (source.kind === "history") {
-    return {
-      displayedRun: source.run,
-      selectable: false,
-      displayedPosition: Math.max((source.run?.steps.length ?? 0) - 1, 0),
-      logLoading: source.status === "loading",
-      traceLabel,
-    }
-  }
-  return {
-    displayedRun: shownRun(playback),
-    selectable: true,
-    displayedPosition: stepIndex,
-    logLoading: false,
-    traceLabel,
   }
 }
 
@@ -480,29 +441,109 @@ export function useSimSession(root: string, manifest: Sha) {
     tickIndex,
     visibleSteps,
   ])
-  const [logSource, setLogSource] = useState<LogSource>({ kind: "live" })
   const [history, setHistory] = useState<HistoryEntry[]>([])
-  const [activeHistoryId, setActiveHistoryId] = useState("")
-  const liveIdRef = useRef("")
+  const [liveId, setLiveId] = useState("")
+  const [steps, setSteps] = useState<PinnedRun[]>([])
+  const [focusedStepId, setFocusedStepId] = useState<string | null>(null)
   const historySeqRef = useRef(0)
+  /** The history entry of the run that is live right now: its label, mode and action. */
+  const liveEntry = useMemo(
+    () => history.find((entry) => entry.id === liveId) ?? null,
+    [history, liveId],
+  )
+  const trailLabel = playback.trail.at(-1)?.label ?? null
+  /** The trace stack's live row: the run following the player, named by its history entry. */
+  const live = useMemo(() => {
+    if (!active) return null
+    return {
+      id: liveId,
+      label: liveEntry?.label ?? trailLabel ?? label("stack.live", "Live"),
+      mode: playback.mode,
+      action: liveEntry?.action ?? null,
+      run: active,
+      stepIndex,
+    }
+  }, [active, label, liveEntry, liveId, playback.mode, stepIndex, trailLabel])
   const recordRun = useCallback(
-    (branchId: Sha, half: CoreHalf, edgeLabel: string, playMode: PlayMode) => {
+    (
+      branchId: Sha,
+      half: CoreHalf,
+      edgeLabel: string,
+      playMode: PlayMode,
+      action: string | null,
+    ) => {
       const id = `${branchId}:${playMode}:${half}:${historySeqRef.current}`
       historySeqRef.current += 1
-      liveIdRef.current = id
-      setActiveHistoryId(id)
+      setFocusedStepId(null)
+      setLiveId(id)
       setHistory((previous) =>
-        [{ id, label: `${edgeLabel} ${playMode}`, branchId, half }, ...previous].slice(
-          0,
-          MAX_HISTORY,
-        ),
+        [
+          { id, label: `${edgeLabel} ${playMode}`, branchId, half, mode: playMode, action },
+          ...previous,
+        ].slice(0, MAX_HISTORY),
       )
-      setLogSource({ kind: "live" })
     },
     [],
   )
+  /** Pins a past run at the top of the trace stack, or unpins it when already pinned. */
+  const toggleStep = useCallback(
+    (id: string) => {
+      if (steps.some((step) => step.id === id)) {
+        setSteps((previous) => previous.filter((step) => step.id !== id))
+        if (focusedStepId === id) setFocusedStepId(null)
+        return
+      }
+      // The live run already has its own row; only past runs can be pinned.
+      if (active && id === liveId) return
+      const entry = history.find((item) => item.id === id)
+      if (!entry) return
+      setSteps((previous): PinnedRun[] => [
+        {
+          id,
+          label: entry.label,
+          mode: entry.mode,
+          action: entry.action,
+          status: "loading",
+          run: null,
+          error: null,
+        },
+        ...previous,
+      ])
+      // A late load lands only while the same step is still pinned.
+      loadRun(entry.branchId, entry.half).then(
+        (run) =>
+          setSteps((previous): PinnedRun[] =>
+            previous.some((step) => step.id === id)
+              ? previous.map((step) =>
+                  step.id === id ? { ...step, status: "ready", run, error: null } : step,
+                )
+              : previous,
+          ),
+        (error: unknown) =>
+          setSteps((previous): PinnedRun[] =>
+            previous.some((step) => step.id === id)
+              ? previous.map((step) =>
+                  step.id === id
+                    ? { ...step, status: "failed", run: null, error: messageOf(error) }
+                    : step,
+                )
+              : previous,
+          ),
+      )
+    },
+    [active, focusedStepId, history, liveId, loadRun, steps],
+  )
+  /** Focuses one input in the stack, or clears the focus when it is already focused. */
+  const focusStep = useCallback((id: string | null) => {
+    setFocusedStepId((previous) => (id !== null && id === previous ? null : id))
+  }, [])
   const begin = useCallback(
-    (target: { branchId: Sha; to: Sha }, edgeLabel: string, half: CoreHalf) => {
+    (
+      target: { branchId: Sha; to: Sha },
+      edgeLabel: string,
+      half: CoreHalf,
+      action: string | null,
+    ) => {
       if (playback.run.kind === "building") return
       const attempt = ++attemptRef.current
       const edge: TrailEdge = {
@@ -517,7 +558,7 @@ export function useSimSession(root: string, manifest: Sha) {
       void ensureScene(target.branchId, half, playMode, filter)
         .then(({ index, run }) => {
           if (commitScene(attempt, index, LEAD_TICKS, run, true)) {
-            recordRun(target.branchId, half, edgeLabel, playMode)
+            recordRun(target.branchId, half, edgeLabel, playMode, action)
           }
         })
         .catch((error: unknown) => fail(attempt, error))
@@ -530,6 +571,7 @@ export function useSimSession(root: string, manifest: Sha) {
         { branchId: action.branchId, to: action.to },
         action.action,
         half ?? action.half ?? "lower",
+        action.action,
       )
     },
     [begin],
@@ -540,6 +582,7 @@ export function useSimSession(root: string, manifest: Sha) {
         pickChoice(offer.choices, Math.random()),
         label("route.randomTicks", "random tick"),
         "lower",
+        null,
       )
     },
     [begin, label],
@@ -576,18 +619,33 @@ export function useSimSession(root: string, manifest: Sha) {
   const restart = useCallback(() => {
     if (!ready) return
     attemptRef.current += 1
+    // The finished run outlives the reset as a pinned step, so the log keeps its story.
     const last = playback.lastRun
-    setLogSource(
-      last
-        ? { kind: "history", id: activeHistoryId, status: "ready", run: last, error: null }
-        : { kind: "live" },
-    )
+    if (last && liveId !== "") {
+      setSteps((previous): PinnedRun[] =>
+        previous.some((step) => step.id === liveId)
+          ? previous
+          : [
+              {
+                id: liveId,
+                label: liveEntry?.label ?? trailLabel ?? label("stack.live", "Live"),
+                mode: liveEntry?.mode ?? playback.mode,
+                action: liveEntry?.action ?? null,
+                status: "ready",
+                run: last,
+                error: null,
+              },
+              ...previous,
+            ],
+      )
+    }
+    setFocusedStepId(null)
     setPin({ kind: "track" })
     dispatch({ type: "reset", root: ready.manifest.defaultRootNodeId })
     playerRef.current?.pause()
     playerRef.current?.setIndex(0)
     playerRef.current?.seek(LEAD_TICKS)
-  }, [activeHistoryId, playback.lastRun, ready, setPin])
+  }, [label, liveEntry, liveId, playback.lastRun, playback.mode, ready, setPin, trailLabel])
   const playPause = useCallback(() => {
     if (!playerRef.current || !active) return
     if (playing) playerRef.current.pause()
@@ -601,9 +659,9 @@ export function useSimSession(root: string, manifest: Sha) {
     if (!policy) return
     const half: CoreHalf = run.kind === "resting" ? run.run.half : "lower"
     if (policy.kind === "next") {
-      begin({ branchId: policy.branchId, to: policy.to }, label("route.auto", "auto"), half)
+      begin({ branchId: policy.branchId, to: policy.to }, label("route.auto", "auto"), half, null)
     } else if (policy.kind === "random") {
-      begin(pickChoice(policy.choices, Math.random()), label("route.random", "random"), half)
+      begin(pickChoice(policy.choices, Math.random()), label("route.random", "random"), half, null)
     }
   }, [begin, label, playback.run, policy])
 
@@ -629,47 +687,28 @@ export function useSimSession(root: string, manifest: Sha) {
       )
       .catch((error: unknown) => fail(attempt, error))
   }, [commitScene, ensureScene, fail, filter, playback.mode, playback.run, playing, stepIndex])
-  const selectHistory = useCallback(
-    (id: string) => {
-      setActiveHistoryId(id)
-      if (id === liveIdRef.current) {
-        setLogSource({ kind: "live" })
-        return
-      }
-      const entry = history.find((item) => item.id === id)
-      if (!entry) return
-      const settle = (next: LogSource) =>
-        setLogSource((previous) =>
-          previous.kind === "history" && previous.id === id ? next : previous,
-        )
-      setLogSource({ kind: "history", id, status: "loading", run: null, error: null })
-      loadRun(entry.branchId, entry.half)
-        .then((loaded) =>
-          settle({
-            kind: "history",
-            id,
-            status: "ready",
-            run: paceRun(loaded, filter, lang),
-            error: null,
-          }),
-        )
-        .catch((error: unknown) =>
-          settle({ kind: "history", id, status: "failed", run: null, error: messageOf(error) }),
-        )
-    },
-    [filter, history, lang, loadRun],
-  )
-  const { displayedRun, selectable, displayedPosition, logLoading, traceLabel } = logViewOf(
-    logSource,
-    playback,
-    stepIndex,
-    history,
-    activeHistoryId,
-  )
+  /** How often each input started a run in the stack: the live one and every pinned step. */
+  const stepCounts = useMemo(() => {
+    const counts: Record<string, number> = {}
+    const add = (action: string | null) => {
+      if (action === null) return
+      counts[action] = (counts[action] ?? 0) + 1
+    }
+    if (live) add(live.action)
+    for (const step of steps) add(step.action)
+    return counts
+  }, [live, steps])
+  const focusedAction = !focusedStepId
+    ? null
+    : focusedStepId === liveId
+      ? (live?.action ?? null)
+      : (steps.find((step) => step.id === focusedStepId)?.action ?? null)
   const copyLog = useCallback(() => {
-    if (!displayedRun) return
-    void navigator.clipboard.writeText(copyAsText(displayedRun.view, displayedRun.filter, lang))
-  }, [displayedRun, lang])
+    const run =
+      live?.run ?? steps.find((step) => step.status === "ready" && step.run !== null)?.run ?? null
+    if (!run) return
+    void navigator.clipboard.writeText(copyAsText(run.view, filter, lang))
+  }, [filter, lang, live, steps])
   const runHints = useMemo(() => (active ? buildHints(active.view, active.steps) : null), [active])
   const hints = useMemo(
     () => runHints?.filter((hint) => hintVisible(hint, filter)) ?? null,
@@ -743,7 +782,7 @@ export function useSimSession(root: string, manifest: Sha) {
   const problems = [
     publication.kind === "failed" ? publication.error : null,
     failureOf(playback),
-    logSource.kind === "history" ? logSource.error : null,
+    ...steps.map((step) => step.error),
   ].filter((entry): entry is string => Boolean(entry))
 
   return {
@@ -780,15 +819,15 @@ export function useSimSession(root: string, manifest: Sha) {
     onHover,
     filter,
     setFilter,
-    displayedRun,
-    selectable,
-    displayedPosition,
-    logLoading,
+    live,
+    steps,
     history,
-    activeHistoryId,
-    selectHistory,
+    toggleStep,
+    focusStep,
+    focusedStepId,
+    focusedAction,
+    stepCounts,
     copyLog,
-    traceLabel,
     label,
     lang,
   }

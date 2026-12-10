@@ -1,8 +1,16 @@
 "use client"
 
-import { ChevronRight } from "lucide-react"
 import { Fragment, type ReactNode } from "react"
 
+import { Badge } from "@/components/ui/shadcn/badge"
+import {
+  Breadcrumb,
+  BreadcrumbEllipsis,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbSeparator,
+} from "@/components/ui/shadcn/breadcrumb"
+import { Button } from "@/components/ui/shadcn/button"
 import { cn } from "@/lib/cn"
 import type { NodeAction, NodePolicy, RandomTickOffer } from "@/lib/ponder/sim/graph"
 import type { Phase, TrailEdge } from "@/lib/ponder/sim/playback"
@@ -19,10 +27,6 @@ export interface RouteBarProps {
   onRandomTick: (offer: RandomTickOffer) => void
   onRestart: () => void
 }
-
-const ROUTE_EDGE_BUTTON =
-  "border-tech-line text-tech-main-dark flex min-h-7 items-baseline gap-2 border px-2 py-0.5 text-left text-sm hover:border-tech-signal hover:text-tech-signal disabled:cursor-default disabled:opacity-45 disabled:hover:border-tech-line disabled:hover:text-tech-main-dark"
-const ROUTE_EDGE_SUFFIX = "text-tech-main/55 ml-auto shrink-0 font-mono text-xs"
 
 /** The manifest graph in the large: the walked path and the current node's edges. */
 export function RouteBar(props: RouteBarProps) {
@@ -65,44 +69,55 @@ function RouteTrail({
   const fill = arrived ? "var(--color-tech-signal)" : "transparent"
 
   return (
-    <div className="flex min-h-16 min-w-0 flex-1 items-center overflow-x-auto px-2">
-      {start > 0 ? <span className="text-tech-main/50 px-1 font-mono text-xs">…</span> : null}
-      <span
-        className={cn(
-          "border-tech-main-dark bg-tech-main-dark relative size-3 shrink-0 border",
-          empty && "border-tech-signal",
-        )}
-        style={empty ? { backgroundColor: fill } : undefined}
-        title={label("route.start", "Start")}
-      />
-      {visible.map((entry, index) => {
-        const last = index === visible.length - 1
-        const live = last && playing
-        return (
-          <Fragment key={entry.id}>
-            <span className="flex w-24 shrink-0 flex-col items-stretch justify-center px-1">
-              <span className="text-tech-main/65 truncate text-center font-mono text-xs">
-                {entry.label}
-              </span>
-              <span className="flex items-center">
-                <span className={cn("h-px flex-1", live ? "bg-tech-signal" : "bg-tech-main/40")} />
-                <ChevronRight
-                  aria-hidden
-                  className={cn("-ml-1 size-3", live ? "text-tech-signal" : "text-tech-main/40")}
+    <Breadcrumb
+      aria-label={label("route.label", "Route")}
+      className="flex min-h-16 min-w-0 flex-1 items-center overflow-x-auto px-2">
+      <BreadcrumbList className="flex-nowrap gap-1.5">
+        {start > 0 ? (
+          <>
+            <BreadcrumbItem>
+              <BreadcrumbEllipsis className="size-5" />
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+          </>
+        ) : null}
+        <BreadcrumbItem>
+          <span className="sr-only">{label("route.start", "Start")}</span>
+          <span
+            className={cn(
+              "border-tech-main-dark bg-tech-main-dark size-3 shrink-0 border",
+              empty && "border-tech-signal",
+            )}
+            style={empty ? { backgroundColor: fill } : undefined}
+          />
+        </BreadcrumbItem>
+        {visible.map((entry, index) => {
+          const last = index === visible.length - 1
+          const live = last && playing
+          return (
+            <Fragment key={entry.id}>
+              <BreadcrumbSeparator className={live ? "text-tech-signal" : "text-tech-main/40"} />
+              <BreadcrumbItem aria-current={last ? "page" : undefined}>
+                <span
+                  className={cn(
+                    "max-w-24 truncate font-mono text-xs",
+                    live ? "text-tech-signal" : "text-tech-main/65",
+                  )}>
+                  {entry.label}
+                </span>
+                <span
+                  className={cn(
+                    "border-tech-main bg-tech-main size-3 shrink-0 border",
+                    last && "border-2 border-tech-signal",
+                  )}
+                  style={last ? { backgroundColor: fill } : undefined}
                 />
-              </span>
-            </span>
-            <span
-              className={cn(
-                "border-tech-main bg-tech-main relative size-3 shrink-0 border",
-                last && "border-2 border-tech-signal",
-              )}
-              style={last ? { backgroundColor: fill } : undefined}
-            />
-          </Fragment>
-        )
-      })}
-    </div>
+              </BreadcrumbItem>
+            </Fragment>
+          )
+        })}
+      </BreadcrumbList>
+    </Breadcrumb>
   )
 }
 
@@ -133,20 +148,14 @@ function RouteChoices({
     body = (
       <>
         {policy.choices.map((choice) => (
-          <button key={choice.branchId} type="button" className={ROUTE_EDGE_BUTTON} disabled>
-            <span>{label("route.random", "random")}</span>
-            <span className={ROUTE_EDGE_SUFFIX}>{Math.round(choice.weight * 100)}%</span>
-          </button>
+          <Badge key={choice.branchId} variant="neutral">
+            {label("route.random", "random")} {Math.round(choice.weight * 100)}%
+          </Badge>
         ))}
       </>
     )
   } else if (policy?.kind === "next") {
-    body = (
-      <button type="button" className={ROUTE_EDGE_BUTTON} disabled>
-        <span>{label("route.auto", "auto")}</span>
-        <ChevronRight aria-hidden className="text-tech-main/50 ml-auto size-3.5" />
-      </button>
-    )
+    body = <Badge variant="neutral">{label("route.auto", "auto")}</Badge>
   }
 
   return (
@@ -173,15 +182,17 @@ function RouteActions(props: RouteBarProps & { actions: readonly NodeAction[] })
   return (
     <>
       {actions.map((action) => (
-        <button
+        <Button
           key={action.action}
           type="button"
-          className={ROUTE_EDGE_BUTTON}
+          variant="outline"
+          size="xs"
+          className="max-w-full justify-start"
           disabled={!canInteract}
           title={`(${action.at.join(", ")})`}
           onClick={() => onAction(action)}>
           <span className="truncate">{action.action}</span>
-        </button>
+        </Button>
       ))}
       <RandomTickEdge
         offer={offer}
@@ -198,9 +209,9 @@ function RouteEnd({ playing, policy, label, onRandomTick, onRestart }: RouteBarP
 
   return (
     <>
-      <button type="button" className={ROUTE_EDGE_BUTTON} onClick={onRestart}>
+      <Button type="button" variant="outline" size="xs" onClick={onRestart}>
         {label("route.runAgain", "Run again")}
-      </button>
+      </Button>
       <RandomTickEdge offer={offer} disabled={playing} label={label} onRandomTick={onRandomTick} />
     </>
   )
@@ -220,14 +231,16 @@ function RandomTickEdge({
   if (!offer) return null
 
   return (
-    <button
+    <Button
       type="button"
-      className={ROUTE_EDGE_BUTTON}
+      variant="outline"
+      size="xs"
+      className="max-w-full"
       disabled={disabled}
       onClick={() => onRandomTick(offer)}>
       <span className="truncate">
         {label("randomTick", "Random tick (~{gt} gt)", { gt: offer.waitGt })}
       </span>
-    </button>
+    </Button>
   )
 }

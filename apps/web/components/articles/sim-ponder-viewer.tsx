@@ -3,7 +3,7 @@
 import type { SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import { Maximize2, PanelRightOpen } from "lucide-react"
+import { ArrowUpRight, Maximize2, PanelRightOpen } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import {
@@ -12,6 +12,7 @@ import {
   ResizablePanelGroup,
   usePanelRef,
 } from "@/components/ui/shadcn/resizable"
+import { Link } from "@/i18n/navigation"
 import { cn } from "@/lib/cn"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import type { NodeAction } from "@/lib/ponder/sim/graph"
@@ -39,7 +40,15 @@ export interface SimPonderViewerProps {
   root: string
   /** SHA-256 of the publication's manifest object, printed by the microtiming CLI. */
   manifest: Sha
+  /** Stands the workspace up as a page: the fullscreen layout without the browser's Fullscreen API. */
+  expanded?: boolean
+  /** Locale-less route of the standalone page; renders the "open full page" action. */
+  standaloneHref?: string
 }
+
+/** The fullscreen toggle's chip, shared with the standalone-page link beside it. */
+const SHELL_ACTION_CLASS =
+  "border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none"
 
 const NO_SUBSCRIBE = () => () => {}
 const FULLSCREEN_SUPPORTED = (): boolean =>
@@ -243,12 +252,12 @@ function tickBannerOf(live: ActiveRun | null, stepIndex: number, text: string) {
   return { tick: live.steps[stepIndex]?.tick ?? 0, text }
 }
 
-function SimulationSession({ root, manifest }: SimPonderViewerProps) {
+function SimulationSession({ root, manifest, expanded, standaloneHref }: SimPonderViewerProps) {
   const s = useSimSession(root, manifest)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
   const fullscreen = useFullscreen(shell)
-  const filled = fullscreen?.active === true
+  const filled = fullscreen?.active === true || expanded === true
   // The fullscreen trace is a real sidebar: collapsing it hides the column to a rail.
   const [traceOpen, setTraceOpen] = useState(true)
   const tracePanelRef = usePanelRef()
@@ -440,15 +449,20 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         ) : (
           <>
             {stage}
-            {fullscreen ? (
-              <div className="border-tech-line flex justify-end border-t px-2 py-2">
-                <button
-                  type="button"
-                  onClick={fullscreen.toggle}
-                  className="border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none">
-                  <Maximize2 aria-hidden className="size-3.5" />
-                  {s.label("controls.fullscreen", "Fullscreen")}
-                </button>
+            {standaloneHref || fullscreen ? (
+              <div className="border-tech-line flex flex-wrap items-center justify-end gap-2 border-t px-2 py-2">
+                {standaloneHref ? (
+                  <Link href={standaloneHref} className={SHELL_ACTION_CLASS}>
+                    <ArrowUpRight aria-hidden className="size-3.5" />
+                    {s.label("controls.openPage", "Open full page")}
+                  </Link>
+                ) : null}
+                {fullscreen ? (
+                  <button type="button" onClick={fullscreen.toggle} className={SHELL_ACTION_CLASS}>
+                    <Maximize2 aria-hidden className="size-3.5" />
+                    {s.label("controls.fullscreen", "Fullscreen")}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </>
@@ -473,7 +487,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   )
 }
 
-export default function SimPonderViewer({ root, manifest }: SimPonderViewerProps) {
+export default function SimPonderViewer(props: SimPonderViewerProps) {
   // A different publication is a fresh session; remount so no stale run state leaks.
-  return <SimulationSession key={`${root}/${manifest}`} root={root} manifest={manifest} />
+  return <SimulationSession key={`${props.root}/${props.manifest}`} {...props} />
 }

@@ -13,6 +13,7 @@ import { MermaidDiagram } from "@/components/markdown/mermaid-diagram"
 import { PeopleMention } from "@/components/markdown/people-mention"
 import type { MarkdownComponent, MarkdownComponentProps } from "@/lib/markdown/component-types"
 import { moduleSceneSource } from "@/lib/ponder/render/loader"
+import { publicationHref } from "@/lib/ponder/sim/publication-catalog"
 import { SIM_ASSET_ROUTE, type SimIndex } from "@/lib/ponder/sim/sim-index"
 import { normalizeSchematicRepoPath } from "@/lib/schematic/assets"
 
@@ -135,7 +136,13 @@ export function getMarkdownComponents(
         const repoPath = simIndex ? normalizeSchematicRepoPath(url) : null
         const entry = repoPath === null ? undefined : simIndex?.[repoPath]
         if (entry && "manifest" in entry) {
-          return <SimPonderViewerDynamic root={SIM_ASSET_ROUTE} manifest={entry.manifest} />
+          return (
+            <SimPonderViewerDynamic
+              root={SIM_ASSET_ROUTE}
+              manifest={entry.manifest}
+              standaloneHref={repoPath === null ? undefined : publicationHref(repoPath)}
+            />
+          )
         }
         const viewer = <LitematicaViewerDynamic url={url} {...rest} />
         return entry ? (

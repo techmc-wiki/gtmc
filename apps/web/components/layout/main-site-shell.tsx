@@ -14,6 +14,7 @@ import { SearchCommand } from "@/components/search/search-command"
 function buildNavLinks(t: Awaited<ReturnType<typeof getTranslations<"Nav">>>) {
   return [
     { href: "/articles/preface", label: t("articles") },
+    { href: "/simulations", label: t("simulations") },
     { href: "/pdf", label: t("pdf") },
     { href: "/glossary", label: t("glossary") },
     { href: "/properties", label: t("properties") },

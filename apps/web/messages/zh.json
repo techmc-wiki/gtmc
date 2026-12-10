@@ -468,7 +468,8 @@
     "drafts": "我的草稿",
     "glossary": "术语表",
     "pdf": "PDF",
-    "properties": "属性查询"
+    "properties": "属性查询",
+    "simulations": "时序模拟"
   },
   "not-found": {
     "description": "请求的页面不存在或已被移动。请检查网址后重试。",
@@ -558,6 +559,15 @@
     "searchAriaLabel": "搜索文章",
     "selectResult": "选择 {title}",
     "tryDifferentKeywords": "请尝试其他关键词"
+  },
+  "Simulations": {
+    "backToIndex": "全部模拟",
+    "detailDescription": "{title} 的逐游戏刻交互模拟：动作、自动转移，以及场景旁的事件日志。",
+    "empty": "当前构建尚未编译出任何模拟场景。",
+    "open": "打开场景",
+    "pageDescription": "以游戏刻为粒度的红石装置交互回放：每个分支一个场景，输入只有作者声明的动作，事件日志与场景并排。",
+    "pageTitle": "时序模拟",
+    "sceneCount": "共 {count} 个场景"
   },
   "Status": {
     "archived": "已归档",
@@ -730,6 +740,7 @@
       "tick": "游戏刻",
       "fullscreen": "全屏",
       "exitFullscreen": "退出全屏",
+      "openPage": "独立页面",
       "resizeTrace": "调整轨迹面板宽度",
       "expand": "展开{name}",
       "collapse": "收起{name}",

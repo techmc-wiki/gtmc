@@ -6,6 +6,8 @@ import { loadArticleManifest } from "@/lib/articles/manifest"
 import { getProfileHandles } from "@/lib/articles/person-resolver"
 import { encodeSlug } from "@/lib/articles/slug-resolver"
 import { loadGlossaryManifest } from "@/lib/glossary/manifest"
+import { publishedSimulations } from "@/lib/ponder/sim/publication-catalog"
+import { getSimIndex } from "@/lib/ponder/sim/sim-index.server"
 import { getSiteUrl } from "@/lib/site-url"
 
 const SITE_LOCALES: ArticleLocale[] = ["zh", "en"]
@@ -50,6 +52,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         url: `${base}/${locale}/properties`,
         alternates: localizedAlternates(base, "/properties"),
         changeFrequency: "monthly" as const,
+        priority: 0.8,
+      },
+      {
+        url: `${base}/${locale}/simulations`,
+        alternates: localizedAlternates(base, "/simulations"),
+        changeFrequency: "weekly" as const,
         priority: 0.8,
       },
       {
@@ -120,5 +128,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }))
   })
 
-  return [...staticUrls, ...articleUrls, ...glossaryUrls, ...authorUrls]
+  const simulationUrls = publishedSimulations(getSimIndex()).flatMap((simulation) =>
+    SITE_LOCALES.map((locale) => ({
+      url: `${base}/${locale}${simulation.href}`,
+      alternates: localizedAlternates(base, simulation.href),
+      changeFrequency: "monthly" as const,
+      priority: 0.6,
+    })),
+  )
+
+  return [...staticUrls, ...articleUrls, ...glossaryUrls, ...authorUrls, ...simulationUrls]
 }

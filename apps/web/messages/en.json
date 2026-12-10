@@ -468,7 +468,8 @@
     "drafts": "My drafts",
     "glossary": "Glossary",
     "pdf": "PDF",
-    "properties": "Properties"
+    "properties": "Properties",
+    "simulations": "Micro Timing Simulator"
   },
   "not-found": {
     "description": "The page you are looking for doesn't exist or has been moved. Please check the URL and try again.",
@@ -558,6 +559,15 @@
     "searchAriaLabel": "Search articles",
     "selectResult": "Select {title}",
     "tryDifferentKeywords": "Try different keywords"
+  },
+  "Simulations": {
+    "backToIndex": "All simulations",
+    "detailDescription": "Interactive tick-level simulation of {title}: actions, automatic transitions, and the block event log beside the scene.",
+    "empty": "No simulation has been compiled into this build yet.",
+    "open": "Open scene",
+    "pageDescription": "Interactive replay of compiled redstone devices at tick granularity: one scene per branch, the author's declared actions as the only input, and the event log beside the stage.",
+    "pageTitle": "Micro Timing Simulator",
+    "sceneCount": "{count, plural, one {# scene} other {# scenes}}"
   },
   "Status": {
     "archived": "Archived",
@@ -730,6 +740,7 @@
       "tick": "Tick",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
+      "openPage": "Open full page",
       "resizeTrace": "Resize the trace panel",
       "expand": "Expand {name}",
       "collapse": "Collapse {name}",

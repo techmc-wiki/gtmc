@@ -37,7 +37,7 @@ export function RouteBar(props: RouteBarProps) {
     phase === "finished" || phase === "failed" || (phase === "waiting" && policy?.kind === "stop")
 
   return (
-    <section className="border-tech-line flex flex-col border-t @2xl:min-h-20 @2xl:flex-row @2xl:items-stretch">
+    <section className="border-tech-line flex flex-col border-t @2xl:h-52 @2xl:flex-row @2xl:items-stretch">
       <nav aria-label={label("route.label", "Route")} className="flex min-w-0 flex-1">
         <SimGraph
           source={graph}

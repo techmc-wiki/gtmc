@@ -825,6 +825,7 @@
     "copy": "复制为文本",
     "loading": "正在加载事件…",
     "empty": "没有匹配的事件",
+    "idle": "选择动作",
     "jumpToParent": "跳转到父事件",
     "detail": {
       "label": "详细程度",

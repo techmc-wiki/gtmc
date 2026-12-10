@@ -825,6 +825,7 @@
     "copy": "Copy as text",
     "loading": "Loading events…",
     "empty": "No matching events",
+    "idle": "Choose an action",
     "jumpToParent": "Jump to the parent event",
     "detail": {
       "label": "Detail",

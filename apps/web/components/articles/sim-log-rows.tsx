@@ -198,7 +198,11 @@ export function TraceRows({
         <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">
           {label("loading", "loading events…")}
         </p>
-      ) : !hasFrames ? null : lines.length === 0 ? (
+      ) : !hasFrames ? (
+        <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">
+          {label("idle", "Choose an action")}
+        </p>
+      ) : lines.length === 0 ? (
         <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">
           {label("empty", "no matching events")}
         </p>

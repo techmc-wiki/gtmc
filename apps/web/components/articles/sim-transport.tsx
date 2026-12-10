@@ -87,22 +87,14 @@ export function TransportBar(props: TransportBarProps) {
       </IconButton>
 
       <div className="min-w-40 flex-1 px-1">
-        <div className="flex items-baseline gap-2 font-mono text-xs">
+        <div className="flex items-center gap-2 font-mono text-xs">
           <span className="text-tech-main-dark font-semibold tabular-nums">{cursor.tickLabel}</span>
           {cursor.stage === null ? null : (
             <span className="text-tech-main/75 truncate">{cursor.stage}</span>
           )}
-          <span className="ml-auto flex shrink-0 items-baseline gap-2">
-            <button
-              type="button"
-              aria-label={label("controls.mode", "Mode")}
-              className="text-tech-main/70 hover:text-tech-signal border-b border-dotted"
-              onClick={() => props.switchMode(mode === "tick" ? "event" : "tick")}>
-              {mode === "tick"
-                ? label("controls.ticks", "ticks")
-                : label("controls.events", "events")}
-            </button>
+          <span className="ml-auto flex shrink-0 items-center gap-2">
             <span className="text-tech-main/60 tabular-nums">{cursor.position}</span>
+            <ModeSwitch mode={mode} switchMode={props.switchMode} label={label} />
           </span>
         </div>
         <TransportTimeline {...props} runLabel={runLabel} />
@@ -124,13 +116,42 @@ export function TransportBar(props: TransportBarProps) {
   )
 }
 
+const MODES: readonly { mode: PlayMode; key: string; fallback: string }[] = [
+  { mode: "tick", key: "controls.ticks", fallback: "ticks" },
+  { mode: "event", key: "controls.events", fallback: "events" },
+]
+
+function ModeSwitch({
+  mode,
+  switchMode,
+  label,
+}: Pick<TransportBarProps, "mode" | "switchMode" | "label">) {
+  return (
+    <fieldset className="border-tech-line m-0 flex border p-0">
+      <legend className="sr-only">{label("controls.mode", "Mode")}</legend>
+      {MODES.map((entry) => (
+        <button
+          key={entry.mode}
+          type="button"
+          aria-pressed={mode === entry.mode}
+          className="text-tech-main/70 hover:text-tech-signal aria-pressed:bg-tech-signal aria-pressed:text-tech-bg aria-pressed:hover:text-tech-bg px-2 py-0.5 tracking-wider uppercase transition-colors"
+          onClick={() => switchMode(entry.mode)}>
+          {label(entry.key, entry.fallback)}
+        </button>
+      ))}
+    </fieldset>
+  )
+}
+
+/** Always the slider's height, so the bar does not grow when a run starts. */
 function TransportTimeline(props: TransportBarProps & { runLabel: string }) {
   const { activeRun, mode, cursor, runLabel, seekTick, seekStep } = props
-  if (!activeRun) return null
 
   return (
-    <div className="mt-1">
-      {mode === "tick" ? (
+    <div className="mt-1 flex h-6 items-center">
+      {!activeRun ? (
+        <div aria-hidden className="bg-tech-line/50 h-1 w-full" />
+      ) : mode === "tick" ? (
         <PonderTimeline
           time={cursor.ordinal}
           totalTime={activeRun.core.frames.length}

@@ -360,23 +360,21 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   )
 
   const transport = (
-    <div className="mt-auto">
-      <TransportBar
-        snapshot={s.snapshot}
-        canPlay={s.canPlay}
-        label={s.label}
-        playPause={s.playPause}
-        reset={s.restart}
-        player={s.player}
-        mode={s.mode}
-        switchMode={s.switchMode}
-        activeRun={live}
-        seekTick={s.seekTick}
-        seekStep={s.seekStep}
-        fullscreen={fullscreen}
-        cursor={s.cursor}
-      />
-    </div>
+    <TransportBar
+      snapshot={s.snapshot}
+      canPlay={s.canPlay}
+      label={s.label}
+      playPause={s.playPause}
+      reset={s.restart}
+      player={s.player}
+      mode={s.mode}
+      switchMode={s.switchMode}
+      activeRun={live}
+      seekTick={s.seekTick}
+      seekStep={s.seekStep}
+      fullscreen={fullscreen}
+      cursor={s.cursor}
+    />
   )
 
   return (
@@ -387,8 +385,8 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             <ResizablePanel minSize="22rem" className="min-w-0">
               <div className="flex h-full min-h-0 flex-col">
                 {scenePanel}
-                {routePanel}
                 {transport}
+                {routePanel}
               </div>
             </ResizablePanel>
             <ResizableHandle
@@ -419,9 +417,9 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         ) : (
           <div className="flex flex-col">
             {scenePanel}
+            {transport}
             {routePanel}
             {tracePanel}
-            {transport}
           </div>
         )}
       </div>

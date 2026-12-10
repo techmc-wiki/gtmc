@@ -5,6 +5,11 @@ import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/shadcn/resizable"
 import { cn } from "@/lib/cn"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import type { NodeAction } from "@/lib/ponder/sim/graph"
@@ -195,7 +200,7 @@ function chromeOf(filled: boolean) {
     shell: cn("@container w-full", filled ? "bg-tech-bg flex h-full flex-col" : "my-8"),
     card: cn(
       "border-tech-line bg-surface-overlay flex w-full flex-col border",
-      filled && "min-h-0 flex-1 overflow-y-auto",
+      filled && "min-h-0 flex-1 overflow-hidden",
     ),
     stage: cn("@container min-w-0", filled && "flex h-full min-h-0 flex-col"),
     overlay: cn("relative", filled && "min-h-0 flex-1"),
@@ -267,68 +272,112 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         else if (line.step !== null) s.seekStep(line.step)
       }}
       lang={s.lang}
+      className={filled ? "h-full min-h-0" : undefined}
     />
+  )
+
+  const scenePanel = (
+    <PlayerPanel
+      title={s.label("panels.scene", "Scene")}
+      defaultOpen
+      className={cn(
+        filled && "flex min-h-0 flex-col data-[open=true]:min-h-64 data-[open=true]:flex-1",
+      )}>
+      {stage}
+    </PlayerPanel>
+  )
+
+  const routePanel = (
+    <PlayerPanel title={s.label("panels.route", "Route")} className="border-tech-line border-t">
+      <RouteBar
+        graph={graph.source}
+        nodeIds={graph.nodeIds}
+        onSelectNode={s.jumpTo}
+        phase={s.phase}
+        playing={playing}
+        policy={s.policy}
+        label={s.label}
+        onAction={s.beginAction}
+        onRandomTick={s.randomTick}
+        onRestart={s.restart}
+      />
+    </PlayerPanel>
+  )
+
+  // Fullscreen is a workspace: the trace keeps its own column on the right and opens
+  // there; the inline player is a single column, so the trace sits below instead.
+  const tracePanel = (
+    <PlayerPanel
+      key={filled ? "trace-full" : "trace-inline"}
+      title={s.label("panels.trace", "Trace")}
+      defaultOpen={filled}
+      className={cn("border-tech-line", filled ? "flex h-full min-h-0 flex-col" : "border-t")}
+      actions={
+        <TraceControls
+          filter={s.filter}
+          onFilterChange={s.setFilter}
+          onCopy={s.copyLog}
+          portal={filled ? shell : null}
+          label={s.label}
+        />
+      }>
+      {trace}
+    </PlayerPanel>
+  )
+
+  const transport = (
+    <div className="mt-auto">
+      <TransportBar
+        snapshot={s.snapshot}
+        canPlay={s.canPlay}
+        label={s.label}
+        playPause={s.playPause}
+        reset={s.restart}
+        player={s.player}
+        mode={s.mode}
+        switchMode={s.switchMode}
+        activeRun={live}
+        seekTick={s.seekTick}
+        seekStep={s.seekStep}
+        fullscreen={fullscreen}
+        cursor={s.cursor}
+      />
+    </div>
   )
 
   return (
     <div ref={setShell} className={chrome.shell}>
       <div className={chrome.card}>
-        <PlayerPanel
-          title={s.label("panels.scene", "Scene")}
-          defaultOpen
-          className={cn(
-            filled && "flex min-h-0 flex-col data-[open=true]:min-h-64 data-[open=true]:flex-1",
-          )}>
-          {stage}
-        </PlayerPanel>
-
-        <PlayerPanel title={s.label("panels.route", "Route")} className="border-tech-line border-t">
-          <RouteBar
-            graph={graph.source}
-            nodeIds={graph.nodeIds}
-            onSelectNode={s.jumpTo}
-            phase={s.phase}
-            playing={playing}
-            policy={s.policy}
-            label={s.label}
-            onAction={s.beginAction}
-            onRandomTick={s.randomTick}
-            onRestart={s.restart}
-          />
-        </PlayerPanel>
-
-        <PlayerPanel
-          title={s.label("panels.trace", "Trace")}
-          className="border-tech-line border-t"
-          actions={
-            <TraceControls
-              filter={s.filter}
-              onFilterChange={s.setFilter}
-              onCopy={s.copyLog}
-              portal={filled ? shell : null}
-              label={s.label}
+        {filled ? (
+          <ResizablePanelGroup orientation="horizontal" className="flex min-h-0 flex-1">
+            <ResizablePanel minSize="22rem" className="min-w-0">
+              <div className="flex h-full min-h-0 flex-col">
+                {scenePanel}
+                {routePanel}
+                {transport}
+              </div>
+            </ResizablePanel>
+            <ResizableHandle
+              withHandle
+              aria-label={s.label("controls.resizeTrace", "Resize the trace panel")}
             />
-          }>
-          {trace}
-        </PlayerPanel>
-
-        <div className="mt-auto">
-          <TransportBar
-            snapshot={s.snapshot}
-            canPlay={s.canPlay}
-            label={s.label}
-            playPause={s.playPause}
-            reset={s.restart}
-            player={s.player}
-            mode={s.mode}
-            switchMode={s.switchMode}
-            activeRun={live}
-            seekTick={s.seekTick}
-            seekStep={s.seekStep}
-            fullscreen={fullscreen}
-            cursor={s.cursor}
-          />
-        </div>
+            <ResizablePanel
+              defaultSize={352}
+              minSize="14rem"
+              maxSize="45%"
+              groupResizeBehavior="preserve-pixel-size"
+              className="min-w-0">
+              {tracePanel}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        ) : (
+          <div className="flex flex-col">
+            {scenePanel}
+            {routePanel}
+            {tracePanel}
+            {transport}
+          </div>
+        )}
       </div>
 
       {s.problems.map((problem) => (

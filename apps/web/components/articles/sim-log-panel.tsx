@@ -34,6 +34,8 @@ export interface LogRunView {
 export interface SimLogPanelProps {
   /** Null while no run exists: the panel then only explains how to start one. */
   run: LogRunView | null
+  /** Body sizing; fullscreen lets the log fill its column instead of the inline height. */
+  className?: string
   filter: LogFilter
   onSelectLine: (line: LogLine) => void
   onHover: (positions: readonly Pos[]) => void
@@ -178,6 +180,7 @@ export const SimLogPanel = memo(function SimLogPanel({
   onSelectLine,
   onHover,
   lang,
+  className,
 }: SimLogPanelProps) {
   const t = useTranslations("ponderPlayback")
   const label = useCallback(
@@ -191,7 +194,7 @@ export const SimLogPanel = memo(function SimLogPanel({
   const current = useMemo(() => (run ? currentLineIndex(lines, run.stepIndex) : 0), [lines, run])
 
   return (
-    <div className="flex h-[min(24rem,50vh)] w-full min-w-0 flex-col">
+    <div className={cn("flex w-full min-w-0 flex-col", className ?? "h-[min(24rem,50vh)]")}>
       <div className="min-h-0 flex-1">
         {run === null || run.run === null ? (
           <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">

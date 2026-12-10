@@ -19,7 +19,7 @@ import { pickAction } from "./pick"
 
 const resources = createPonderResources(
   JSON.parse(
-    readFileSync(new URL("../../../public/ponder-assets/resources.json", import.meta.url), "utf8"),
+    readFileSync(new URL("../../public/ponder-assets/resources.json", import.meta.url), "utf8"),
   ) as PonderResourcesJson,
 )
 

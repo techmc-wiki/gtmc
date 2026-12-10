@@ -461,12 +461,22 @@
     "startReading": "Start reading",
     "tocTitle": "Contents"
   },
+  "Microtiming": {
+    "backToIndex": "All simulations",
+    "detailDescription": "Interactive tick-level simulation of {title}: actions, automatic transitions, and the block event log beside the scene.",
+    "empty": "No simulation has been compiled into this build yet.",
+    "open": "Open scene",
+    "pageDescription": "Interactive replay of compiled redstone devices at tick granularity: one scene per branch, the author's declared actions as the only input, and the event log beside the stage.",
+    "pageTitle": "Micro Timing Simulator",
+    "sceneCount": "{count, plural, one {# scene} other {# scenes}}"
+  },
   "Nav": {
     "about": "About",
     "articles": "Articles",
     "authors": "Authors",
     "drafts": "My drafts",
     "glossary": "Glossary",
+    "microtiming": "Micro Timing Simulator",
     "pdf": "PDF",
     "properties": "Properties"
   },
@@ -727,12 +737,10 @@
       "pause": "Pause",
       "reset": "Reset",
       "resetView": "Reset view",
-      "mode": "Mode",
       "tick": "Tick",
-      "ticks": "ticks",
-      "events": "events",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
+      "openPage": "Open full page",
       "resizeTrace": "Resize the trace panel",
       "expand": "Expand {name}",
       "collapse": "Collapse {name}",
@@ -845,7 +853,9 @@
     },
     "notice": {
       "deviceLost": "The GPU device was lost; showing the run log instead.",
-      "noWebGpu": "WebGPU is unavailable; showing the run log instead."
+      "noWebGpu": "WebGPU is unavailable; showing the run log instead.",
+      "deviceLostInline": "The GPU device was lost; enter fullscreen to read the run log.",
+      "noWebGpuInline": "WebGPU is unavailable; enter fullscreen to read the run log."
     },
     "kinds": {
       "tick": "Scheduled tick",
@@ -882,9 +892,7 @@
       "randomTicks": "Random ticks",
       "blockEvents": "Block events",
       "entities": "Entities",
-      "blockEntities": "Block entities",
-      "previousTick": "Previous tick",
-      "nextTick": "Next tick"
+      "blockEntities": "Block entities"
     },
     "ineffective": "ineffective"
   }

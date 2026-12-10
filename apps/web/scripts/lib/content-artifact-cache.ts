@@ -10,7 +10,7 @@ import { createLogger } from "./logger"
 
 const logger = createLogger("content-cache")
 
-const CACHE_FORMAT_VERSION = 5
+const CACHE_FORMAT_VERSION = 6
 const CACHE_DIRECTORY = path.resolve(
   process.cwd(),
   process.env.GTMC_CONTENT_CACHE_DIR ?? ".next/cache/gtmc-content",
@@ -19,14 +19,14 @@ const CACHE_DIRECTORY = path.resolve(
 const GENERATED_ARTIFACTS = [
   "data/manifest.json",
   "data/articles",
-  "data/sim-index.json",
+  "data/microtiming-index.json",
   "data/glossary.json",
   "data/glossary-summary.json",
   "data/repository-contributor-stats.json",
   "data/contributing",
   "public/article-assets",
   "public/schematics",
-  "public/sim",
+  "public/microtiming-assets",
 ] as const
 
 const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
@@ -34,7 +34,7 @@ const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
   "data/contributing": true,
   "public/article-assets": true,
   "public/schematics": true,
-  "public/sim": true,
+  "public/microtiming-assets": true,
 }
 
 // Generator inputs, relative to the app directory (apps/web).
@@ -49,7 +49,7 @@ const CONTENT_GENERATOR_FILES: string[] = [
   "scripts/generate-repository-contributor-stats.ts",
   "scripts/generate-article-content.ts",
   "scripts/generate-schematic-assets.ts",
-  "scripts/generate-sim-assets.ts",
+  "scripts/generate-microtiming-assets.ts",
   "scripts/stage-draft-guides.ts",
 ]
 
@@ -72,7 +72,7 @@ const CONTENT_GENERATOR_DIRECTORIES: string[] = [
   "lib/glossary",
   "lib/git",
   "lib/markdown",
-  "lib/ponder/sim",
+  "lib/microtiming",
   "lib/schematic",
 ]
 

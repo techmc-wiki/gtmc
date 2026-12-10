@@ -3,7 +3,7 @@
 import type { ReactNode } from "react"
 import { createPortal } from "react-dom"
 
-export interface SimTickBannerProps {
+export interface MicrotimingTickBannerProps {
   /** The Ponder canvas; the banner sits at its top centre. */
   canvas: HTMLCanvasElement | null
   tick: number
@@ -14,7 +14,11 @@ export interface SimTickBannerProps {
  * Announces a new game tick over the canvas. The keyed span restarts the CSS
  * animation per tick and ends hidden, so the banner needs no state at all.
  */
-export function SimTickBanner({ canvas, tick, text }: SimTickBannerProps): ReactNode {
+export function MicrotimingTickBanner({
+  canvas,
+  tick,
+  text,
+}: MicrotimingTickBannerProps): ReactNode {
   const host = canvas?.parentElement
   if (!host) return null
   return createPortal(

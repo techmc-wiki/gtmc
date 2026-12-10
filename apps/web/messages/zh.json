@@ -461,12 +461,22 @@
     "startReading": "开始阅读",
     "tocTitle": "目录"
   },
+  "Microtiming": {
+    "backToIndex": "全部模拟",
+    "detailDescription": "{title} 的逐游戏刻交互模拟：动作、自动转移，以及场景旁的事件日志。",
+    "empty": "当前构建尚未编译出任何模拟场景。",
+    "open": "打开场景",
+    "pageDescription": "以游戏刻为粒度的红石装置交互回放：每个分支一个场景，输入只有作者声明的动作，事件日志与场景并排。",
+    "pageTitle": "时序模拟",
+    "sceneCount": "共 {count} 个场景"
+  },
   "Nav": {
     "about": "关于",
     "articles": "文章",
     "authors": "贡献者",
     "drafts": "我的草稿",
     "glossary": "术语表",
+    "microtiming": "时序模拟",
     "pdf": "PDF",
     "properties": "属性查询"
   },
@@ -727,12 +737,10 @@
       "pause": "暂停",
       "reset": "重置",
       "resetView": "重置视角",
-      "mode": "模式",
       "tick": "游戏刻",
-      "ticks": "游戏刻",
-      "events": "事件",
       "fullscreen": "全屏",
       "exitFullscreen": "退出全屏",
+      "openPage": "独立页面",
       "resizeTrace": "调整轨迹面板宽度",
       "expand": "展开{name}",
       "collapse": "收起{name}",
@@ -845,7 +853,9 @@
     },
     "notice": {
       "deviceLost": "图形设备已丢失，改为显示运行日志。",
-      "noWebGpu": "当前浏览器不支持 WebGPU，改为显示运行日志。"
+      "noWebGpu": "当前浏览器不支持 WebGPU，改为显示运行日志。",
+      "deviceLostInline": "图形设备已丢失，请进入全屏查看运行日志。",
+      "noWebGpuInline": "当前浏览器不支持 WebGPU，请进入全屏查看运行日志。"
     },
     "kinds": {
       "tick": "计划刻",
@@ -882,9 +892,7 @@
       "randomTicks": "随机刻",
       "blockEvents": "方块事件",
       "entities": "实体",
-      "blockEntities": "方块实体",
-      "previousTick": "上一刻",
-      "nextTick": "下一刻"
+      "blockEntities": "方块实体"
     },
     "ineffective": "无效"
   }

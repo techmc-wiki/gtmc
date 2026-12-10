@@ -5,10 +5,10 @@ import { computeCamera, type CameraView, type PonderScene, type SceneCamera } fr
 import { type ReactNode, useEffect, useRef } from "react"
 import { createPortal } from "react-dom"
 
-import { type Hint, type HintKind, type HintLabels } from "@/lib/ponder/sim/hints"
-import { LOG_KIND_COLORS } from "@/lib/ponder/sim/log"
-import { convexHull, CUBE_EDGES } from "@/lib/ponder/sim/outline"
-import { type Pops, spawn } from "@/lib/ponder/sim/pops"
+import { type Hint, type HintKind, type HintLabels } from "@/lib/microtiming/hints"
+import { LOG_KIND_COLORS } from "@/lib/microtiming/log"
+import { convexHull, CUBE_EDGES } from "@/lib/microtiming/outline"
+import { type Pops, spawn } from "@/lib/microtiming/pops"
 
 import { OVERLAY_CLASS, useMirroredCanvas } from "./use-mirrored-canvas"
 
@@ -35,7 +35,7 @@ const COLORS: Record<HintKind, string> = {
   write: LOG_KIND_COLORS.write,
 }
 
-export interface SimEventHintsProps {
+export interface MicrotimingEventHintsProps {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement | null
   scene: PonderScene | null
@@ -49,7 +49,7 @@ export interface SimEventHintsProps {
   boundsMin: Pos
 }
 
-type HintState = Omit<SimEventHintsProps, "canvas"> & { previous: number }
+type HintState = Omit<MicrotimingEventHintsProps, "canvas"> & { previous: number }
 
 function chipText(hint: Hint, labels: HintLabels): string {
   if (!hint.detail) return labels[hint.kind]
@@ -63,7 +63,7 @@ function chipText(hint: Hint, labels: HintLabels): string {
  * ticks and block events being added or run, block state changes, and the
  * blocks an NC or PP update reaches.
  */
-export function SimEventHints({
+export function MicrotimingEventHints({
   canvas,
   scene,
   view,
@@ -72,7 +72,7 @@ export function SimEventHints({
   position,
   labels,
   boundsMin,
-}: SimEventHintsProps): ReactNode {
+}: MicrotimingEventHintsProps): ReactNode {
   const overlayRef = useRef<HTMLCanvasElement | null>(null)
   const popsRef = useRef<Pops>({ items: [] })
   const rafRef = useRef(0)

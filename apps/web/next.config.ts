@@ -89,7 +89,12 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname, "..", ".."),
   outputFileTracingIncludes: {
     "/*": ["data/manifest.json"],
-    "/\\[locale\\]/articles/\\[\\[\\.\\.\\.slug\\]\\]": ["data/articles/**", "data/sim-index.json"],
+    "/\\[locale\\]/articles/\\[\\[\\.\\.\\.slug\\]\\]": [
+      "data/articles/**",
+      "data/microtiming-index.json",
+    ],
+    "/\\[locale\\]/microtiming": ["data/microtiming-index.json"],
+    "/\\[locale\\]/microtiming/\\[\\.\\.\\.path\\]": ["data/microtiming-index.json"],
     "/\\[locale\\]/glossary": ["data/glossary*.json"],
     "/api/glossary": ["data/glossary*.json"],
     "/api/properties": ["../../content/properties/data/*.json"],
@@ -133,6 +138,17 @@ const nextConfig: NextConfig = {
         // `public/article-assets/<content-hash>/<path>`, so a URL can never
         // change bytes.
         source: "/article-assets/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
+        // Published simulation objects are content-addressed by SHA-256, so a
+        // URL can never change bytes either.
+        source: "/microtiming-assets/:path*",
         headers: [
           {
             key: "Cache-Control",

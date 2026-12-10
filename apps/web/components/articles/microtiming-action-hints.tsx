@@ -13,9 +13,9 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 
-import type { NodeAction } from "@/lib/ponder/sim/graph"
-import { convexHull, CUBE_EDGES } from "@/lib/ponder/sim/outline"
-import { boxesOf } from "@/lib/ponder/sim/pick"
+import type { NodeAction } from "@/lib/microtiming/graph"
+import { convexHull, CUBE_EDGES } from "@/lib/microtiming/outline"
+import { boxesOf } from "@/lib/microtiming/pick"
 
 import { OVERLAY_CLASS } from "./use-mirrored-canvas"
 
@@ -34,7 +34,7 @@ interface Pin {
   readonly edges: string
 }
 
-export interface SimActionHintsProps {
+export interface MicrotimingActionHintsProps {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement
   scene: PonderScene
@@ -103,14 +103,14 @@ function pinsOf(
  * clickable label above it. Labels that would overlap are lifted on longer
  * stems, the label nearest the bottom of the view keeps the short one.
  */
-export function SimActionHints({
+export function MicrotimingActionHints({
   canvas,
   scene,
   view,
   actions,
   boundsMin,
   onAction,
-}: SimActionHintsProps): ReactNode {
+}: MicrotimingActionHintsProps): ReactNode {
   const { width, height } = useElementSize(canvas)
   const labelRefs = useRef<(HTMLDivElement | null)[]>([])
   const [hovered, setHovered] = useState<NodeAction | null>(null)

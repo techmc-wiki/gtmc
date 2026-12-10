@@ -1,4 +1,4 @@
-import { eventFrames, type CoreHalf, type PlayMode } from "@gtmc/microtiming/ponder"
+import { eventFrames, type CoreHalf } from "@gtmc/microtiming/ponder"
 import type { Core, Sha, Step, TraceViewFrame } from "@gtmc/microtiming/wire"
 
 import type { NodePolicy } from "./graph"
@@ -16,13 +16,13 @@ export interface RunData {
 /** A run with the log filter its event pacing was built for. */
 export interface ActiveRun extends RunData {
   readonly filter: LogFilter
-  /** Steps the filter shows; event mode dwells only on these. */
+  /** Steps the filter shows; playback dwells only on these. */
   readonly paced: ReadonlySet<number>
-  /** Scene time of each step in event mode, from `eventFrames`. */
+  /** Scene time of each paced step, from `eventFrames`. */
   readonly frames: readonly number[]
 }
 
-/** Paces a run's event mode to the steps the log filter shows. */
+/** Paces a run to the steps the log filter shows. */
 export function paceRun(run: RunData, filter: LogFilter, lang: "zh" | "en"): ActiveRun {
   const paced = visibleStepIndices(run.view, run.steps, filter, lang)
   return { ...run, filter, paced, frames: eventFrames(run.steps, paced) }
@@ -32,7 +32,6 @@ export function paceRun(run: RunData, filter: LogFilter, lang: "zh" | "en"): Act
 export interface PinnedRun {
   readonly id: string
   readonly label: string
-  readonly mode: PlayMode
   /** Manifest input that started the run; null for automatic and random edges. */
   readonly action: string | null
   readonly status: "loading" | "ready" | "failed"
@@ -84,7 +83,6 @@ export type RunProgress =
  */
 export interface PlaybackState {
   readonly nodeId: Sha
-  readonly mode: PlayMode
   readonly trail: readonly TrailEdge[]
   readonly run: RunProgress
   /** The last run that reached the player; the log keeps it after a reset. */
@@ -92,24 +90,19 @@ export interface PlaybackState {
 }
 
 export type PlaybackEvent =
-  | {
-      readonly type: "begin"
-      readonly edge: TrailEdge
-      readonly mode: PlayMode
-      readonly attempt: number
-    }
+  | { readonly type: "begin"; readonly edge: TrailEdge; readonly attempt: number }
   | { readonly type: "built"; readonly attempt: number; readonly run: ActiveRun }
   | { readonly type: "failed"; readonly attempt: number; readonly error: string }
   /** The scene reached its last tick; idempotent, so repeated finishes are free. */
   | { readonly type: "ended"; readonly attempt: number }
-  /** Rebuild the current edge's scene for the other time granularity. */
-  | { readonly type: "rebuild"; readonly mode: PlayMode; readonly attempt: number }
+  /** Rebuild the current edge's scene, keeping its edge and trail. */
+  | { readonly type: "rebuild"; readonly attempt: number }
   /** Jump straight to a node's resting snapshot; the walked trail is dropped. */
   | { readonly type: "goto"; readonly node: Sha }
   | { readonly type: "reset"; readonly root: Sha }
 
-export function initialPlayback(root: Sha, mode: PlayMode = "tick"): PlaybackState {
-  return { nodeId: root, mode, trail: [], run: { kind: "idle" }, lastRun: null }
+export function initialPlayback(root: Sha): PlaybackState {
+  return { nodeId: root, trail: [], run: { kind: "idle" }, lastRun: null }
 }
 
 export function reduce(state: PlaybackState, event: PlaybackEvent): PlaybackState {
@@ -118,7 +111,6 @@ export function reduce(state: PlaybackState, event: PlaybackEvent): PlaybackStat
       return {
         ...state,
         nodeId: event.edge.to,
-        mode: event.mode,
         trail: [...state.trail, event.edge],
         run: { kind: "building", attempt: event.attempt, edge: event.edge },
       }
@@ -150,7 +142,6 @@ export function reduce(state: PlaybackState, event: PlaybackEvent): PlaybackStat
     case "rebuild":
       return {
         ...state,
-        mode: event.mode,
         run:
           state.run.kind === "playing" || state.run.kind === "resting"
             ? { kind: "building", attempt: event.attempt, edge: state.run.edge }

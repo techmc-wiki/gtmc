@@ -7,13 +7,14 @@ import { useTranslations } from "next-intl"
 import type { ReactNode } from "react"
 
 import { LitematicaViewerDynamic } from "@/components/articles/litematica-viewer-dynamic"
+import { MicrotimingPonderViewerDynamic } from "@/components/articles/microtiming-ponder-viewer-dynamic"
 import { PonderViewerDynamic } from "@/components/articles/ponder-viewer-dynamic"
-import { SimPonderViewerDynamic } from "@/components/articles/sim-ponder-viewer-dynamic"
 import { MermaidDiagram } from "@/components/markdown/mermaid-diagram"
 import { PeopleMention } from "@/components/markdown/people-mention"
 import type { MarkdownComponent, MarkdownComponentProps } from "@/lib/markdown/component-types"
+import { MICROTIMING_ASSET_ROUTE, type MicrotimingIndex } from "@/lib/microtiming/microtiming-index"
+import { publicationHref } from "@/lib/microtiming/publication-catalog"
 import { moduleSceneSource } from "@/lib/ponder/render/loader"
-import { SIM_ASSET_ROUTE, type SimIndex } from "@/lib/ponder/sim/sim-index"
 import { normalizeSchematicRepoPath } from "@/lib/schematic/assets"
 
 import { createAComponent } from "./a-component"
@@ -63,7 +64,7 @@ export function getMarkdownComponents(
   locale?: string,
   headingAction?: ReactNode,
   assetUrls?: Record<string, string>,
-  simIndex?: SimIndex,
+  microtimingIndex?: MicrotimingIndex,
 ): Record<string, MarkdownComponent> {
   const aComponent = createAComponent(rawPath, locale)
   const imageComponent = createImageComponent(rawPath, assetUrls)
@@ -132,10 +133,16 @@ export function getMarkdownComponents(
     ...(hasLitematicaViewer && {
       litematicaviewer: ({ url, ...rest }: MarkdownComponentProps) => {
         if (typeof url !== "string") return null
-        const repoPath = simIndex ? normalizeSchematicRepoPath(url) : null
-        const entry = repoPath === null ? undefined : simIndex?.[repoPath]
+        const repoPath = microtimingIndex ? normalizeSchematicRepoPath(url) : null
+        const entry = repoPath === null ? undefined : microtimingIndex?.[repoPath]
         if (entry && "manifest" in entry) {
-          return <SimPonderViewerDynamic root={SIM_ASSET_ROUTE} manifest={entry.manifest} />
+          return (
+            <MicrotimingPonderViewerDynamic
+              root={MICROTIMING_ASSET_ROUTE}
+              manifest={entry.manifest}
+              standaloneHref={repoPath === null ? undefined : publicationHref(repoPath)}
+            />
+          )
         }
         const viewer = <LitematicaViewerDynamic url={url} {...rest} />
         return entry ? (

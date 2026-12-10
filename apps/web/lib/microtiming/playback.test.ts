@@ -27,7 +27,7 @@ function run(branchId = "branch-b"): ActiveRun {
 describe("playback machine", () => {
   test("walks one branch: building, playing, resting", () => {
     let state = initialPlayback("root")
-    state = reduce(state, { type: "begin", edge: EDGE, mode: "tick", attempt: 1 })
+    state = reduce(state, { type: "begin", edge: EDGE, attempt: 1 })
     expect(state.nodeId).toBe("node-b")
     expect(state.trail).toHaveLength(1)
     expect(state.run.kind).toBe("building")
@@ -45,9 +45,9 @@ describe("playback machine", () => {
 
   test("ignores a build that a later attempt superseded", () => {
     let state = initialPlayback("root")
-    state = reduce(state, { type: "begin", edge: EDGE, mode: "tick", attempt: 1 })
+    state = reduce(state, { type: "begin", edge: EDGE, attempt: 1 })
     const second: TrailEdge = { ...EDGE, id: "2", to: "node-c", branchId: "branch-c" }
-    state = reduce(state, { type: "begin", edge: second, mode: "tick", attempt: 2 })
+    state = reduce(state, { type: "begin", edge: second, attempt: 2 })
 
     expect(reduce(state, { type: "built", attempt: 1, run: run() })).toBe(state)
     expect(reduce(state, { type: "failed", attempt: 1, error: "late" })).toBe(state)
@@ -59,7 +59,7 @@ describe("playback machine", () => {
 
   test("reset clears the walk and keeps the last run for the log", () => {
     let state = initialPlayback("root")
-    state = reduce(state, { type: "begin", edge: EDGE, mode: "tick", attempt: 1 })
+    state = reduce(state, { type: "begin", edge: EDGE, attempt: 1 })
     const built = run()
     state = reduce(state, { type: "built", attempt: 1, run: built })
     state = reduce(state, { type: "reset", root: "root" })
@@ -72,13 +72,12 @@ describe("playback machine", () => {
     expect(reduce(state, { type: "ended", attempt: 1 })).toBe(state)
   })
 
-  test("rebuilding keeps the edge and trail for the new mode", () => {
+  test("rebuilding keeps the edge and trail", () => {
     let state = initialPlayback("root")
-    state = reduce(state, { type: "begin", edge: EDGE, mode: "tick", attempt: 1 })
+    state = reduce(state, { type: "begin", edge: EDGE, attempt: 1 })
     state = reduce(state, { type: "built", attempt: 1, run: run() })
-    state = reduce(state, { type: "rebuild", mode: "event", attempt: 2 })
+    state = reduce(state, { type: "rebuild", attempt: 2 })
 
-    expect(state.mode).toBe("event")
     expect(state.trail).toHaveLength(1)
     expect(state.run.kind).toBe("building")
     expect(reduce(state, { type: "built", attempt: 1, run: run() })).toBe(state)
@@ -89,7 +88,7 @@ describe("playback machine", () => {
 
   test("a failed build records its error", () => {
     let state = initialPlayback("root")
-    state = reduce(state, { type: "begin", edge: EDGE, mode: "tick", attempt: 1 })
+    state = reduce(state, { type: "begin", edge: EDGE, attempt: 1 })
     state = reduce(state, { type: "failed", attempt: 1, error: "offline" })
 
     expect(phaseOf(state.run, null)).toBe("failed")
@@ -99,7 +98,7 @@ describe("playback machine", () => {
 /** A run that reached its last tick, as the node policy sees it. */
 function rested(): ActiveRun {
   let state = initialPlayback("root")
-  state = reduce(state, { type: "begin", edge: EDGE, mode: "tick", attempt: 1 })
+  state = reduce(state, { type: "begin", edge: EDGE, attempt: 1 })
   state = reduce(state, { type: "built", attempt: 1, run: run() })
   state = reduce(state, { type: "ended", attempt: 1 })
   if (state.run.kind !== "resting") throw new Error("expected a resting run")
@@ -119,7 +118,7 @@ describe("phaseOf", () => {
 
   test("a playing scene is playing whatever the node allows", () => {
     let state = initialPlayback("root")
-    state = reduce(state, { type: "begin", edge: EDGE, mode: "tick", attempt: 1 })
+    state = reduce(state, { type: "begin", edge: EDGE, attempt: 1 })
     state = reduce(state, { type: "built", attempt: 1, run: run() })
     expect(phaseOf(state.run, actions)).toBe("playing")
   })

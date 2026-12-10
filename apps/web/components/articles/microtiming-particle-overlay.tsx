@@ -17,49 +17,33 @@ const SPRITE_DRIFT = 10
 
 type Sprite = { readonly pos: Pos; readonly color: string; readonly born: number }
 
-export interface SimParticleOverlayProps {
+export interface MicrotimingParticleOverlayProps {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement | null
   scene: PonderScene | null
   view: CameraView
   core: Core | null
-  mode: "tick" | "event"
-  /** Tick index in tick mode, write count in event mode; `-1` when no run is active. */
+  /** Cumulative write count the step reached; `-1` when no run is active. */
   position: number
   boundsMin: Pos
 }
 
-type ParticleState = Omit<SimParticleOverlayProps, "canvas"> & {
+type ParticleState = Omit<MicrotimingParticleOverlayProps, "canvas"> & {
   sprites: readonly Sprite[]
   previous: number
 }
 
-type SpawnInput = Omit<SimParticleOverlayProps, "canvas"> & { now: number }
+type SpawnInput = Omit<MicrotimingParticleOverlayProps, "canvas"> & { now: number }
 
 type SpriteStep = { sprites: readonly Sprite[]; reset: boolean }
 
 /**
- * Effects crossed by a move from `previous` to `position`: tick `k` is reached
- * once `frames[k - 1]` is applied; event mode uses each frame's cumulative
- * write count, so a frame spawns when it falls in `(previous, position]`.
+ * Effects crossed by a move from `previous` to `position`: each frame's
+ * cumulative write count, so a frame spawns when it falls in `(previous, position]`.
  */
-function effectsInRange(
-  core: Core,
-  mode: SimParticleOverlayProps["mode"],
-  previous: number,
-  position: number,
-): Effect[] {
+function effectsInRange(core: Core, previous: number, position: number): Effect[] {
   const effects: Effect[] = []
   if (previous < 0) effects.push(...core.entryFrame.effects)
-
-  if (mode === "tick") {
-    const start = Math.max(previous, 0)
-    for (let index = start; index < position && index < core.frames.length; index += 1) {
-      const frame = core.frames[index]
-      if (frame) effects.push(...frame.effects)
-    }
-    return effects
-  }
 
   let cursor = core.entryFrame.writes.length
   for (const frame of core.frames) {
@@ -70,17 +54,17 @@ function effectsInRange(
 }
 
 /**
- * The particle machine: a new scene, core or mode resets the run, a backward
+ * The particle machine: a new scene or core resets the run, a backward
  * or equal position spawns nothing, and a forward move spawns the effects it
  * crossed.
  */
 function spawnSprites(state: ParticleState, input: SpawnInput): SpriteStep {
-  const { scene, core, mode, position } = input
-  const restarted = scene !== state.scene || core !== state.core || mode !== state.mode
+  const { scene, core, position } = input
+  const restarted = scene !== state.scene || core !== state.core
   if (restarted || !scene || !core || position < 0) return { sprites: [], reset: true }
   if (position <= state.previous) return { sprites: state.sprites, reset: false }
 
-  const effects = effectsInRange(core, mode, state.previous, position)
+  const effects = effectsInRange(core, state.previous, position)
   if (effects.length === 0) return { sprites: state.sprites, reset: false }
 
   const { boundsMin, now } = input
@@ -104,15 +88,14 @@ function clearOverlay(canvas: HTMLCanvasElement): void {
  * canvas. The overlay owns its canvas pixels and never re-renders the player;
  * every animated value lives in a ref.
  */
-export function SimParticleOverlay({
+export function MicrotimingParticleOverlay({
   canvas,
   scene,
   view,
   core,
-  mode,
   position,
   boundsMin,
-}: SimParticleOverlayProps): ReactNode {
+}: MicrotimingParticleOverlayProps): ReactNode {
   const overlayRef = useRef<HTMLCanvasElement | null>(null)
   const rafRef = useRef(0)
   const startLoopRef = useRef<() => void>(() => {})
@@ -122,7 +105,6 @@ export function SimParticleOverlay({
     scene,
     view,
     core,
-    mode,
     position,
     boundsMin,
     previous: position,
@@ -193,15 +175,14 @@ export function SimParticleOverlay({
       scene,
       view,
       core,
-      mode,
       position,
       boundsMin,
       now: performance.now(),
     })
-    stateRef.current = { sprites, scene, view, core, mode, position, boundsMin, previous: position }
+    stateRef.current = { sprites, scene, view, core, position, boundsMin, previous: position }
     if (reset) clearOverlay(overlay)
     else if (sprites !== state.sprites) startLoopRef.current()
-  }, [canvas, scene, core, mode, view, position, boundsMin])
+  }, [canvas, scene, core, view, position, boundsMin])
 
   const host = canvas?.parentElement
   return host

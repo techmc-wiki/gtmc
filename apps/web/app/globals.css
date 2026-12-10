@@ -198,7 +198,7 @@ html {
     }
   }
 
-  /* Outlines a row in `--queue-flash`, holds, then fades; matches `FLASH_MS` in sim-queue. */
+  /* Outlines a row in `--queue-flash`, holds, then fades; matches `FLASH_MS` in microtiming-queue. */
   --animate-queue-flash: queue-flash 1.8s ease-out forwards;
   @keyframes queue-flash {
     0%,

@@ -16,10 +16,10 @@ import {
   type LogFilter,
   type LogKind,
   type LogLine,
-} from "@/lib/ponder/sim/log"
-import type { ActiveRun, PinnedRun, RunData } from "@/lib/ponder/sim/playback"
+} from "@/lib/microtiming/log"
+import type { ActiveRun, PinnedRun, RunData } from "@/lib/microtiming/playback"
 
-import { KindDot, TraceRows } from "./sim-log-rows"
+import { KindDot, TraceRows } from "./microtiming-log-rows"
 
 /** The run the log shows: the focused pinned run, or the one the player is walking. */
 export interface LogRunView {
@@ -31,7 +31,7 @@ export interface LogRunView {
   readonly error: string | null
 }
 
-export interface SimLogPanelProps {
+export interface MicrotimingLogPanelProps {
   /** Null while no run exists: the panel then only explains how to start one. */
   run: LogRunView | null
   /** Body sizing; fullscreen lets the log fill its column instead of the inline height. */
@@ -176,14 +176,14 @@ function TraceFilter({ filter, onFilterChange, label }: FilterProps) {
 }
 
 /** The focused run's events, one row per line: the log view, beside the stage. */
-export const SimLogPanel = memo(function SimLogPanel({
+export const MicrotimingLogPanel = memo(function MicrotimingLogPanel({
   run,
   filter,
   onSelectLine,
   onHover,
   lang,
   className,
-}: SimLogPanelProps) {
+}: MicrotimingLogPanelProps) {
   const t = useTranslations("ponderPlayback")
   const label = useCallback(
     (key: string, fallback: string) => (t.has(key) ? t(key) : fallback),

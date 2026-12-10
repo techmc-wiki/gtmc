@@ -1,9 +1,9 @@
 "use client"
 
-import type { PlayMode, SimPublication } from "@gtmc/microtiming/ponder"
+import type { SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import { PanelRightOpen } from "lucide-react"
+import { ArrowUpRight, Maximize2, PanelRightOpen } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import {
@@ -12,34 +12,43 @@ import {
   ResizablePanelGroup,
   usePanelRef,
 } from "@/components/ui/shadcn/resizable"
+import { Link } from "@/i18n/navigation"
 import { cn } from "@/lib/cn"
+import type { NodeAction } from "@/lib/microtiming/graph"
+import { type GraphView, graphViewOf } from "@/lib/microtiming/graph-view"
+import type { Hint, HintLabels } from "@/lib/microtiming/hints"
+import { type ActiveRun, liveRun } from "@/lib/microtiming/playback"
+import type { MicrotimingSceneSource } from "@/lib/microtiming/source"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
-import type { NodeAction } from "@/lib/ponder/sim/graph"
-import { type GraphView, graphViewOf } from "@/lib/ponder/sim/graph-view"
-import type { Hint, HintLabels } from "@/lib/ponder/sim/hints"
-import { type ActiveRun, liveRun } from "@/lib/ponder/sim/playback"
-import type { SimSceneSource } from "@/lib/ponder/sim/source"
 import { useTheme } from "@/lib/theme"
 
+import { MicrotimingActionHints } from "./microtiming-action-hints"
+import { MicrotimingEventHints } from "./microtiming-event-hints"
+import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
+import { PlayerPanel } from "./microtiming-panel"
+import { MicrotimingParticleOverlay } from "./microtiming-particle-overlay"
+import { MicrotimingQueuePanel } from "./microtiming-queue"
+import { RouteBar } from "./microtiming-route"
+import { MicrotimingTickBanner } from "./microtiming-tick-banner"
+import { TransportBar } from "./microtiming-transport"
+import { MicrotimingViewControls } from "./microtiming-view-controls"
 import PonderViewer from "./ponder-viewer"
-import { SimActionHints } from "./sim-action-hints"
-import { SimEventHints } from "./sim-event-hints"
-import { SimLogPanel, TraceControls } from "./sim-log-panel"
-import { PlayerPanel } from "./sim-panel"
-import { SimParticleOverlay } from "./sim-particle-overlay"
-import { SimQueuePanel } from "./sim-queue"
-import { RouteBar } from "./sim-route"
-import { SimTickBanner } from "./sim-tick-banner"
-import { TransportBar } from "./sim-transport"
-import { SimViewControls } from "./sim-view-controls"
-import { useSimSession } from "./use-sim-session"
+import { useMicrotimingSession } from "./use-microtiming-session"
 
-export interface SimPonderViewerProps {
-  /** Publication base URL, for example `/sim/<sha256>`. */
+export interface MicrotimingPonderViewerProps {
+  /** Publication base URL, for example `/microtiming-assets/<sha256>`. */
   root: string
   /** SHA-256 of the publication's manifest object, printed by the microtiming CLI. */
   manifest: Sha
+  /** Stands the workspace up as a page: the fullscreen layout without the browser's Fullscreen API. */
+  expanded?: boolean
+  /** Locale-less route of the standalone page; renders the "open full page" action. */
+  standaloneHref?: string
 }
+
+/** The fullscreen toggle's chip, shared with the standalone-page link beside it. */
+const SHELL_ACTION_CLASS =
+  "border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none"
 
 const NO_SUBSCRIBE = () => () => {}
 const FULLSCREEN_SUPPORTED = (): boolean =>
@@ -73,19 +82,14 @@ function useFullscreen(
   return useMemo(() => (supported ? { active, toggle } : null), [supported, active, toggle])
 }
 
-/** Overlay position: the scene tick in tick mode, the write count the step reached in event mode. */
-function particlePosition(
-  activeRun: ActiveRun | null,
-  mode: PlayMode,
-  tickIndex: number,
-  stepIndex: number,
-): number {
+/** Overlay position: the write count the shown step reached. */
+function particlePosition(activeRun: ActiveRun | null, stepIndex: number): number {
   if (!activeRun) return -1
-  return mode === "tick" ? tickIndex : (activeRun.steps[stepIndex]?.writes ?? 0)
+  return activeRun.steps[stepIndex]?.writes ?? 0
 }
 
 interface StageViewProps {
-  source: SimSceneSource | null
+  source: MicrotimingSceneSource | null
   canRender: boolean
   /** Fill the stage's height, for fullscreen. */
   fill: boolean
@@ -94,13 +98,11 @@ interface StageViewProps {
   canvas: HTMLCanvasElement | null
   player: PonderPlayer | null
   activeRun: ActiveRun | null
-  mode: PlayMode
-  tickIndex: number
   stepIndex: number
   hints: readonly Hint[] | null
   hintFrom: number
   hintLabels: HintLabels
-  /** Event mode only: the current tick, announced over the canvas when it changes. */
+  /** The current tick, announced over the canvas when it changes. */
   tickBanner: { tick: number; text: string } | null
   /** Clickable actions while a node waits for input. */
   actionHint: readonly NodeAction[] | null
@@ -118,8 +120,6 @@ function StageView(props: StageViewProps) {
     canvas,
     player,
     activeRun,
-    mode,
-    tickIndex,
     stepIndex,
     hints,
     hintFrom,
@@ -145,32 +145,29 @@ function StageView(props: StageViewProps) {
         externalTimeline
         fill={fill}
       />
-      <SimParticleOverlay
+      <MicrotimingParticleOverlay
         canvas={canvas}
         scene={scene}
         view={view}
         core={activeRun?.core ?? null}
-        mode={mode}
-        position={particlePosition(activeRun, mode, tickIndex, stepIndex)}
+        position={particlePosition(activeRun, stepIndex)}
         boundsMin={boundsMin}
       />
-      {mode === "event" ? (
-        <SimEventHints
-          canvas={canvas}
-          scene={scene}
-          view={view}
-          hints={hints}
-          from={hintFrom}
-          position={activeRun === null ? -1 : stepIndex}
-          labels={hintLabels}
-          boundsMin={boundsMin}
-        />
-      ) : null}
+      <MicrotimingEventHints
+        canvas={canvas}
+        scene={scene}
+        view={view}
+        hints={hints}
+        from={hintFrom}
+        position={activeRun === null ? -1 : stepIndex}
+        labels={hintLabels}
+        boundsMin={boundsMin}
+      />
       {tickBanner ? (
-        <SimTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
+        <MicrotimingTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
       {canvas && scene && actionHint ? (
-        <SimActionHints
+        <MicrotimingActionHints
           canvas={canvas}
           scene={scene}
           view={view}
@@ -188,20 +185,30 @@ type Translate = (key: string, fallback: string, values?: Record<string, string 
 function GpuNotice({
   gpuAvailable,
   deviceLost,
+  filled,
   label,
 }: {
   gpuAvailable: boolean | null
   deviceLost: boolean
+  /** Fullscreen carries the run log; the inline scene has nowhere to put it. */
+  filled: boolean
   label: Translate
 }) {
   if (!(gpuAvailable === false || deviceLost)) return null
-  return (
-    <p className="text-tech-main/70 mt-2 text-xs">
-      {deviceLost
-        ? label("notice.deviceLost", "The GPU device was lost; showing the run log instead.")
-        : label("notice.noWebGpu", "WebGPU is unavailable; showing the run log instead.")}
-    </p>
-  )
+  const message = deviceLost
+    ? filled
+      ? label("notice.deviceLost", "The GPU device was lost; showing the run log instead.")
+      : label(
+          "notice.deviceLostInline",
+          "The GPU device was lost; enter fullscreen to read the run log.",
+        )
+    : filled
+      ? label("notice.noWebGpu", "WebGPU is unavailable; showing the run log instead.")
+      : label(
+          "notice.noWebGpuInline",
+          "WebGPU is unavailable; enter fullscreen to read the run log.",
+        )
+  return <p className="text-tech-main/70 mt-2 text-xs">{message}</p>
 }
 
 /** Class names of the player chrome; the accordion panels add their own borders. */
@@ -239,18 +246,23 @@ function TraceRail({
   )
 }
 
-/** The tick announced over the stage in event mode; silent while nothing plays. */
-function tickBannerOf(mode: PlayMode, live: ActiveRun | null, stepIndex: number, text: string) {
-  if (mode !== "event" || !live) return null
+/** The tick announced over the stage; silent while nothing plays. */
+function tickBannerOf(live: ActiveRun | null, stepIndex: number, text: string) {
+  if (!live) return null
   return { tick: live.steps[stepIndex]?.tick ?? 0, text }
 }
 
-function SimulationSession({ root, manifest }: SimPonderViewerProps) {
-  const s = useSimSession(root, manifest)
+function SimulationSession({
+  root,
+  manifest,
+  expanded,
+  standaloneHref,
+}: MicrotimingPonderViewerProps) {
+  const s = useMicrotimingSession(root, manifest)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
   const fullscreen = useFullscreen(shell)
-  const filled = fullscreen?.active === true
+  const filled = fullscreen?.active === true || expanded === true
   // The fullscreen trace is a real sidebar: collapsing it hides the column to a rail.
   const [traceOpen, setTraceOpen] = useState(true)
   const tracePanelRef = usePanelRef()
@@ -268,7 +280,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     player.invalidate()
   }, [player, resolvedTheme])
   const playing = s.snapshot?.playing === true
-  const tickBanner = tickBannerOf(s.mode, live, s.stepIndex, s.cursor.tickLabel)
+  const tickBanner = tickBannerOf(live, s.stepIndex, s.cursor.tickLabel)
   const chrome = chromeOf(filled)
   const graph = useMemo<GraphView>(
     () =>
@@ -289,8 +301,6 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
           canvas={s.canvas}
           player={s.player}
           activeRun={live}
-          mode={s.mode}
-          tickIndex={s.tickIndex}
           stepIndex={s.stepIndex}
           hints={s.hints}
           hintFrom={s.hintFrom}
@@ -300,7 +310,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
           onAction={s.beginAction}
           publication={s.publication}
         />
-        <SimViewControls
+        <MicrotimingViewControls
           containerRef={wrapperRef}
           canvas={s.canvas}
           player={s.player}
@@ -311,16 +321,15 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   )
 
   const trace = (
-    <SimLogPanel
+    <MicrotimingLogPanel
       run={s.logRun}
       filter={s.filter}
       onHover={s.onHover}
       onSelectLine={(line) => {
-        if (s.mode === "tick") s.seekTick(line.line.tick)
-        else if (line.step !== null) s.seekStep(line.step)
+        if (line.step !== null) s.seekStep(line.step)
       }}
       lang={s.lang}
-      className={filled ? "h-full min-h-0" : undefined}
+      className="h-full min-h-0"
     />
   )
 
@@ -328,9 +337,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     <PlayerPanel
       title={s.label("panels.scene", "Scene")}
       defaultOpen
-      className={cn(
-        filled && "flex min-h-0 flex-col data-[open=true]:min-h-64 data-[open=true]:flex-1",
-      )}>
+      className="flex min-h-0 flex-col data-[open=true]:min-h-64 data-[open=true]:flex-1">
       {stage}
     </PlayerPanel>
   )
@@ -355,38 +362,33 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const queuePanel = (
     <PlayerPanel
       title={s.label("panels.queue", "Queues")}
-      defaultOpen={filled}
-      className={cn("border-tech-line", filled ? "shrink-0 border-b" : "border-t")}>
-      <SimQueuePanel
+      defaultOpen
+      className="border-tech-line shrink-0 border-b">
+      <MicrotimingQueuePanel
         queue={s.queue}
         manifest={s.publication?.manifest ?? null}
         onHover={s.onHover}
-        onSelectStep={(index) => {
-          const step = live?.steps[index]
-          if (s.mode === "tick" && step) s.seekTick(step.tick)
-          else s.seekStep(index)
-        }}
+        onSelectStep={s.seekStep}
         label={s.label}
       />
     </PlayerPanel>
   )
 
-  // Fullscreen is a workspace: the trace keeps its own column on the right and opens
-  // there; the inline player is a single column, so the trace sits below instead.
+  // Fullscreen is the workspace: the trace keeps its own column on the right.
   const traceTitle = s.label("panels.trace", "Trace")
   const tracePanel = (
     <PlayerPanel
       title={traceTitle}
-      defaultOpen={filled}
-      open={filled ? traceOpen : undefined}
-      onOpenChange={filled ? setTraceOpen : undefined}
-      className={cn("border-tech-line", filled ? "flex min-h-0 flex-1 flex-col" : "border-t")}
+      defaultOpen
+      open={traceOpen}
+      onOpenChange={setTraceOpen}
+      className="border-tech-line flex min-h-0 flex-1 flex-col"
       actions={
         <TraceControls
           filter={s.filter}
           onFilterChange={s.setFilter}
           onCopy={s.copyLog}
-          portal={filled ? shell : null}
+          portal={shell}
           label={s.label}
         />
       }>
@@ -402,10 +404,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
       playPause={s.playPause}
       reset={s.restart}
       player={s.player}
-      mode={s.mode}
-      switchMode={s.switchMode}
       activeRun={live}
-      seekTick={s.seekTick}
       seekStep={s.seekStep}
       fullscreen={fullscreen}
       cursor={s.cursor}
@@ -453,13 +452,25 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             </ResizablePanel>
           </ResizablePanelGroup>
         ) : (
-          <div className="flex flex-col">
-            {scenePanel}
-            {transport}
-            {routePanel}
-            {queuePanel}
-            {tracePanel}
-          </div>
+          <>
+            {stage}
+            {standaloneHref || fullscreen ? (
+              <div className="border-tech-line flex flex-wrap items-center justify-end gap-2 border-t px-2 py-2">
+                {standaloneHref ? (
+                  <Link href={standaloneHref} className={SHELL_ACTION_CLASS}>
+                    <ArrowUpRight aria-hidden className="size-3.5" />
+                    {s.label("controls.openPage", "Open full page")}
+                  </Link>
+                ) : null}
+                {fullscreen ? (
+                  <button type="button" onClick={fullscreen.toggle} className={SHELL_ACTION_CLASS}>
+                    <Maximize2 aria-hidden className="size-3.5" />
+                    {s.label("controls.fullscreen", "Fullscreen")}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </>
         )}
       </div>
 
@@ -471,12 +482,17 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         </p>
       ))}
 
-      <GpuNotice gpuAvailable={s.gpuAvailable} deviceLost={s.deviceLost} label={s.label} />
+      <GpuNotice
+        gpuAvailable={s.gpuAvailable}
+        deviceLost={s.deviceLost}
+        filled={filled}
+        label={s.label}
+      />
     </div>
   )
 }
 
-export default function SimPonderViewer({ root, manifest }: SimPonderViewerProps) {
+export default function MicrotimingPonderViewer(props: MicrotimingPonderViewerProps) {
   // A different publication is a fresh session; remount so no stale run state leaks.
-  return <SimulationSession key={`${root}/${manifest}`} root={root} manifest={manifest} />
+  return <SimulationSession key={`${props.root}/${props.manifest}`} {...props} />
 }

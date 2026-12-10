@@ -47,7 +47,7 @@ export function RouteBar(props: RouteBarProps) {
 function statusOf(phase: Phase, label: Translate): string {
   switch (phase) {
     case "waiting":
-      return label("status.waitingInput", "Waiting for input")
+      return label("status.waitingInput", "Choose an input")
     case "playing":
       return label("route.afterRun", "After this run")
     case "finished":

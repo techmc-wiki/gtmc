@@ -686,10 +686,9 @@
     "trace": "Trace",
     "filter": "Filter",
     "reset": "Reset",
-    "filterNote": "Playback follows these filters.",
     "status": {
       "finished": "The simulation has finished",
-      "waitingInput": "Waiting for input"
+      "waitingInput": "Choose an input"
     },
     "controls": {
       "run": "Simulation run",

@@ -222,9 +222,6 @@ function TraceFilter({ filter, onFilterChange, label }: FilterProps) {
           {label("showIneffective", "show ineffective")}
         </button>
       </div>
-      <p className="text-tech-main/55 m-0 mt-2 text-xs">
-        {label("filterNote", "Playback follows these filters.")}
-      </p>
     </>
   )
 }

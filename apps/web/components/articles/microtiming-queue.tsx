@@ -14,9 +14,9 @@ import {
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 
 import { cn } from "@/lib/cn"
-import { LOG_KIND_COLORS } from "@/lib/ponder/sim/log"
+import { LOG_KIND_COLORS } from "@/lib/microtiming/log"
 
-import { KindDot } from "./sim-log-rows"
+import { KindDot } from "./microtiming-log-rows"
 
 /** The queues at the player's cursor. */
 export interface QueueView {
@@ -437,7 +437,7 @@ function QueueSection<T extends Item>({
   )
 }
 
-export function SimQueuePanel({
+export function MicrotimingQueuePanel({
   queue,
   manifest,
   onHover,

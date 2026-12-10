@@ -6,13 +6,13 @@ import { assertStatesSupported, type BranchCores, publicationOf } from "@gtmc/mi
 import type { PonderResources } from "@gtmc/ponder"
 import { collectLitematicaReferences } from "@gtmc/ssg/markdown/litematica-references"
 
-import { isContained, listArtifactFiles, readArtifactContent } from "../../content/artifact-files"
-import { normalizeSchematicRepoPath } from "../../schematic/assets"
-import type { SimIndex } from "./sim-index"
+import { isContained, listArtifactFiles, readArtifactContent } from "../content/artifact-files"
+import { normalizeSchematicRepoPath } from "../schematic/assets"
+import type { MicrotimingIndex } from "./microtiming-index"
 
-export interface SimGenerationResult {
+export interface MicrotimingGenerationResult {
   referenceCount: number
-  index: SimIndex
+  index: MicrotimingIndex
 }
 
 function collectReferences(artifactDir: string): Set<string> {
@@ -46,7 +46,7 @@ function branchCoresOf({ manifest, cores }: Publication): Map<string, BranchCore
   return branchCores
 }
 
-export function generateSimAssets({
+export function generateMicrotimingAssets({
   articlesPath,
   artifactDir,
   outputDir,
@@ -56,13 +56,13 @@ export function generateSimAssets({
   artifactDir: string
   outputDir: string
   resources: PonderResources
-}): SimGenerationResult {
+}): MicrotimingGenerationResult {
   fs.rmSync(outputDir, { recursive: true, force: true })
   fs.mkdirSync(outputDir, { recursive: true })
 
   const references = collectReferences(artifactDir)
   const written = new Set<string>()
-  const index: SimIndex = {}
+  const index: MicrotimingIndex = {}
   for (const repoPath of references) {
     const extension = path.extname(repoPath)
     if (extension.toLowerCase() !== ".litematic") continue

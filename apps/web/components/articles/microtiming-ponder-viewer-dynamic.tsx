@@ -3,10 +3,10 @@
 import dynamic from "next/dynamic"
 import type { JSX } from "react"
 
-import type { SimPonderViewerProps } from "@/components/articles/sim-ponder-viewer"
+import type { MicrotimingPonderViewerProps } from "@/components/articles/microtiming-ponder-viewer"
 import { cn } from "@/lib/cn"
 
-const loadSimPonderViewer = () => import("@/components/articles/sim-ponder-viewer")
+const loadMicrotimingPonderViewer = () => import("@/components/articles/microtiming-ponder-viewer")
 
 /** The frame the viewer replaces once its chunk lands: a figure inline, the workspace on a page. */
 function ViewerPlaceholder({ expanded = false }: { expanded?: boolean }): JSX.Element {
@@ -21,20 +21,20 @@ function ViewerPlaceholder({ expanded = false }: { expanded?: boolean }): JSX.El
   )
 }
 
-const SimPonderViewerInline = dynamic(loadSimPonderViewer, {
+const MicrotimingPonderViewerInline = dynamic(loadMicrotimingPonderViewer, {
   ssr: false,
   loading: () => <ViewerPlaceholder />,
 })
 
-const SimPonderViewerExpanded = dynamic(loadSimPonderViewer, {
+const MicrotimingPonderViewerExpanded = dynamic(loadMicrotimingPonderViewer, {
   ssr: false,
   loading: () => <ViewerPlaceholder expanded />,
 })
 
-export function SimPonderViewerDynamic({
+export function MicrotimingPonderViewerDynamic({
   expanded = false,
   ...props
-}: SimPonderViewerProps): JSX.Element {
-  const Viewer = expanded ? SimPonderViewerExpanded : SimPonderViewerInline
+}: MicrotimingPonderViewerProps): JSX.Element {
+  const Viewer = expanded ? MicrotimingPonderViewerExpanded : MicrotimingPonderViewerInline
   return <Viewer key={`${props.root}/${props.manifest}`} expanded={expanded} {...props} />
 }

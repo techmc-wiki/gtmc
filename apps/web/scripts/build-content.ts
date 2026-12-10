@@ -27,7 +27,9 @@ async function main(): Promise<void> {
         ),
       )
       .then(() =>
-        runBuildStep(logger, "sim-assets", () => runScriptAsync("scripts/generate-sim-assets.ts")),
+        runBuildStep(logger, "microtiming-assets", () =>
+          runScriptAsync("scripts/generate-microtiming-assets.ts"),
+        ),
       ),
     runBuildStep(logger, "glossary", () => runScriptAsync("scripts/generate-glossary-manifest.ts")),
     runBuildStep(logger, "draft-guides", () => runScriptAsync("scripts/stage-draft-guides.ts")),

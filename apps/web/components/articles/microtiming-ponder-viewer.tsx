@@ -14,28 +14,28 @@ import {
 } from "@/components/ui/shadcn/resizable"
 import { Link } from "@/i18n/navigation"
 import { cn } from "@/lib/cn"
+import type { NodeAction } from "@/lib/microtiming/graph"
+import { type GraphView, graphViewOf } from "@/lib/microtiming/graph-view"
+import type { Hint, HintLabels } from "@/lib/microtiming/hints"
+import { type ActiveRun, liveRun } from "@/lib/microtiming/playback"
+import type { MicrotimingSceneSource } from "@/lib/microtiming/source"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
-import type { NodeAction } from "@/lib/ponder/sim/graph"
-import { type GraphView, graphViewOf } from "@/lib/ponder/sim/graph-view"
-import type { Hint, HintLabels } from "@/lib/ponder/sim/hints"
-import { type ActiveRun, liveRun } from "@/lib/ponder/sim/playback"
-import type { SimSceneSource } from "@/lib/ponder/sim/source"
 import { useTheme } from "@/lib/theme"
 
+import { MicrotimingActionHints } from "./microtiming-action-hints"
+import { MicrotimingEventHints } from "./microtiming-event-hints"
+import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
+import { PlayerPanel } from "./microtiming-panel"
+import { MicrotimingParticleOverlay } from "./microtiming-particle-overlay"
+import { MicrotimingQueuePanel } from "./microtiming-queue"
+import { RouteBar } from "./microtiming-route"
+import { MicrotimingTickBanner } from "./microtiming-tick-banner"
+import { TransportBar } from "./microtiming-transport"
+import { MicrotimingViewControls } from "./microtiming-view-controls"
 import PonderViewer from "./ponder-viewer"
-import { SimActionHints } from "./sim-action-hints"
-import { SimEventHints } from "./sim-event-hints"
-import { SimLogPanel, TraceControls } from "./sim-log-panel"
-import { PlayerPanel } from "./sim-panel"
-import { SimParticleOverlay } from "./sim-particle-overlay"
-import { SimQueuePanel } from "./sim-queue"
-import { RouteBar } from "./sim-route"
-import { SimTickBanner } from "./sim-tick-banner"
-import { TransportBar } from "./sim-transport"
-import { SimViewControls } from "./sim-view-controls"
-import { useSimSession } from "./use-sim-session"
+import { useMicrotimingSession } from "./use-microtiming-session"
 
-export interface SimPonderViewerProps {
+export interface MicrotimingPonderViewerProps {
   /** Publication base URL, for example `/sim/<sha256>`. */
   root: string
   /** SHA-256 of the publication's manifest object, printed by the microtiming CLI. */
@@ -89,7 +89,7 @@ function particlePosition(activeRun: ActiveRun | null, stepIndex: number): numbe
 }
 
 interface StageViewProps {
-  source: SimSceneSource | null
+  source: MicrotimingSceneSource | null
   canRender: boolean
   /** Fill the stage's height, for fullscreen. */
   fill: boolean
@@ -145,7 +145,7 @@ function StageView(props: StageViewProps) {
         externalTimeline
         fill={fill}
       />
-      <SimParticleOverlay
+      <MicrotimingParticleOverlay
         canvas={canvas}
         scene={scene}
         view={view}
@@ -153,7 +153,7 @@ function StageView(props: StageViewProps) {
         position={particlePosition(activeRun, stepIndex)}
         boundsMin={boundsMin}
       />
-      <SimEventHints
+      <MicrotimingEventHints
         canvas={canvas}
         scene={scene}
         view={view}
@@ -164,10 +164,10 @@ function StageView(props: StageViewProps) {
         boundsMin={boundsMin}
       />
       {tickBanner ? (
-        <SimTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
+        <MicrotimingTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
       {canvas && scene && actionHint ? (
-        <SimActionHints
+        <MicrotimingActionHints
           canvas={canvas}
           scene={scene}
           view={view}
@@ -252,8 +252,13 @@ function tickBannerOf(live: ActiveRun | null, stepIndex: number, text: string) {
   return { tick: live.steps[stepIndex]?.tick ?? 0, text }
 }
 
-function SimulationSession({ root, manifest, expanded, standaloneHref }: SimPonderViewerProps) {
-  const s = useSimSession(root, manifest)
+function SimulationSession({
+  root,
+  manifest,
+  expanded,
+  standaloneHref,
+}: MicrotimingPonderViewerProps) {
+  const s = useMicrotimingSession(root, manifest)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
   const fullscreen = useFullscreen(shell)
@@ -305,7 +310,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: SimPond
           onAction={s.beginAction}
           publication={s.publication}
         />
-        <SimViewControls
+        <MicrotimingViewControls
           containerRef={wrapperRef}
           canvas={s.canvas}
           player={s.player}
@@ -316,7 +321,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: SimPond
   )
 
   const trace = (
-    <SimLogPanel
+    <MicrotimingLogPanel
       run={s.logRun}
       filter={s.filter}
       onHover={s.onHover}
@@ -359,7 +364,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: SimPond
       title={s.label("panels.queue", "Queues")}
       defaultOpen
       className="border-tech-line shrink-0 border-b">
-      <SimQueuePanel
+      <MicrotimingQueuePanel
         queue={s.queue}
         manifest={s.publication?.manifest ?? null}
         onHover={s.onHover}
@@ -487,7 +492,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: SimPond
   )
 }
 
-export default function SimPonderViewer(props: SimPonderViewerProps) {
+export default function MicrotimingPonderViewer(props: MicrotimingPonderViewerProps) {
   // A different publication is a fresh session; remount so no stale run state leaks.
   return <SimulationSession key={`${props.root}/${props.manifest}`} {...props} />
 }

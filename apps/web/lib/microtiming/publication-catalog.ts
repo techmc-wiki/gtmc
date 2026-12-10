@@ -1,17 +1,17 @@
 import type { Sha } from "@gtmc/microtiming/wire"
 
-import type { SimIndex } from "./sim-index"
+import type { MicrotimingIndex } from "./microtiming-index"
 
 /** Locale-less prefix of the standalone viewer routes; `Link` adds the locale. */
-export const SIMULATIONS_ROUTE = "/simulations"
+export const MICROTIMING_ROUTE = "/simulations"
 
 const SCHEMATIC_EXTENSION = ".litematic"
 
-/** One compiled publication, addressable at `${SIMULATIONS_ROUTE}/${segments.join("/")}`. */
-export interface PublishedSimulation {
+/** One compiled publication, addressable at `${MICROTIMING_ROUTE}/${segments.join("/")}`. */
+export interface PublishedMicrotiming {
   /** `data/sim-index.json` key: the schematic's path inside the articles repository. */
   repoPath: string
-  /** Percent-encoded route segments below `SIMULATIONS_ROUTE`. */
+  /** Percent-encoded route segments below `MICROTIMING_ROUTE`. */
   segments: string[]
   /** Locale-less href, for `Link` from `@/i18n/navigation`. */
   href: string
@@ -36,7 +36,7 @@ export function publicationSegments(repoPath: string): string[] {
 }
 
 export function publicationHref(repoPath: string): string {
-  return `${SIMULATIONS_ROUTE}/${publicationSegments(repoPath).map(encodeURIComponent).join("/")}`
+  return `${MICROTIMING_ROUTE}/${publicationSegments(repoPath).map(encodeURIComponent).join("/")}`
 }
 
 /**
@@ -44,7 +44,7 @@ export function publicationHref(repoPath: string): string {
  * articles fall back to the static schematic viewer, and a page that can never render should not
  * be linked or indexed.
  */
-export function publishedSimulations(index: SimIndex): PublishedSimulation[] {
+export function publishedMicrotimings(index: MicrotimingIndex): PublishedMicrotiming[] {
   const entries: Array<{ repoPath: string; name: string; parent: string; manifest: Sha }> = []
   for (const [repoPath, entry] of Object.entries(index)) {
     if (!("manifest" in entry)) continue
@@ -73,10 +73,10 @@ export function publishedSimulations(index: SimIndex): PublishedSimulation[] {
 }
 
 /** Resolves decoded route segments to a publication; `null` means the route has nothing to show. */
-export function findSimulation(
-  index: SimIndex,
+export function findMicrotiming(
+  index: MicrotimingIndex,
   segments: readonly string[],
-): PublishedSimulation | null {
+): PublishedMicrotiming | null {
   const parts: string[] = []
   for (const segment of segments) {
     if (!segment || segment === "." || segment === ".." || /[\\/]/.test(segment)) return null
@@ -91,5 +91,7 @@ export function findSimulation(
   })
   if (repoPath === undefined) return null
 
-  return publishedSimulations(index).find((simulation) => simulation.repoPath === repoPath) ?? null
+  return (
+    publishedMicrotimings(index).find((microtiming) => microtiming.repoPath === repoPath) ?? null
+  )
 }

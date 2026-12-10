@@ -9,9 +9,9 @@ import {
 import type { Branch, Core, Step } from "@gtmc/microtiming/wire"
 import type { PonderResources, PonderStoryBoard, StructureTemplate } from "@gtmc/ponder"
 
-import type { PonderSceneLoad, PonderSceneSource } from "../render/source"
+import type { PonderSceneLoad, PonderSceneSource } from "../ponder/render/source"
 
-export interface SimSceneBranch {
+export interface MicrotimingSceneBranch {
   storyBoard: PonderStoryBoard
   template: StructureTemplate
 }
@@ -41,7 +41,7 @@ function standingBoard(): PonderStoryBoard {
  * Branch scenes are built on demand, one per branch and half; a node's own
  * snapshot is built on demand too, for jumping to it.
  */
-export interface SimSceneSource extends PonderSceneSource {
+export interface MicrotimingSceneSource extends PonderSceneSource {
   readonly publication: SimPublication
   readonly resources: PonderResources | null
   branchScene(
@@ -51,12 +51,12 @@ export interface SimSceneSource extends PonderSceneSource {
     half: CoreHalf,
     locale: string,
     paced: ReadonlySet<number>,
-  ): SimSceneBranch
+  ): MicrotimingSceneBranch
   /** One node's own snapshot, with nothing playing: a place to rest, not a run. */
-  nodeScene(nodeId: string): SimSceneBranch
+  nodeScene(nodeId: string): MicrotimingSceneBranch
 }
 
-export function simSceneSource(publication: SimPublication): SimSceneSource {
+export function microtimingSceneSource(publication: SimPublication): MicrotimingSceneSource {
   let resources: PonderResources | null = null
   const templates = new Map<string, StructureTemplate>()
 
@@ -84,7 +84,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
         templates: [templateFor(publication.manifest.defaultRootNodeId)],
       }
     },
-    branchScene(branch, core, steps, half, locale, paced): SimSceneBranch {
+    branchScene(branch, core, steps, half, locale, paced): MicrotimingSceneBranch {
       const track = "track" in branch ? branch.track : branch.doorTracks[half]
       return {
         storyBoard: {
@@ -107,7 +107,7 @@ export function simSceneSource(publication: SimPublication): SimSceneSource {
         template: templateFor(branch.sourceNodeId),
       }
     },
-    nodeScene(nodeId): SimSceneBranch {
+    nodeScene(nodeId): MicrotimingSceneBranch {
       return {
         storyBoard: standingBoard(),
         template: templateFor(nodeId),

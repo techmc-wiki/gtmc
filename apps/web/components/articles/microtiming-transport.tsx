@@ -12,8 +12,8 @@ import {
 } from "lucide-react"
 
 import { IconButton } from "@/components/ui/icon-button"
+import type { ActiveRun } from "@/lib/microtiming/playback"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
-import type { ActiveRun } from "@/lib/ponder/sim/playback"
 
 import { PonderTimeline } from "./ponder-timeline"
 

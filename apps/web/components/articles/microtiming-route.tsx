@@ -5,10 +5,10 @@ import type { ReactNode } from "react"
 
 import { Badge } from "@/components/ui/shadcn/badge"
 import { Button } from "@/components/ui/shadcn/button"
-import type { NodeAction, NodePolicy, RandomTickOffer } from "@/lib/ponder/sim/graph"
-import type { Phase } from "@/lib/ponder/sim/playback"
+import type { NodeAction, NodePolicy, RandomTickOffer } from "@/lib/microtiming/graph"
+import type { Phase } from "@/lib/microtiming/playback"
 
-import { SimGraph } from "./sim-graph"
+import { MicrotimingGraph } from "./microtiming-graph"
 
 type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string
 
@@ -36,7 +36,7 @@ export function RouteBar(props: RouteBarProps) {
   return (
     <div className="flex flex-col @2xl:h-52 @2xl:flex-row @2xl:items-stretch">
       <nav aria-label={label("route.label", "Route")} className="flex min-w-0 flex-1">
-        <SimGraph
+        <MicrotimingGraph
           source={graph}
           nodeIds={nodeIds}
           onSelectNode={onSelectNode}

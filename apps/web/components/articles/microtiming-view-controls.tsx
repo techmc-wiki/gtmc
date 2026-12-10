@@ -94,7 +94,7 @@ function ViewPointerHint({ active, engaged }: { active: boolean; engaged: boolea
     <div
       className={cn(
         "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 font-mono transition-opacity duration-300",
-        active ? "opacity-90" : "opacity-60 group-hover/sim-view:opacity-90",
+        active ? "opacity-90" : "opacity-60 group-hover/microtiming-view:opacity-90",
       )}>
       <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-sm border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
         <span className="flex items-center gap-1.5">
@@ -113,7 +113,7 @@ function ViewPointerHint({ active, engaged }: { active: boolean; engaged: boolea
   )
 }
 
-export function SimViewControls({
+export function MicrotimingViewControls({
   containerRef,
   canvas,
   player,
@@ -158,7 +158,7 @@ export function SimViewControls({
     const controller = new AbortController()
     const { signal } = controller
     const touchPrimary = window.matchMedia(COARSE_POINTER_QUERY)
-    container.classList.add("group/sim-view")
+    container.classList.add("group/microtiming-view")
     const fingers = new Set<number>()
     let tap: PointerEvent | null = null
     let moved = false
@@ -236,7 +236,7 @@ export function SimViewControls({
     return () => {
       observer.disconnect()
       controller.abort()
-      container.classList.remove("group/sim-view")
+      container.classList.remove("group/microtiming-view")
       gesturesRef.current = null
       gestures.dispose()
     }

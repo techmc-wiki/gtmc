@@ -17,7 +17,7 @@ const SPRITE_DRIFT = 10
 
 type Sprite = { readonly pos: Pos; readonly color: string; readonly born: number }
 
-export interface SimParticleOverlayProps {
+export interface MicrotimingParticleOverlayProps {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement | null
   scene: PonderScene | null
@@ -28,12 +28,12 @@ export interface SimParticleOverlayProps {
   boundsMin: Pos
 }
 
-type ParticleState = Omit<SimParticleOverlayProps, "canvas"> & {
+type ParticleState = Omit<MicrotimingParticleOverlayProps, "canvas"> & {
   sprites: readonly Sprite[]
   previous: number
 }
 
-type SpawnInput = Omit<SimParticleOverlayProps, "canvas"> & { now: number }
+type SpawnInput = Omit<MicrotimingParticleOverlayProps, "canvas"> & { now: number }
 
 type SpriteStep = { sprites: readonly Sprite[]; reset: boolean }
 
@@ -88,14 +88,14 @@ function clearOverlay(canvas: HTMLCanvasElement): void {
  * canvas. The overlay owns its canvas pixels and never re-renders the player;
  * every animated value lives in a ref.
  */
-export function SimParticleOverlay({
+export function MicrotimingParticleOverlay({
   canvas,
   scene,
   view,
   core,
   position,
   boundsMin,
-}: SimParticleOverlayProps): ReactNode {
+}: MicrotimingParticleOverlayProps): ReactNode {
   const overlayRef = useRef<HTMLCanvasElement | null>(null)
   const rafRef = useRef(0)
   const startLoopRef = useRef<() => void>(() => {})

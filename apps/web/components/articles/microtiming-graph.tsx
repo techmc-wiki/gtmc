@@ -11,7 +11,7 @@ import { useTheme } from "@/lib/theme"
 
 type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string
 
-interface SimGraphProps {
+interface MicrotimingGraphProps {
   /** A mermaid flowchart; an empty string hides the graph. */
   source: string
   /** Mermaid node id (`nN`) to the published node it draws. */
@@ -81,12 +81,12 @@ function decorateNodes(host: HTMLElement, nodeIds: ReadonlyMap<string, Sha> | un
     if (jumpable) {
       node.setAttribute("role", "button")
       node.setAttribute("tabindex", "0")
-      node.setAttribute("data-sim-node", "")
+      node.setAttribute("data-microtiming-node", "")
       node.style.cursor = "pointer"
     } else {
       node.removeAttribute("role")
       node.removeAttribute("tabindex")
-      node.removeAttribute("data-sim-node")
+      node.removeAttribute("data-microtiming-node")
       node.style.removeProperty("cursor")
     }
   }
@@ -147,7 +147,13 @@ function centreDiagram(
 }
 
 /** Draws the published state graph and marks the node the walk rests at. */
-export function SimGraph({ source, nodeIds, onSelectNode, label, className }: SimGraphProps) {
+export function MicrotimingGraph({
+  source,
+  nodeIds,
+  onSelectNode,
+  label,
+  className,
+}: MicrotimingGraphProps) {
   const { resolvedTheme } = useTheme()
   const reactId = useId()
   const cellRef = useRef<HTMLDivElement>(null)
@@ -171,7 +177,7 @@ export function SimGraph({ source, nodeIds, onSelectNode, label, className }: Si
   } | null>(null)
   const [state, setState] = useState<RenderState>("loading")
   const [scale, setScale] = useState(1)
-  const diagramId = `sim-graph-${reactId.replaceAll(/[^a-zA-Z0-9_-]/g, "")}`
+  const diagramId = `microtiming-graph-${reactId.replaceAll(/[^a-zA-Z0-9_-]/g, "")}`
 
   // Decoration reads the map at injection time; a new map alone re-decorates below.
   useEffect(() => {

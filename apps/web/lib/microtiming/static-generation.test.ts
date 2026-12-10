@@ -8,7 +8,7 @@ import { expect, test } from "vite-plus/test"
 
 import { workspacePath } from "@/lib/workspace-paths"
 
-import { generateSimAssets } from "./static-generation"
+import { generateMicrotimingAssets } from "./static-generation"
 
 function int(value: number): Buffer {
   const bytes = Buffer.alloc(4)
@@ -81,7 +81,7 @@ const interaction = {
 }
 
 test("publishes valid referenced simulations, records a broken one, and omits static schematics", () => {
-  const root = mkdtempSync(path.join(os.tmpdir(), "gtmc-sim-"))
+  const root = mkdtempSync(path.join(os.tmpdir(), "gtmc-microtiming-"))
   try {
     const articlesPath = path.join(root, "articles")
     const artifactDir = path.join(root, "data", "articles")
@@ -115,7 +115,7 @@ test("publishes valid referenced simulations, records a broken one, and omits st
       ),
     )
     const resources = createPonderResources(resourcesJson)
-    const { referenceCount, index } = generateSimAssets({
+    const { referenceCount, index } = generateMicrotimingAssets({
       articlesPath,
       artifactDir,
       outputDir,

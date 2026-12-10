@@ -49,7 +49,7 @@ const CONTENT_GENERATOR_FILES: string[] = [
   "scripts/generate-repository-contributor-stats.ts",
   "scripts/generate-article-content.ts",
   "scripts/generate-schematic-assets.ts",
-  "scripts/generate-sim-assets.ts",
+  "scripts/generate-microtiming-assets.ts",
   "scripts/stage-draft-guides.ts",
 ]
 
@@ -72,7 +72,7 @@ const CONTENT_GENERATOR_DIRECTORIES: string[] = [
   "lib/glossary",
   "lib/git",
   "lib/markdown",
-  "lib/ponder/sim",
+  "lib/microtiming",
   "lib/schematic",
 ]
 

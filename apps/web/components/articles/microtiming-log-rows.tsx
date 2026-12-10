@@ -5,7 +5,7 @@ import { MousePointerClick } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/cn"
-import { eventKey, kindOf, LOG_KIND_COLORS, type LogLine } from "@/lib/ponder/sim/log"
+import { eventKey, kindOf, LOG_KIND_COLORS, type LogLine } from "@/lib/microtiming/log"
 
 const ROW_HEIGHT = 24
 const OVERSCAN = 8

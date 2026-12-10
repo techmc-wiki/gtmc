@@ -28,17 +28,16 @@ import {
   useSyncExternalStore,
 } from "react"
 
-import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import {
   type NodeAction,
   type NodePolicy,
   pickChoice,
   policyOf,
   type RandomTickOffer,
-} from "@/lib/ponder/sim/graph"
-import { buildHints, type HintLabels, hintVisible } from "@/lib/ponder/sim/hints"
-import { copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/ponder/sim/log"
-import { pickAction } from "@/lib/ponder/sim/pick"
+} from "@/lib/microtiming/graph"
+import { buildHints, type HintLabels, hintVisible } from "@/lib/microtiming/hints"
+import { copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/microtiming/log"
+import { pickAction } from "@/lib/microtiming/pick"
 import {
   type ActiveRun,
   failureOf,
@@ -50,13 +49,14 @@ import {
   reduce,
   type RunData,
   type TrailEdge,
-} from "@/lib/ponder/sim/playback"
-import { simSceneSource } from "@/lib/ponder/sim/source"
-import { type Stage, STAGE_OF_PHASE } from "@/lib/ponder/sim/stages"
+} from "@/lib/microtiming/playback"
+import { microtimingSceneSource } from "@/lib/microtiming/source"
+import { type Stage, STAGE_OF_PHASE } from "@/lib/microtiming/stages"
+import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 
-import type { LogRunView } from "./sim-log-panel"
-import type { QueueView } from "./sim-queue"
-import type { TransportCursor } from "./sim-transport"
+import type { LogRunView } from "./microtiming-log-panel"
+import type { QueueView } from "./microtiming-queue"
+import type { TransportCursor } from "./microtiming-transport"
 
 const MAX_CACHED_RUNS = 8
 const HOVER_SLOT = "log-hover"
@@ -138,7 +138,7 @@ function actionHintOf(phase: Phase, policy: NodePolicy | null): readonly NodeAct
 }
 
 /** Plays one published simulation: publication, playback machine, scenes, cursor and log. */
-export function useSimSession(root: string, manifest: Sha) {
+export function useMicrotimingSession(root: string, manifest: Sha) {
   const t = useTranslations("ponderPlayback")
   const locale = useLocale()
   const lang: "zh" | "en" = locale === "zh" ? "zh" : "en"
@@ -187,7 +187,7 @@ export function useSimSession(root: string, manifest: Sha) {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const playerRef = useRef<PonderPlayer | null>(null)
   const sceneCacheRef = useRef<{ player: PonderPlayer; scenes: Map<string, number> } | null>(null)
-  const source = useMemo(() => (ready ? simSceneSource(ready) : null), [ready])
+  const source = useMemo(() => (ready ? microtimingSceneSource(ready) : null), [ready])
   const runsRef = useRef(new Map<string, RunData>())
   const inflightRef = useRef(new Map<string, Promise<RunData>>())
   const handlePlayer = useCallback((next: PonderPlayer | null) => {

@@ -3,17 +3,17 @@ import "server-only"
 import fs from "node:fs"
 import path from "node:path"
 
-import type { SimIndex } from "./sim-index"
+import type { MicrotimingIndex } from "./microtiming-index"
 
-let index: SimIndex | undefined
+let index: MicrotimingIndex | undefined
 
-/** Production reads the index once; development rereads it, since `generate-sim-assets` replaces it and prunes old objects. */
-export function getSimIndex(): SimIndex {
+/** Production reads the index once; development rereads it, since `generate-microtiming-assets` replaces it and prunes old objects. */
+export function getMicrotimingIndex(): MicrotimingIndex {
   if (index !== undefined && process.env.NODE_ENV === "production") return index
 
   try {
     const text = fs.readFileSync(path.join(process.cwd(), "data", "sim-index.json"), "utf-8")
-    index = JSON.parse(text) as SimIndex
+    index = JSON.parse(text) as MicrotimingIndex
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error
     index = {}

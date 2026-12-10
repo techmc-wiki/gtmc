@@ -31,7 +31,7 @@ import { SimActionHints } from "./sim-action-hints"
 import { SimEventHints } from "./sim-event-hints"
 import { SimLogPanel } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
-import { RouteBar } from "./sim-route"
+import { RouteBar, RouteChoices } from "./sim-route"
 import { SimTickBanner } from "./sim-tick-banner"
 import { TransportBar } from "./sim-transport"
 import { SimViewControls } from "./sim-view-controls"
@@ -51,7 +51,7 @@ const FULLSCREEN_SERVER = () => false
 const ZERO_MIN: Pos = [0, 0, 0]
 /** Below this the trace cannot sit beside the stage; it stacks underneath instead. */
 const WIDE_PLAYER = 672
-const TRACE_WIDTH = 288
+const TRACE_WIDTH = 320
 const TRACE_WIDTH_FULLSCREEN = 352
 
 /** Whether the player is wide enough to split the stage and the trace side by side. */
@@ -290,18 +290,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         />
       </div>
 
-      <RouteBar
-        graph={graph}
-        phase={s.phase}
-        playing={playing}
-        policy={s.policy}
-        label={s.label}
-        onAction={s.beginAction}
-        onRandomTick={s.randomTick}
-        onRestart={s.restart}
-        stepCounts={s.stepCounts}
-        focusedAction={s.focusedAction}
-      />
+      <RouteBar graph={graph} label={s.label} />
 
       <TransportBar
         snapshot={s.snapshot}
@@ -322,25 +311,38 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   )
 
   const trace = (
-    <aside className={cn(chrome.trace, !wide && "border-t")}>
-      <SimLogPanel
-        live={s.live}
-        steps={s.steps}
-        history={s.history}
-        onToggleStep={s.toggleStep}
-        onFocusStep={s.focusStep}
-        focusedStepId={s.focusedStepId}
-        filter={s.filter}
-        onFilterChange={s.setFilter}
-        onHover={s.onHover}
-        onCopy={s.copyLog}
-        onSelectLine={(line) => {
-          if (s.mode === "tick") s.seekTick(line.line.tick)
-          else if (line.step !== null) s.seekStep(line.step)
-        }}
-        portal={filled ? shell : null}
-        lang={s.lang}
+    <aside className={cn(chrome.trace, "flex min-h-0 flex-col", !wide && "border-t")}>
+      <RouteChoices
+        phase={s.phase}
+        playing={playing}
+        policy={s.policy}
+        stepCounts={s.stepCounts}
+        focusedAction={s.focusedAction}
+        label={s.label}
+        onAction={s.beginAction}
+        onRandomTick={s.randomTick}
+        onRestart={s.restart}
       />
+      <div className="min-h-0 flex-1">
+        <SimLogPanel
+          live={s.live}
+          steps={s.steps}
+          history={s.history}
+          onToggleStep={s.toggleStep}
+          onFocusStep={s.focusStep}
+          focusedStepId={s.focusedStepId}
+          filter={s.filter}
+          onFilterChange={s.setFilter}
+          onHover={s.onHover}
+          onCopy={s.copyLog}
+          onSelectLine={(line) => {
+            if (s.mode === "tick") s.seekTick(line.line.tick)
+            else if (line.step !== null) s.seekStep(line.step)
+          }}
+          portal={filled ? shell : null}
+          lang={s.lang}
+        />
+      </div>
     </aside>
   )
 

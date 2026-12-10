@@ -71,8 +71,6 @@ function RouteChoices({ ending, ...props }: RouteBarProps & { ending: boolean })
         ))}
       </>
     )
-  } else if (policy?.kind === "next") {
-    body = <Badge variant="neutral">{label("route.auto", "auto")}</Badge>
   }
 
   return (

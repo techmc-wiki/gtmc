@@ -133,7 +133,7 @@ test("prunes unchecked NC scopes, promotes writes, and hoists failures out of th
   const filter = {
     ...ALL_KINDS,
     detail: "full",
-    effective: false,
+    showIneffective: false,
     kinds: { ...ALL_KINDS.kinds, nc: false },
   } as const
   const expected = formatTraceText([frame(0, [child, failure])], {

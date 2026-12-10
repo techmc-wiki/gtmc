@@ -94,5 +94,5 @@ export function buildHints(view: readonly TraceViewFrame[], steps: readonly Step
 
 /** The log's kind switches and effectiveness switch apply to hints too. */
 export function hintVisible(hint: Hint, filter: LogFilter): boolean {
-  return filter.kinds[GROUP[hint.kind]] && (filter.effective || hint.effective)
+  return filter.kinds[GROUP[hint.kind]] && (filter.showIneffective || hint.effective)
 }

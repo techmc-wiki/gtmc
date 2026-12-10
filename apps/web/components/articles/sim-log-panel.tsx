@@ -77,7 +77,7 @@ export function TraceControls({
   const hiddenKinds = Object.values(filter.kinds).filter((visible) => !visible).length
   const nonDefault =
     filter.detail !== DEFAULT_LOG_FILTER.detail ||
-    filter.effective !== DEFAULT_LOG_FILTER.effective ||
+    filter.showIneffective !== DEFAULT_LOG_FILTER.showIneffective ||
     (Object.keys(filter.kinds) as LogKind[]).some(
       (kind) => filter.kinds[kind] !== DEFAULT_LOG_FILTER.kinds[kind],
     )
@@ -163,9 +163,9 @@ function TraceFilter({ filter, onFilterChange, label }: FilterProps) {
         </fieldset>
         <button
           type="button"
-          aria-pressed={!filter.effective}
+          aria-pressed={filter.showIneffective}
           className={TOGGLE_CLASS}
-          onClick={() => onFilterChange({ ...filter, effective: !filter.effective })}>
+          onClick={() => onFilterChange({ ...filter, showIneffective: !filter.showIneffective })}>
           {label("showIneffective", "show ineffective")}
         </button>
       </div>

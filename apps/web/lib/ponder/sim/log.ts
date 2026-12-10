@@ -24,14 +24,14 @@ export interface LogFilter {
   detail: "compact" | "full"
   kinds: Record<LogKind, boolean>
   /** When false, the projection drops ineffective lines (CLI --trace-effective-only). */
-  effective: boolean
+  showIneffective: boolean
 }
 
-/** Scheduled ticks, block events and block writes; NC and PP updates start hidden. */
+/** Scheduled ticks, block events and block writes; NC and PP updates and ineffective lines start hidden. */
 export const DEFAULT_LOG_FILTER: LogFilter = {
   detail: "compact",
   kinds: { tick: true, blockEvent: true, nc: false, pp: false, write: true },
-  effective: true,
+  showIneffective: false,
 }
 
 /** Stable wire identity of one event: `${tick}:${seq}`. */
@@ -117,7 +117,7 @@ export function buildLogLines(
     lang,
     style: "tree",
     mode: filter.detail,
-    effectiveOnly: !filter.effective,
+    effectiveOnly: !filter.showIneffective,
   }).map((line) => {
     let step: number | null = null
     if (line.kind !== "closing") {
@@ -160,6 +160,6 @@ export function copyAsText(
     lang,
     style: "tree",
     mode: filter.detail,
-    effectiveOnly: !filter.effective,
+    effectiveOnly: !filter.showIneffective,
   })
 }

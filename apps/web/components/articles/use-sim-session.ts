@@ -453,7 +453,7 @@ export function useSimSession(root: string, manifest: Sha) {
         : tickMode
           ? `${tickIndex} / ${active.core.frames.length}`
           : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`,
-      ordinal: active ? currentOrdinal : 0,
+      ordinal: active ? (tickMode ? tickIndex : currentOrdinal) : 0,
       steps: active ? visibleSteps : [],
       previous,
       next,

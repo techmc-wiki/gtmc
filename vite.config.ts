@@ -18,6 +18,8 @@ export default defineConfig({
       "pnpm-lock.yaml",
       "pnpm-workspace.yaml",
       "apps/web/public/baidu_verify_codeva-7UTEVaz1Ds.html",
+      "packages/microtiming/src/rules/data/materials-1.20.1.json",
+      "packages/microtiming/src/rules/data/loot-1.20.1.json",
     ],
   },
   lint: {
@@ -131,6 +133,6 @@ export default defineConfig({
   },
   staged: {
     "*.{ts,tsx,js,jsx,mjs}": "vp check --fix",
-    "*.{json,css}": "vp fmt --write",
+    "*.{json,css}": "vp fmt --write --no-error-on-unmatched-pattern",
   },
 })

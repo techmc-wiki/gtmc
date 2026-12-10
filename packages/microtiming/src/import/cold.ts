@@ -1,0 +1,383 @@
+import type { Vec3 } from "../entity/types"
+import { SimError } from "../errors"
+import { AIR, type StateId } from "../rules"
+import {
+  blockTags,
+  fuelTime,
+  itemMaxCounts,
+  MaterialField,
+  MaterialFlag,
+  NON_STATIC_FLAGS,
+} from "../rules/materials"
+import type { ItemStack, Pos } from "../wire"
+import { JavaHashMap } from "../world/java"
+import { type SimContext, World } from "../world/world"
+import type { Blueprint, PaletteEntry } from "./litematic"
+import { canonicalItemTag, type NbtCompound, nbtNumber, type NbtValue } from "./nbt"
+
+/**
+ * Builds the cold world for the default root: only cells inside the simulation domain are
+ * imported, no lifecycle runs, and every state must be a settled one the rules can verify.
+ */
+export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
+  const world = new World(ctx)
+  const { min, max } = ctx.bounds
+  const offset = ctx.placementOffset
+  const placed: Pos[] = []
+  const tileEntities = new JavaHashMap<Parameters<World["placeInventory"]>[1] | null>()
+  for (const region of blueprint.regions) {
+    const origin: Pos = [
+      region.min[0] + offset[0],
+      region.min[1] + offset[1],
+      region.min[2] + offset[2],
+    ]
+    const lo = origin.map((c, a) => Math.max(c, min[a]!))
+    const hi = origin.map((c, a) => Math.min(c + region.size[a]! - 1, max[a]!))
+    if (lo.some((c, a) => c > hi[a]!)) continue
+    if (region.pendingTicks > 0) {
+      throw new SimError("E_INITIAL_STATE_INCOMPLETE", "region has pending scheduled ticks", {
+        nbtPath: `.Regions.${region.name}.PendingBlockTicks`,
+      })
+    }
+    const resolved = new Map<number, StateId>()
+    for (let y = lo[1]!; y <= hi[1]!; y++) {
+      for (let z = lo[2]!; z <= hi[2]!; z++) {
+        for (let x = lo[0]!; x <= hi[0]!; x++) {
+          const index = region.paletteIndex(x - origin[0], y - origin[1], z - origin[2])
+          let state = resolved.get(index)
+          if (state === undefined) {
+            state = resolve(
+              ctx,
+              region.palette[index]!,
+              [x, y, z],
+              `.Regions.${region.name}.BlockStatePalette[${index}]`,
+            )
+            resolved.set(index, state)
+          }
+          if (state !== AIR) {
+            world.place([x, y, z], state)
+            placed.push([x, y, z])
+          }
+        }
+      }
+    }
+    if (region.entities.length) {
+      const entityOrigin: Pos = [
+        region.position[0] + offset[0],
+        region.position[1] + offset[1],
+        region.position[2] + offset[2],
+      ]
+      for (const { nbt, nbtPath } of region.entities) placeEntity(world, entityOrigin, nbt, nbtPath)
+    }
+    for (const te of region.tileEntities) {
+      const p: Pos = [te.pos[0] + offset[0], te.pos[1] + offset[1], te.pos[2] + offset[2]]
+      if (world.cellOf(p) < 0) continue
+      const type = ctx.states.typeOf(world.getState(p))
+      if (type.blockEntity === null) {
+        throw new SimError("E_UNSUPPORTED_MECHANISM", "block entity inside the simulation domain", {
+          pos: p,
+          nbtPath: te.nbtPath,
+        })
+      }
+      if (type.blockEntity === "comparator") {
+        const output = nbtNumber(te.nbt.get("OutputSignal"))
+        if (output === undefined || !Number.isInteger(output) || output < 0) {
+          throw new SimError(
+            "E_INITIAL_STATE_INCOMPLETE",
+            "comparator without a valid OutputSignal",
+            {
+              pos: p,
+              nbtPath: te.nbtPath,
+            },
+          )
+        }
+        world.placeComparatorOutput(p, output)
+        tileEntities.set(p, null)
+      } else {
+        const expectedId = blockTags.shulkerBoxes.has(type.id) ? "minecraft:shulker_box" : type.id
+        const id = te.nbt.get("id")
+        const qualified = typeof id === "string" && !id.includes(":") ? `minecraft:${id}` : id
+        if (qualified !== expectedId) {
+          throw new SimError(
+            "E_INITIAL_STATE_INCOMPLETE",
+            `container requires block entity ${expectedId}`,
+            {
+              pos: p,
+              nbtPath: `${te.nbtPath}.id`,
+            },
+          )
+        }
+        const inventory = readInventory(te.nbt, p, te.nbtPath, type.blockEntity.inventorySize)
+        const { nbt } = te
+        switch (type.blockEntity.ticker) {
+          case "hopper":
+            tileEntities.set(p, [
+              "hopper",
+              inventory,
+              {
+                cooldown: (nbtNumber(nbt.get("TransferCooldown")) ?? -1) | 0,
+                lastTickTime: null,
+              },
+            ])
+            break
+          case "furnace": {
+            const fuel = inventory[1]
+            const duration = fuel ? fuelTime(fuel.id) : 0
+            tileEntities.set(p, [
+              "furnace",
+              inventory,
+              {
+                burnTime: ((nbtNumber(nbt.get("BurnTime")) ?? 0) << 16) >> 16,
+                cookTime: ((nbtNumber(nbt.get("CookTime")) ?? 0) << 16) >> 16,
+                cookTimeTotal: ((nbtNumber(nbt.get("CookTimeTotal")) ?? 0) << 16) >> 16,
+                fuelTime:
+                  type.id === "minecraft:smoker" || type.id === "minecraft:blast_furnace"
+                    ? Math.trunc(duration / 2)
+                    : duration,
+              },
+            ])
+            break
+          }
+          default:
+            tileEntities.set(p, ["inventory", inventory])
+        }
+      }
+    }
+  }
+  for (const [p, data] of tileEntities) {
+    if (data) world.placeInventory(p, data)
+  }
+  for (const p of placed) {
+    const { blockEntity } = ctx.states.typeOf(world.getState(p))
+    if (blockEntity && !world.hasPlacedData(p)) {
+      const block = blockEntity === "comparator" ? "comparator" : "container"
+      throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${block} without block entity data`, {
+        pos: p,
+      })
+    }
+  }
+  for (const p of placed) {
+    const state = world.getState(p)
+    const reason = ctx.states.typeOf(state).behavior.checkCold?.(world, p, state)
+    if (reason) {
+      throw new SimError("E_INITIAL_STATE_INCOMPLETE", reason, {
+        pos: p,
+        state: ctx.states.get(state).name,
+      })
+    }
+  }
+  return world
+}
+
+function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string): void {
+  const id = nbt.get("id")
+  if (
+    id !== "minecraft:item" &&
+    id !== "minecraft:minecart" &&
+    id !== "minecraft:hopper_minecart" &&
+    id !== "minecraft:tnt" &&
+    id !== "minecraft:boat" &&
+    id !== "minecraft:chest_boat"
+  ) {
+    return
+  }
+  const [x, y, z] = entityVector(nbt.get("Pos"), `${path}.Pos`)
+  const pos: Vec3 = [origin[0] + x, origin[1] + y, origin[2] + z]
+  const block: Pos = [Math.floor(pos[0]), Math.floor(pos[1]), Math.floor(pos[2])]
+  if (world.cellOf(block) < 0) return
+  if (id === "minecraft:boat" || id === "minecraft:chest_boat") {
+    const radius = 1.375 / 2
+    world.placeEntity({
+      kind: "obstacle",
+      id,
+      box: [
+        pos[0] - radius,
+        pos[1],
+        pos[2] - radius,
+        pos[0] + radius,
+        pos[1] + 0.5625,
+        pos[2] + radius,
+      ],
+    })
+    return
+  }
+
+  const motion = nbt.get("Motion")
+  const [vx, vy, vz] = motion === undefined ? [0, 0, 0] : entityVector(motion, `${path}.Motion`)
+  const vel: Vec3 = [
+    Math.abs(vx) > 10 ? 0 : vx,
+    Math.abs(vy) > 10 ? 0 : vy,
+    Math.abs(vz) > 10 ? 0 : vz,
+  ]
+  const base = {
+    pos,
+    vel,
+    onGround: Boolean(nbtNumber(nbt.get("OnGround"))),
+    fallDistance: Math.fround(finiteField(nbt.get("FallDistance"), `${path}.FallDistance`)),
+    slow: null,
+    supportingBlock: null,
+    forceSupportUpdate: false,
+  }
+  if (id === "minecraft:item") {
+    const item = nbt.get("Item")
+    if (item === undefined) return
+    if (!(item instanceof Map)) {
+      throw new SimError("E_IMPORT_FORMAT", "item stack is not a compound", {
+        nbtPath: `${path}.Item`,
+      })
+    }
+    const stack = readStack(item, block, `${path}.Item`)
+    if (stack !== null) {
+      world.placeEntity({
+        ...base,
+        kind: "item",
+        stack,
+        health: ((nbtNumber(nbt.get("Health")) ?? 5) << 16) >> 16,
+        pickupDelay: ((nbtNumber(nbt.get("PickupDelay")) ?? 0) << 16) >> 16,
+        ageMod40: 0,
+        infiniteAge: ((nbtNumber(nbt.get("Age")) ?? 0) << 16) >> 16 === -32768,
+      })
+    }
+    return
+  }
+  if (id === "minecraft:tnt") {
+    world.placeEntity({
+      ...base,
+      kind: "tnt",
+      fuse: ((nbtNumber(nbt.get("Fuse")) ?? 0) << 16) >> 16,
+    })
+    return
+  }
+
+  const rotation = nbt.get("Rotation")
+  if (rotation !== undefined && !Array.isArray(rotation)) {
+    throw new SimError("E_IMPORT_FORMAT", "Rotation is not a list", { nbtPath: `${path}.Rotation` })
+  }
+  const cart = {
+    ...base,
+    yaw: Math.fround(Math.fround(finiteField(rotation?.[0], `${path}.Rotation[0]`)) % 360),
+    yawFlipped: false,
+    touchingWater: false,
+    wobble: 0,
+  }
+  world.placeEntity(
+    id === "minecraft:minecart"
+      ? { ...cart, kind: "minecart" }
+      : {
+          ...cart,
+          kind: "hopper_minecart",
+          items: readInventory(nbt, block, path, 5),
+          enabled: Boolean(nbtNumber(nbt.get("Enabled")) ?? 1),
+        },
+  )
+}
+
+function finiteField(value: NbtValue | undefined, path: string): number {
+  const n = value === undefined ? 0 : nbtNumber(value)
+  if (n === undefined || !Number.isFinite(n)) {
+    throw new SimError("E_IMPORT_FORMAT", "entity number is not finite", { nbtPath: path })
+  }
+  return n
+}
+
+function entityVector(value: NbtValue | undefined, path: string): Vec3 {
+  if (!Array.isArray(value) || value.length !== 3) {
+    throw new SimError("E_IMPORT_FORMAT", "entity vector must have three components", {
+      nbtPath: path,
+    })
+  }
+  return [
+    finiteField(value[0], `${path}[0]`),
+    finiteField(value[1], `${path}[1]`),
+    finiteField(value[2], `${path}[2]`),
+  ]
+}
+
+function readInventory(
+  nbt: NbtCompound,
+  pos: Pos,
+  nbtPath: string,
+  size: number,
+): (ItemStack | null)[] {
+  if (nbt.has("LootTable")) {
+    throw new SimError("E_INITIAL_STATE_INCOMPLETE", "container has an unresolved LootTable", {
+      pos,
+      nbtPath: `${nbtPath}.LootTable`,
+    })
+  }
+  const slots = Array<ItemStack | null>(size).fill(null)
+  const list = nbt.get("Items")
+  if (list === undefined) return slots
+  const path = `${nbtPath}.Items`
+  if (!Array.isArray(list)) {
+    throw new SimError("E_IMPORT_FORMAT", "Items is not a list", { pos, nbtPath: path })
+  }
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i]
+    const entryPath = `${path}[${i}]`
+    if (!(entry instanceof Map)) {
+      throw new SimError("E_IMPORT_FORMAT", "item stack is not a compound", {
+        pos,
+        nbtPath: entryPath,
+      })
+    }
+    const slot = (nbtNumber(entry.get("Slot")) ?? 0) & 255
+    if (slot >= size) continue
+    slots[slot] = readStack(entry, pos, entryPath)
+  }
+  return slots
+}
+
+function readStack(nbt: NbtCompound, pos: Pos, path: string): ItemStack | null {
+  const rawId = nbt.get("id")
+  const id = typeof rawId === "string" && !rawId.includes(":") ? `minecraft:${rawId}` : rawId
+  if (typeof id !== "string" || !Object.hasOwn(itemMaxCounts, id)) {
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(rawId)}`, {
+      pos,
+      nbtPath: `${path}.id`,
+    })
+  }
+  const count = ((nbtNumber(nbt.get("Count")) ?? 0) << 24) >> 24
+  const tag = nbt.get("tag")
+  return count <= 0 || id === "minecraft:air"
+    ? null
+    : { id, count, tag: tag instanceof Map ? canonicalItemTag(tag) : null }
+}
+
+function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string): StateId {
+  const type = ctx.ruleset.type(entry.name)
+  if (!type) {
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, {
+      pos,
+      nbtPath,
+    })
+  }
+  for (const [key, value] of Object.entries(entry.properties)) {
+    if (!type.properties[key]?.includes(value)) {
+      throw new SimError("E_IMPORT_FORMAT", `invalid property ${key}=${value} for ${entry.name}`, {
+        pos,
+        nbtPath,
+      })
+    }
+  }
+  const missing = Object.keys(type.properties).filter((k) => !(k in entry.properties))
+  if (missing.length > 0) {
+    throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${entry.name} lacks ${missing.join(", ")}`, {
+      pos,
+      nbtPath,
+    })
+  }
+  const state = ctx.states.intern(type, entry.properties)
+  const flags = ctx.states.get(state).material[MaterialField.flags]
+  if (type.automatic && flags & NON_STATIC_FLAGS) {
+    throw new SimError(
+      "E_UNSUPPORTED_MECHANISM",
+      `unsupported state ${ctx.states.get(state).name}`,
+      {
+        pos,
+        nbtPath,
+      },
+    )
+  }
+  return flags & MaterialFlag.air ? AIR : state
+}

@@ -1,0 +1,24 @@
+plugins {
+    id 'fabric-loom' version '1.6.12'
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.20.1'
+    mappings 'net.fabricmc:yarn:1.20.1+build.10:v2'
+    modImplementation 'net.fabricmc:fabric-loader:0.15.11'
+}
+
+loom {
+    serverOnlyMinecraftJar()
+
+    runs {
+        server {
+            vmArg "-Dgtmc.materialDump.output=${file('../../src/rules/data/materials-1.20.1.json').absolutePath}"
+            programArg 'nogui'
+        }
+    }
+}

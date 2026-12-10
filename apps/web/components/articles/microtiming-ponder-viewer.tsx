@@ -494,7 +494,7 @@ function SimulationSession({
               {standaloneHref ? (
                 <Link href={standaloneHref} className={SHELL_ACTION_CLASS}>
                   <ArrowUpRight aria-hidden className="size-3.5" />
-                  {s.label("controls.openPage", "Open full page")}
+                  {s.label("controls.openPage", "Detail")}
                 </Link>
               ) : null}
               {fullscreen ? (

@@ -727,10 +727,7 @@
       "pause": "暂停",
       "reset": "重置",
       "resetView": "重置视角",
-      "mode": "模式",
       "tick": "游戏刻",
-      "ticks": "游戏刻",
-      "events": "事件",
       "fullscreen": "全屏",
       "exitFullscreen": "退出全屏",
       "resizeTrace": "调整轨迹面板宽度",
@@ -882,9 +879,7 @@
       "randomTicks": "随机刻",
       "blockEvents": "方块事件",
       "entities": "实体",
-      "blockEntities": "方块实体",
-      "previousTick": "上一刻",
-      "nextTick": "下一刻"
+      "blockEntities": "方块实体"
     },
     "ineffective": "无效"
   }

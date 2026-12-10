@@ -727,10 +727,7 @@
       "pause": "Pause",
       "reset": "Reset",
       "resetView": "Reset view",
-      "mode": "Mode",
       "tick": "Tick",
-      "ticks": "ticks",
-      "events": "events",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
       "resizeTrace": "Resize the trace panel",
@@ -882,9 +879,7 @@
       "randomTicks": "Random ticks",
       "blockEvents": "Block events",
       "entities": "Entities",
-      "blockEntities": "Block entities",
-      "previousTick": "Previous tick",
-      "nextTick": "Next tick"
+      "blockEntities": "Block entities"
     },
     "ineffective": "ineffective"
   }

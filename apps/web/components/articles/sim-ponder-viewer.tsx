@@ -1,6 +1,6 @@
 "use client"
 
-import type { PlayMode, SimPublication } from "@gtmc/microtiming/ponder"
+import type { SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { PanelRightOpen } from "lucide-react"
@@ -73,15 +73,10 @@ function useFullscreen(
   return useMemo(() => (supported ? { active, toggle } : null), [supported, active, toggle])
 }
 
-/** Overlay position: the scene tick in tick mode, the write count the step reached in event mode. */
-function particlePosition(
-  activeRun: ActiveRun | null,
-  mode: PlayMode,
-  tickIndex: number,
-  stepIndex: number,
-): number {
+/** Overlay position: the write count the shown step reached. */
+function particlePosition(activeRun: ActiveRun | null, stepIndex: number): number {
   if (!activeRun) return -1
-  return mode === "tick" ? tickIndex : (activeRun.steps[stepIndex]?.writes ?? 0)
+  return activeRun.steps[stepIndex]?.writes ?? 0
 }
 
 interface StageViewProps {
@@ -94,13 +89,11 @@ interface StageViewProps {
   canvas: HTMLCanvasElement | null
   player: PonderPlayer | null
   activeRun: ActiveRun | null
-  mode: PlayMode
-  tickIndex: number
   stepIndex: number
   hints: readonly Hint[] | null
   hintFrom: number
   hintLabels: HintLabels
-  /** Event mode only: the current tick, announced over the canvas when it changes. */
+  /** The current tick, announced over the canvas when it changes. */
   tickBanner: { tick: number; text: string } | null
   /** Clickable actions while a node waits for input. */
   actionHint: readonly NodeAction[] | null
@@ -118,8 +111,6 @@ function StageView(props: StageViewProps) {
     canvas,
     player,
     activeRun,
-    mode,
-    tickIndex,
     stepIndex,
     hints,
     hintFrom,
@@ -150,22 +141,19 @@ function StageView(props: StageViewProps) {
         scene={scene}
         view={view}
         core={activeRun?.core ?? null}
-        mode={mode}
-        position={particlePosition(activeRun, mode, tickIndex, stepIndex)}
+        position={particlePosition(activeRun, stepIndex)}
         boundsMin={boundsMin}
       />
-      {mode === "event" ? (
-        <SimEventHints
-          canvas={canvas}
-          scene={scene}
-          view={view}
-          hints={hints}
-          from={hintFrom}
-          position={activeRun === null ? -1 : stepIndex}
-          labels={hintLabels}
-          boundsMin={boundsMin}
-        />
-      ) : null}
+      <SimEventHints
+        canvas={canvas}
+        scene={scene}
+        view={view}
+        hints={hints}
+        from={hintFrom}
+        position={activeRun === null ? -1 : stepIndex}
+        labels={hintLabels}
+        boundsMin={boundsMin}
+      />
       {tickBanner ? (
         <SimTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
@@ -239,9 +227,9 @@ function TraceRail({
   )
 }
 
-/** The tick announced over the stage in event mode; silent while nothing plays. */
-function tickBannerOf(mode: PlayMode, live: ActiveRun | null, stepIndex: number, text: string) {
-  if (mode !== "event" || !live) return null
+/** The tick announced over the stage; silent while nothing plays. */
+function tickBannerOf(live: ActiveRun | null, stepIndex: number, text: string) {
+  if (!live) return null
   return { tick: live.steps[stepIndex]?.tick ?? 0, text }
 }
 
@@ -268,7 +256,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     player.invalidate()
   }, [player, resolvedTheme])
   const playing = s.snapshot?.playing === true
-  const tickBanner = tickBannerOf(s.mode, live, s.stepIndex, s.cursor.tickLabel)
+  const tickBanner = tickBannerOf(live, s.stepIndex, s.cursor.tickLabel)
   const chrome = chromeOf(filled)
   const graph = useMemo<GraphView>(
     () =>
@@ -289,8 +277,6 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
           canvas={s.canvas}
           player={s.player}
           activeRun={live}
-          mode={s.mode}
-          tickIndex={s.tickIndex}
           stepIndex={s.stepIndex}
           hints={s.hints}
           hintFrom={s.hintFrom}
@@ -316,8 +302,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
       filter={s.filter}
       onHover={s.onHover}
       onSelectLine={(line) => {
-        if (s.mode === "tick") s.seekTick(line.line.tick)
-        else if (line.step !== null) s.seekStep(line.step)
+        if (line.step !== null) s.seekStep(line.step)
       }}
       lang={s.lang}
       className={filled ? "h-full min-h-0" : undefined}
@@ -361,11 +346,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         queue={s.queue}
         manifest={s.publication?.manifest ?? null}
         onHover={s.onHover}
-        onSelectStep={(index) => {
-          const step = live?.steps[index]
-          if (s.mode === "tick" && step) s.seekTick(step.tick)
-          else s.seekStep(index)
-        }}
+        onSelectStep={s.seekStep}
         label={s.label}
       />
     </PlayerPanel>
@@ -402,10 +383,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
       playPause={s.playPause}
       reset={s.restart}
       player={s.player}
-      mode={s.mode}
-      switchMode={s.switchMode}
       activeRun={live}
-      seekTick={s.seekTick}
       seekStep={s.seekStep}
       fullscreen={fullscreen}
       cursor={s.cursor}

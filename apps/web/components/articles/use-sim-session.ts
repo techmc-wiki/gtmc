@@ -7,7 +7,6 @@ import {
   loadBranchSteps,
   loadBranchView,
   loadSimPublication,
-  type PlayMode,
   type SimPublication,
 } from "@gtmc/microtiming/ponder"
 import {
@@ -60,7 +59,6 @@ import type { QueueView } from "./sim-queue"
 import type { TransportCursor } from "./sim-transport"
 
 const MAX_CACHED_RUNS = 8
-const NO_FRAMES: readonly number[] = []
 const HOVER_SLOT = "log-hover"
 const NO_SUBSCRIBE = () => () => {}
 const NULL_SNAPSHOT = () => null
@@ -83,17 +81,6 @@ type CursorPin = { kind: "track" } | { kind: "pin"; run: ActiveRun; step: number
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-/** Last step at or before a game tick; `-1` when none has run yet. */
-function stepAtTick(steps: readonly Step[], tick: number): number {
-  let index = -1
-  for (let i = 0; i < steps.length; i += 1) {
-    const step = steps[i]
-    if (!step || step.tick > tick) break
-    index = i
-  }
-  return index
-}
-
 /** Last effective step whose event frame is at or before `time`; `-1` before the first. */
 function lastEffectiveAt(
   effective: readonly number[],
@@ -110,29 +97,20 @@ function lastEffectiveAt(
   return low === 0 ? -1 : effective[low - 1]!
 }
 
-/** Where the live run's clock stands: the tick, the step, and the frame the stage shows. */
+/** Where the live run's clock stands: the step the stage shows at the player's time. */
 function timelineOf(
   snapshot: PonderPlayerSnapshot | null,
-  mode: PlayMode,
   active: ActiveRun | null,
   pin: CursorPin,
 ) {
-  if (!active) {
-    return { tickIndex: 0, frames: NO_FRAMES, stepIndex: -1, frameStart: -1, currentStep: null }
-  }
+  if (!active) return { stepIndex: -1, currentStep: null }
   const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
-  const tickIndex = Math.min(Math.max(playTime - LEAD_TICKS, 0), active.core.frames.length)
-  const { frames } = active
-  const tickStep = stepAtTick(active.steps, tickIndex)
   const effective = active.steps.flatMap((step, index) => (step.effective ? [index] : []))
   // An ineffective step has no scene tick of its own; a seek pins it on its shared tick.
   const pinned =
     pin.kind === "pin" && pin.run === active && pin.time === playTime ? pin.step : undefined
-  const stepIndex =
-    mode === "event" ? (pinned ?? lastEffectiveAt(effective, frames, playTime)) : tickStep
-  // First step the current frame shows: the step itself in event mode, the tick's first in tick mode.
-  const frameStart = mode === "tick" ? stepAtTick(active.steps, tickIndex - 1) + 1 : stepIndex
-  return { tickIndex, frames, stepIndex, frameStart, currentStep: active.steps[stepIndex] ?? null }
+  const stepIndex = pinned ?? lastEffectiveAt(effective, active.frames, playTime)
+  return { stepIndex, currentStep: active.steps[stepIndex] ?? null }
 }
 
 /** The steps the log filter shows, and where the cursor sits among them. */
@@ -278,7 +256,6 @@ export function useSimSession(root: string, manifest: Sha) {
     async (
       branchId: Sha,
       half: CoreHalf,
-      playMode: PlayMode,
       logFilter: LogFilter,
     ): Promise<{ index: number; run: ActiveRun }> => {
       const current = playerRef.current
@@ -292,21 +269,13 @@ export function useSimSession(root: string, manifest: Sha) {
         cache = { player: current, scenes: new Map() }
         sceneCacheRef.current = cache
       }
-      // Event pacing follows the filter; tick scenes do not depend on it.
-      const key = `${branchId}:${playMode}:${half}${playMode === "event" ? `:${JSON.stringify(logFilter)}` : ""}`
+      // Pacing follows the filter, so the scene is keyed on it too.
+      const key = `${branchId}:${half}:${JSON.stringify(logFilter)}`
       const existing = cache.scenes.get(key)
       if (existing !== undefined) return { index: existing, run }
       const branch = ready.manifest.branches[branchId]
       if (!branch) throw new Error(`publication at ${root}: unknown branch ${branchId}`)
-      const built = source.branchScene(
-        branch,
-        loaded.core,
-        loaded.steps,
-        playMode,
-        half,
-        locale,
-        run.paced,
-      )
+      const built = source.branchScene(branch, loaded.core, loaded.steps, half, locale, run.paced)
       const index = current.addScene(built.storyBoard, built.template)
       cache.scenes.set(key, index)
       return { index, run }
@@ -325,14 +294,8 @@ export function useSimSession(root: string, manifest: Sha) {
   const finished = snapshot?.finished ?? false
   const active = liveRun(playback)
   const canPlay = player !== null && active !== null
-  const mode = playback.mode
   const [pin, setPin] = useState<CursorPin>({ kind: "track" })
-  const { tickIndex, frames, stepIndex, frameStart, currentStep } = timelineOf(
-    snapshot,
-    mode,
-    active,
-    pin,
-  )
+  const { stepIndex, currentStep } = timelineOf(snapshot, active, pin)
   const visible = useMemo(() => visibleOf(active, stepIndex), [active, stepIndex])
   const {
     steps: visibleSteps,
@@ -340,20 +303,16 @@ export function useSimSession(root: string, manifest: Sha) {
     previous: previousVisible,
     next: nextVisible,
   } = visible
-  const seekTick = useCallback((tick: number) => {
-    playerRef.current?.pause()
-    playerRef.current?.seek(LEAD_TICKS + tick)
-  }, [])
   const seekStep = useCallback(
     (index: number) => {
       const current = playerRef.current
-      const time = frames[index]
+      const time = active?.frames[index]
       if (!current || !active || time === undefined) return
       current.pause()
       current.seek(time)
       setPin({ kind: "pin", run: active, step: index, time })
     },
-    [active, frames, setPin],
+    [active, setPin],
   )
   const stageLabels = useMemo(
     (): Record<Stage, string> => ({
@@ -379,63 +338,27 @@ export function useSimSession(root: string, manifest: Sha) {
     [label],
   )
   const cursor = useMemo((): TransportCursor => {
-    const tickMode = mode === "tick"
-    const stage = !tickMode && currentStep ? STAGE_OF_PHASE[currentStep.phase] : null
-    const previous = !active
-      ? null
-      : tickMode
-        ? tickIndex > 0
-          ? () => seekTick(tickIndex - 1)
-          : null
-        : previousVisible
-          ? () => seekStep(previousVisible.index)
-          : null
-    const next = !active
-      ? null
-      : tickMode
-        ? tickIndex < active.core.frames.length
-          ? () => seekTick(tickIndex + 1)
-          : null
-        : nextVisible
-          ? () => seekStep(nextVisible.index)
-          : null
+    const stage = currentStep ? STAGE_OF_PHASE[currentStep.phase] : null
     return {
-      tickLabel: active
-        ? label("stage.tick", "Tick {tick}", {
-            tick: tickMode ? tickIndex : (currentStep?.tick ?? 0),
-          })
-        : "",
+      tickLabel: active ? label("stage.tick", "Tick {tick}", { tick: currentStep?.tick ?? 0 }) : "",
       stage: stage ? stageLabels[stage] : null,
-      position: !active
-        ? ""
-        : tickMode
-          ? `${tickIndex} / ${active.core.frames.length}`
-          : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`,
-      ordinal: active ? (tickMode ? tickIndex : currentOrdinal) : 0,
+      position: !active ? "" : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`,
+      ordinal: active ? currentOrdinal : 0,
       steps: active ? visibleSteps : [],
-      previous,
-      next,
-      previousLabel: label(
-        tickMode ? "stage.previousTick" : "event.previous",
-        tickMode ? "Previous tick" : "Previous event",
-      ),
-      nextLabel: label(
-        tickMode ? "stage.nextTick" : "event.next",
-        tickMode ? "Next tick" : "Next event",
-      ),
+      previous: previousVisible ? () => seekStep(previousVisible.index) : null,
+      next: nextVisible ? () => seekStep(nextVisible.index) : null,
+      previousLabel: label("event.previous", "Previous event"),
+      nextLabel: label("event.next", "Next event"),
     }
   }, [
     active,
     currentOrdinal,
     currentStep,
     label,
-    mode,
     nextVisible,
     previousVisible,
     seekStep,
-    seekTick,
     stageLabels,
-    tickIndex,
     visibleSteps,
   ])
   const runKind = playback.run.kind
@@ -486,15 +409,14 @@ export function useSimSession(root: string, manifest: Sha) {
   const queueIndex = active && logRun ? logRun.stepIndex : -1
   const queue = useMemo<QueueView | null>(() => {
     if (!queueTimeline) return null
-    const step = active?.steps[queueIndex]
     return {
       state: queueTimeline.at(queueIndex),
-      tick: mode === "tick" && active ? tickIndex : (step?.tick ?? 0),
+      tick: active?.steps[queueIndex]?.tick ?? 0,
       stepIndex: queueIndex,
-      fromStep: logRun?.selectable ? frameStart : queueIndex,
+      fromStep: logRun?.selectable ? stepIndex : queueIndex,
       selectable: logRun?.selectable === true,
     }
-  }, [queueTimeline, queueIndex, active, mode, tickIndex, logRun, frameStart])
+  }, [queueTimeline, queueIndex, active, logRun, stepIndex])
   const begin = useCallback(
     (target: { branchId: Sha; to: Sha }, edgeLabel: string, half: CoreHalf) => {
       if (playback.run.kind === "building") return
@@ -505,16 +427,15 @@ export function useSimSession(root: string, manifest: Sha) {
         branchId: target.branchId,
         label: edgeLabel,
       }
-      const playMode = playback.mode
-      dispatch({ type: "begin", edge, mode: playMode, attempt })
+      dispatch({ type: "begin", edge, attempt })
       // The run continues the shown picture and the reader's camera.
-      void ensureScene(target.branchId, half, playMode, filter)
+      void ensureScene(target.branchId, half, filter)
         .then(({ index, run }) => {
           commitScene(attempt, index, LEAD_TICKS, run, true)
         })
         .catch((error: unknown) => fail(attempt, error))
     },
-    [commitScene, ensureScene, fail, filter, playback.mode, playback.run.kind],
+    [commitScene, ensureScene, fail, filter, playback.run.kind],
   )
   const beginAction = useCallback(
     (action: NodeAction, half?: CoreHalf) => {
@@ -535,35 +456,6 @@ export function useSimSession(root: string, manifest: Sha) {
       )
     },
     [begin, label],
-  )
-  const switchMode = useCallback(
-    (next: PlayMode) => {
-      if (next === playback.mode || playback.run.kind === "building") return
-      const run = playback.run
-      const attempt = ++attemptRef.current
-      if (run.kind !== "playing" && run.kind !== "resting") {
-        dispatch({ type: "rebuild", mode: next, attempt })
-        return
-      }
-      const current = playerRef.current
-      if (!current) return
-      dispatch({ type: "rebuild", mode: next, attempt })
-      current.pause()
-      // Event scenes hold their source state; tick scenes keep playing.
-      const time = next === "tick" ? LEAD_TICKS + (currentStep?.tick ?? 0) : null
-      void ensureScene(run.edge.branchId, run.run.half, next, filter)
-        .then(({ index, run: built }) =>
-          commitScene(
-            attempt,
-            index,
-            time ?? built.frames[stepIndex] ?? LEAD_TICKS,
-            built,
-            next === "tick",
-          ),
-        )
-        .catch((error: unknown) => fail(attempt, error))
-    },
-    [commitScene, currentStep, ensureScene, fail, filter, playback.mode, playback.run, stepIndex],
   )
   const restart = useCallback(() => {
     if (!ready) return
@@ -632,21 +524,20 @@ export function useSimSession(root: string, manifest: Sha) {
     }
   }, [finished, playback.run])
 
-  // Event pacing is part of the scene; rebuild it for a new filter and stay on the current step.
+  // Pacing is part of the scene; rebuild it for a new filter and stay on the current step.
   useEffect(() => {
     const run = playback.run
-    if (playback.mode !== "event") return
     if (run.kind !== "playing" && run.kind !== "resting") return
     if (run.run.filter === filter) return
     const attempt = ++attemptRef.current
-    dispatch({ type: "rebuild", mode: "event", attempt })
+    dispatch({ type: "rebuild", attempt })
     const resume = playing
-    void ensureScene(run.edge.branchId, run.run.half, "event", filter)
+    void ensureScene(run.edge.branchId, run.run.half, filter)
       .then(({ index, run: built }) =>
         commitScene(attempt, index, built.frames[stepIndex] ?? LEAD_TICKS, built, resume),
       )
       .catch((error: unknown) => fail(attempt, error))
-  }, [commitScene, ensureScene, fail, filter, playback.mode, playback.run, playing, stepIndex])
+  }, [commitScene, ensureScene, fail, filter, playback.run, playing, stepIndex])
   const copyLog = useCallback(() => {
     if (!active) return
     void navigator.clipboard.writeText(copyAsText(active.view, filter, lang))
@@ -747,15 +638,11 @@ export function useSimSession(root: string, manifest: Sha) {
     restart,
     jumpTo,
     playPause,
-    switchMode,
-    mode,
-    tickIndex,
     stepIndex,
-    seekTick,
     seekStep,
     cursor,
     hints,
-    hintFrom: frameStart,
+    hintFrom: stepIndex,
     hintLabels,
     actionHint,
     onHover,

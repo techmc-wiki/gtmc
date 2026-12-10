@@ -1,6 +1,5 @@
 "use client"
 
-import type { PlayMode } from "@gtmc/microtiming/ponder"
 import type { Step } from "@gtmc/microtiming/wire"
 import {
   ChevronLeft,
@@ -24,7 +23,7 @@ export interface TransportCursor {
   readonly tickLabel: string
   readonly stage: string | null
   readonly position: string
-  /** Position in the current mode: the tick index, or the step ordinal in event mode. */
+  /** The step ordinal the runner is on. */
   readonly ordinal: number
   readonly steps: readonly { readonly index: number; readonly step: Step }[]
   readonly previous: (() => void) | null
@@ -40,10 +39,7 @@ interface TransportBarProps {
   playPause: () => void
   reset: () => void
   player: PonderPlayer | null
-  mode: PlayMode
-  switchMode: (next: PlayMode) => void
   activeRun: ActiveRun | null
-  seekTick: (tick: number) => void
   seekStep: (index: number) => void
   /** Null where the browser has no fullscreen for elements (iPhone Safari). */
   fullscreen: { active: boolean; toggle: () => void } | null
@@ -51,7 +47,7 @@ interface TransportBarProps {
 }
 
 export function TransportBar(props: TransportBarProps) {
-  const { label, cursor, mode, fullscreen } = props
+  const { label, cursor, fullscreen } = props
   const playing = props.snapshot?.playing ?? false
   const runLabel = label("controls.run", "Simulation run")
 
@@ -92,10 +88,7 @@ export function TransportBar(props: TransportBarProps) {
           {cursor.stage === null ? null : (
             <span className="text-tech-main/75 truncate">{cursor.stage}</span>
           )}
-          <span className="ml-auto flex shrink-0 items-center gap-2">
-            <span className="text-tech-main/60 tabular-nums">{cursor.position}</span>
-            <ModeSwitch mode={mode} switchMode={props.switchMode} label={label} />
-          </span>
+          <span className="text-tech-main/60 ml-auto shrink-0 tabular-nums">{cursor.position}</span>
         </div>
         <TransportTimeline {...props} runLabel={runLabel} />
       </div>
@@ -116,49 +109,14 @@ export function TransportBar(props: TransportBarProps) {
   )
 }
 
-const MODES: readonly { mode: PlayMode; key: string; fallback: string }[] = [
-  { mode: "tick", key: "controls.ticks", fallback: "ticks" },
-  { mode: "event", key: "controls.events", fallback: "events" },
-]
-
-function ModeSwitch({
-  mode,
-  switchMode,
-  label,
-}: Pick<TransportBarProps, "mode" | "switchMode" | "label">) {
-  return (
-    <fieldset className="border-tech-line m-0 flex border p-0">
-      <legend className="sr-only">{label("controls.mode", "Mode")}</legend>
-      {MODES.map((entry) => (
-        <button
-          key={entry.mode}
-          type="button"
-          aria-pressed={mode === entry.mode}
-          className="text-tech-main/70 hover:text-tech-signal aria-pressed:bg-tech-signal aria-pressed:text-tech-bg aria-pressed:hover:text-tech-bg px-2 py-0.5 tracking-wider uppercase transition-colors"
-          onClick={() => switchMode(entry.mode)}>
-          {label(entry.key, entry.fallback)}
-        </button>
-      ))}
-    </fieldset>
-  )
-}
-
 /** Always the slider's height, so the bar does not grow when a run starts. */
 function TransportTimeline(props: TransportBarProps & { runLabel: string }) {
-  const { activeRun, mode, cursor, runLabel, seekTick, seekStep } = props
+  const { activeRun, cursor, runLabel, seekStep } = props
 
   return (
     <div className="mt-1 flex h-6 items-center">
       {!activeRun ? (
         <div aria-hidden className="bg-tech-line/50 h-1 w-full" />
-      ) : mode === "tick" ? (
-        <PonderTimeline
-          time={cursor.ordinal}
-          totalTime={activeRun.core.frames.length}
-          keyframes={[]}
-          label={runLabel}
-          onSeek={seekTick}
-        />
       ) : (
         <PonderTimeline
           time={cursor.ordinal}

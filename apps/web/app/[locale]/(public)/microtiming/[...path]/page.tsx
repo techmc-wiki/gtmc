@@ -72,7 +72,7 @@ export default async function SimulationPage({ params }: SimulationPageProps) {
   const t = await getTranslations({ locale, namespace: "Microtiming" })
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-(--main-fill) min-h-[30rem] flex-col">
       <HideFooter />
       <div className="mb-2 flex items-center justify-between gap-3">
         <h1 className="text-tech-main-dark truncate font-mono text-sm tracking-[0.08em] uppercase">

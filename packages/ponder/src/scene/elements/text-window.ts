@@ -16,6 +16,8 @@ export class TextWindowElement {
   text: LocalizedText = ""
   params: (string | number)[] = []
   palette: PonderPalette = "white"
+  /** Explicit CSS color for the window's rule and connector, overriding the palette mix. */
+  color: string | null = null
   pointAt: Vec3 | null = null
   nearScene = false
   independentY = 0

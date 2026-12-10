@@ -123,7 +123,7 @@ function buildTextWindow(
   return {
     key: element.key,
     text: resolveText(element.text, locale, element.params),
-    color: paletteTextColor(element.palette),
+    color: element.color ?? paletteTextColor(element.palette),
     opacity: fade,
     box: {
       left: (targetX - 10) * guiScale,

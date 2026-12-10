@@ -680,7 +680,8 @@
       "runAgain": "重新运行",
       "auto": "自动",
       "random": "随机",
-      "randomTicks": "随机刻"
+      "randomTicks": "随机刻",
+      "state": "状态 {n}"
     },
     "trace": "轨迹",
     "filter": "筛选",

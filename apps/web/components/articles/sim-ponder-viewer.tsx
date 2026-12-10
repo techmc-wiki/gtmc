@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/cn"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import type { NodeAction } from "@/lib/ponder/sim/graph"
+import { graphViewOf } from "@/lib/ponder/sim/graph-view"
 import type { Hint, HintKind } from "@/lib/ponder/sim/hints"
 import { type ActiveRun, liveRun } from "@/lib/ponder/sim/playback"
 import type { SimSceneSource } from "@/lib/ponder/sim/source"
@@ -254,6 +255,10 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const playing = s.snapshot?.playing === true
   const tickBanner = tickBannerOf(s.mode, live, s.stepIndex, s.cursor.tickLabel)
   const chrome = chromeOf(filled)
+  const graph = useMemo(
+    () => (s.publication ? graphViewOf(s.publication.manifest, s.playback.nodeId, s.label) : ""),
+    [s.publication, s.playback.nodeId, s.label],
+  )
 
   const stage = (
     <div className={chrome.stage}>
@@ -286,7 +291,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
       </div>
 
       <RouteBar
-        trail={s.playback.trail}
+        graph={graph}
         phase={s.phase}
         playing={playing}
         policy={s.policy}

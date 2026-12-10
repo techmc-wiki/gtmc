@@ -680,7 +680,8 @@
       "runAgain": "Run again",
       "auto": "auto",
       "random": "random",
-      "randomTicks": "random tick"
+      "randomTicks": "random tick",
+      "state": "State {n}"
     },
     "trace": "Trace",
     "filter": "Filter",

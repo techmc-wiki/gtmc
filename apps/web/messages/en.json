@@ -741,6 +741,10 @@
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
       "openPage": "Open full page",
+      "mode": "Mode",
+      "ticks": "ticks",
+      "events": "events",
+      "speed": "Playback speed",
       "resizeTrace": "Resize the trace panel",
       "expand": "Expand {name}",
       "collapse": "Collapse {name}",
@@ -898,7 +902,9 @@
       "randomTicks": "Random ticks",
       "blockEvents": "Block events",
       "entities": "Entities",
-      "blockEntities": "Block entities"
+      "blockEntities": "Block entities",
+      "previousTick": "Previous tick",
+      "nextTick": "Next tick"
     },
     "ineffective": "ineffective"
   }

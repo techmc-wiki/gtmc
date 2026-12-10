@@ -103,6 +103,7 @@ export class PonderPlayer {
   #loop: FrameLoopHandle | undefined
   #lastTime: number | undefined
   #acc = 0
+  #speed = 1
   #partialTick = 1
   #dirty = true
   #cssWidth = 0
@@ -211,6 +212,11 @@ export class PonderPlayer {
     this.#publish(this.#snapshot.overlay)
   }
 
+  /** Scales scene time against wall time; `1` plays one scene tick per 50 ms. */
+  setSpeed(speed: number): void {
+    this.#speed = speed
+  }
+
   pause(): void {
     if (!this.#playing) return
     this.#playing = false
@@ -294,7 +300,7 @@ export class PonderPlayer {
     const delta = Math.min(now - (this.#lastTime ?? now), MAX_DELTA_MS)
     this.#lastTime = now
     if (this.#playing) {
-      this.#acc += delta / TICK_MS
+      this.#acc += (delta / TICK_MS) * this.#speed
       let advanced = false
       while (this.#acc >= 1) {
         this.#scene.tick()

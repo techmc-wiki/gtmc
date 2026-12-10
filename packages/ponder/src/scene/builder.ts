@@ -123,6 +123,10 @@ class SceneBuilderImpl implements SceneBuilder {
     this.scene.hidePlatformShadow = true
   }
 
+  usePerspective(): void {
+    this.scene.projection = "perspective"
+  }
+
   setSceneOffsetY(yOffset: number): void {
     this.scene.yOffset = yOffset
   }

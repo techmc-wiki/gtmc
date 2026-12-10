@@ -29,6 +29,20 @@ export interface BasePlate {
 }
 
 /**
+ * `orthographic` is Ponder's GUI camera around the base plate. `perspective` is the
+ * Litematica viewer's camera: a 50° lens framing the level's bounds, starting from the
+ * south-east and looking down.
+ */
+export type Projection = "orthographic" | "perspective"
+
+/** Starting `[xRotation, yRotation]` in degrees for each projection. */
+const START_ROTATION: Record<Projection, readonly [number, number]> = {
+  orthographic: [-35, 145],
+  // Toward the viewer along (1, 0.8, 1), as the Litematica viewer frames a schematic.
+  perspective: [-29.5, -45],
+}
+
+/**
  * One playable Ponder scene.
  *
  * The scene owns the mutable level, the active instruction schedule, all
@@ -43,6 +57,7 @@ export class PonderScene {
   scaleFactor = 1
   yOffset = 0
   hidePlatformShadow = false
+  projection: Projection = "orthographic"
 
   readonly xRotation: LerpedFloat
   readonly yRotation: LerpedFloat
@@ -94,8 +109,9 @@ export class PonderScene {
     this.particles.clear()
 
     this.rand.reseed(1)
-    this.xRotation.startWithValue(-35)
-    this.yRotation.startWithValue(145)
+    const [xRotation, yRotation] = START_ROTATION[this.projection]
+    this.xRotation.startWithValue(xRotation)
+    this.yRotation.startWithValue(yRotation)
 
     this.currentTime = 0
     this.totalTime = 0

@@ -27,6 +27,7 @@ function standingBoard(): PonderStoryBoard {
     schematic: "",
     program: (builder, util) => {
       builder.removeShadow()
+      builder.usePerspective()
       builder.world().showIndependentSectionImmediately(util.select().everywhere())
       builder.idle(LEAD_TICKS)
     },

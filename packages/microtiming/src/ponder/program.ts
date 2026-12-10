@@ -100,6 +100,7 @@ export function emitBranch(
   // No showBasePlate: it fades the floor layer in from below on top of the section shown
   // here, which reads as a dark slab under the structure.
   builder.removeShadow()
+  builder.usePerspective()
   builder.world().showIndependentSectionImmediately(util.select().everywhere())
 
   for (const cue of intro) {

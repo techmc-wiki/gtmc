@@ -51,7 +51,11 @@ export function boxesOf(action: NodeAction, boundsMin: Pos): HitBox[] {
 }
 
 /** Slab test for a unit box; returns the entry distance along the ray, or `null`. */
-function intersectBox(origin: Pos, direction: Pos, min: Pos): number | null {
+function intersectBox(
+  origin: readonly number[],
+  direction: readonly number[],
+  min: Pos,
+): number | null {
   let near = 0
   let far = Infinity
 
@@ -85,10 +89,6 @@ function intersectBox(origin: Pos, direction: Pos, min: Pos): number | null {
 /**
  * Casts the view ray through one canvas pixel and returns the nearest declared
  * action it hits, or `null` for empty space.
- *
- * The ray matches the orthographic camera the renderer uses. Its origin is
- * placed just in front of the nearest candidate, because screen depth grows
- * toward the viewer and the ray has to sweep away from it through the boxes.
  */
 export function pickAction(
   scene: PonderScene,
@@ -101,75 +101,23 @@ export function pickAction(
 ): PickHit | null {
   if (actions.length === 0) return null
 
-  const camera = computeCamera(scene, viewport.width, viewport.height, 1, view)
-  const m = camera.screen
-
-  // The screen matrix is column-major: columns 0..2 are the linear part and
-  // m[12..14] is the translation. Solve it for the point that projects to the
-  // pixel at depth zero, then walk along the view direction from there.
-  const m0 = m[0]
-  const m1 = m[1]
-  const m2 = m[2]
-  const m4 = m[4]
-  const m5 = m[5]
-  const m6 = m[6]
-  const m8 = m[8]
-  const m9 = m[9]
-  const m10 = m[10]
-
-  const det = m0 * (m5 * m10 - m6 * m9) - m4 * (m1 * m10 - m2 * m9) + m8 * (m1 * m6 - m2 * m5)
-  if (!Number.isFinite(det) || Math.abs(det) < EPSILON) return null
-
-  const pixelX = x - m[12]
-  const pixelY = y - m[13]
-  const pixelZ = -m[14]
-
-  const inverse = [
-    (m5 * m10 - m6 * m9) / det,
-    (m8 * m6 - m4 * m10) / det,
-    (m4 * m9 - m8 * m5) / det,
-    (m9 * m2 - m10 * m1) / det,
-    (m10 * m0 - m8 * m2) / det,
-    (m8 * m1 - m9 * m0) / det,
-    (m1 * m6 - m2 * m5) / det,
-    (m2 * m4 - m0 * m6) / det,
-    (m0 * m5 - m1 * m4) / det,
-  ]
-
-  const anchor: Pos = [
-    inverse[0] * pixelX + inverse[1] * pixelY + inverse[2] * pixelZ,
-    inverse[3] * pixelX + inverse[4] * pixelY + inverse[5] * pixelZ,
-    inverse[6] * pixelX + inverse[7] * pixelY + inverse[8] * pixelZ,
-  ]
-
-  const boxes = actions.flatMap((action) => boxesOf(action, boundsMin))
-  const dx = camera.viewDir[0]
-  const dy = camera.viewDir[1]
-  const dz = camera.viewDir[2]
-
-  // Furthest candidate corner along the view direction; the ray starts one
-  // block in front of it so every box lies ahead of the origin.
-  let front = -Infinity
-  for (const box of boxes) {
-    const min = box.min
-    const reach =
-      dx * (min[0] + (dx >= 0 ? 1 : 0)) +
-      dy * (min[1] + (dy >= 0 ? 1 : 0)) +
-      dz * (min[2] + (dz >= 0 ? 1 : 0))
-    if (reach > front) front = reach
-  }
-
-  const shift = front - (dx * anchor[0] + dy * anchor[1] + dz * anchor[2]) + 1
-  const origin: Pos = [anchor[0] + dx * shift, anchor[1] + dy * shift, anchor[2] + dz * shift]
-  const direction: Pos = [-dx, -dy, -dz]
+  const { origin, direction } = computeCamera(
+    scene,
+    viewport.width,
+    viewport.height,
+    1,
+    view,
+  ).rayThrough(x, y)
 
   let nearest: PickHit | null = null
   let nearestDistance = Infinity
-  for (const box of boxes) {
-    const distance = intersectBox(origin, direction, box.min)
-    if (distance !== null && distance < nearestDistance) {
-      nearestDistance = distance
-      nearest = { action: box.action, half: box.half }
+  for (const action of actions) {
+    for (const box of boxesOf(action, boundsMin)) {
+      const distance = intersectBox(origin, direction, box.min)
+      if (distance !== null && distance < nearestDistance) {
+        nearestDistance = distance
+        nearest = { action: box.action, half: box.half }
+      }
     }
   }
 

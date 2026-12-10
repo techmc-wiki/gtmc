@@ -1,7 +1,7 @@
 "use client"
 
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import { Focus } from "lucide-react"
+import { RotateCcw } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react"
 import type { ReactNode, RefObject } from "react"
@@ -270,7 +270,7 @@ export function SimViewControls({
             className="size-7"
             label={t("resetView")}
             onClick={() => player.setView(IDENTITY_VIEW)}>
-            <Focus aria-hidden />
+            <RotateCcw aria-hidden />
           </IconButton>
         </div>
       ) : null}

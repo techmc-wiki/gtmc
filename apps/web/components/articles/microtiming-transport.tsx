@@ -190,7 +190,7 @@ function SpeedSwitch({
         <Gauge aria-hidden className="size-3.5" />
         {speedText(speed)}
       </PopoverTrigger>
-      <PopoverContent align="end" container={portal} className="w-auto p-1">
+      <PopoverContent side="top" align="end" container={portal} className="w-auto p-1">
         <fieldset className="m-0 flex flex-col border-0 p-0 font-mono text-xs">
           <legend className="sr-only">{speedLabel}</legend>
           {PLAYBACK_SPEEDS.map((entry) => (

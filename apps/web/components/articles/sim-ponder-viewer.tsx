@@ -19,6 +19,7 @@ import { type GraphView, graphViewOf } from "@/lib/ponder/sim/graph-view"
 import type { Hint, HintKind } from "@/lib/ponder/sim/hints"
 import { type ActiveRun, liveRun } from "@/lib/ponder/sim/playback"
 import type { SimSceneSource } from "@/lib/ponder/sim/source"
+import { useTheme } from "@/lib/theme"
 
 import PonderViewer from "./ponder-viewer"
 import { SimActionHints } from "./sim-action-hints"
@@ -44,6 +45,9 @@ const FULLSCREEN_SUPPORTED = (): boolean =>
   typeof document !== "undefined" && document.fullscreenEnabled
 const FULLSCREEN_SERVER = () => false
 const ZERO_MIN: Pos = [0, 0, 0]
+/** Floor grid colours (sRGB), matching the static litematica viewer. */
+const GRID_LIGHT = [0x94 / 255, 0xa3 / 255, 0xb8 / 255] as const
+const GRID_DARK = [0x47 / 255, 0x55 / 255, 0x69 / 255] as const
 
 /** Element fullscreen is a client capability; the server snapshot below is the fallback. */
 function useFullscreen(
@@ -252,6 +256,13 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     else tracePanelRef.current?.collapse()
   }, [filled, traceOpen, tracePanelRef])
   const live = liveRun(s.playback)
+  const { resolvedTheme } = useTheme()
+  const player = s.player
+  useEffect(() => {
+    if (!player) return
+    player.renderer.setGrid(resolvedTheme === "dark" ? GRID_DARK : GRID_LIGHT)
+    player.invalidate()
+  }, [player, resolvedTheme])
   const playing = s.snapshot?.playing === true
   const tickBanner = tickBannerOf(s.mode, live, s.stepIndex, s.cursor.tickLabel)
   const chrome = chromeOf(filled)

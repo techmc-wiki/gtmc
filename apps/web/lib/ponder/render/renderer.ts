@@ -31,6 +31,7 @@ import {
 } from "vgpu"
 
 import blockShader from "./shaders/block.wgsl"
+import gridShader from "./shaders/grid.wgsl"
 import lineShader from "./shaders/line.wgsl"
 import particleShader from "./shaders/particle.wgsl"
 import shadowShader from "./shaders/shadow.wgsl"
@@ -57,6 +58,8 @@ const ICON_PROJECTION = new Float32Array([
 ])
 const OPAQUE_DEPTH = { write: true, compare: "less" } as const
 const TRANSLUCENT_DEPTH = { write: false, compare: "less" } as const
+/** Blocks the floor grid reaches past the structure on each side. */
+const GRID_MARGIN = 2
 const PARTICLE_CAPACITY = 2048
 const PARTICLE_STRIDE = 12
 const PARTICLE_ATTRIBUTES = {
@@ -198,6 +201,8 @@ export class PonderRenderer {
   readonly #texelHeight: number
   readonly #frameUniforms
   readonly #shadow: Draw
+  readonly #grid: Draw
+  #gridColor: readonly [number, number, number] | null = null
   readonly #sections = new Map<WorldSectionElement, SectionRecord>()
   readonly #liveSections = new Set<WorldSectionElement>()
   readonly #sorted: SectionRecord[] = []
@@ -237,6 +242,21 @@ export class PonderRenderer {
       depth: TRANSLUCENT_DEPTH,
       set: { frame: this.#frameUniforms },
     })
+    this.#grid = draw(gpu, {
+      shader: gridShader,
+      vertices: 6,
+      blend: "alpha",
+      depth: TRANSLUCENT_DEPTH,
+      set: { frame: this.#frameUniforms },
+    })
+  }
+
+  /**
+   * Draws a unit grid under the structure's bottom layer, `GRID_MARGIN` blocks wider on
+   * each side, in sRGB `color`; `null` hides it. The caller invalidates the player.
+   */
+  setGrid(color: readonly [number, number, number] | null): void {
+    this.#gridColor = color
   }
 
   encode(frame: Frame, scene: PonderScene, camera: SceneCamera, pt: number): void {
@@ -296,6 +316,14 @@ export class PonderRenderer {
         this.#shadow.set({ plate: [offsetX, offsetZ, size, 0] })
         pass.draw(this.#shadow)
       }
+      if (this.#gridColor) {
+        const { x, z } = scene.level.bounds
+        this.#grid.set({
+          rect: [-GRID_MARGIN, -GRID_MARGIN, x + GRID_MARGIN, z + GRID_MARGIN],
+          color: [...this.#gridColor, 1],
+        })
+        pass.draw(this.#grid)
+      }
       this.#sorted.sort((a, b) => a.depth - b.depth)
       for (const { translucent, model, brightness } of this.#sorted) {
         if (translucent) this.#drawQuads(pass, translucent, model, brightness, 0.004)
@@ -320,6 +348,7 @@ export class PonderRenderer {
     disposeDrawable(this.#lines)
     this.#lines = undefined
     this.#shadow.dispose()
+    this.#grid.dispose()
     this.#surface.dispose()
   }
 

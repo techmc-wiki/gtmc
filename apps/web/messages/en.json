@@ -842,7 +842,9 @@
     },
     "notice": {
       "deviceLost": "The GPU device was lost; showing the run log instead.",
-      "noWebGpu": "WebGPU is unavailable; showing the run log instead."
+      "noWebGpu": "WebGPU is unavailable; showing the run log instead.",
+      "deviceLostInline": "The GPU device was lost; enter fullscreen to read the run log.",
+      "noWebGpuInline": "WebGPU is unavailable; enter fullscreen to read the run log."
     },
     "kinds": {
       "tick": "Scheduled tick",

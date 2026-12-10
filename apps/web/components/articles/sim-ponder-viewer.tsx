@@ -3,7 +3,7 @@
 import type { SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import { PanelRightOpen } from "lucide-react"
+import { Maximize2, PanelRightOpen } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import {
@@ -176,20 +176,30 @@ type Translate = (key: string, fallback: string, values?: Record<string, string 
 function GpuNotice({
   gpuAvailable,
   deviceLost,
+  filled,
   label,
 }: {
   gpuAvailable: boolean | null
   deviceLost: boolean
+  /** Fullscreen carries the run log; the inline scene has nowhere to put it. */
+  filled: boolean
   label: Translate
 }) {
   if (!(gpuAvailable === false || deviceLost)) return null
-  return (
-    <p className="text-tech-main/70 mt-2 text-xs">
-      {deviceLost
-        ? label("notice.deviceLost", "The GPU device was lost; showing the run log instead.")
-        : label("notice.noWebGpu", "WebGPU is unavailable; showing the run log instead.")}
-    </p>
-  )
+  const message = deviceLost
+    ? filled
+      ? label("notice.deviceLost", "The GPU device was lost; showing the run log instead.")
+      : label(
+          "notice.deviceLostInline",
+          "The GPU device was lost; enter fullscreen to read the run log.",
+        )
+    : filled
+      ? label("notice.noWebGpu", "WebGPU is unavailable; showing the run log instead.")
+      : label(
+          "notice.noWebGpuInline",
+          "WebGPU is unavailable; enter fullscreen to read the run log.",
+        )
+  return <p className="text-tech-main/70 mt-2 text-xs">{message}</p>
 }
 
 /** Class names of the player chrome; the accordion panels add their own borders. */
@@ -305,7 +315,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         if (line.step !== null) s.seekStep(line.step)
       }}
       lang={s.lang}
-      className={filled ? "h-full min-h-0" : undefined}
+      className="h-full min-h-0"
     />
   )
 
@@ -313,9 +323,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     <PlayerPanel
       title={s.label("panels.scene", "Scene")}
       defaultOpen
-      className={cn(
-        filled && "flex min-h-0 flex-col data-[open=true]:min-h-64 data-[open=true]:flex-1",
-      )}>
+      className="flex min-h-0 flex-col data-[open=true]:min-h-64 data-[open=true]:flex-1">
       {stage}
     </PlayerPanel>
   )
@@ -340,8 +348,8 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const queuePanel = (
     <PlayerPanel
       title={s.label("panels.queue", "Queues")}
-      defaultOpen={filled}
-      className={cn("border-tech-line", filled ? "shrink-0 border-b" : "border-t")}>
+      defaultOpen
+      className="border-tech-line shrink-0 border-b">
       <SimQueuePanel
         queue={s.queue}
         manifest={s.publication?.manifest ?? null}
@@ -352,22 +360,21 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     </PlayerPanel>
   )
 
-  // Fullscreen is a workspace: the trace keeps its own column on the right and opens
-  // there; the inline player is a single column, so the trace sits below instead.
+  // Fullscreen is the workspace: the trace keeps its own column on the right.
   const traceTitle = s.label("panels.trace", "Trace")
   const tracePanel = (
     <PlayerPanel
       title={traceTitle}
-      defaultOpen={filled}
-      open={filled ? traceOpen : undefined}
-      onOpenChange={filled ? setTraceOpen : undefined}
-      className={cn("border-tech-line", filled ? "flex min-h-0 flex-1 flex-col" : "border-t")}
+      defaultOpen
+      open={traceOpen}
+      onOpenChange={setTraceOpen}
+      className="border-tech-line flex min-h-0 flex-1 flex-col"
       actions={
         <TraceControls
           filter={s.filter}
           onFilterChange={s.setFilter}
           onCopy={s.copyLog}
-          portal={filled ? shell : null}
+          portal={shell}
           label={s.label}
         />
       }>
@@ -431,13 +438,20 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             </ResizablePanel>
           </ResizablePanelGroup>
         ) : (
-          <div className="flex flex-col">
-            {scenePanel}
-            {transport}
-            {routePanel}
-            {queuePanel}
-            {tracePanel}
-          </div>
+          <>
+            {stage}
+            {fullscreen ? (
+              <div className="border-tech-line flex justify-end border-t px-2 py-2">
+                <button
+                  type="button"
+                  onClick={fullscreen.toggle}
+                  className="border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none">
+                  <Maximize2 aria-hidden className="size-3.5" />
+                  {s.label("controls.fullscreen", "Fullscreen")}
+                </button>
+              </div>
+            ) : null}
+          </>
         )}
       </div>
 
@@ -449,7 +463,12 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         </p>
       ))}
 
-      <GpuNotice gpuAvailable={s.gpuAvailable} deviceLost={s.deviceLost} label={s.label} />
+      <GpuNotice
+        gpuAvailable={s.gpuAvailable}
+        deviceLost={s.deviceLost}
+        filled={filled}
+        label={s.label}
+      />
     </div>
   )
 }

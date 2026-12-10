@@ -842,7 +842,9 @@
     },
     "notice": {
       "deviceLost": "图形设备已丢失，改为显示运行日志。",
-      "noWebGpu": "当前浏览器不支持 WebGPU，改为显示运行日志。"
+      "noWebGpu": "当前浏览器不支持 WebGPU，改为显示运行日志。",
+      "deviceLostInline": "图形设备已丢失，请进入全屏查看运行日志。",
+      "noWebGpuInline": "当前浏览器不支持 WebGPU，请进入全屏查看运行日志。"
     },
     "kinds": {
       "tick": "计划刻",

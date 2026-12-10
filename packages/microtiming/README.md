@@ -41,6 +41,42 @@ Trace files are written directly into the trace directory, one pair per branch:
 
 `<branch-id>` is the branch ID from the manifest.
 
+### Init
+
+```sh
+vpx packages/microtiming/src/cli.ts init --blueprint farm.litematic [--out farm.interaction.json] [--force]
+```
+
+Writes a starting sidecar next to the schematic (`--out` is required when the file does not end in `.litematic`) and refuses to overwrite an existing one without `--force`:
+
+- `bounds` is the union of all regions.
+- Every block a player can click becomes an action `<type>-<n>` (`door-1`, `note-block-2`), numbered per type in y, z, x order. A door is declared at its lower half. Blocks whose action cannot run in the schematic's state, such as an iron door (`cannot_open_by_hand`) or a pressed button (`already_powered`), are listed as skipped.
+- `defaultRoot` is `cold` and `explore` is `{}`.
+
+It prints the actions and skipped blocks, then builds the graph and prints its node and branch counts. A build error keeps the written file and exits 1 like the compile command; when torches burn out it also suggests `redstoneTorchNoBurnout`.
+
+### Summary
+
+```sh
+vpx packages/microtiming/src/cli.ts summary --blueprint farm.litematic --interaction farm.interaction.json
+```
+
+Builds the graph and prints every node: its labels, its kind (`on`, `next`, `stop`, `random`, `fork`), the blocks that differ from the schematic, and each outgoing branch with its target and duration.
+
+```text
+4 nodes, 8 branches
+[cold] on (default root)
+  comparator-door -> cold.comparator-door, 6 gt
+  torch-door -> cold.torch-door, 6 gt
+[cold.comparator-door] on
+  changes from cold:
+    (2,0,0) oak_door open=false -> open=true
+    (2,1,0) oak_door open=false -> open=true
+  comparator-door -> cold, 6 gt
+  torch-door -> cold.comparator-door.torch-door, 6 gt
+  …
+```
+
 ### Explore
 
 ```sh

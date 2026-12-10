@@ -14,6 +14,22 @@ interface SimGraphProps {
 
 type RenderState = "loading" | "ready" | "error"
 
+/**
+ * Mermaid pins `width: 100%` and an inline `max-width`, so a wide graph collapses into the
+ * player's narrow cell and shrinks its labels unreadably. Give the svg its natural size and
+ * let the container scroll instead.
+ */
+function naturalSize(svg: string): string {
+  const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
+  const [, , width, height] = (root.getAttribute("viewBox") ?? "").split(/\s+/).map(Number)
+  if (width > 0 && height > 0) {
+    root.setAttribute("width", String(width))
+    root.setAttribute("height", String(height))
+  }
+  root.removeAttribute("style")
+  return new XMLSerializer().serializeToString(root)
+}
+
 /** Draws the published state graph and marks the node the walk rests at. */
 export function SimGraph({ source, className }: SimGraphProps) {
   const { resolvedTheme } = useTheme()
@@ -43,9 +59,18 @@ export function SimGraph({ source, className }: SimGraphProps) {
         mermaid.initialize(getMermaidConfig(resolvedTheme))
         const { svg, bindFunctions } = await mermaid.render(diagramId, source)
 
-        if (cancelled || !containerRef.current) return
-        containerRef.current.innerHTML = svg
-        bindFunctions?.(containerRef.current)
+        const host = containerRef.current
+        if (cancelled || !host) return
+        host.innerHTML = naturalSize(svg)
+        bindFunctions?.(host)
+        // The cell is shorter than a long chain: keep the highlighted node in view.
+        const marked = host.querySelector("g.node.current")
+        if (marked) {
+          const node = marked.getBoundingClientRect()
+          const box = host.getBoundingClientRect()
+          host.scrollTop += node.top - box.top - (host.clientHeight - node.height) / 2
+          host.scrollLeft += node.left - box.left - (host.clientWidth - node.width) / 2
+        }
         setState("ready")
       } catch {
         if (!cancelled) setState("error")

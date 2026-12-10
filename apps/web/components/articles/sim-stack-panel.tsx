@@ -56,7 +56,7 @@ export const SimStackPanel = memo(function SimStackPanel(props: SimStackPanelPro
   return (
     <section
       aria-label={label("stack.title", "Runs")}
-      className="border-tech-line bg-surface-overlay flex max-h-56 min-h-0 w-full shrink-0 flex-col border @2xl:w-56">
+      className="border-tech-line bg-surface-overlay flex max-h-56 min-h-0 w-full shrink-0 flex-col border-t border-b-0 @2xl:w-56 @2xl:border-x @2xl:border-t-0">
       <header className="border-tech-line flex shrink-0 items-center gap-1 border-b px-2 py-1">
         <span className="text-tech-main/65 truncate font-mono text-xs tracking-[0.06em] uppercase">
           {label("stack.title", "Runs")}

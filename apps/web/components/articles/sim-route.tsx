@@ -84,7 +84,7 @@ function RouteChoices({ ending, ...props }: RouteBarProps & { ending: boolean })
   }
 
   return (
-    <div className="border-tech-line flex max-h-56 w-full shrink-0 flex-col gap-1 overflow-y-auto border-t px-3 py-2 @2xl:w-80 @2xl:border-t-0 @2xl:border-l">
+    <div className="border-tech-line flex max-h-56 w-full shrink-0 flex-col gap-1 overflow-y-auto border-t px-3 py-2 @2xl:w-80 @2xl:border-t-0">
       <span className="text-tech-main/55 min-h-4 shrink-0 truncate font-mono text-xs leading-4">
         {statusOf(phase, label)}
       </span>

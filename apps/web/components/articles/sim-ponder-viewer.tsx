@@ -3,12 +3,14 @@
 import type { PlayMode, SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
+import { PanelRightOpen } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 
 import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
+  usePanelRef,
 } from "@/components/ui/shadcn/resizable"
 import { cn } from "@/lib/cn"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
@@ -207,6 +209,28 @@ function chromeOf(filled: boolean) {
   }
 }
 
+/** The collapsed trace sidebar in fullscreen: a rail that restores the column. */
+function TraceRail({
+  title,
+  expand,
+  onOpen,
+}: {
+  title: string
+  expand: string
+  onOpen: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={expand}
+      onClick={onOpen}
+      className="border-tech-line text-tech-main/65 hover:text-tech-signal focus-visible:text-tech-signal flex h-full w-full flex-col items-center gap-2 border-l py-2 font-mono text-xs tracking-[0.06em] uppercase outline-none">
+      <PanelRightOpen aria-hidden className="size-4" />
+      <span className="[writing-mode:vertical-rl]">{title}</span>
+    </button>
+  )
+}
+
 /** The tick announced over the stage in event mode; silent while nothing plays. */
 function tickBannerOf(mode: PlayMode, live: ActiveRun | null, stepIndex: number, text: string) {
   if (mode !== "event" || !live) return null
@@ -219,6 +243,14 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
   const fullscreen = useFullscreen(shell)
   const filled = fullscreen?.active === true
+  // The fullscreen trace is a real sidebar: collapsing it hides the column to a rail.
+  const [traceOpen, setTraceOpen] = useState(true)
+  const tracePanelRef = usePanelRef()
+  useEffect(() => {
+    if (!filled) return
+    if (traceOpen) tracePanelRef.current?.expand()
+    else tracePanelRef.current?.collapse()
+  }, [filled, traceOpen, tracePanelRef])
   const live = liveRun(s.playback)
   const playing = s.snapshot?.playing === true
   const tickBanner = tickBannerOf(s.mode, live, s.stepIndex, s.cursor.tickLabel)
@@ -306,11 +338,13 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
 
   // Fullscreen is a workspace: the trace keeps its own column on the right and opens
   // there; the inline player is a single column, so the trace sits below instead.
+  const traceTitle = s.label("panels.trace", "Trace")
   const tracePanel = (
     <PlayerPanel
-      key={filled ? "trace-full" : "trace-inline"}
-      title={s.label("panels.trace", "Trace")}
+      title={traceTitle}
       defaultOpen={filled}
+      open={filled ? traceOpen : undefined}
+      onOpenChange={filled ? setTraceOpen : undefined}
       className={cn("border-tech-line", filled ? "flex h-full min-h-0 flex-col" : "border-t")}
       actions={
         <TraceControls
@@ -362,12 +396,24 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
               aria-label={s.label("controls.resizeTrace", "Resize the trace panel")}
             />
             <ResizablePanel
+              panelRef={tracePanelRef}
+              collapsible
+              collapsedSize="2.5rem"
               defaultSize={352}
               minSize="14rem"
               maxSize="45%"
               groupResizeBehavior="preserve-pixel-size"
+              onResize={(size) => setTraceOpen(size.inPixels > 60)}
               className="min-w-0">
-              {tracePanel}
+              {traceOpen ? (
+                tracePanel
+              ) : (
+                <TraceRail
+                  title={traceTitle}
+                  expand={s.label("controls.expand", "Expand {name}", { name: traceTitle })}
+                  onOpen={() => setTraceOpen(true)}
+                />
+              )}
             </ResizablePanel>
           </ResizablePanelGroup>
         ) : (

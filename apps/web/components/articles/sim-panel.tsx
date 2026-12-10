@@ -12,6 +12,9 @@ export interface PlayerPanelProps {
   title: string
   /** Start expanded; the state then lives in this panel alone. */
   defaultOpen?: boolean
+  /** Controlled open state; pass with `onOpenChange` to let the parent own it. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   /** Header controls that sit before the toggle. */
   actions?: ReactNode
   children: ReactNode
@@ -25,23 +28,28 @@ export interface PlayerPanelProps {
 export function PlayerPanel({
   title,
   defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
   actions,
   children,
   className,
 }: PlayerPanelProps) {
   const t = useTranslations("ponderPlayback")
-  const [open, setOpen] = useState(defaultOpen)
+  const [selfOpen, setSelfOpen] = useState(defaultOpen)
+  const open = controlledOpen ?? selfOpen
   // A body mounts the first time it opens and never unmounts, so a canvas keeps its
   // GL context and a hidden mermaid graph is measured against a real box.
-  const [mounted, setMounted] = useState(defaultOpen)
+  const [mounted, setMounted] = useState(open)
   const bodyId = useId()
   const label = (key: string, fallback: string) => (t.has(key) ? t(key, { name: title }) : fallback)
   const toggleLabel = open
     ? label("controls.collapse", "Collapse")
     : label("controls.expand", "Expand")
   const toggle = () => {
-    if (!open) setMounted(true)
-    setOpen((value) => !value)
+    const next = !open
+    if (next) setMounted(true)
+    if (controlledOpen === undefined) setSelfOpen(next)
+    onOpenChange?.(next)
   }
 
   return (

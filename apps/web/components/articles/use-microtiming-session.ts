@@ -82,7 +82,7 @@ type Publication =
 type CursorPin = { kind: "track" } | { kind: "pin"; run: ActiveRun; step: number; time: number }
 
 /** Playback rates the reader can pick; scene time scales, the scene itself does not change. */
-export const PLAYBACK_SPEEDS = [0.25, 0.5, 1, 1.5, 2] as const
+export const PLAYBACK_SPEEDS = [2, 1.5, 1, 0.5, 0.25] as const
 export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number]
 
 /** Last step at or before a game tick; `-1` when none has run yet. */

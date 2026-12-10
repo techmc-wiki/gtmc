@@ -29,9 +29,10 @@ import type { SimSceneSource } from "@/lib/ponder/sim/source"
 import PonderViewer from "./ponder-viewer"
 import { SimActionHints } from "./sim-action-hints"
 import { SimEventHints } from "./sim-event-hints"
-import { SimLogPanel } from "./sim-log-panel"
+import { SimLogPanel, type LogRunView } from "./sim-log-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
-import { RouteBar, RouteChoices } from "./sim-route"
+import { RouteBar } from "./sim-route"
+import { SimStackPanel } from "./sim-stack-panel"
 import { SimTickBanner } from "./sim-tick-banner"
 import { TransportBar } from "./sim-transport"
 import { SimViewControls } from "./sim-view-controls"
@@ -51,7 +52,7 @@ const FULLSCREEN_SERVER = () => false
 const ZERO_MIN: Pos = [0, 0, 0]
 /** Below this the trace cannot sit beside the stage; it stacks underneath instead. */
 const WIDE_PLAYER = 672
-const TRACE_WIDTH = 320
+const TRACE_WIDTH = 288
 const TRACE_WIDTH_FULLSCREEN = 352
 
 /** Whether the player is wide enough to split the stage and the trace side by side. */
@@ -259,6 +260,41 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     () => (s.publication ? graphViewOf(s.publication.manifest, s.playback.nodeId, s.label) : ""),
     [s.publication, s.playback.nodeId, s.label],
   )
+  /** The log reads the focused run; the live one until the reader picks a pinned step. */
+  const logRun = useMemo<LogRunView | null>(() => {
+    const focused = s.steps.find((step) => step.id === s.focusedStepId)
+    if (focused) {
+      return {
+        run: focused.run,
+        stepIndex: (focused.run?.steps.length ?? 0) - 1,
+        selectable: false,
+        following: false,
+        status: focused.status,
+        error: focused.error,
+      }
+    }
+    if (s.live) {
+      return {
+        run: s.live.run,
+        stepIndex: s.live.stepIndex,
+        selectable: true,
+        following: true,
+        status: "ready",
+        error: null,
+      }
+    }
+    const last = s.steps.at(-1)
+    return last
+      ? {
+          run: last.run,
+          stepIndex: (last.run?.steps.length ?? 0) - 1,
+          selectable: false,
+          following: false,
+          status: last.status,
+          error: last.error,
+        }
+      : null
+  }, [s.focusedStepId, s.live, s.steps])
 
   const stage = (
     <div className={chrome.stage}>
@@ -290,7 +326,29 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
         />
       </div>
 
-      <RouteBar graph={graph} label={s.label} />
+      <RouteBar
+        graph={graph}
+        stack={
+          <SimStackPanel
+            live={s.live}
+            steps={s.steps}
+            history={s.history}
+            focusedStepId={s.focusedStepId}
+            onFocusStep={s.focusStep}
+            onToggleStep={s.toggleStep}
+            portal={filled ? shell : null}
+          />
+        }
+        phase={s.phase}
+        playing={playing}
+        policy={s.policy}
+        label={s.label}
+        onAction={s.beginAction}
+        onRandomTick={s.randomTick}
+        onRestart={s.restart}
+        stepCounts={s.stepCounts}
+        focusedAction={s.focusedAction}
+      />
 
       <TransportBar
         snapshot={s.snapshot}
@@ -311,38 +369,20 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
   )
 
   const trace = (
-    <aside className={cn(chrome.trace, "flex min-h-0 flex-col", !wide && "border-t")}>
-      <RouteChoices
-        phase={s.phase}
-        playing={playing}
-        policy={s.policy}
-        stepCounts={s.stepCounts}
-        focusedAction={s.focusedAction}
-        label={s.label}
-        onAction={s.beginAction}
-        onRandomTick={s.randomTick}
-        onRestart={s.restart}
+    <aside className={cn(chrome.trace, !wide && "border-t")}>
+      <SimLogPanel
+        run={logRun}
+        filter={s.filter}
+        onFilterChange={s.setFilter}
+        onHover={s.onHover}
+        onCopy={s.copyLog}
+        onSelectLine={(line) => {
+          if (s.mode === "tick") s.seekTick(line.line.tick)
+          else if (line.step !== null) s.seekStep(line.step)
+        }}
+        portal={filled ? shell : null}
+        lang={s.lang}
       />
-      <div className="min-h-0 flex-1">
-        <SimLogPanel
-          live={s.live}
-          steps={s.steps}
-          history={s.history}
-          onToggleStep={s.toggleStep}
-          onFocusStep={s.focusStep}
-          focusedStepId={s.focusedStepId}
-          filter={s.filter}
-          onFilterChange={s.setFilter}
-          onHover={s.onHover}
-          onCopy={s.copyLog}
-          onSelectLine={(line) => {
-            if (s.mode === "tick") s.seekTick(line.line.tick)
-            else if (line.step !== null) s.seekStep(line.step)
-          }}
-          portal={filled ? shell : null}
-          lang={s.lang}
-        />
-      </div>
     </aside>
   )
 

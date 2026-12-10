@@ -1,57 +1,49 @@
 "use client"
 
-import type { PlayMode } from "@gtmc/microtiming/ponder"
 import type { Pos } from "@gtmc/microtiming/wire"
-import { Check, Copy, Funnel, ListPlus } from "lucide-react"
+import { Copy, Funnel } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { memo, useCallback } from "react"
+import { memo, useCallback, useMemo } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/shadcn/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover"
 import { cn } from "@/lib/cn"
 import {
+  buildLogLines,
+  currentLineIndex,
   DEFAULT_LOG_FILTER,
   LOG_KIND_COLORS,
   type LogFilter,
   type LogKind,
   type LogLine,
 } from "@/lib/ponder/sim/log"
-import type { ActiveRun, PinnedRun } from "@/lib/ponder/sim/playback"
+import type { ActiveRun, PinnedRun, RunData } from "@/lib/ponder/sim/playback"
 
-import { KindDot, TraceStep } from "./sim-log-rows"
+import { KindDot, TraceRows } from "./sim-log-rows"
+
+/** The run the log shows: the focused pinned run, or the one the player is walking. */
+export interface LogRunView {
+  readonly run: RunData | ActiveRun | null
+  readonly stepIndex: number
+  readonly selectable: boolean
+  readonly following: boolean
+  readonly status: PinnedRun["status"]
+  readonly error: string | null
+}
 
 export interface SimLogPanelProps {
-  live: {
-    id: string
-    label: string
-    mode: PlayMode
-    action: string | null
-    run: ActiveRun | null
-    stepIndex: number
-  } | null
-  steps: readonly PinnedRun[]
-  history: readonly { id: string; label: string }[]
-  onToggleStep: (id: string) => void
-  onFocusStep: (id: string | null) => void
-  focusedStepId: string | null
+  /** Null while no run exists: the panel then only explains how to start one. */
+  run: LogRunView | null
   filter: LogFilter
   onFilterChange: (next: LogFilter) => void
   onSelectLine: (line: LogLine) => void
   onHover: (positions: readonly Pos[]) => void
   onCopy: () => void
+  /** Where popups mount; the fullscreen element while fullscreen, else the page. */
   portal: HTMLElement | null
   lang: "zh" | "en"
 }
 
-const HISTORY_LIMIT = 64
 const TOGGLE_CLASS =
   "border-tech-line text-tech-main aria-pressed:border-tech-signal aria-pressed:bg-tech-signal/10 aria-pressed:text-tech-signal border px-1.5 py-0.5 font-mono text-xs leading-4"
 
@@ -64,25 +56,15 @@ const KINDS = [
 ] as const satisfies ReadonlyArray<readonly [LogKind, string]>
 
 type Label = (key: string, fallback: string) => string
-type HeaderProps = Pick<
-  SimLogPanelProps,
-  "history" | "live" | "steps" | "onToggleStep" | "portal" | "filter" | "onFilterChange" | "onCopy"
-> & { label: Label }
 type FilterProps = Pick<SimLogPanelProps, "filter" | "onFilterChange"> & { label: Label }
 
 function TraceHeader({
-  history,
-  live,
-  steps,
-  onToggleStep,
-  portal,
   filter,
   onFilterChange,
   onCopy,
+  portal,
   label,
-}: HeaderProps) {
-  const visibleHistory = history.length > HISTORY_LIMIT ? history.slice(-HISTORY_LIMIT) : history
-  const earlierCount = history.length - visibleHistory.length
+}: Omit<FilterProps, "label"> & { portal: HTMLElement | null; onCopy: () => void; label: Label }) {
   const hiddenKinds = Object.values(filter.kinds).filter((visible) => !visible).length
   const nonDefault =
     filter.detail !== DEFAULT_LOG_FILTER.detail ||
@@ -98,46 +80,6 @@ function TraceHeader({
         {label("trace", "trace")}
       </span>
       <div className="ml-auto flex shrink-0 items-center gap-1">
-        <Popover>
-          <PopoverTrigger asChild>
-            <IconButton
-              className="size-6"
-              label={label("stack.add", "Add step")}
-              disabled={history.length === 0}>
-              <ListPlus aria-hidden />
-            </IconButton>
-          </PopoverTrigger>
-          <PopoverContent align="end" container={portal} className="w-64 p-0">
-            <Command>
-              <CommandInput placeholder={label("stack.search", "Search runs")} />
-              <CommandList>
-                <CommandEmpty>{label("stack.empty", "No runs to add")}</CommandEmpty>
-                <CommandGroup>
-                  {visibleHistory.map((run) => {
-                    const pinned = steps.some((step) => step.id === run.id)
-                    return (
-                      <CommandItem
-                        key={run.id}
-                        value={run.id}
-                        disabled={run.id === live?.id}
-                        data-checked={pinned}
-                        onSelect={() => onToggleStep(run.id)}>
-                        <span className="min-w-0 flex-1 truncate">{run.label}</span>
-                        {pinned ? <Check aria-hidden className="ml-auto" /> : null}
-                      </CommandItem>
-                    )
-                  })}
-                  {earlierCount > 0 ? (
-                    <CommandItem value="__earlier__" disabled>
-                      {label("earlier", "earlier runs")} ({earlierCount})
-                    </CommandItem>
-                  ) : null}
-                </CommandGroup>
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
-
         <Popover>
           <PopoverTrigger asChild>
             <button
@@ -227,13 +169,9 @@ function TraceFilter({ filter, onFilterChange, label }: FilterProps) {
   )
 }
 
+/** The focused run's events, one row per line: the log view, beside the stage. */
 export const SimLogPanel = memo(function SimLogPanel({
-  live,
-  steps,
-  history,
-  onToggleStep,
-  onFocusStep,
-  focusedStepId,
+  run,
   filter,
   onFilterChange,
   onSelectLine,
@@ -247,76 +185,47 @@ export const SimLogPanel = memo(function SimLogPanel({
     (key: string, fallback: string) => (t.has(key) ? t(key) : fallback),
     [t],
   )
+  const lines = useMemo(
+    () => (run?.run ? buildLogLines(run.run.view, run.run.steps, filter, lang) : []),
+    [run, filter, lang],
+  )
+  const current = useMemo(() => (run ? currentLineIndex(lines, run.stepIndex) : 0), [lines, run])
 
   return (
     <section className="flex h-full min-h-0 w-full min-w-0 flex-col">
       <TraceHeader
-        history={history}
-        live={live}
-        steps={steps}
-        onToggleStep={onToggleStep}
-        portal={portal}
         filter={filter}
         onFilterChange={onFilterChange}
         onCopy={onCopy}
+        portal={portal}
         label={label}
       />
-      <div className="custom-bottom-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {live ? (
-          <TraceStep
-            step={{
-              id: live.id,
-              title: live.label,
-              mode: live.mode,
-              action: live.action,
-              live: true,
-              run: live.run,
-              stepIndex: live.stepIndex,
-              selectable: true,
-              following: true,
-              status: "ready",
-              error: null,
-              focused: focusedStepId === live.id,
-            }}
-            filter={filter}
-            lang={lang}
-            onFocus={() => onFocusStep(live.id)}
-            onSelectLine={onSelectLine}
-            onHover={onHover}
-            label={label}
-          />
-        ) : null}
-        {steps.map((step) => (
-          <TraceStep
-            key={step.id}
-            step={{
-              id: step.id,
-              title: step.label,
-              mode: step.mode,
-              action: step.action,
-              live: false,
-              run: step.run,
-              stepIndex: (step.run?.steps.length ?? 0) - 1,
-              selectable: false,
-              following: false,
-              status: step.status,
-              error: step.error,
-              focused: focusedStepId === step.id,
-            }}
-            filter={filter}
-            lang={lang}
-            onFocus={() => onFocusStep(step.id)}
-            onRemove={() => onToggleStep(step.id)}
-            onSelectLine={onSelectLine}
-            onHover={onHover}
-            label={label}
-          />
-        ))}
-        {live === null && steps.length === 0 ? (
+      <div className="min-h-0 flex-1">
+        {run === null || run.run === null ? (
           <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">
-            {label("idle", "Choose an action")}
+            {run?.status === "loading"
+              ? label("loading", "Loading events…")
+              : label("idle", "Choose an action")}
           </p>
-        ) : null}
+        ) : run.status === "failed" ? (
+          <p className="text-destructive px-2 py-3 font-mono text-xs whitespace-pre-wrap">
+            {run.error}
+          </p>
+        ) : (
+          <TraceRows
+            className="h-full"
+            lines={lines}
+            current={current}
+            stepIndex={run.stepIndex}
+            selectable={run.selectable}
+            following={run.following}
+            loading={false}
+            hasFrames
+            onSelectLine={onSelectLine}
+            onHover={onHover}
+            label={label}
+          />
+        )}
       </div>
     </section>
   )

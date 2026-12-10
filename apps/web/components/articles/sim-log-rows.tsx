@@ -1,28 +1,11 @@
 "use client"
 
-import type { PlayMode } from "@gtmc/microtiming/ponder"
 import type { Pos, TraceViewNode } from "@gtmc/microtiming/wire"
-import { ChevronDown, Crosshair, MousePointerClick, X } from "lucide-react"
+import { MousePointerClick } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
-import { IconButton } from "@/components/ui/icon-button"
-import { Badge } from "@/components/ui/shadcn/badge"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/shadcn/collapsible"
 import { cn } from "@/lib/cn"
-import {
-  buildLogLines,
-  currentLineIndex,
-  eventKey,
-  kindOf,
-  LOG_KIND_COLORS,
-  type LogFilter,
-  type LogLine,
-} from "@/lib/ponder/sim/log"
-import type { RunData } from "@/lib/ponder/sim/playback"
+import { eventKey, kindOf, LOG_KIND_COLORS, type LogLine } from "@/lib/ponder/sim/log"
 
 const ROW_HEIGHT = 24
 const OVERSCAN = 8
@@ -314,106 +297,5 @@ export function TraceRows({
         </div>
       )}
     </div>
-  )
-}
-
-export interface TraceStepProps {
-  readonly step: {
-    readonly id: string
-    readonly title: string
-    readonly mode: PlayMode
-    readonly action: string | null
-    readonly live: boolean
-    readonly run: RunData | null
-    readonly stepIndex: number
-    readonly selectable: boolean
-    readonly following: boolean
-    readonly status: "loading" | "ready" | "failed"
-    readonly error: string | null
-    readonly focused: boolean
-  }
-  readonly filter: LogFilter
-  readonly lang: "zh" | "en"
-  readonly onFocus?: () => void
-  readonly onRemove?: () => void
-  readonly onSelectLine: (line: LogLine) => void
-  readonly onHover: (positions: readonly Pos[]) => void
-  readonly label: (key: string, fallback: string) => string
-}
-
-/** One pinned run in the trace stack: a collapsible header over its rows. */
-export function TraceStep({
-  step,
-  filter,
-  lang,
-  onFocus,
-  onRemove,
-  onSelectLine,
-  onHover,
-  label,
-}: TraceStepProps): ReactNode {
-  const lines = useMemo(
-    () => (step.run ? buildLogLines(step.run.view, step.run.steps, filter, lang) : []),
-    [step.run, filter, lang],
-  )
-  const current = useMemo(() => currentLineIndex(lines, step.stepIndex), [lines, step.stepIndex])
-
-  return (
-    <Collapsible
-      defaultOpen
-      className={cn("border-tech-line border-b", step.focused && "bg-tech-signal/[0.06]")}>
-      <div className="flex items-center gap-1">
-        <CollapsibleTrigger className="group flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left">
-          <ChevronDown className="text-tech-main/50 size-3.5 shrink-0 transition-transform group-data-[state=closed]:-rotate-90" />
-          <span className="text-tech-main-dark truncate font-mono text-xs">{step.title}</span>
-          <Badge variant={step.live ? "signal" : "neutral"}>
-            {step.live ? label("stack.live", "Live") : step.mode}
-          </Badge>
-          {step.action === null ? null : <Badge variant="outline">{step.action}</Badge>}
-        </CollapsibleTrigger>
-        {onFocus ? (
-          <IconButton
-            label={label("stack.focus", "Focus input")}
-            aria-pressed={step.focused}
-            onClick={onFocus}
-            className="size-6">
-            <Crosshair aria-hidden />
-          </IconButton>
-        ) : null}
-        {onRemove ? (
-          <IconButton
-            label={label("stack.remove", "Remove step")}
-            onClick={onRemove}
-            className="size-6">
-            <X aria-hidden />
-          </IconButton>
-        ) : null}
-      </div>
-      <CollapsibleContent>
-        {step.status === "loading" ? (
-          <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">
-            {label("loading", "Loading events…")}
-          </p>
-        ) : step.status === "failed" ? (
-          <p className="text-destructive px-2 py-3 font-mono text-xs whitespace-pre-wrap">
-            {step.error}
-          </p>
-        ) : step.run ? (
-          <TraceRows
-            className="max-h-64"
-            lines={lines}
-            current={current}
-            stepIndex={step.stepIndex}
-            selectable={step.selectable}
-            following={step.following}
-            loading={false}
-            hasFrames
-            onSelectLine={onSelectLine}
-            onHover={onHover}
-            label={label}
-          />
-        ) : null}
-      </CollapsibleContent>
-    </Collapsible>
   )
 }

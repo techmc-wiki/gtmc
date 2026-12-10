@@ -856,10 +856,10 @@
     "stack": {
       "add": "Add step",
       "remove": "Remove step",
-      "focus": "Focus input",
       "search": "Search runs",
       "empty": "No runs to add",
-      "live": "Live"
+      "live": "Live",
+      "title": "Runs"
     }
   }
 }

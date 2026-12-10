@@ -157,7 +157,7 @@ export function MicrotimingActionHints({
   if (!host) return null
   return createPortal(
     <>
-      <svg aria-hidden className={OVERLAY_CLASS}>
+      <svg aria-hidden className={`${OVERLAY_CLASS} motion-safe:animate-hint-in`}>
         {pins.map((pin) => (
           <g key={pin.action.action} className="fill-tech-signal stroke-tech-signal">
             <polygon
@@ -175,7 +175,7 @@ export function MicrotimingActionHints({
           ref={(element) => {
             labelRefs.current[index] = element
           }}
-          className="pointer-events-none absolute size-0"
+          className="motion-safe:animate-hint-in pointer-events-none absolute size-0"
           style={
             { left: pin.anchor[0], top: pin.anchor[1], "--lift": `${STEM}px` } as CSSProperties
           }>

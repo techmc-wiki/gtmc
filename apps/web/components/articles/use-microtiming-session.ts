@@ -60,6 +60,8 @@ import type { QueueView } from "./microtiming-queue"
 import type { TransportCursor } from "./microtiming-transport"
 
 const MAX_CACHED_RUNS = 8
+/** How long a finished run rests on its last frame before the node's actions appear. */
+const END_HOLD_MS = 500
 const HOVER_SLOT = "log-hover"
 const NO_SUBSCRIBE = () => () => {}
 const NULL_SNAPSHOT = () => null
@@ -625,12 +627,20 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     }
   }, [begin, label, playback.run, policy])
 
-  // The scene reached its last tick; the reducer ignores repeats.
+  // The scene reached its last tick; the reducer ignores repeats. A run that ends at
+  // a node waiting for the reader holds its last frame a moment before the actions
+  // show; an automatic follow-up starts at once. Seeking back cancels the hold.
   useEffect(() => {
-    if (finished && playback.run.kind === "playing") {
-      dispatch({ type: "ended", attempt: playback.run.attempt })
+    if (!finished || playback.run.kind !== "playing") return
+    const attempt = playback.run.attempt
+    const end = () => dispatch({ type: "ended", attempt })
+    if (policy?.kind === "next" || policy?.kind === "random") {
+      end()
+      return
     }
-  }, [finished, playback.run])
+    const timer = setTimeout(end, END_HOLD_MS)
+    return () => clearTimeout(timer)
+  }, [finished, playback.run, policy])
 
   // Event pacing is part of the scene; rebuild it for a new filter and stay on the current step.
   useEffect(() => {

@@ -26,3 +26,9 @@ minimumReleaseAgeExclude:
 overrides:
   vite@*: 'catalog:'
   "@vercel/oidc": "4.0.7"
+permissions:
+  "@ui-sdk/core":
+    skills: true
+skills:
+  dirs:
+    - .agents/skills

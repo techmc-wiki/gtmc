@@ -144,6 +144,7 @@ function StageView(props: StageViewProps) {
         onCanvas={handleCanvas}
         externalNavigation
         externalTimeline
+        autoPlay={false}
         fill={fill}
       />
       <MicrotimingParticleOverlay

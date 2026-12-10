@@ -211,6 +211,17 @@ html {
       background-color: transparent;
     }
   }
+
+  /* Clickable action outlines and labels arriving once a run has settled. */
+  --animate-hint-in: hint-in 0.5s ease-out;
+  @keyframes hint-in {
+    0% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
 }
 
 @theme inline {

@@ -14,9 +14,9 @@ import {
 import { createPortal } from "react-dom"
 
 import type { NodeAction } from "@/lib/ponder/sim/graph"
+import { convexHull, CUBE_EDGES } from "@/lib/ponder/sim/outline"
 import { boxesOf } from "@/lib/ponder/sim/pick"
 
-import { CUBE_EDGES, convexHull } from "./sim-event-hints"
 import { OVERLAY_CLASS } from "./use-mirrored-canvas"
 
 /** Stem between a block and its label, in CSS pixels. */

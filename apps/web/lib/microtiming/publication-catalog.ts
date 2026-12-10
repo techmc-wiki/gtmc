@@ -11,7 +11,7 @@ const SCHEMATIC_EXTENSION = ".litematic"
 export interface PublishedMicrotiming {
   /** `data/microtiming-index.json` key: the schematic's path inside the articles repository. */
   repoPath: string
-  /** Percent-encoded route segments below `MICROTIMING_ROUTE`. */
+  /** Decoded route segments below `MICROTIMING_ROUTE`. */
   segments: string[]
   /** Locale-less href, for `Link` from `@/i18n/navigation`. */
   href: string
@@ -72,20 +72,31 @@ export function publishedMicrotimings(index: MicrotimingIndex): PublishedMicroti
     .toSorted((a, b) => a.title.localeCompare(b.title) || a.repoPath.localeCompare(b.repoPath))
 }
 
-/** Resolves decoded route segments to a publication; `null` means the route has nothing to show. */
+/**
+ * Resolves route segments to a publication; `null` means the route has nothing to show.
+ *
+ * Next.js hands the page percent-encoded params but generateMetadata decoded ones, so both
+ * spellings have to find the same schematic (e.g. `torch%26comparator` and `torch&comparator`).
+ */
 export function findMicrotiming(
   index: MicrotimingIndex,
   segments: readonly string[],
 ): PublishedMicrotiming | null {
-  const parts: string[] = []
-  for (const segment of segments) {
-    if (!segment || segment === "." || segment === ".." || /[\\/]/.test(segment)) return null
-    parts.push(segment)
+  const paths: string[] = []
+  for (const parts of [segments, decodeSegments(segments)]) {
+    if (parts === null || parts.length === 0) continue
+    if (
+      parts.some(
+        (segment) => !segment || segment === "." || segment === ".." || /[\\/]/.test(segment),
+      )
+    ) {
+      continue
+    }
+    const path = parts.join("/")
+    paths.push(path, `${path}${SCHEMATIC_EXTENSION}`)
   }
-  if (parts.length === 0) return null
 
-  const path = parts.join("/")
-  const repoPath = [path, `${path}${SCHEMATIC_EXTENSION}`].find((candidate) => {
+  const repoPath = paths.find((candidate) => {
     const entry = index[candidate]
     return entry !== undefined && "manifest" in entry
   })
@@ -94,4 +105,13 @@ export function findMicrotiming(
   return (
     publishedMicrotimings(index).find((microtiming) => microtiming.repoPath === repoPath) ?? null
   )
+}
+
+function decodeSegments(segments: readonly string[]): string[] | null {
+  try {
+    return segments.map(decodeURIComponent)
+  } catch {
+    // A literal `%` is legal in a filename and may already be decoded.
+    return null
+  }
 }

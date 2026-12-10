@@ -1,6 +1,6 @@
 ---
 name: ponder-web
-description: Create, modify, review and debug animated Minecraft block scenes with Ponder Web (@gtmc/ponder) — storyboard scripts that reveal builds, highlight parts, change blocks, show redstone and drop items. Use when the user mentions Ponder, .ponder.ts scenes, scene storyboards, a scene viewer, or asks for a block teaching animation, block reveal, redstone demo, or scripted scene playback. Project-agnostic: apply it in any host that embeds @gtmc/ponder.
+description: Create, modify, review and debug animated Minecraft block scenes with Ponder Web (@gtmc/ponder) — storyboard scripts that reveal builds, highlight parts, change blocks, show redstone and drop items. Use when the user mentions Ponder, .ponder.ts scenes, scene storyboards, a scene viewer, or asks for a block teaching animation, block reveal, redstone demo, or scripted scene playback.
 ---
 
 # Directing Ponder Web scenes
@@ -85,15 +85,15 @@ owns those.
 ## 2. Define the scene contract
 
 ```ts
-import type { PonderStoryBoard } from "@gtmc/ponder"
+import type { PonderStoryBoard } from "@gtmc/ponder";
 
 export default {
-  schematic: "./machine.nbt",       // relative to this file, must end in .nbt
-  component: "minecraft:observer",  // optional item icon in the viewer header
+  schematic: "./machine.nbt", // relative to this file, must end in .nbt
+  component: "minecraft:observer", // optional item icon in the viewer header
   program(scene, util) {
     // choreography
   },
-} satisfies PonderStoryBoard
+} satisfies PonderStoryBoard;
 ```
 
 - Prefer `satisfies PonderStoryBoard`. It types `scene`/`util` without widening the object.
@@ -108,27 +108,27 @@ export default {
 
 Ponder runs at **20 ticks per second**. Everything is authored in ticks.
 
-| Real time | Ticks | Typical use |
-|---|---|---|
-| 0.1 s | 2 | a flick, a particle burst |
-| 0.25 s | 5 | a quick block change |
-| 0.5 s | 10 | an entrance or a small move |
-| 0.75 s | 15 | default section fade |
-| 1 s | 20 | a readable beat |
-| 2 s | 40 | read a short text, watch a consequence |
-| 3 s | 60 | default text window, a deliberate hold |
-| 4–6 s | 80–120 | a full teaching scene |
-| 8–10 s | 160–200 | the upper bound for one idea |
+| Real time | Ticks   | Typical use                            |
+| --------- | ------- | -------------------------------------- |
+| 0.1 s     | 2       | a flick, a particle burst              |
+| 0.25 s    | 5       | a quick block change                   |
+| 0.5 s     | 10      | an entrance or a small move            |
+| 0.75 s    | 15      | default section fade                   |
+| 1 s       | 20      | a readable beat                        |
+| 2 s       | 40      | read a short text, watch a consequence |
+| 3 s       | 60      | default text window, a deliberate hold |
+| 4–6 s     | 80–120  | a full teaching scene                  |
+| 8–10 s    | 160–200 | the upper bound for one idea           |
 
 Write a table like this before coding:
 
-| Beat | Ticks | On screen | Text / cue |
-|---|---|---|---|
-| Establish | 0–20 | plate + structure fades down | title |
-| Focus | 20–50 | outline the input | "Power enters here" |
-| Action | 50–70 | lever flips, wire tints | right-click hint |
-| Consequence | 70–110 | lamp lights, dust | "The lamp lights up" |
-| Settle | 110–140 | camera turns to the output | keyframe |
+| Beat        | Ticks   | On screen                    | Text / cue           |
+| ----------- | ------- | ---------------------------- | -------------------- |
+| Establish   | 0–20    | plate + structure fades down | title                |
+| Focus       | 20–50   | outline the input            | "Power enters here"  |
+| Action      | 50–70   | lever flips, wire tints      | right-click hint     |
+| Consequence | 70–110  | lamp lights, dust            | "The lamp lights up" |
+| Settle      | 110–140 | camera turns to the output   | keyframe             |
 
 Then translate each row into blocking `idle()` calls and non-blocking actions. If a row has no
 observable change, cut it.
@@ -159,12 +159,12 @@ makes it meaningless.
 ### Establish
 
 ```ts
-scene.title("gearbox_intro", { en: "Gearbox", zh: "齿轮箱" })
-scene.configureBasePlate(0, 0, 7)   // only for non-square or offset builds
-scene.showBasePlate()
-scene.idle(10)
-scene.world().showSection(util.select().layersFrom(1), "down")
-scene.idle(20)
+scene.title("gearbox_intro", { en: "Gearbox", zh: "齿轮箱" });
+scene.configureBasePlate(0, 0, 7); // only for non-square or offset builds
+scene.showBasePlate();
+scene.idle(10);
+scene.world().showSection(util.select().layersFrom(1), "down");
+scene.idle(20);
 ```
 
 - `showBasePlate()` starts the platform reveal (a 15-tick fade); the build fades in separately.
@@ -183,8 +183,8 @@ scene
   .text({ en: "Input shaft", zh: "输入轴" })
   .pointAt(util.vector().topOf(3, 1, 2))
   .placeNearTarget()
-  .attachKeyFrame()
-scene.idle(50)
+  .attachKeyFrame();
+scene.idle(50);
 ```
 
 - One outline + one text is the strongest focus. Use `showOutline` alone when the text would
@@ -197,11 +197,17 @@ scene.idle(50)
 ### Action
 
 ```ts
-scene.world().setBlock([3, 1, 2], "minecraft:lever[face=floor,facing=east,powered=false]", false)
-scene.idle(10)
-scene.world().toggleRedstonePower(util.select().fromTo(2, 1, 2, 5, 1, 2))
-scene.effects().indicateRedstone([3, 1, 2])
-scene.idle(20)
+scene
+  .world()
+  .setBlock(
+    [3, 1, 2],
+    "minecraft:lever[face=floor,facing=east,powered=false]",
+    false,
+  );
+scene.idle(10);
+scene.world().toggleRedstonePower(util.select().fromTo(2, 1, 2, 5, 1, 2));
+scene.effects().indicateRedstone([3, 1, 2]);
+scene.idle(20);
 ```
 
 - Parse block strings at build time: a bad property throws while the scene is validated.
@@ -215,10 +221,14 @@ scene.idle(20)
 ### Consequence
 
 ```ts
-scene.overlay().showOutlineWithText(util.select().position(6, 1, 2), 60).colored("green")
-  .text({ en: "The lamp lights up", zh: "红石灯被点亮" }).placeNearTarget()
-scene.effects().indicateSuccess([6, 1, 2])
-scene.idle(60)
+scene
+  .overlay()
+  .showOutlineWithText(util.select().position(6, 1, 2), 60)
+  .colored("green")
+  .text({ en: "The lamp lights up", zh: "红石灯被点亮" })
+  .placeNearTarget();
+scene.effects().indicateSuccess([6, 1, 2]);
+scene.idle(60);
 ```
 
 - Show the **result** on the object that changed, not on the whole build.
@@ -229,9 +239,9 @@ scene.idle(60)
 ### Settle
 
 ```ts
-scene.rotateCameraY(90)   // only if the new side reveals something
-scene.idle(40)
-scene.markAsFinished()
+scene.rotateCameraY(90); // only if the new side reveals something
+scene.idle(40);
+scene.markAsFinished();
 ```
 
 - Hold after the last change so the viewer can read the final state.
@@ -258,20 +268,20 @@ scene.markAsFinished()
 
 Use the runtime's motion instead of faking it with many small block changes.
 
-| Intent | Move | Notes |
-|---|---|---|
-| Reveal a region | `showSection(selection, direction)` | 15-tick fade; merges into the base |
-| Reveal and keep separate | `showIndependentSection(selection, direction)` | returns a `SectionLink` |
-| Add onto a kept section | `showSectionAndMerge(selection, direction, link)` | reveal a sub-part into an existing group |
-| Focus | outline / outline + text | one subject at a time |
-| Move a group | `moveSection(link, offset, ticks)` | use 8–15 ticks; 0 for a snap |
-| Rotate a group | `configureCenterOfRotation` then `rotateSection(...)` | set the pivot first |
-| Remove a group | `hideIndependentSection(link, direction)` | fade out, then delete |
-| Change a block | `setBlock` / `setBlocks` / `modifyBlock` | no particle unless it breaks |
-| Break a block | `destroyBlock` | spawns crumbs |
-| Drop an item | `createItemEntity(center, motion, item)` | gravity + spin included |
-| Emphasize a signal | `indicateRedstone` / `indicateSuccess` | one burst |
-| Camera | `rotateCameraY(degrees)` | slow; pair with a hold |
+| Intent                   | Move                                                  | Notes                                    |
+| ------------------------ | ----------------------------------------------------- | ---------------------------------------- |
+| Reveal a region          | `showSection(selection, direction)`                   | 15-tick fade; merges into the base       |
+| Reveal and keep separate | `showIndependentSection(selection, direction)`        | returns a `SectionLink`                  |
+| Add onto a kept section  | `showSectionAndMerge(selection, direction, link)`     | reveal a sub-part into an existing group |
+| Focus                    | outline / outline + text                              | one subject at a time                    |
+| Move a group             | `moveSection(link, offset, ticks)`                    | use 8–15 ticks; 0 for a snap             |
+| Rotate a group           | `configureCenterOfRotation` then `rotateSection(...)` | set the pivot first                      |
+| Remove a group           | `hideIndependentSection(link, direction)`             | fade out, then delete                    |
+| Change a block           | `setBlock` / `setBlocks` / `modifyBlock`              | no particle unless it breaks             |
+| Break a block            | `destroyBlock`                                        | spawns crumbs                            |
+| Drop an item             | `createItemEntity(center, motion, item)`              | gravity + spin included                  |
+| Emphasize a signal       | `indicateRedstone` / `indicateSuccess`                | one burst                                |
+| Camera                   | `rotateCameraY(degrees)`                              | slow; pair with a hold                   |
 
 Do not animate a section and immediately hide it in the same beat. Give each move one readable
 hold. Stagger related reveals by 2–4 ticks only when they are genuinely separate objects.
@@ -301,20 +311,20 @@ is enough to catch authoring errors.
 
 ## 8. Debugging map
 
-| Symptom | Likely cause | Fix |
-|---|---|---|
-| Validation: "Unknown block" | Missing namespace or mod block | Use a vanilla id; check properties |
-| Validation: "Unknown property" | Property not on that block | Check the block's state list |
-| Validation: invalid value | Value outside the allowed set | Use an allowed string, e.g. `facing=east` |
-| Scene ends too early | `markAsFinished` reached before the last hold | Add `idle()` before it |
-| Text disappears before it is read | Text duration shorter than the following idles / scene ends | Increase duration and add a hold |
-| Change appears one beat late | Block change is non-blocking and scheduled after an idle | Move it before the `idle` that should show it |
-| Section is invisible | Selection outside level bounds, or fade still 0 | Check coordinates; hold after the reveal |
-| Faces missing between sections | Sections were meshed separately | Reveal them in one selection, or accept the seam |
-| Link resolves to null | The creating instruction has not ticked yet | Use the link after the first `idle`, or use `showIndependentSectionImmediately` |
-| Block change does not show | Custom callback wrote the level without a redraw | Use builder methods, or call a redraw/rebuild in the host |
-| Scene differs after seeking | Storyboard mutates captured state | Move logic into instructions/callbacks |
-| Nothing renders in a no-GPU browser | Expected | Ensure the host's transcript path works |
+| Symptom                             | Likely cause                                                | Fix                                                                             |
+| ----------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Validation: "Unknown block"         | Missing namespace or mod block                              | Use a vanilla id; check properties                                              |
+| Validation: "Unknown property"      | Property not on that block                                  | Check the block's state list                                                    |
+| Validation: invalid value           | Value outside the allowed set                               | Use an allowed string, e.g. `facing=east`                                       |
+| Scene ends too early                | `markAsFinished` reached before the last hold               | Add `idle()` before it                                                          |
+| Text disappears before it is read   | Text duration shorter than the following idles / scene ends | Increase duration and add a hold                                                |
+| Change appears one beat late        | Block change is non-blocking and scheduled after an idle    | Move it before the `idle` that should show it                                   |
+| Section is invisible                | Selection outside level bounds, or fade still 0             | Check coordinates; hold after the reveal                                        |
+| Faces missing between sections      | Sections were meshed separately                             | Reveal them in one selection, or accept the seam                                |
+| Link resolves to null               | The creating instruction has not ticked yet                 | Use the link after the first `idle`, or use `showIndependentSectionImmediately` |
+| Block change does not show          | Custom callback wrote the level without a redraw            | Use builder methods, or call a redraw/rebuild in the host                       |
+| Scene differs after seeking         | Storyboard mutates captured state                           | Move logic into instructions/callbacks                                          |
+| Nothing renders in a no-GPU browser | Expected                                                    | Ensure the host's transcript path works                                         |
 
 For API details, read `references/api.md`. For direction and pacing rules, read
 `references/design.md`. For complete scene patterns, read `references/recipes.md`. For the host

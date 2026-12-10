@@ -138,23 +138,7 @@ function main(): void {
   webPkg.version = nextVersion
   writeFileSync(webPkgPath, `${JSON.stringify(webPkg, null, 2)}\n`, "utf-8")
 
-  const rootPkgPath = path.join(repoRoot, "package.json")
-  const filesToStage = ["apps/web/package.json"]
-
-  if (existsSync(rootPkgPath)) {
-    const rootPkg = JSON.parse(readFileSync(rootPkgPath, "utf-8")) as {
-      version?: string
-      [key: string]: unknown
-    }
-    if (rootPkg.version) {
-      rootPkg.version = nextVersion
-      writeFileSync(rootPkgPath, `${JSON.stringify(rootPkg, null, 2)}\n`, "utf-8")
-      filesToStage.push("package.json")
-    }
-  }
-
-  // 4. Automatically create commit & tag
-  git(["add", ...filesToStage], repoRoot)
+  git(["add", "apps/web/package.json"], repoRoot)
   git(["commit", "-m", commitMessage], repoRoot)
   git(["tag", "-m", "", tagName], repoRoot)
 

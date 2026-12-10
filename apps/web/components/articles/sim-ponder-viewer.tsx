@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import type { NodeAction } from "@/lib/ponder/sim/graph"
 import { type GraphView, graphViewOf } from "@/lib/ponder/sim/graph-view"
-import type { Hint, HintKind } from "@/lib/ponder/sim/hints"
+import type { Hint, HintLabels } from "@/lib/ponder/sim/hints"
 import { type ActiveRun, liveRun } from "@/lib/ponder/sim/playback"
 import type { SimSceneSource } from "@/lib/ponder/sim/source"
 import { useTheme } from "@/lib/theme"
@@ -99,7 +99,7 @@ interface StageViewProps {
   stepIndex: number
   hints: readonly Hint[] | null
   hintFrom: number
-  hintLabels: Record<HintKind, string>
+  hintLabels: HintLabels
   /** Event mode only: the current tick, announced over the canvas when it changes. */
   tickBanner: { tick: number; text: string } | null
   /** Clickable actions while a node waits for input. */

@@ -871,8 +871,11 @@
       "tileTickRun": "Run scheduled tick",
       "blockEventAdd": "Add block event",
       "blockEventRun": "Run block event",
-      "nc": "NC update",
-      "pp": "PP update",
+      "ncCore": "NC update core",
+      "ppCore": "PP update core",
+      "ncTarget": "NC update target",
+      "ppTarget": "PP update target",
+      "updating": "updating",
       "write": "State change"
     },
     "stage": {

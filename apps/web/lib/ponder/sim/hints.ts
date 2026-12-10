@@ -7,20 +7,27 @@ export type HintKind =
   | "tileTickRun"
   | "blockEventAdd"
   | "blockEventRun"
-  | "nc"
-  | "pp"
+  | "ncCore"
+  | "ppCore"
+  | "ncTarget"
+  | "ppTarget"
   | "write"
 
-/** Hints that stay up through their update stack instead of popping. */
-export const STACK_HINTS: ReadonlySet<HintKind> = new Set(["nc", "pp"])
+/** Chip text per kind, plus the suffix of a core waiting on a deeper update stack. */
+export type HintLabels = Record<HintKind, string> & { updating: string }
+
+/** Update cores: in event mode they stay up through the update stack they start. */
+export const STACK_HINTS: ReadonlySet<HintKind> = new Set(["ncCore", "ppCore"])
 
 const GROUP: Record<HintKind, LogKind> = {
   tileTickAdd: "tick",
   tileTickRun: "tick",
   blockEventAdd: "blockEvent",
   blockEventRun: "blockEvent",
-  nc: "nc",
-  pp: "pp",
+  ncCore: "nc",
+  ppCore: "pp",
+  ncTarget: "nc",
+  ppTarget: "pp",
   write: "write",
 }
 
@@ -33,13 +40,15 @@ export interface Hint {
   readonly effective: boolean
   /** Step at which the hint appears. */
   readonly start: number
-  /** Last step under the hint's node; for NC and PP this ends the update stack. */
+  /** Last step under the hint's node; for an update core this ends its update stack. */
   readonly end: number
 }
 
 type HintHead = Pick<Hint, "kind" | "pos" | "detail">
+type TargetKind = "ncTarget" | "ppTarget"
 
-function headOf(node: TraceViewNode): HintHead | null {
+/** `target` is the kind of the update directions `node` may hold, null outside a core. */
+function headOf(node: TraceViewNode, target: TargetKind | null): HintHead | null {
   const at = (kind: HintKind, detail: string | null): HintHead | null =>
     node.block ? { kind, pos: node.block.pos, detail } : null
   switch (node.key) {
@@ -51,12 +60,30 @@ function headOf(node: TraceViewNode): HintHead | null {
       return at("blockEventAdd", null)
     case "blockEvent.execute.begin":
       return at("blockEventRun", null)
-    case "nc.call":
-      return node.params.pos ? { kind: "nc", pos: node.params.pos, detail: null } : null
+    case "nc.call": {
+      const { pos, core } = node.params
+      return pos ? { kind: core ? "ncCore" : "ncTarget", pos, detail: null } : null
+    }
     case "pp.group":
-      return { kind: "pp", pos: node.params.pos, detail: null }
+      return { kind: "ppCore", pos: node.params.pos, detail: null }
+    case "update.direction":
+      return target && !node.params.outside ? at(target, node.params.changed ?? null) : null
     case "world.write":
       return at("write", node.params.changed || null)
+    default:
+      return null
+  }
+}
+
+/** The direction kind a node's children carry: a core's, kept through a compact run. */
+function targetsOf(node: TraceViewNode, inherited: TargetKind | null): TargetKind | null {
+  switch (node.key) {
+    case "nc.call":
+      return node.params.core ? "ncTarget" : null
+    case "pp.group":
+      return "ppTarget"
+    case "update.run":
+      return inherited
     default:
       return null
   }
@@ -67,17 +94,18 @@ export function buildHints(view: readonly TraceViewFrame[], steps: readonly Step
   const lookup = stepLookup(steps)
   const hints: Hint[] = []
   // Returns the last step under `node`, or -1 when none of its events is a step.
-  const visit = (node: TraceViewNode): number => {
+  const visit = (node: TraceViewNode, target: TargetKind | null): number => {
     let end = -1
     for (const id of node.eventIds) end = Math.max(end, lookup.indexOf(id) ?? -1)
-    for (const child of node.children) end = Math.max(end, visit(child))
-    const head = headOf(node)
+    const inner = targetsOf(node, target)
+    for (const child of node.children) end = Math.max(end, visit(child, inner))
+    const head = headOf(node, target)
     const start = lookup.placeOf(node)
     if (head && start !== null) hints.push({ ...head, effective: node.effective, start, end })
     return end
   }
   for (const frame of view) {
-    for (const root of frame.roots) visit(root)
+    for (const root of frame.roots) visit(root, null)
   }
   return hints.toSorted((a, b) => a.start - b.start)
 }

@@ -37,7 +37,7 @@ import {
   policyOf,
   type RandomTickOffer,
 } from "@/lib/ponder/sim/graph"
-import { buildHints, type HintKind, hintVisible } from "@/lib/ponder/sim/hints"
+import { buildHints, type HintLabels, hintVisible } from "@/lib/ponder/sim/hints"
 import { copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/ponder/sim/log"
 import { pickAction } from "@/lib/ponder/sim/pick"
 import {
@@ -367,13 +367,16 @@ export function useSimSession(root: string, manifest: Sha) {
     [label],
   )
   const hintLabels = useMemo(
-    (): Record<HintKind, string> => ({
+    (): HintLabels => ({
       tileTickAdd: label("hints.tileTickAdd", "Add scheduled tick"),
       tileTickRun: label("hints.tileTickRun", "Run scheduled tick"),
       blockEventAdd: label("hints.blockEventAdd", "Add block event"),
       blockEventRun: label("hints.blockEventRun", "Run block event"),
-      nc: label("hints.nc", "NC update"),
-      pp: label("hints.pp", "PP update"),
+      ncCore: label("hints.ncCore", "NC update core"),
+      ppCore: label("hints.ppCore", "PP update core"),
+      ncTarget: label("hints.ncTarget", "NC update target"),
+      ppTarget: label("hints.ppTarget", "PP update target"),
+      updating: label("hints.updating", "updating"),
       write: label("hints.write", "State change"),
     }),
     [label],

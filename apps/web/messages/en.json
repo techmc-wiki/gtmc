@@ -703,7 +703,9 @@
       "events": "events",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",
-      "resizeTrace": "Resize the trace panel"
+      "resizeTrace": "Resize the trace panel",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out"
     },
     "event": {
       "previous": "Previous event",

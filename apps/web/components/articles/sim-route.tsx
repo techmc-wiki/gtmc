@@ -32,10 +32,7 @@ export function RouteBar(props: RouteBarProps) {
   return (
     <section className="border-tech-line flex flex-col border-t @2xl:h-52 @2xl:flex-row @2xl:items-stretch">
       <nav aria-label={label("route.label", "Route")} className="flex min-w-0 flex-1">
-        <SimGraph
-          source={graph}
-          className="max-h-56 min-h-16 min-w-0 flex-1 overflow-auto px-2 py-1"
-        />
+        <SimGraph source={graph} label={label} className="max-h-56 min-h-16 min-w-0 flex-1" />
       </nav>
       <RouteChoices {...props} ending={ending} />
     </section>
@@ -74,7 +71,7 @@ function RouteChoices({ ending, ...props }: RouteBarProps & { ending: boolean })
   }
 
   return (
-    <div className="border-tech-line flex max-h-56 w-full shrink-0 flex-col gap-1 overflow-y-auto border-t px-3 py-2 @2xl:w-80 @2xl:border-t-0">
+    <div className="border-tech-line flex max-h-56 w-full shrink-0 flex-col gap-1 overflow-y-auto border-t px-3 py-2 @2xl:w-80 @2xl:border-t-0 @2xl:border-l">
       <span className="text-tech-main/55 min-h-4 shrink-0 truncate font-mono text-xs leading-4">
         {statusOf(phase, label)}
       </span>

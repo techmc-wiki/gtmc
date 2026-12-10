@@ -36,13 +36,12 @@ export function RouteBar(props: RouteBarProps) {
 
   return (
     <section className="border-tech-line flex flex-col border-t @2xl:min-h-20 @2xl:flex-row @2xl:items-stretch">
-      <span className="text-tech-main/60 flex h-8 w-full shrink-0 items-center pl-3 font-mono text-xs tracking-[0.06em] uppercase @2xl:h-auto @2xl:w-14">
-        {label("route.label", "Route")}
-      </span>
-      <SimGraph
-        source={graph}
-        className="max-h-56 min-h-16 min-w-0 flex-1 overflow-auto px-2 py-1"
-      />
+      <nav aria-label={label("route.label", "Route")} className="flex min-w-0 flex-1">
+        <SimGraph
+          source={graph}
+          className="max-h-56 min-h-16 min-w-0 flex-1 overflow-auto px-2 py-1"
+        />
+      </nav>
       <RouteChoices {...props} ending={ending} />
     </section>
   )

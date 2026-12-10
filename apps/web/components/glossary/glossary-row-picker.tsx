@@ -68,32 +68,30 @@ export function GlossaryRowPicker({
   return (
     <div className={cn("relative", className)}>
       <Popover open={isOpen} onOpenChange={setIsOpen}>
-        <PopoverTrigger asChild>
-          <InputGroup className="w-full">
-            <InputGroupAddon align="inline-start">
-              <Search className="text-muted-foreground size-4" />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="text"
-              aria-label="Search glossary terms"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                setIsOpen(true)
-              }}
-              onFocus={() => setIsOpen(true)}
-              placeholder="Search existing terms to edit…"
-              autoComplete="off"
-              spellCheck={false}
-              className="text-sm font-normal"
-            />
-          </InputGroup>
+        <PopoverTrigger render={<InputGroup className="w-full" />}>
+          <InputGroupAddon align="inline-start">
+            <Search className="text-muted-foreground size-4" />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="text"
+            aria-label="Search glossary terms"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setIsOpen(true)
+            }}
+            onFocus={() => setIsOpen(true)}
+            placeholder="Search existing terms to edit…"
+            autoComplete="off"
+            spellCheck={false}
+            className="text-sm font-normal"
+          />
         </PopoverTrigger>
 
         <PopoverContent
           align="start"
           sideOffset={4}
-          className="max-h-72 w-(--radix-popover-trigger-width) overflow-hidden p-0 shadow-md">
+          className="max-h-72 w-(--anchor-width) overflow-hidden p-0 shadow-md">
           <Command shouldFilter={false}>
             <CommandList className="max-h-72">
               {results.length > 0 &&

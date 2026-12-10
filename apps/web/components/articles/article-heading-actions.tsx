@@ -33,10 +33,16 @@ export function EditArticleButton({ editPath, className }: EditArticleButtonProp
   const t = useTranslations("ArticleMeta")
 
   return (
-    <IconButton asChild className={cn("md:size-8", className)} label={t("editArticle")}>
-      <Link href={`/draft/new?file=${encodeURIComponent(editPath)}`} aria-label={t("editArticle")}>
-        <Pen className="size-4" aria-hidden="true" />
-      </Link>
+    <IconButton
+      className={cn("md:size-8", className)}
+      label={t("editArticle")}
+      render={
+        <Link
+          href={`/draft/new?file=${encodeURIComponent(editPath)}`}
+          aria-label={t("editArticle")}
+        />
+      }>
+      <Pen className="size-4" aria-hidden="true" />
     </IconButton>
   )
 }

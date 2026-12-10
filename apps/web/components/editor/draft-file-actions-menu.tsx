@@ -35,15 +35,17 @@ export function DraftFileActionsMenu({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="size-11 p-0"
-          aria-label={t("fileActionsAria")}
-          disabled={isReadOnly}>
-          <MoreHorizontalIcon aria-hidden className="size-4" />
-        </Button>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="size-11 p-0"
+            aria-label={t("fileActionsAria")}
+            disabled={isReadOnly}
+          />
+        }>
+        <MoreHorizontalIcon aria-hidden className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={onRequestRename}>{t("renameFile")}</DropdownMenuItem>

@@ -223,11 +223,12 @@ export function GlossaryBrowser({
               className="bg-tech-line/40 mx-1 hidden h-6 sm:block"
             />
             <FieldPicker visibleColumns={visibleColumns} onChange={handleVisibleColumnsChange} />
-            <Button asChild size="sm" className="ml-auto min-h-11">
-              <Link href="/glossary/edit/new" locale={locale as "en" | "zh"}>
-                <Plus aria-hidden="true" />
-                {t("proposeEditsCta")}
-              </Link>
+            <Button
+              size="sm"
+              className="ml-auto min-h-11"
+              render={<Link href="/glossary/edit/new" locale={locale as "en" | "zh"} />}>
+              <Plus aria-hidden="true" />
+              {t("proposeEditsCta")}
             </Button>
           </div>
 

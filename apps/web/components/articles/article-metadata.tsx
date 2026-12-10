@@ -267,16 +267,12 @@ function ContributorChip({ handle, isPrimary }: { handle: string; isPrimary: boo
         href={`/authors/${encodeURIComponent(handle)}`}
         className="group/contributor text-tech-main hover:text-tech-main-dark flex min-h-11 items-center gap-1.5 py-0.5 text-xs transition-colors sm:min-h-8">
         <Avatar className="guide-line size-5 shrink-0 border sm:size-6">
-          <AvatarImage asChild src={getAvatarUrl(handle)}>
-            <Image
-              src={getAvatarUrl(handle)}
-              alt={handle}
-              fill
-              sizes="24px"
-              loading="lazy"
-              className="object-cover"
-            />
-          </AvatarImage>
+          <AvatarImage
+            src={getAvatarUrl(handle)}
+            alt={handle}
+            loading="lazy"
+            className="object-cover"
+          />
           <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xs font-bold tracking-widest uppercase">
             {handle[0]}
           </AvatarFallback>

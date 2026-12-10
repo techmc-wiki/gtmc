@@ -32,14 +32,14 @@ function CommandDialog({
   description = "Search for a command to run...",
   children,
   trigger,
-  onOpenAutoFocus,
+  initialFocus,
   className,
   showCloseButton = true,
   shouldFilter = true,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
   trigger?: React.ReactNode
-  onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>["onOpenAutoFocus"]
+  initialFocus?: React.ComponentProps<typeof DialogContent>["initialFocus"]
   title?: string
   description?: string
   className?: string
@@ -49,11 +49,11 @@ function CommandDialog({
 }) {
   return (
     <Dialog {...props}>
-      {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      {trigger && <DialogTrigger render={trigger as React.ReactElement} />}
       <DialogContent
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
-        onOpenAutoFocus={onOpenAutoFocus}>
+        initialFocus={initialFocus}>
         <DialogHeader className="sr-only">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

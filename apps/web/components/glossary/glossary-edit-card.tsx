@@ -9,7 +9,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/shadcn
 import {
   Collapsible,
   CollapsibleTrigger,
-  CollapsibleContent,
+  CollapsiblePanel,
 } from "@/components/ui/shadcn/collapsible"
 import { Input } from "@/components/ui/shadcn/input"
 import { Label } from "@/components/ui/shadcn/label"
@@ -196,7 +196,9 @@ function GlossaryEditCardBody({
       {row ? (
         <Tabs
           value={tab}
-          onValueChange={(value) => onTabChange(value as TabValue)}
+          onValueChange={(value) => {
+            if (value) onTabChange(value as TabValue)
+          }}
           className="w-full">
           <TabsList className="mb-3 h-8 self-start p-0.5">
             {tabOptions.map((option) => (
@@ -553,21 +555,24 @@ function OtherLanguagesFields({
 }) {
   return (
     <Collapsible className="border-border bg-surface-overlay/30 group border">
-      <CollapsibleTrigger asChild>
-        <button
-          type="button"
-          className="text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center gap-1 px-3.5 py-2 text-left text-xs font-medium transition-colors">
-          <span>
-            Show {codes.length} other language {codes.length === 1 ? "pair" : "pairs"}
-          </span>
-          <span
-            aria-hidden="true"
-            className="inline-flex transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none">
-            <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
-          </span>
-        </button>
+      <CollapsibleTrigger
+        render={
+          <button
+            type="button"
+            aria-label={`Show ${codes.length} other language ${codes.length === 1 ? "pair" : "pairs"}`}
+            className="text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center gap-1 px-3.5 py-2 text-left text-xs font-medium transition-colors"
+          />
+        }>
+        <span>
+          Show {codes.length} other language {codes.length === 1 ? "pair" : "pairs"}
+        </span>
+        <span
+          aria-hidden="true"
+          className="inline-flex transition-transform group-data-open:rotate-180 motion-reduce:transition-none">
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+        </span>
       </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-4 p-3.5 pt-1">
+      <CollapsiblePanel className="flex flex-col gap-4 p-3.5 pt-1">
         {codes.map((code) => (
           <LanguagePairFields
             key={code}
@@ -577,7 +582,7 @@ function OtherLanguagesFields({
             disabled={disabled}
           />
         ))}
-      </CollapsibleContent>
+      </CollapsiblePanel>
     </Collapsible>
   )
 }

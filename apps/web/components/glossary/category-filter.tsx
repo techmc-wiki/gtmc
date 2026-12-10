@@ -82,12 +82,13 @@ export function CategoryFacet({ categories, selected, onChange, className }: Cat
 
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className={cn("min-h-11", className)}>
-          <ListFilter aria-hidden="true" />
-          <span className="truncate">{triggerLabel}</span>
-          <ChevronDown aria-hidden="true" />
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button type="button" variant="outline" size="sm" className={cn("min-h-11", className)} />
+        }>
+        <ListFilter aria-hidden="true" />
+        <span className="truncate">{triggerLabel}</span>
+        <ChevronDown aria-hidden="true" />
       </PopoverTrigger>
 
       <PopoverContent

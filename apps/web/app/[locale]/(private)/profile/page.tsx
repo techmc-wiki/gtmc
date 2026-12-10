@@ -1,6 +1,5 @@
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
-import Image from "next/image"
 import { Suspense, type ReactNode } from "react"
 
 import { updateProfileAction } from "@/actions/profile"
@@ -63,16 +62,7 @@ async function ProfileForm({ locale }: { locale: string }) {
         <div className="flex flex-col items-start gap-4 sm:gap-6 md:gap-8">
           <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-24 items-center justify-center overflow-hidden rounded-none border-2 p-1 ring-1 sm:size-32 md:size-40">
             {user.image ? (
-              <AvatarImage asChild src={user.image}>
-                <Image
-                  src={user.image}
-                  alt={user.name || "Avatar"}
-                  fill
-                  sizes="(max-width: 640px) 96px, (max-width: 768px) 128px, 160px"
-                  loading="lazy"
-                  className="object-cover"
-                />
-              </AvatarImage>
+              <AvatarImage src={user.image} alt={user.name || "Avatar"} className="object-cover" />
             ) : (
               <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
                 {(user.name || "?")[0]}

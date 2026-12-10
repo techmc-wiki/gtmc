@@ -332,7 +332,7 @@ function FilterCondition({
           value={filter.operator}
           disabled={!hasProperty}
           onValueChange={(operator) => {
-            if (FILTER_OPERATORS.includes(operator as FilterOperator)) {
+            if (operator && FILTER_OPERATORS.includes(operator as FilterOperator)) {
               onPatch({ operator: operator as FilterOperator })
             }
           }}>
@@ -455,7 +455,7 @@ function ChoiceValueField({
     <Select
       value={value || NO_VALUE}
       disabled={disabled}
-      onValueChange={(next) => onChange(next === NO_VALUE ? "" : next)}>
+      onValueChange={(next) => onChange(next === null || next === NO_VALUE ? "" : next)}>
       <SelectTrigger className="min-h-11 w-full min-w-0 sm:w-56" aria-label={valueLabel}>
         <SelectValue />
       </SelectTrigger>
@@ -490,15 +490,17 @@ function EnumValueField({
     .map((option) => option.label)
   return (
     <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          disabled={disabled}
-          className="h-11 w-full min-w-0 justify-between sm:w-56"
-          aria-label={`${t("filterValueFor", { name: propertyName })}: ${labels.length ? labels.join(", ") : t("none")}`}>
-          <span className="truncate">{labels.length ? labels.join(", ") : t("none")}</span>
-          <ChevronsUpDown aria-hidden="true" className="shrink-0" />
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="outline"
+            disabled={disabled}
+            className="h-11 w-full min-w-0 justify-between sm:w-56"
+            aria-label={`${t("filterValueFor", { name: propertyName })}: ${labels.length ? labels.join(", ") : t("none")}`}
+          />
+        }>
+        <span className="truncate">{labels.length ? labels.join(", ") : t("none")}</span>
+        <ChevronsUpDown aria-hidden="true" className="shrink-0" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 max-w-[calc(100vw-2rem)] p-2">
         <div className="max-h-96 overflow-y-auto">
@@ -538,7 +540,9 @@ function TagPresenceSelect({ value, disabled, onChange }: TagPresenceSelectProps
     <Select
       value={value ?? NO_VALUE}
       disabled={disabled}
-      onValueChange={(next) => onChange(next === NO_VALUE ? null : next === "ne" ? "ne" : "eq")}>
+      onValueChange={(next) =>
+        onChange(next === null || next === NO_VALUE ? null : next === "ne" ? "ne" : "eq")
+      }>
       <SelectTrigger className="min-h-11 w-full min-w-0 sm:w-28" aria-label={t("tagPresence")}>
         <SelectValue />
       </SelectTrigger>

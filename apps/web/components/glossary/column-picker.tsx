@@ -32,12 +32,13 @@ export function FieldPicker({ visibleColumns, onChange, className }: FieldPicker
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className={cn("min-h-11", className)}>
-          <Eye aria-hidden="true" />
-          <span>{t("fieldPickerLabel")}</span>
-          <ChevronDown aria-hidden="true" />
-        </Button>
+      <PopoverTrigger
+        render={
+          <Button type="button" variant="outline" size="sm" className={cn("min-h-11", className)} />
+        }>
+        <Eye aria-hidden="true" />
+        <span>{t("fieldPickerLabel")}</span>
+        <ChevronDown aria-hidden="true" />
       </PopoverTrigger>
 
       <PopoverContent

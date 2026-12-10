@@ -3,7 +3,6 @@
 import { LogOut, User } from "lucide-react"
 import { useSession, signOut } from "next-auth/react"
 import { useTranslations } from "next-intl"
-import Image from "next/image"
 
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/shadcn/avatar"
 import {
@@ -47,30 +46,28 @@ function AuthIslandContent() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={session.user.name ?? undefined}
-          className="hover:bg-tech-main/10 focus-visible:outline-tech-main flex size-11 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2">
-          <Avatar className="border-tech-main/30 bg-tech-main/10 relative size-8 overflow-hidden border">
-            {session.user.image ? (
-              <AvatarImage asChild src={session.user.image}>
-                <Image
-                  src={session.user.image}
-                  alt={session.user.name || "Avatar"}
-                  fill
-                  sizes="32px"
-                  loading="lazy"
-                  className="object-cover"
-                />
-              </AvatarImage>
-            ) : (
-              <AvatarFallback className="text-tech-main/70 bg-transparent font-mono text-xs font-bold uppercase">
-                {(session.user.name || "?")[0]}
-              </AvatarFallback>
-            )}
-          </Avatar>
-        </button>
+      <DropdownMenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label={session.user.name ?? undefined}
+            className="hover:bg-tech-main/10 focus-visible:outline-tech-main flex size-11 items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2"
+          />
+        }>
+        <Avatar className="border-tech-main/30 bg-tech-main/10 relative size-8 overflow-hidden border">
+          {session.user.image ? (
+            <AvatarImage
+              src={session.user.image}
+              alt={session.user.name || "Avatar"}
+              loading="lazy"
+              className="object-cover"
+            />
+          ) : (
+            <AvatarFallback className="text-tech-main/70 bg-transparent font-mono text-xs font-bold uppercase">
+              {(session.user.name || "?")[0]}
+            </AvatarFallback>
+          )}
+        </Avatar>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
@@ -85,12 +82,10 @@ function AuthIslandContent() {
         </div>
         <DropdownMenuGroup className="flex flex-col gap-1">
           <DropdownMenuItem
-            asChild
-            className="text-tech-main-dark hover:bg-tech-main/10 focus:bg-tech-main/10 focus:text-tech-main-dark cursor-pointer rounded-none px-2 py-1.5 font-mono text-xs transition-colors">
-            <Link href="/profile">
-              <User aria-hidden="true" className="size-3.5" />
-              <span>{t("profile")}</span>
-            </Link>
+            className="text-tech-main-dark hover:bg-tech-main/10 focus:bg-tech-main/10 focus:text-tech-main-dark cursor-pointer rounded-none px-2 py-1.5 font-mono text-xs transition-colors"
+            render={<Link href="/profile" />}>
+            <User aria-hidden="true" className="size-3.5" />
+            <span>{t("profile")}</span>
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => signOut({ callbackUrl: "/" })}

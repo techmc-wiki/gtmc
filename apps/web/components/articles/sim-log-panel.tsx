@@ -86,19 +86,21 @@ export function TraceControls({
   return (
     <>
       <Popover>
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={hiddenKinds > 0 ? `${filterLabel} (${hiddenKinds})` : filterLabel}
-            className={cn(
-              "hover:bg-accent relative grid size-6 place-items-center",
-              nonDefault && "text-tech-signal",
-            )}>
-            <Funnel aria-hidden className="size-4" />
-            {nonDefault ? (
-              <span className="bg-tech-signal absolute top-1 right-1 size-1 rounded-full" />
-            ) : null}
-          </button>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              aria-label={hiddenKinds > 0 ? `${filterLabel} (${hiddenKinds})` : filterLabel}
+              className={cn(
+                "hover:bg-accent relative grid size-6 place-items-center",
+                nonDefault && "text-tech-signal",
+              )}
+            />
+          }>
+          <Funnel aria-hidden className="size-4" />
+          {nonDefault ? (
+            <span className="bg-tech-signal absolute top-1 right-1 size-1 rounded-full" />
+          ) : null}
         </PopoverTrigger>
         <PopoverContent align="end" container={portal} className="w-64 p-3">
           <TraceFilter filter={filter} onFilterChange={onFilterChange} label={label} />

@@ -1,16 +1,50 @@
 "use client"
 
-import { Slider as SliderPrimitive } from "radix-ui"
+import {
+  SliderControl,
+  SliderIndicator,
+  Slider as SliderRoot,
+  SliderThumb as SliderThumbPrimitive,
+  SliderTrack as SliderTrackPrimitive,
+} from "@ui-sdk/react/slider"
 import * as React from "react"
 
 import { cn } from "@/lib/cn"
 
-function Slider({ className, ...props }: React.ComponentProps<typeof SliderPrimitive.Root>) {
+function Slider<Value extends number | number[] = number | number[]>({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<typeof SliderRoot<Value>>) {
   return (
-    <SliderPrimitive.Root
+    <SliderRoot
       data-slot="slider"
+      thumbAlignment="edge"
       className={cn(
         "relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50",
+        "data-[orientation=vertical]:h-full data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
+        className,
+      )}
+      {...props}>
+      <SliderControl
+        data-slot="slider-control"
+        className={cn(
+          "relative flex w-full touch-none items-center select-none",
+          "data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-40 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col",
+        )}>
+        {children}
+      </SliderControl>
+    </SliderRoot>
+  )
+}
+
+function SliderTrack({ className, ...props }: React.ComponentProps<typeof SliderTrackPrimitive>) {
+  return (
+    <SliderTrackPrimitive
+      data-slot="slider-track"
+      className={cn(
+        "relative grow",
+        "data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1",
         className,
       )}
       {...props}
@@ -18,31 +52,27 @@ function Slider({ className, ...props }: React.ComponentProps<typeof SliderPrimi
   )
 }
 
-function SliderTrack({ className, ...props }: React.ComponentProps<typeof SliderPrimitive.Track>) {
+function SliderRange({ className, ...props }: React.ComponentProps<typeof SliderIndicator>) {
   return (
-    <SliderPrimitive.Track
-      data-slot="slider-track"
-      className={cn("relative grow", className)}
+    <SliderIndicator
+      data-slot="slider-indicator"
+      className={cn(
+        "data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full",
+        className,
+      )}
       {...props}
     />
   )
 }
 
-function SliderRange({ className, ...props }: React.ComponentProps<typeof SliderPrimitive.Range>) {
+function SliderThumb({ className, ...props }: React.ComponentProps<typeof SliderThumbPrimitive>) {
   return (
-    <SliderPrimitive.Range
-      data-slot="slider-range"
-      className={cn("absolute h-full", className)}
-      {...props}
-    />
-  )
-}
-
-function SliderThumb({ className, ...props }: React.ComponentProps<typeof SliderPrimitive.Thumb>) {
-  return (
-    <SliderPrimitive.Thumb
+    <SliderThumbPrimitive
       data-slot="slider-thumb"
-      className={cn("block shrink-0 outline-none disabled:pointer-events-none", className)}
+      className={cn(
+        "relative block shrink-0 outline-none has-[:focus-visible]:ring-2 disabled:pointer-events-none",
+        className,
+      )}
       {...props}
     />
   )

@@ -152,23 +152,26 @@ export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
     <>
       <div className="fixed bottom-6 left-4 z-30 lg:hidden">
         <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-          <SheetTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              className="bg-surface"
-              aria-label={tA11y("toggleArticleTree")}>
-              <Menu aria-hidden="true" />
-            </Button>
+          <SheetTrigger
+            render={
+              <Button
+                variant="outline"
+                size="icon"
+                className="bg-surface"
+                aria-label={tA11y("toggleArticleTree")}
+              />
+            }>
+            <Menu aria-hidden="true" />
           </SheetTrigger>
           <SheetContent side="left" showCloseButton={false} className="w-[min(88vw,24rem)] p-0">
             <SheetHeader className="border-b">
               <div className="flex items-center justify-between gap-3">
                 <SheetTitle>{t("title")}</SheetTitle>
-                <SheetClose asChild>
-                  <Button variant="ghost" size="icon" aria-label={tA11y("closeNavigationMenu")}>
-                    <X aria-hidden="true" />
-                  </Button>
+                <SheetClose
+                  render={
+                    <Button variant="ghost" size="icon" aria-label={tA11y("closeNavigationMenu")} />
+                  }>
+                  <X aria-hidden="true" />
                 </SheetClose>
               </div>
             </SheetHeader>

@@ -98,10 +98,11 @@ async function EditDraft({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="mx-auto w-full max-w-[1800px] space-y-3">
       <header className="flex items-center justify-between gap-4">
-        <IconButton asChild variant="ghost" label={t("backToDrafts")}>
-          <Link href="/draft" aria-label={t("backToDrafts")}>
-            <ArrowLeftIcon aria-hidden className="size-4" />
-          </Link>
+        <IconButton
+          render={<Link href="/draft" aria-label={t("backToDrafts")} />}
+          variant="ghost"
+          label={t("backToDrafts")}>
+          <ArrowLeftIcon aria-hidden className="size-4" />
         </IconButton>
         <p className="text-tech-main/60 text-sm">{t("articleDraft")}</p>
       </header>

@@ -2,7 +2,6 @@
 
 import { MonitorIcon, MoonIcon, SunIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
-import * as React from "react"
 
 import { Button } from "@/components/ui/shadcn/button"
 import {
@@ -49,29 +48,31 @@ export function ThemeToggle({ className }: { className?: string }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={toggleAriaLabel}
-          title={toggleAriaLabel}
-          className={cn(
-            "hover:bg-tech-main/10 hover:text-tech-main-dark hover:no-underline md:size-10",
-            className,
-          )}>
-          <span
-            aria-hidden="true"
-            className={cn("t-icon-swap", !isMounted && "invisible")}
-            data-state={resolvedIsDark ? "b" : "a"}>
-            <span className="t-icon" data-icon="a">
-              <SunIcon className="size-4" />
-            </span>
-            <span className="t-icon" data-icon="b">
-              <MoonIcon className="size-4" />
-            </span>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={toggleAriaLabel}
+            title={toggleAriaLabel}
+            className={cn(
+              "hover:bg-tech-main/10 hover:text-tech-main-dark hover:no-underline md:size-10",
+              className,
+            )}
+          />
+        }>
+        <span
+          aria-hidden="true"
+          className={cn("t-icon-swap", !isMounted && "invisible")}
+          data-state={resolvedIsDark ? "b" : "a"}>
+          <span className="t-icon" data-icon="a">
+            <SunIcon className="size-4" />
           </span>
-        </Button>
+          <span className="t-icon" data-icon="b">
+            <MoonIcon className="size-4" />
+          </span>
+        </span>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

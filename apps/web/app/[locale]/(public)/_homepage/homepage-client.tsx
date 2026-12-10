@@ -32,24 +32,22 @@ export function HomepageClient() {
 
       <div className="relative z-20 flex w-full max-w-48 flex-col items-stretch justify-center gap-5 sm:w-full sm:max-w-full sm:flex-row sm:items-center">
         <Button
-          asChild
+          render={<Link href="/articles/preface" onClick={handleArticlesClick} />}
           aria-disabled={isAccessingDatabase}
           className={`flex h-12 w-full items-center justify-center text-xs tracking-widest uppercase shadow-md transition-transform duration-300 hover:scale-102 active:scale-95 ${
             isAccessingDatabase ? "pointer-events-none cursor-wait opacity-90" : ""
           } sm:w-72 sm:text-sm`}>
-          <Link href="/articles/preface" onClick={handleArticlesClick}>
-            {isAccessingDatabase ? (
-              <>
-                <span className="bg-surface inline-block size-2 animate-pulse motion-reduce:animate-none" />
-                {t("initializing")}
-              </>
-            ) : (
-              <>
-                {t("startReading")}
-                <ArrowRight aria-hidden="true" />
-              </>
-            )}
-          </Link>
+          {isAccessingDatabase ? (
+            <>
+              <span className="bg-surface inline-block size-2 animate-pulse motion-reduce:animate-none" />
+              {t("initializing")}
+            </>
+          ) : (
+            <>
+              {t("startReading")}
+              <ArrowRight aria-hidden="true" />
+            </>
+          )}
         </Button>
       </div>
 

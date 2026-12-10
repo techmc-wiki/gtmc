@@ -65,7 +65,7 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
       </SliderTrack>
       <SliderThumb
         aria-label={label}
-        className="bg-tech-signal ring-tech-signal size-3 focus-visible:ring-2"
+        className="bg-tech-signal ring-tech-signal size-3 has-[:focus-visible]:ring-2"
       />
     </Slider>
   )

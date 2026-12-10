@@ -347,7 +347,10 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
     <div className="min-h-0 overflow-y-auto p-5">
       <Tabs
         value={dialog.mode}
-        onValueChange={(value) => dialog.setMode(value as SourceMode)}
+        onValueChange={(value) => {
+          if (!value) return
+          dialog.setMode(value as SourceMode)
+        }}
         className="gap-2">
         <TabsList className="flex-wrap" aria-label={t("sourceModeLabel")}>
           {dialog.sourceModeOptions.map((option) => (

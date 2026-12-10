@@ -688,7 +688,32 @@
     "panels": {
       "scene": "场景",
       "route": "路线",
-      "trace": "轨迹"
+      "trace": "轨迹",
+      "queue": "队列"
+    },
+    "queue": {
+      "ticks": "计划刻",
+      "blockEvents": "方块事件",
+      "empty": "队列为空",
+      "now": "本刻",
+      "ahead": "{n} 刻后",
+      "priorityValue": "优先级 {n}",
+      "typeData": "类型 {type} · 数据 {data}",
+      "atTick": "第 {tick} 刻",
+      "adds": "登记",
+      "duplicate": "重复登记",
+      "alreadyQueued": "已在队列中，未加入",
+      "refTick": "计划刻 #{n}",
+      "refBlockEvent": "方块事件 #{n}",
+      "status": {
+        "waiting": "等待",
+        "collected": "已取出",
+        "running": "执行中",
+        "done": "已执行",
+        "skipped": "已跳过",
+        "cut": "已剪除",
+        "failed": "执行失败"
+      }
     },
     "filter": "筛选",
     "reset": "重置",

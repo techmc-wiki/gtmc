@@ -688,7 +688,32 @@
     "panels": {
       "scene": "Scene",
       "route": "Route",
-      "trace": "Trace"
+      "trace": "Trace",
+      "queue": "Queues"
+    },
+    "queue": {
+      "ticks": "Scheduled ticks",
+      "blockEvents": "Block events",
+      "empty": "Empty",
+      "now": "this tick",
+      "ahead": "in {n} ticks",
+      "priorityValue": "priority {n}",
+      "typeData": "type {type} · data {data}",
+      "atTick": "tick {tick}",
+      "adds": "Adds",
+      "duplicate": "Duplicate add",
+      "alreadyQueued": "already queued, not added",
+      "refTick": "Scheduled tick #{n}",
+      "refBlockEvent": "Block event #{n}",
+      "status": {
+        "waiting": "Waiting",
+        "collected": "Collected",
+        "running": "Running",
+        "done": "Done",
+        "skipped": "Skipped",
+        "cut": "Cut",
+        "failed": "Failed"
+      }
     },
     "filter": "Filter",
     "reset": "Reset",

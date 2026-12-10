@@ -10,7 +10,13 @@ import {
   type PlayMode,
   type SimPublication,
 } from "@gtmc/microtiming/ponder"
-import type { Pos, Sha, Step } from "@gtmc/microtiming/wire"
+import {
+  buildQueueTimeline,
+  type Pos,
+  type QueueSeed,
+  type Sha,
+  type Step,
+} from "@gtmc/microtiming/wire"
 import { BlockPos, Selection } from "@gtmc/ponder"
 import { useLocale, useTranslations } from "next-intl"
 import {
@@ -50,6 +56,7 @@ import { simSceneSource } from "@/lib/ponder/sim/source"
 import { type Stage, STAGE_OF_PHASE } from "@/lib/ponder/sim/stages"
 
 import type { LogRunView } from "./sim-log-panel"
+import type { QueueView } from "./sim-queue"
 import type { TransportCursor } from "./sim-transport"
 
 const MAX_CACHED_RUNS = 8
@@ -58,6 +65,7 @@ const HOVER_SLOT = "log-hover"
 const NO_SUBSCRIBE = () => () => {}
 const NULL_SNAPSHOT = () => null
 const GPU_SERVER = (): null => null
+const NO_QUEUES: QueueSeed = { blockTicks: [], blockEvents: [] }
 const gpuSnapshot = (): boolean | null =>
   typeof navigator === "undefined" ? null : Boolean(navigator.gpu)
 
@@ -466,6 +474,27 @@ export function useSimSession(root: string, manifest: Sha) {
     }
     return null
   }, [active, playback.run, runKind, stepIndex])
+  // A run replays from its source node's queues; at rest the node's own queues show.
+  const queueTimeline = useMemo(() => {
+    if (!ready) return null
+    if (!active) {
+      return buildQueueTimeline(ready.nodeQueues.get(playback.nodeId) ?? NO_QUEUES, [], [])
+    }
+    const from = ready.manifest.branches[active.branchId]!.sourceNodeId
+    return buildQueueTimeline(ready.nodeQueues.get(from) ?? NO_QUEUES, active.steps, active.view)
+  }, [ready, active, playback.nodeId])
+  const queueIndex = active && logRun ? logRun.stepIndex : -1
+  const queue = useMemo<QueueView | null>(() => {
+    if (!queueTimeline) return null
+    const step = active?.steps[queueIndex]
+    return {
+      state: queueTimeline.at(queueIndex),
+      tick: mode === "tick" && active ? tickIndex : (step?.tick ?? 0),
+      stepIndex: queueIndex,
+      fromStep: logRun?.selectable ? frameStart : queueIndex,
+      selectable: logRun?.selectable === true,
+    }
+  }, [queueTimeline, queueIndex, active, mode, tickIndex, logRun, frameStart])
   const begin = useCallback(
     (target: { branchId: Sha; to: Sha }, edgeLabel: string, half: CoreHalf) => {
       if (playback.run.kind === "building") return
@@ -733,6 +762,7 @@ export function useSimSession(root: string, manifest: Sha) {
     filter,
     setFilter,
     logRun,
+    queue,
     copyLog,
     label,
     lang,

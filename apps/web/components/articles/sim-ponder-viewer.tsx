@@ -27,6 +27,7 @@ import { SimEventHints } from "./sim-event-hints"
 import { SimLogPanel, TraceControls } from "./sim-log-panel"
 import { PlayerPanel } from "./sim-panel"
 import { SimParticleOverlay } from "./sim-particle-overlay"
+import { SimQueuePanel } from "./sim-queue"
 import { RouteBar } from "./sim-route"
 import { SimTickBanner } from "./sim-tick-banner"
 import { TransportBar } from "./sim-transport"
@@ -352,6 +353,25 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
     </PlayerPanel>
   )
 
+  const queuePanel = (
+    <PlayerPanel
+      title={s.label("panels.queue", "Queues")}
+      defaultOpen={filled}
+      className={cn("border-tech-line", filled ? "shrink-0 border-b" : "border-t")}>
+      <SimQueuePanel
+        queue={s.queue}
+        manifest={s.publication?.manifest ?? null}
+        onHover={s.onHover}
+        onSelectStep={(index) => {
+          const step = live?.steps[index]
+          if (s.mode === "tick" && step) s.seekTick(step.tick)
+          else s.seekStep(index)
+        }}
+        label={s.label}
+      />
+    </PlayerPanel>
+  )
+
   // Fullscreen is a workspace: the trace keeps its own column on the right and opens
   // there; the inline player is a single column, so the trace sits below instead.
   const traceTitle = s.label("panels.trace", "Trace")
@@ -361,7 +381,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
       defaultOpen={filled}
       open={filled ? traceOpen : undefined}
       onOpenChange={filled ? setTraceOpen : undefined}
-      className={cn("border-tech-line", filled ? "flex h-full min-h-0 flex-col" : "border-t")}
+      className={cn("border-tech-line", filled ? "flex min-h-0 flex-1 flex-col" : "border-t")}
       actions={
         <TraceControls
           filter={s.filter}
@@ -420,7 +440,10 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
               onResize={(size) => setTraceOpen(size.inPixels > 60)}
               className="min-w-0">
               {traceOpen ? (
-                tracePanel
+                <div className="flex h-full min-h-0 flex-col">
+                  {queuePanel}
+                  {tracePanel}
+                </div>
               ) : (
                 <TraceRail
                   title={traceTitle}
@@ -435,6 +458,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
             {scenePanel}
             {transport}
             {routePanel}
+            {queuePanel}
             {tracePanel}
           </div>
         )}

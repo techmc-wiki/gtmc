@@ -35,33 +35,39 @@ const PALETTES = [
 export type PlayMode = "tick" | "event"
 
 /** Scene ticks between two paced events. */
-const EVENT_GAP = 6
+const EVENT_GAP = 9
+/** Extra scene ticks when a paced event is on a different block than the previous paced one. */
+const BLOCK_PAUSE = 6
 /** Extra scene ticks when a paced event advances the game tick: this, plus one per game tick skipped. */
-const TICK_PAUSE = 12
-const MAX_TICK_PAUSE = 30
+const TICK_PAUSE = 18
+const MAX_TICK_PAUSE = 45
 
 /**
  * Scene time of each step in an event scene. The first effective event lands
  * right after the lead. A paced event (effective, and in `paced` when given)
- * lands `EVENT_GAP` after the previous event, plus a pause when the game tick
- * advances since the last paced event, so a jump from tick 6 to 20 reads as
- * one. An effective event that is not paced takes a single scene tick, so its
- * writes still show in order. An ineffective event shares the time of the
- * latest effective event before it (or the lead, before any), so playback
- * skips it while seeking can still land on it.
+ * lands `EVENT_GAP` after the previous event, plus `BLOCK_PAUSE` when its block
+ * differs from the last paced event's, plus a pause when the game tick advances
+ * since the last paced event, so a jump from tick 6 to 20 reads as one. An
+ * effective event that is not paced takes a single scene tick, so its writes
+ * still show in order. An ineffective event shares the time of the latest
+ * effective event before it (or the lead, before any), so playback skips it
+ * while seeking can still land on it.
  */
 export function eventFrames(steps: readonly Step[], paced?: ReadonlySet<number>): number[] {
   let time = LEAD_TICKS
   let tick = 0
+  let pos: Pos | null = null
   let first = true
   return steps.map((step, index) => {
     if (!step.effective) return time
     if (!first && paced !== undefined && !paced.has(index)) return (time += 1)
     const skipped = step.tick - tick
     const pause = skipped > 0 ? Math.min(TICK_PAUSE + skipped - 1, MAX_TICK_PAUSE) : 0
-    time += (first ? 1 : EVENT_GAP) + pause
+    const moved = pos !== null && step.pos !== null && step.pos.join() !== pos.join()
+    time += (first ? 1 : EVENT_GAP) + (moved ? BLOCK_PAUSE : 0) + pause
     first = false
     tick = step.tick
+    pos = step.pos ?? pos
     return time
   })
 }

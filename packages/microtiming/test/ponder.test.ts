@@ -332,12 +332,12 @@ describe("ponder publication layer", () => {
     // The ineffective query shares the frame of the write before it.
     expect(frames).toEqual([
       LEAD_TICKS + 1,
-      LEAD_TICKS + 7,
-      LEAD_TICKS + 7,
-      LEAD_TICKS + 13,
+      LEAD_TICKS + 10,
+      LEAD_TICKS + 10,
       LEAD_TICKS + 19,
+      LEAD_TICKS + 28,
     ])
-    expect(scene.totalTime).toBe(LEAD_TICKS + 19)
+    expect(scene.totalTime).toBe(LEAD_TICKS + 28)
 
     scene.seekToTime(LEAD_TICKS)
     // Source state: no write applied yet, but the section exists.
@@ -365,17 +365,17 @@ describe("ponder publication layer", () => {
 
   test("event frames pause when the game tick advances, longer for skipped ticks, capped", () => {
     expect(
-      eventFrames([stepAt(0), stepAt(0), stepAt(1), stepAt(2, false), stepAt(15), stepAt(40)]),
+      eventFrames([stepAt(0), stepAt(0), stepAt(1), stepAt(2, false), stepAt(15), stepAt(60)]),
     ).toEqual([
       LEAD_TICKS + 1,
-      LEAD_TICKS + 7,
+      LEAD_TICKS + 10,
       // Next tick: the event gap plus the base pause.
-      LEAD_TICKS + 25,
-      LEAD_TICKS + 25,
-      // Tick 1 to 15 skips 13 ticks: 12 + 13.
-      LEAD_TICKS + 56,
-      // Tick 15 to 40: 12 + 24 caps at 30.
-      LEAD_TICKS + 92,
+      LEAD_TICKS + 37,
+      LEAD_TICKS + 37,
+      // Tick 1 to 15 skips 13 ticks: 18 + 13.
+      LEAD_TICKS + 77,
+      // Tick 15 to 60: 18 + 44 caps at 45.
+      LEAD_TICKS + 131,
     ])
   })
 
@@ -384,7 +384,21 @@ describe("ponder publication layer", () => {
       LEAD_TICKS + 1,
       LEAD_TICKS + 2,
       LEAD_TICKS + 3,
-      LEAD_TICKS + 21,
+      LEAD_TICKS + 30,
+    ])
+  })
+
+  test("event frames pause longer when the next paced event is on another block", () => {
+    const at = (pos: Pos | null): Step => ({ ...stepAt(0), pos })
+    expect(
+      eventFrames([at([0, 0, 0]), at([0, 0, 0]), at(null), at([1, 0, 0]), at([1, 0, 0])]),
+    ).toEqual([
+      LEAD_TICKS + 1,
+      LEAD_TICKS + 10,
+      // A step without a block keeps the last block.
+      LEAD_TICKS + 19,
+      LEAD_TICKS + 34,
+      LEAD_TICKS + 43,
     ])
   })
 

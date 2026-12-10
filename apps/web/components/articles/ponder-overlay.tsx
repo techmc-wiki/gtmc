@@ -26,7 +26,8 @@ export function PonderOverlay({ snapshot }: { snapshot: OverlaySnapshot }) {
           key={text.key}
           className="absolute"
           style={{
-            left: text.box.left,
+            left: text.box.right === undefined ? text.box.left : undefined,
+            right: text.box.right,
             top: text.box.top,
             maxWidth: text.box.maxWidth,
             opacity: text.opacity,

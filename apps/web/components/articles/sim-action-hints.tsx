@@ -31,6 +31,7 @@ export function SimActionHints({ player, time, actions, boundsMin }: SimActionHi
         label.text = action.action
         label.color = "var(--color-tech-signal)"
         label.pointAt = new Vec3(min[0] + 0.5, min[1] + 1, min[2] + 0.5)
+        label.floatNear = true
         label.fade.startWithValue(1)
         scene.addElement(label)
         labels.push(label)

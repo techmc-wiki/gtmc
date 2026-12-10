@@ -20,6 +20,11 @@ export class TextWindowElement {
   color: string | null = null
   pointAt: Vec3 | null = null
   nearScene = false
+  /**
+   * A floating tag anchored to its `pointAt`, laid out beside the block
+   * instead of in the fixed right column.
+   */
+  floatNear = false
   independentY = 0
   readonly fade = new LerpedFloat(0)
 

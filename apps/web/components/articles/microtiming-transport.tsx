@@ -97,17 +97,21 @@ export function TransportBar(props: TransportBarProps) {
         <ChevronRight aria-hidden />
       </IconButton>
 
-      <div className="min-w-40 flex-1 px-1">
-        <div className="flex items-center gap-2 font-mono text-xs">
-          <span className="text-tech-main-dark font-semibold tabular-nums">{cursor.tickLabel}</span>
-          {cursor.stage === null ? null : (
-            <span className="text-tech-main/75 truncate">{cursor.stage}</span>
-          )}
-          <span className="text-tech-main/60 ml-auto shrink-0 tabular-nums">{cursor.position}</span>
-        </div>
-        <div className="mt-1 flex">
-          <RunTimeline hasRun={props.hasRun} cursor={cursor} label={label} />
-        </div>
+      {/* One row of fixed height: the labels sit beside the slider, so a run starting or
+          ending never changes the bar's height. */}
+      <div className="flex h-7 min-w-40 flex-1 items-center gap-2 px-1 font-mono text-xs whitespace-nowrap">
+        {cursor.tickLabel === "" ? null : (
+          <span className="text-tech-main-dark shrink-0 font-semibold tabular-nums">
+            {cursor.tickLabel}
+          </span>
+        )}
+        {cursor.stage === null ? null : (
+          <span className="text-tech-main/75 max-w-28 shrink truncate">{cursor.stage}</span>
+        )}
+        <RunTimeline hasRun={props.hasRun} cursor={cursor} label={label} />
+        {cursor.position === "" ? null : (
+          <span className="text-tech-main/60 shrink-0 tabular-nums">{cursor.position}</span>
+        )}
       </div>
 
       <SpeedSwitch

@@ -49,6 +49,24 @@ describe("publication catalog", () => {
     expect(findMicrotiming(index, ["chapters", "b", "door"])).toBeNull()
   })
 
+  it("resolves percent-encoded page params as well as decoded metadata params", () => {
+    const index: MicrotimingIndex = {
+      "chapters/a/torch&comparator2.litematic": { manifest: MANIFEST },
+      "chapters/a/100%lamp.litematic": { manifest: OTHER_MANIFEST },
+    }
+
+    expect(findMicrotiming(index, ["chapters", "a", "torch%26comparator2"])?.manifest).toBe(
+      MANIFEST,
+    )
+    expect(findMicrotiming(index, ["chapters", "a", "torch&comparator2"])?.manifest).toBe(MANIFEST)
+    expect(
+      findMicrotiming(index, ["chapters", "a", "torch%26comparator2.litematic"])?.manifest,
+    ).toBe(MANIFEST)
+    expect(findMicrotiming(index, ["chapters", "a", "100%25lamp"])?.manifest).toBe(OTHER_MANIFEST)
+    expect(findMicrotiming(index, ["chapters", "a", "100%lamp"])?.manifest).toBe(OTHER_MANIFEST)
+    expect(findMicrotiming(index, ["chapters", "%2E%2E", "torch&comparator2"])).toBeNull()
+  })
+
   it("refuses traversal and empty paths", () => {
     const index: MicrotimingIndex = { "chapters/a/door.litematic": { manifest: MANIFEST } }
 

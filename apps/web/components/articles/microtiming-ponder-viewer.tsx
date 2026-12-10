@@ -23,7 +23,7 @@ import type { MicrotimingSceneSource } from "@/lib/microtiming/source"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import { useTheme } from "@/lib/theme"
 
-import { MicrotimingActionHints } from "./microtiming-action-hints"
+import { MicrotimingActionHints, useLeavingActions } from "./microtiming-action-hints"
 import { MicrotimingEventHints } from "./microtiming-event-hints"
 import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
 import { PlayerPanel } from "./microtiming-panel"
@@ -130,6 +130,7 @@ function StageView(props: StageViewProps) {
     onAction,
     publication,
   } = props
+  const shownActions = useLeavingActions(actionHint)
   // Every overlay needs a built scene on a live GPU; without one the stage stays empty.
   if (!source || !canRender) return null
   const scene = player?.getScene() ?? null
@@ -168,14 +169,15 @@ function StageView(props: StageViewProps) {
       {tickBanner ? (
         <MicrotimingTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
-      {canvas && scene && actionHint ? (
+      {canvas && scene && shownActions.actions ? (
         <MicrotimingActionHints
           canvas={canvas}
           scene={scene}
           view={view}
-          actions={actionHint}
+          actions={shownActions.actions}
           boundsMin={boundsMin}
           onAction={onAction}
+          leaving={shownActions.leaving}
         />
       ) : null}
     </>

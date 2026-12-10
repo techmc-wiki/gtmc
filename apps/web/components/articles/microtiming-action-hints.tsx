@@ -23,6 +23,9 @@ import { OVERLAY_CLASS } from "./use-mirrored-canvas"
 const STEM = 14
 /** Space kept between two labels pushed apart, in CSS pixels. */
 const LABEL_GAP = 4
+/** Matches `--animate-hint-out`. */
+const LEAVE_MS = 200
+const LEAVE_CLASS = "motion-safe:animate-hint-out motion-reduce:hidden"
 
 type Point = [number, number]
 
@@ -42,6 +45,8 @@ export interface MicrotimingActionHintsProps {
   actions: readonly NodeAction[]
   boundsMin: Pos
   onAction: (action: NodeAction) => void
+  /** The actions just went away; fade out and take no clicks. */
+  leaving: boolean
 }
 
 function useElementSize(element: HTMLElement): { width: number; height: number } {
@@ -60,6 +65,28 @@ function useElementSize(element: HTMLElement): { width: number; height: number }
     return () => observer.disconnect()
   }, [element])
   return size
+}
+
+/**
+ * The actions to draw: the current ones, else for `LEAVE_MS` the ones that just went
+ * away, so they can fade out instead of vanishing when a run starts.
+ */
+export function useLeavingActions(actions: readonly NodeAction[] | null): {
+  actions: readonly NodeAction[] | null
+  leaving: boolean
+} {
+  const [previous, setPrevious] = useState(actions)
+  const [lingering, setLingering] = useState<readonly NodeAction[] | null>(null)
+  if (actions !== previous) {
+    setPrevious(actions)
+    setLingering(actions === null ? previous : null)
+  }
+  useEffect(() => {
+    if (!lingering) return
+    const timer = setTimeout(() => setLingering(null), LEAVE_MS)
+    return () => clearTimeout(timer)
+  }, [lingering])
+  return actions ? { actions, leaving: false } : { actions: lingering, leaving: lingering !== null }
 }
 
 function pinsOf(
@@ -110,6 +137,7 @@ export function MicrotimingActionHints({
   actions,
   boundsMin,
   onAction,
+  leaving,
 }: MicrotimingActionHintsProps): ReactNode {
   const { width, height } = useElementSize(canvas)
   const labelRefs = useRef<(HTMLDivElement | null)[]>([])
@@ -157,7 +185,9 @@ export function MicrotimingActionHints({
   if (!host) return null
   return createPortal(
     <>
-      <svg aria-hidden className={`${OVERLAY_CLASS} motion-safe:animate-hint-in`}>
+      <svg
+        aria-hidden
+        className={`${OVERLAY_CLASS} ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}>
         {pins.map((pin) => (
           <g key={pin.action.action} className="fill-tech-signal stroke-tech-signal">
             <polygon
@@ -175,7 +205,7 @@ export function MicrotimingActionHints({
           ref={(element) => {
             labelRefs.current[index] = element
           }}
-          className="motion-safe:animate-hint-in pointer-events-none absolute size-0"
+          className={`pointer-events-none absolute size-0 ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
           style={
             { left: pin.anchor[0], top: pin.anchor[1], "--lift": `${STEM}px` } as CSSProperties
           }>
@@ -183,7 +213,8 @@ export function MicrotimingActionHints({
           <span className="bg-tech-signal absolute bottom-0 left-0 h-[var(--lift)] w-px -translate-x-1/2" />
           <button
             type="button"
-            className="border-tech-signal bg-tech-bg/95 text-tech-signal hover:bg-tech-signal hover:text-tech-signal-ink focus-visible:bg-tech-signal focus-visible:text-tech-signal-ink pointer-events-auto absolute bottom-[var(--lift)] left-0 flex -translate-x-1/2 items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none"
+            disabled={leaving}
+            className="border-tech-signal bg-tech-bg/95 text-tech-signal hover:bg-tech-signal hover:text-tech-signal-ink focus-visible:bg-tech-signal focus-visible:text-tech-signal-ink pointer-events-auto absolute bottom-[var(--lift)] left-0 flex -translate-x-1/2 items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none"
             onClick={() => onAction(pin.action)}
             onPointerEnter={() => setHovered(pin.action)}
             onPointerLeave={() => setHovered(null)}

@@ -222,6 +222,16 @@ html {
       opacity: 1;
     }
   }
+
+  --animate-hint-out: hint-out 0.2s ease-in forwards;
+  @keyframes hint-out {
+    0% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
 }
 
 @theme inline {

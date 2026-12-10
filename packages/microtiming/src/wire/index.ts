@@ -3,6 +3,7 @@ export { canonicalBytes, canonicalJson } from "./canon"
 export {
   blockLabel,
   type TraceBlock,
+  traceBlockName,
   buildTrace,
   type TraceBuildOptions,
   type TraceCoordinates,
@@ -31,3 +32,15 @@ export {
   type ViewSelection,
 } from "./trace-view"
 export { EN, renderNode, ZH, type Catalog, type Lang, type RenderContext } from "./messages"
+export {
+  buildQueueTimeline,
+  type QueuedBlockEvent,
+  type QueuedBlockEventStatus,
+  type QueuedTick,
+  type QueuedTickStatus,
+  type QueueAdd,
+  type QueueRef,
+  type QueueSeed,
+  type QueueState,
+  type QueueTimeline,
+} from "./queue-view"

@@ -4,6 +4,8 @@ import type {
   Change,
   Core,
   InteractionManifest,
+  NodeSnapshot,
+  QueueSeed,
   Sha,
   Step,
   Track,
@@ -29,6 +31,8 @@ export interface SimPublication {
   manifest: InteractionManifest
   /** Display cells of each node that was published as a snapshot, by node ID. */
   nodeCells: Map<string, Change[]>
+  /** Scheduled ticks and block events waiting at each node, by node ID. */
+  nodeQueues: Map<string, QueueSeed>
   /** Cores already fetched for a branch, keyed by branch ID. */
   branchCores: Map<Sha, BranchCores>
 }
@@ -37,9 +41,10 @@ export function publicationOf(
   root: string,
   manifest: InteractionManifest,
   nodeCells: Map<string, Change[]>,
+  nodeQueues: Map<string, QueueSeed>,
   branchCores: Map<Sha, BranchCores>,
 ): SimPublication {
-  return { root, manifest, nodeCells, branchCores }
+  return { root, manifest, nodeCells, nodeQueues, branchCores }
 }
 
 function missing(root: string, what: string): Error {
@@ -84,7 +89,7 @@ export async function loadSimPublication(root: string, manifestSha: Sha): Promis
   )
 
   const nodeEntries = await Promise.all(
-    Object.entries(manifest.nodes).map(async ([nodeId, node]): Promise<[string, Change[]]> => {
+    Object.entries(manifest.nodes).map(async ([nodeId, node]): Promise<[string, NodeSnapshot]> => {
       const what = `snapshot for node ${nodeId}`
       const raw = await fetchUnknown(
         root,
@@ -92,12 +97,18 @@ export async function loadSimPublication(root: string, manifestSha: Sha): Promis
         what,
       )
       if (!isRecord(raw) || !Array.isArray(raw.cells)) throw missing(root, what)
-      return [nodeId, raw.cells as Change[]]
+      return [nodeId, raw as unknown as NodeSnapshot]
     }),
   )
 
-  const nodeCells = new Map(nodeEntries)
-  return publicationOf(root, manifest, nodeCells, new Map())
+  const nodeCells = new Map(nodeEntries.map(([id, snapshot]) => [id, snapshot.cells]))
+  const nodeQueues = new Map(
+    nodeEntries.map(([id, snapshot]): [string, QueueSeed] => [
+      id,
+      { blockTicks: snapshot.blockTicks ?? [], blockEvents: snapshot.blockEvents ?? [] },
+    ]),
+  )
+  return publicationOf(root, manifest, nodeCells, nodeQueues, new Map())
 }
 
 /** The track carrying the half being played; single-track branches only have a lower half. */

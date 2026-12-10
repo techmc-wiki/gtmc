@@ -81,7 +81,7 @@ function simPublication(
     },
     branches: { edge: branch },
   }
-  return publicationOf(ROOT, manifest, nodeCells, branchCores)
+  return publicationOf(ROOT, manifest, nodeCells, new Map(), branchCores)
 }
 
 const ROOT_CELLS: Change[] = [

@@ -87,6 +87,7 @@ export function generateSimAssets({
           repoPath,
           publication.manifest,
           publication.cells,
+          new Map(),
           branchCoresOf(publication),
         ),
         resources,

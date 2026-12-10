@@ -3,10 +3,17 @@
 import type { SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import { ArrowUpRight, ChevronLeft, ChevronRight, Maximize2, PanelRightOpen } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import { ArrowUpRight, Maximize2, PanelRightOpen } from "lucide-react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
-import { IconButton } from "@/components/ui/icon-button"
 import {
   ResizableHandle,
   ResizablePanel,
@@ -31,7 +38,7 @@ import { MicrotimingParticleOverlay } from "./microtiming-particle-overlay"
 import { MicrotimingQueuePanel } from "./microtiming-queue"
 import { RouteBar } from "./microtiming-route"
 import { MicrotimingTickBanner } from "./microtiming-tick-banner"
-import { ModeSwitch, RunTimeline, SpeedSwitch, TransportBar } from "./microtiming-transport"
+import { TransportBar } from "./microtiming-transport"
 import { MicrotimingViewControls } from "./microtiming-view-controls"
 import PonderViewer from "./ponder-viewer"
 import { useMicrotimingSession } from "./use-microtiming-session"
@@ -400,7 +407,7 @@ function SimulationSession({
     </PlayerPanel>
   )
 
-  const transport = (
+  const transport = (actions?: ReactNode) => (
     <TransportBar
       label={s.label}
       mode={s.mode}
@@ -414,21 +421,11 @@ function SimulationSession({
       reset={s.restart}
       player={s.player}
       hasRun={live !== null}
-      fullscreen={fullscreen}
-      cursor={s.cursor}
-    />
+      fullscreen={actions ? null : fullscreen}
+      cursor={s.cursor}>
+      {actions}
+    </TransportBar>
   )
-  // Inline has no play button, so seeking and stepping keep a playing run playing.
-  const keepPlaying =
-    <A extends unknown[]>(move: (...args: A) => void) =>
-    (...args: A) => {
-      const resume = playing
-      move(...args)
-      if (resume) s.player?.play()
-    }
-  const inlineCursor = { ...s.cursor, seek: keepPlaying(s.cursor.seek) }
-  const inlinePrevious = s.cursor.previous
-  const inlineNext = s.cursor.next
 
   return (
     <div ref={setShell} className={chrome.shell}>
@@ -438,7 +435,7 @@ function SimulationSession({
             <ResizablePanel minSize="22rem" className="min-w-0">
               <div className="flex h-full min-h-0 flex-col">
                 {scenePanel}
-                {transport}
+                {transport()}
                 {routePanel}
               </div>
             </ResizablePanel>
@@ -473,39 +470,22 @@ function SimulationSession({
         ) : (
           <>
             {stage}
-            <div className="border-tech-line flex flex-wrap items-center gap-2 border-t px-2 py-2">
-              <ModeSwitch mode={s.mode} switchMode={s.switchMode} label={s.label} />
-              <div className="flex min-w-40 flex-1 items-center gap-1">
-                <IconButton
-                  className="size-7"
-                  label={s.cursor.previousLabel}
-                  onClick={inlinePrevious ? keepPlaying(inlinePrevious) : undefined}
-                  disabled={inlinePrevious === null}>
-                  <ChevronLeft aria-hidden />
-                </IconButton>
-                <IconButton
-                  className="size-7"
-                  label={s.cursor.nextLabel}
-                  onClick={inlineNext ? keepPlaying(inlineNext) : undefined}
-                  disabled={inlineNext === null}>
-                  <ChevronRight aria-hidden />
-                </IconButton>
-                <RunTimeline hasRun={live !== null} cursor={inlineCursor} label={s.label} />
-              </div>
-              <SpeedSwitch speed={s.speed} setSpeed={s.setSpeed} portal={shell} label={s.label} />
-              {standaloneHref ? (
-                <Link href={standaloneHref} className={SHELL_ACTION_CLASS}>
-                  <ArrowUpRight aria-hidden className="size-3.5" />
-                  {s.label("controls.openPage", "Detail")}
-                </Link>
-              ) : null}
-              {fullscreen ? (
-                <button type="button" onClick={fullscreen.toggle} className={SHELL_ACTION_CLASS}>
-                  <Maximize2 aria-hidden className="size-3.5" />
-                  {s.label("controls.fullscreen", "Fullscreen")}
-                </button>
-              ) : null}
-            </div>
+            {transport(
+              <>
+                {standaloneHref ? (
+                  <Link href={standaloneHref} className={SHELL_ACTION_CLASS}>
+                    <ArrowUpRight aria-hidden className="size-3.5" />
+                    {s.label("controls.openPage", "Detail")}
+                  </Link>
+                ) : null}
+                {fullscreen ? (
+                  <button type="button" onClick={fullscreen.toggle} className={SHELL_ACTION_CLASS}>
+                    <Maximize2 aria-hidden className="size-3.5" />
+                    {s.label("controls.fullscreen", "Fullscreen")}
+                  </button>
+                ) : null}
+              </>,
+            )}
           </>
         )}
       </div>

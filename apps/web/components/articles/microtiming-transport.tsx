@@ -11,7 +11,7 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover"
@@ -37,8 +37,8 @@ export interface TransportCursor {
   readonly nextLabel: string
 }
 
-/** Mode and speed controls, shared by the inline bar and the full transport. */
-export interface PlaybackControlsProps {
+/** Mode and speed controls. */
+interface PlaybackControlsProps {
   label: Translate
   mode: PlayMode
   switchMode: (next: PlayMode) => void
@@ -59,6 +59,8 @@ interface TransportBarProps extends PlaybackControlsProps {
   /** Null where the browser has no fullscreen for elements (iPhone Safari). */
   fullscreen: { active: boolean; toggle: () => void } | null
   cursor: TransportCursor
+  /** Extra controls at the end of the bar. */
+  children?: ReactNode
 }
 
 export function TransportBar(props: TransportBarProps) {
@@ -132,6 +134,7 @@ export function TransportBar(props: TransportBarProps) {
           {fullscreen.active ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
         </IconButton>
       ) : null}
+      {props.children}
     </div>
   )
 }
@@ -141,7 +144,7 @@ const MODES: readonly { mode: PlayMode; key: string; fallback: string }[] = [
   { mode: "event", key: "controls.events", fallback: "events" },
 ]
 
-export function ModeSwitch({
+function ModeSwitch({
   mode,
   switchMode,
   label,
@@ -165,7 +168,7 @@ export function ModeSwitch({
 
 const speedText = (speed: PlaybackSpeed): string => `${speed.toFixed(speed === 0.25 ? 2 : 1)}×`
 
-export function SpeedSwitch({
+function SpeedSwitch({
   speed,
   setSpeed,
   portal,
@@ -210,7 +213,7 @@ export function SpeedSwitch({
 }
 
 /** Always the slider's height, so the bar does not grow when a run starts. */
-export function RunTimeline({
+function RunTimeline({
   hasRun,
   cursor,
   label,

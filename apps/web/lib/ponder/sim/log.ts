@@ -39,9 +39,58 @@ export function eventKey(id: EventId): string {
   return `${id[0]}:${id[1]}`
 }
 
+/**
+ * Rows that only queue an update: an NC or PP call puts an entry in the
+ * updater, which runs it after the entries queued before it.
+ */
+const QUEUE_KINDS: ReadonlySet<Step["kind"]> = new Set(["nc.call", "pp.call", "update.enqueue"])
+
+/** Places a run's trace nodes on its steps. */
+export function stepLookup(steps: readonly Step[]) {
+  const indices = new Map<string, { index: number; queues: boolean }>()
+  for (const [index, step] of steps.entries()) {
+    const key = eventKey([step.tick, step.seq])
+    if (!indices.has(key)) indices.set(key, { index, queues: QUEUE_KINDS.has(step.kind) })
+  }
+  const placed = new Map<TraceViewNode, number | null>()
+  const placeOf = (node: TraceViewNode): number | null => {
+    const known = placed.get(node)
+    if (known !== undefined) return known
+    let place: number | null = null
+    for (const id of node.eventIds) {
+      const found = indices.get(eventKey(id))
+      if (found && !found.queues) place = Math.min(place ?? found.index, found.index)
+    }
+    for (const child of node.children) {
+      const at = placeOf(child)
+      if (at !== null) place = Math.min(place ?? at, at)
+    }
+    placed.set(node, place)
+    return place
+  }
+  return {
+    indexOf: (id: EventId): number | undefined => indices.get(eventKey(id))?.index,
+    /** Earliest step among `ids`, queue rows included; null when none is a step. */
+    firstOf(ids: readonly EventId[]): number | null {
+      let first: number | null = null
+      for (const id of ids) {
+        const index = indices.get(eventKey(id))?.index
+        if (index !== undefined) first = Math.min(first ?? index, index)
+      }
+      return first
+    },
+    /**
+     * The step a node happens at: its earliest row other than queue rows,
+     * descendants included, so a queued update shows where it runs. Null when
+     * the node's subtree has only queue rows.
+     */
+    placeOf,
+  }
+}
+
 export interface LogLine {
   readonly line: TraceLine
-  /** Lowest step index among this line's events; null for closing lines or no matching step. */
+  /** The step this line happens at (`stepLookup`); null for closing lines or no matching step. */
   readonly step: number | null
 }
 
@@ -108,27 +157,31 @@ export function buildLogLines(
   filter: LogFilter,
   lang: "zh" | "en",
 ): LogLine[] {
-  const indices = new Map<string, number>()
-  for (const [index, step] of steps.entries()) {
-    const key = eventKey([step.tick, step.seq])
-    if (!indices.has(key)) indices.set(key, index)
-  }
-  return formatTraceLines(pruneKinds(view, filter.kinds), {
+  const lookup = stepLookup(steps)
+  const lines = formatTraceLines(pruneKinds(view, filter.kinds), {
     lang,
     style: "tree",
     mode: filter.detail,
     effectiveOnly: !filter.showIneffective,
-  }).map((line) => {
-    let step: number | null = null
-    if (line.kind !== "closing") {
-      const ids = line.kind === "tick" ? line.eventIds : line.node.eventIds
-      for (const id of ids) {
-        const index = indices.get(eventKey(id))
-        if (index !== undefined && (step === null || index < step)) step = index
-      }
-    }
-    return { line, step }
   })
+  const parentOf = new Map<TraceViewNode, TraceViewNode>()
+  for (const line of lines) {
+    if (line.kind === "node") for (const child of line.node.children) parentOf.set(child, line.node)
+  }
+  // A queue row with nothing run under it (a full-mode NC registration) shows with its parent.
+  const stepOf = (node: TraceViewNode): number | null => {
+    const parent = parentOf.get(node)
+    return lookup.placeOf(node) ?? (parent ? stepOf(parent) : lookup.firstOf(node.eventIds))
+  }
+  return lines.map((line) => ({
+    line,
+    step:
+      line.kind === "closing"
+        ? null
+        : line.kind === "tick"
+          ? lookup.firstOf(line.eventIds)
+          : stepOf(line.node),
+  }))
 }
 
 /** Indices of the steps the panel shows a line for; event playback dwells only on these. */

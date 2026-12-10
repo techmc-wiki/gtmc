@@ -1,6 +1,6 @@
 import type { Pos, Step, TraceViewFrame, TraceViewNode } from "@gtmc/microtiming/wire"
 
-import { eventKey, type LogFilter, type LogKind } from "./log"
+import { stepLookup, type LogFilter, type LogKind } from "./log"
 
 export type HintKind =
   | "tileTickAdd"
@@ -64,26 +64,16 @@ function headOf(node: TraceViewNode): HintHead | null {
 
 /** Every hint of a run, ordered by the step it appears at. */
 export function buildHints(view: readonly TraceViewFrame[], steps: readonly Step[]): Hint[] {
-  const indices = new Map<string, number>()
-  for (const [index, step] of steps.entries()) {
-    const key = eventKey([step.tick, step.seq])
-    if (!indices.has(key)) indices.set(key, index)
-  }
-
+  const lookup = stepLookup(steps)
   const hints: Hint[] = []
   // Returns the last step under `node`, or -1 when none of its events is a step.
   const visit = (node: TraceViewNode): number => {
-    let start = Infinity
     let end = -1
-    for (const id of node.eventIds) {
-      const index = indices.get(eventKey(id))
-      if (index === undefined) continue
-      start = Math.min(start, index)
-      end = Math.max(end, index)
-    }
+    for (const id of node.eventIds) end = Math.max(end, lookup.indexOf(id) ?? -1)
     for (const child of node.children) end = Math.max(end, visit(child))
     const head = headOf(node)
-    if (head && start !== Infinity) hints.push({ ...head, effective: node.effective, start, end })
+    const start = lookup.placeOf(node)
+    if (head && start !== null) hints.push({ ...head, effective: node.effective, start, end })
     return end
   }
   for (const frame of view) {

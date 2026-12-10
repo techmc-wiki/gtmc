@@ -5,6 +5,7 @@ import {
   formatTraceText,
   type EventId,
   type Pos,
+  type Step,
   type TraceEvent,
   type TraceEventBody,
   type TraceViewFrame,
@@ -19,6 +20,7 @@ import {
   DEFAULT_LOG_FILTER,
   type LogFilter,
   type LogLine,
+  stepLookup,
 } from "./log"
 
 const ALL_KINDS: LogFilter = {
@@ -91,6 +93,54 @@ for (const mode of ["compact", "full"] as const) {
   })
 }
 
+function placedStep(seq: number, kind: Step["kind"]): Step {
+  return {
+    tick: 0,
+    seq,
+    kind,
+    phase: "between_ticks",
+    block: null,
+    effective: true,
+    pos: null,
+    parent: null,
+    writes: 0,
+  }
+}
+
+function placedNode(ids: EventId[], children: TraceViewNode[] = []): TraceViewNode {
+  return {
+    key: "update.run",
+    params: { directions: [] },
+    block: null,
+    label: null,
+    effective: true,
+    eventIds: ids,
+    children,
+  }
+}
+
+test("places a queued update where it runs, not where it was queued", () => {
+  const lookup = stepLookup([
+    placedStep(0, "pp.call"),
+    placedStep(1, "update.enqueue"),
+    placedStep(2, "world.write"),
+    placedStep(3, "pp.respond.begin"),
+  ])
+  const queuedAndRun = placedNode([
+    [0, 0],
+    [0, 1],
+    [0, 3],
+  ])
+  expect(lookup.placeOf(queuedAndRun)).toBe(3)
+  const runUnderQueue = placedNode([[0, 0]], [placedNode([[0, 1]], [placedNode([[0, 3]])])])
+  expect(lookup.placeOf(runUnderQueue)).toBe(3)
+  const onlyQueued = placedNode([
+    [0, 0],
+    [0, 1],
+  ])
+  expect(lookup.placeOf(onlyQueued)).toBeNull()
+})
+
 test("prunes unchecked NC scopes, promotes writes, and hoists failures out of them", () => {
   const base = { block: null, label: null, eventIds: [] }
   const child: TraceViewNode = {
@@ -162,12 +212,12 @@ test("keeps PP directions when only NC is unchecked", () => {
   )
 })
 
-test("maps tick and node lines to their earliest matching step and skips closing lines", () => {
+test("places tick and node lines on steps, a queued call where its update runs; skips closing lines", () => {
   const reordered = steps.toReversed().filter((step) => step.tick !== 0 || step.seq !== 1)
   const compact = buildLogLines(view, reordered, ALL_KINDS, "en")
   expect(compact.map(({ line, step }) => [line.kind, step])).toEqual([
     ["tick", 1],
-    ["node", null],
+    ["node", 2],
     ["node", 2],
     ["tick", null],
     ["node", 0],
@@ -177,7 +227,7 @@ test("maps tick and node lines to their earliest matching step and skips closing
   expect(full.map(({ line, step }) => [line.kind, step])).toEqual([
     ["tick", null],
     ["node", 0],
-    ["node", 1],
+    ["node", 2],
     ["node", 2],
     ["closing", null],
     ["closing", null],
@@ -185,6 +235,6 @@ test("maps tick and node lines to their earliest matching step and skips closing
     ["node", 4],
   ])
   expect([-1, 0, 1, 2, 3, 4, 5].map((position) => currentLineIndex(full, position))).toEqual([
-    -1, 1, 2, 3, 3, 7, 7,
+    -1, 1, 1, 3, 3, 7, 7,
   ])
 })

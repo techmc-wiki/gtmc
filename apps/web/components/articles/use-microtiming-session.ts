@@ -220,6 +220,9 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
   const handlePlayer = useCallback((next: PonderPlayer | null) => {
     playerRef.current = next
     if (sceneCacheRef.current && sceneCacheRef.current.player !== next) sceneCacheRef.current = null
+    // The idle scene builds its section on the first tick; land after it, paused, so the
+    // structure shows without waiting for playback.
+    next?.seek(LEAD_TICKS)
     setPlayer(next)
   }, [])
   /** Applies a scene build unless a newer attempt (or a reset) superseded it. */

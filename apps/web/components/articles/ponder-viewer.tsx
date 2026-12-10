@@ -45,6 +45,8 @@ export interface PonderViewerProps {
   externalTimeline?: boolean
   /** Fill the parent's height instead of a 16:9 box, for a fullscreen host. */
   fill?: boolean
+  /** Play once the stage is half visible; a host that owns playback turns this off. */
+  autoPlay?: boolean
 }
 
 type LoadedScene = {
@@ -83,11 +85,12 @@ export default function PonderViewer({
   externalNavigation,
   externalTimeline,
   fill,
+  autoPlay = true,
 }: PonderViewerProps) {
   const t = useTranslations("PonderViewer")
   const locale = useLocale()
   const scene = usePonderSceneLoad(source, locale, onPlayer, onCanvas)
-  usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
+  usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player, autoPlay)
   const snapshot = usePlayerSnapshot(scene.player)
   const actions = usePlayerActions(scene.player, snapshot)
   const collectTranscripts = scene.collectTranscripts
@@ -265,6 +268,7 @@ function usePonderVisibility(
   containerRef: RefObject<HTMLDivElement | null>,
   autoPlayedRef: RefObject<boolean>,
   player: PonderPlayer | null,
+  autoPlay: boolean,
 ): void {
   useEffect(() => {
     if (!player) return
@@ -277,7 +281,7 @@ function usePonderVisibility(
         const entry = entries[0]
         if (!entry) return
         player.setVisible(entry.isIntersecting)
-        if (entry.intersectionRatio < 0.5 || autoPlayedRef.current) return
+        if (!autoPlay || entry.intersectionRatio < 0.5 || autoPlayedRef.current) return
         autoPlayedRef.current = true
         if (!reduceMotion) player.play()
       },
@@ -285,7 +289,7 @@ function usePonderVisibility(
     )
     observer.observe(container)
     return () => observer.disconnect()
-  }, [autoPlayedRef, containerRef, player])
+  }, [autoPlay, autoPlayedRef, containerRef, player])
 }
 
 function usePlayerSnapshot(player: PonderPlayer | null): PonderPlayerSnapshot | null {

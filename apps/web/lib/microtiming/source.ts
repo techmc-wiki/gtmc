@@ -3,6 +3,7 @@ import {
   type CoreHalf,
   emitBranch,
   LEAD_TICKS,
+  type PlayMode,
   type SimPublication,
   templateOf,
 } from "@gtmc/microtiming/ponder"
@@ -38,8 +39,8 @@ function standingBoard(): PonderStoryBoard {
  *
  * Loading resolves the resources every later scene needs and validates the
  * publication states once; the player gets exactly the idle scene then.
- * Branch scenes are built on demand, one per branch and half; a node's own
- * snapshot is built on demand too, for jumping to it.
+ * Branch scenes are built on demand, one per branch, mode, and half; a node's
+ * own snapshot is built on demand too, for jumping to it.
  */
 export interface MicrotimingSceneSource extends PonderSceneSource {
   readonly publication: SimPublication
@@ -48,6 +49,7 @@ export interface MicrotimingSceneSource extends PonderSceneSource {
     branch: Branch,
     core: Core,
     steps: readonly Step[],
+    mode: PlayMode,
     half: CoreHalf,
     locale: string,
     paced: ReadonlySet<number>,
@@ -84,7 +86,7 @@ export function microtimingSceneSource(publication: SimPublication): Microtiming
         templates: [templateFor(publication.manifest.defaultRootNodeId)],
       }
     },
-    branchScene(branch, core, steps, half, locale, paced): MicrotimingSceneBranch {
+    branchScene(branch, core, steps, mode, half, locale, paced): MicrotimingSceneBranch {
       const track = "track" in branch ? branch.track : branch.doorTracks[half]
       return {
         storyBoard: {
@@ -95,7 +97,7 @@ export function microtimingSceneSource(publication: SimPublication): Microtiming
               util,
               core,
               steps,
-              "event",
+              mode,
               locale,
               publication.manifest.intro ?? [],
               track.presentation ?? [],

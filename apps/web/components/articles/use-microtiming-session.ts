@@ -7,6 +7,7 @@ import {
   loadBranchSteps,
   loadBranchView,
   loadSimPublication,
+  type PlayMode,
   type SimPublication,
 } from "@gtmc/microtiming/ponder"
 import {
@@ -78,6 +79,21 @@ type Publication =
 /** A seek to an ineffective step holds it until playback moves off that exact time. */
 type CursorPin = { kind: "track" } | { kind: "pin"; run: ActiveRun; step: number; time: number }
 
+/** Playback rates the reader can pick; scene time scales, the scene itself does not change. */
+export const PLAYBACK_SPEEDS = [0.25, 0.5, 1, 1.5, 2] as const
+export type PlaybackSpeed = (typeof PLAYBACK_SPEEDS)[number]
+
+/** Last step at or before a game tick; `-1` when none has run yet. */
+function stepAtTick(steps: readonly Step[], tick: number): number {
+  let index = -1
+  for (let i = 0; i < steps.length; i += 1) {
+    const step = steps[i]
+    if (!step || step.tick > tick) break
+    index = i
+  }
+  return index
+}
+
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
@@ -97,20 +113,29 @@ function lastEffectiveAt(
   return low === 0 ? -1 : effective[low - 1]!
 }
 
-/** Where the live run's clock stands: the step the stage shows at the player's time. */
+/** Where the live run's clock stands: the tick, the step, and the frame the stage shows. */
 function timelineOf(
   snapshot: PonderPlayerSnapshot | null,
+  mode: PlayMode,
   active: ActiveRun | null,
   pin: CursorPin,
 ) {
-  if (!active) return { stepIndex: -1, currentStep: null }
+  if (!active) return { tickIndex: 0, stepIndex: -1, frameStart: -1, currentStep: null }
   const playTime = snapshot ? Math.max(0, Math.round(snapshot.time)) : 0
+  if (mode === "tick") {
+    const tickIndex = Math.min(Math.max(playTime - LEAD_TICKS, 0), active.core.frames.length)
+    const stepIndex = stepAtTick(active.steps, tickIndex)
+    // A tick frame shows every step of that tick: hints start at the tick's first one.
+    const frameStart = stepAtTick(active.steps, tickIndex - 1) + 1
+    return { tickIndex, stepIndex, frameStart, currentStep: active.steps[stepIndex] ?? null }
+  }
   const effective = active.steps.flatMap((step, index) => (step.effective ? [index] : []))
   // An ineffective step has no scene tick of its own; a seek pins it on its shared tick.
   const pinned =
     pin.kind === "pin" && pin.run === active && pin.time === playTime ? pin.step : undefined
   const stepIndex = pinned ?? lastEffectiveAt(effective, active.frames, playTime)
-  return { stepIndex, currentStep: active.steps[stepIndex] ?? null }
+  const currentStep = active.steps[stepIndex] ?? null
+  return { tickIndex: currentStep?.tick ?? 0, stepIndex, frameStart: stepIndex, currentStep }
 }
 
 /** The steps the log filter shows, and where the cursor sits among them. */
@@ -174,6 +199,8 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     if (ready) dispatch({ type: "reset", root: ready.manifest.defaultRootNodeId })
   }, [ready])
   const [filter, setFilter] = useState<LogFilter>(DEFAULT_LOG_FILTER)
+  const [mode, setMode] = useState<PlayMode>("tick")
+  const [speed, setSpeed] = useState<PlaybackSpeed>(1)
   const policy = useMemo(() => {
     if (!ready) return null
     try {
@@ -256,6 +283,7 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     async (
       branchId: Sha,
       half: CoreHalf,
+      playMode: PlayMode,
       logFilter: LogFilter,
     ): Promise<{ index: number; run: ActiveRun }> => {
       const current = playerRef.current
@@ -269,13 +297,21 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
         cache = { player: current, scenes: new Map() }
         sceneCacheRef.current = cache
       }
-      // Pacing follows the filter, so the scene is keyed on it too.
-      const key = `${branchId}:${half}:${JSON.stringify(logFilter)}`
+      // Event pacing follows the filter; tick scenes do not depend on it.
+      const key = `${branchId}:${playMode}:${half}${playMode === "event" ? `:${JSON.stringify(logFilter)}` : ""}`
       const existing = cache.scenes.get(key)
       if (existing !== undefined) return { index: existing, run }
       const branch = ready.manifest.branches[branchId]
       if (!branch) throw new Error(`publication at ${root}: unknown branch ${branchId}`)
-      const built = source.branchScene(branch, loaded.core, loaded.steps, half, locale, run.paced)
+      const built = source.branchScene(
+        branch,
+        loaded.core,
+        loaded.steps,
+        playMode,
+        half,
+        locale,
+        run.paced,
+      )
       const index = current.addScene(built.storyBoard, built.template)
       cache.scenes.set(key, index)
       return { index, run }
@@ -288,6 +324,9 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     NULL_SNAPSHOT,
   )
   const gpuAvailable = useSyncExternalStore(NO_SUBSCRIBE, gpuSnapshot, GPU_SERVER)
+  useEffect(() => {
+    player?.setSpeed(speed)
+  }, [player, speed])
   const deviceLost = snapshot?.status === "device-lost"
   const canRender = source !== null && gpuAvailable === true && !deviceLost
   const playing = snapshot?.playing === true
@@ -295,7 +334,7 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
   const active = liveRun(playback)
   const canPlay = player !== null && active !== null
   const [pin, setPin] = useState<CursorPin>({ kind: "track" })
-  const { stepIndex, currentStep } = timelineOf(snapshot, active, pin)
+  const { tickIndex, stepIndex, frameStart, currentStep } = timelineOf(snapshot, mode, active, pin)
   const visible = useMemo(() => visibleOf(active, stepIndex), [active, stepIndex])
   const {
     steps: visibleSteps,
@@ -314,6 +353,10 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     },
     [active, setPin],
   )
+  const seekTick = useCallback((tick: number) => {
+    playerRef.current?.pause()
+    playerRef.current?.seek(LEAD_TICKS + tick)
+  }, [])
   const stageLabels = useMemo(
     (): Record<Stage, string> => ({
       input: label("stage.input", "Input"),
@@ -338,27 +381,64 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     [label],
   )
   const cursor = useMemo((): TransportCursor => {
-    const stage = currentStep ? STAGE_OF_PHASE[currentStep.phase] : null
+    const tickMode = mode === "tick"
+    const stage = !tickMode && currentStep ? STAGE_OF_PHASE[currentStep.phase] : null
+    const tickCount = active?.core.frames.length ?? 0
+    const previous = !active
+      ? null
+      : tickMode
+        ? tickIndex > 0
+          ? () => seekTick(tickIndex - 1)
+          : null
+        : previousVisible
+          ? () => seekStep(previousVisible.index)
+          : null
+    const next = !active
+      ? null
+      : tickMode
+        ? tickIndex < tickCount
+          ? () => seekTick(tickIndex + 1)
+          : null
+        : nextVisible
+          ? () => seekStep(nextVisible.index)
+          : null
     return {
-      tickLabel: active ? label("stage.tick", "Tick {tick}", { tick: currentStep?.tick ?? 0 }) : "",
+      tickLabel: active ? label("stage.tick", "Tick {tick}", { tick: tickIndex }) : "",
       stage: stage ? stageLabels[stage] : null,
-      position: !active ? "" : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`,
-      ordinal: active ? currentOrdinal : 0,
-      steps: active ? visibleSteps : [],
-      previous: previousVisible ? () => seekStep(previousVisible.index) : null,
-      next: nextVisible ? () => seekStep(nextVisible.index) : null,
-      previousLabel: label("event.previous", "Previous event"),
-      nextLabel: label("event.next", "Next event"),
+      position: !active
+        ? ""
+        : tickMode
+          ? `${tickIndex} / ${tickCount}`
+          : `${currentOrdinal + 1} / ${Math.max(visibleSteps.length, 1)}`,
+      ordinal: !active ? 0 : tickMode ? tickIndex : currentOrdinal,
+      length: !active ? 0 : tickMode ? tickCount : Math.max(visibleSteps.length - 1, 0),
+      seek: tickMode
+        ? seekTick
+        : (ordinal) => {
+            const entry = visibleSteps[ordinal]
+            if (entry) seekStep(entry.index)
+          },
+      previous,
+      next,
+      previousLabel: tickMode
+        ? label("stage.previousTick", "Previous tick")
+        : label("event.previous", "Previous event"),
+      nextLabel: tickMode
+        ? label("stage.nextTick", "Next tick")
+        : label("event.next", "Next event"),
     }
   }, [
     active,
     currentOrdinal,
     currentStep,
     label,
+    mode,
     nextVisible,
     previousVisible,
     seekStep,
+    seekTick,
     stageLabels,
+    tickIndex,
     visibleSteps,
   ])
   const runKind = playback.run.kind
@@ -411,12 +491,12 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     if (!queueTimeline) return null
     return {
       state: queueTimeline.at(queueIndex),
-      tick: active?.steps[queueIndex]?.tick ?? 0,
+      tick: mode === "tick" && active ? tickIndex : (active?.steps[queueIndex]?.tick ?? 0),
       stepIndex: queueIndex,
-      fromStep: logRun?.selectable ? stepIndex : queueIndex,
+      fromStep: logRun?.selectable ? frameStart : queueIndex,
       selectable: logRun?.selectable === true,
     }
-  }, [queueTimeline, queueIndex, active, logRun, stepIndex])
+  }, [queueTimeline, queueIndex, active, mode, tickIndex, logRun, frameStart])
   const begin = useCallback(
     (target: { branchId: Sha; to: Sha }, edgeLabel: string, half: CoreHalf) => {
       if (playback.run.kind === "building") return
@@ -429,13 +509,13 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
       }
       dispatch({ type: "begin", edge, attempt })
       // The run continues the shown picture and the reader's camera.
-      void ensureScene(target.branchId, half, filter)
+      void ensureScene(target.branchId, half, mode, filter)
         .then(({ index, run }) => {
           commitScene(attempt, index, LEAD_TICKS, run, true)
         })
         .catch((error: unknown) => fail(attempt, error))
     },
-    [commitScene, ensureScene, fail, filter, playback.run.kind],
+    [commitScene, ensureScene, fail, filter, mode, playback.run.kind],
   )
   const beginAction = useCallback(
     (action: NodeAction, half?: CoreHalf) => {
@@ -503,6 +583,31 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     if (playing) playerRef.current.pause()
     else playerRef.current.play()
   }, [active, playing])
+  /** Rebuild the shown run for the other granularity; tick scenes play on from the same tick. */
+  const switchMode = useCallback(
+    (next: PlayMode) => {
+      if (next === mode || playback.run.kind === "building") return
+      setMode(next)
+      const run = playback.run
+      const current = playerRef.current
+      if ((run.kind !== "playing" && run.kind !== "resting") || !current) return
+      const attempt = ++attemptRef.current
+      dispatch({ type: "rebuild", attempt })
+      const resume = playing
+      current.pause()
+      const tick = currentStep?.tick ?? 0
+      void ensureScene(run.edge.branchId, run.run.half, next, filter)
+        .then(({ index, run: built }) => {
+          const time =
+            next === "tick"
+              ? LEAD_TICKS + tick
+              : (built.frames[stepAtTick(built.steps, tick)] ?? LEAD_TICKS)
+          commitScene(attempt, index, time, built, resume)
+        })
+        .catch((error: unknown) => fail(attempt, error))
+    },
+    [commitScene, currentStep, ensureScene, fail, filter, mode, playback.run, playing],
+  )
 
   // Once a run rests, its node's policy decides whether the walk continues by itself.
   useEffect(() => {
@@ -524,28 +629,30 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     }
   }, [finished, playback.run])
 
-  // Pacing is part of the scene; rebuild it for a new filter and stay on the current step.
+  // Event pacing is part of the scene; rebuild it for a new filter and stay on the current step.
   useEffect(() => {
     const run = playback.run
     if (run.kind !== "playing" && run.kind !== "resting") return
-    if (run.run.filter === filter) return
+    if (mode !== "event" || run.run.filter === filter) return
     const attempt = ++attemptRef.current
     dispatch({ type: "rebuild", attempt })
     const resume = playing
-    void ensureScene(run.edge.branchId, run.run.half, filter)
+    void ensureScene(run.edge.branchId, run.run.half, "event", filter)
       .then(({ index, run: built }) =>
         commitScene(attempt, index, built.frames[stepIndex] ?? LEAD_TICKS, built, resume),
       )
       .catch((error: unknown) => fail(attempt, error))
-  }, [commitScene, ensureScene, fail, filter, playback.run, playing, stepIndex])
+  }, [commitScene, ensureScene, fail, filter, mode, playback.run, playing, stepIndex])
   const copyLog = useCallback(() => {
     if (!active) return
     void navigator.clipboard.writeText(copyAsText(active.view, filter, lang))
   }, [active, filter, lang])
   const runHints = useMemo(() => (active ? buildHints(active.view, active.steps) : null), [active])
+  // A tick frame lands every event of the tick at once, so per-event pop-ups only stack up there.
   const hints = useMemo(
-    () => runHints?.filter((hint) => hintVisible(hint, filter)) ?? null,
-    [filter, runHints],
+    () =>
+      mode === "tick" ? null : (runHints?.filter((hint) => hintVisible(hint, filter)) ?? null),
+    [filter, mode, runHints],
   )
   const actionHint = actionHintOf(phase, policy)
 
@@ -641,8 +748,12 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
     stepIndex,
     seekStep,
     cursor,
+    mode,
+    switchMode,
+    speed,
+    setSpeed,
     hints,
-    hintFrom: stepIndex,
+    hintFrom: frameStart,
     hintLabels,
     actionHint,
     onHover,

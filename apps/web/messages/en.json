@@ -681,7 +681,8 @@
       "auto": "auto",
       "random": "random",
       "randomTicks": "random tick",
-      "state": "State {n}"
+      "state": "State {n}",
+      "inputs": "{n} inputs"
     },
     "trace": "Trace",
     "filter": "Filter",

@@ -681,7 +681,8 @@
       "auto": "自动",
       "random": "随机",
       "randomTicks": "随机刻",
-      "state": "状态 {n}"
+      "state": "状态 {n}",
+      "inputs": "{n} 个输入"
     },
     "trace": "轨迹",
     "filter": "筛选",

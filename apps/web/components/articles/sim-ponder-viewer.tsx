@@ -103,6 +103,7 @@ interface StageViewProps {
   tickBanner: { tick: number; text: string } | null
   /** Clickable actions while a node waits for input. */
   actionHint: readonly NodeAction[] | null
+  onAction: (action: NodeAction) => void
   publication: SimPublication | null
 }
 
@@ -124,6 +125,7 @@ function StageView(props: StageViewProps) {
     hintLabels,
     tickBanner,
     actionHint,
+    onAction,
     publication,
   } = props
   // Every overlay needs a built scene on a live GPU; without one the stage stays empty.
@@ -167,12 +169,14 @@ function StageView(props: StageViewProps) {
       {tickBanner ? (
         <SimTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
-      {player && publication && actionHint ? (
+      {canvas && scene && actionHint ? (
         <SimActionHints
-          player={player}
-          time={player.getSnapshot().time}
+          canvas={canvas}
+          scene={scene}
+          view={view}
           actions={actionHint}
           boundsMin={boundsMin}
+          onAction={onAction}
         />
       ) : null}
     </>
@@ -293,6 +297,7 @@ function SimulationSession({ root, manifest }: SimPonderViewerProps) {
           hintLabels={s.hintLabels}
           tickBanner={tickBanner}
           actionHint={s.actionHint}
+          onAction={s.beginAction}
           publication={s.publication}
         />
         <SimViewControls

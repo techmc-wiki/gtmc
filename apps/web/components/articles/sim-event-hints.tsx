@@ -38,8 +38,9 @@ const COLORS: Record<HintKind, string> = {
 }
 
 // Corner `i` of a unit cube is offset by bit 0 on x, bit 1 on y, bit 2 on z.
-const CUBE_EDGES: readonly (readonly [number, number])[] = Array.from({ length: 8 }, (_, i) =>
-  [1, 2, 4].filter((bit) => (i & bit) === 0).map((bit) => [i, i | bit] as const),
+export const CUBE_EDGES: readonly (readonly [number, number])[] = Array.from(
+  { length: 8 },
+  (_, i) => [1, 2, 4].filter((bit) => (i & bit) === 0).map((bit) => [i, i | bit] as const),
 ).flat()
 
 type Pop = { readonly hint: Hint; readonly born: number }
@@ -78,7 +79,7 @@ function hullChain(input: [number, number][]): [number, number][] {
   return hull
 }
 
-function convexHull(points: [number, number][]): [number, number][] {
+export function convexHull(points: [number, number][]): [number, number][] {
   const sorted = points.toSorted((a, b) => a[0] - b[0] || a[1] - b[1])
   return [...hullChain(sorted), ...hullChain(sorted.toReversed())]
 }

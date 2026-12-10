@@ -1,7 +1,11 @@
+@layer ui-sdk;
+
 @import "tailwindcss";
 @import "./overlay-transitions.css";
 @import "./transitions.css";
 @import "./homepage-transitions.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
 /* MDX page content (content/**) must be scanned for utility classes. */
 @source "../content/**/*.mdx";

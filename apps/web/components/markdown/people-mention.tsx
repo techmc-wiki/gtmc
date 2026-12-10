@@ -2,7 +2,6 @@
 
 import { GlobeIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
-import Image from "next/image"
 import { useState, useEffect, useRef, useId, type ReactNode } from "react"
 import useSWR from "swr"
 
@@ -104,26 +103,30 @@ function PeopleMentionTrigger({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}>
       {person.profileHandle !== null ? (
-        <PopoverTrigger asChild>
-          <Link
-            href={`/authors/${encodeURIComponent(person.profileHandle)}`}
-            aria-label={ariaLabel}
-            aria-haspopup="dialog"
-            aria-describedby={popupId}
-            className={triggerClassName}>
-            {triggerContent}
-          </Link>
+        <PopoverTrigger
+          render={
+            <Link
+              href={`/authors/${encodeURIComponent(person.profileHandle)}`}
+              aria-label={ariaLabel}
+              aria-haspopup="dialog"
+              aria-describedby={popupId}
+              className={triggerClassName}
+            />
+          }>
+          {triggerContent}
         </PopoverTrigger>
       ) : (
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={ariaLabel}
-            aria-haspopup="dialog"
-            aria-describedby={popupId}
-            className={triggerClassName}>
-            {triggerContent}
-          </button>
+        <PopoverTrigger
+          render={
+            <button
+              type="button"
+              aria-label={ariaLabel}
+              aria-haspopup="dialog"
+              aria-describedby={popupId}
+              className={triggerClassName}
+            />
+          }>
+          {triggerContent}
         </PopoverTrigger>
       )}
     </span>
@@ -135,16 +138,12 @@ function PersonAvatar({ person }: { person: PersonResponse }) {
     <div className="size-12">
       <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
         {person.profile ? (
-          <AvatarImage asChild src={person.profile}>
-            <Image
-              src={person.profile}
-              alt={person.name}
-              fill
-              sizes="48px"
-              loading="lazy"
-              className="object-cover"
-            />
-          </AvatarImage>
+          <AvatarImage
+            src={person.profile}
+            alt={person.name}
+            loading="lazy"
+            className="object-cover"
+          />
         ) : (
           <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
             {person.isFallback ? "?" : person.name[0]}

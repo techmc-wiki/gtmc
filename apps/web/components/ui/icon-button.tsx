@@ -12,19 +12,24 @@ export function IconButton({
   children,
   type,
   ...props
-}: React.ComponentProps<typeof Button> & { label: string }) {
+}: Omit<React.ComponentProps<typeof Button>, "children"> & {
+  label: string
+  children?: React.ReactNode
+}) {
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type={props.asChild ? type : (type ?? "button")}
-          variant="ghost"
-          size="icon"
-          aria-label={label}
-          className={cn("hover:bg-accent hover:no-underline aria-pressed:bg-accent", className)}
-          {...props}>
-          {children}
-        </Button>
+      <TooltipTrigger
+        render={
+          <Button
+            type={type ?? "button"}
+            variant="ghost"
+            size="icon"
+            aria-label={label}
+            className={cn("hover:bg-accent hover:no-underline aria-pressed:bg-accent", className)}
+            {...props}
+          />
+        }>
+        {children}
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>

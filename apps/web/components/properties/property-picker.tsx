@@ -41,26 +41,35 @@ export function PropertyPicker({
   const selectedIds = new Set(selected)
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+      <PopoverTrigger
+        render={
+          Icon ? (
+            <Button
+              variant="outline"
+              size="icon"
+              className={count === undefined ? undefined : "w-auto gap-1.5 px-2"}
+              aria-label={label}
+              title={label}
+              aria-expanded={open}
+            />
+          ) : (
+            <Button
+              variant="outline"
+              className="h-11 min-w-0 justify-between py-0 sm:py-0"
+              aria-expanded={open}
+            />
+          )
+        }>
         {Icon ? (
-          <Button
-            variant="outline"
-            size="icon"
-            className={count === undefined ? undefined : "w-auto gap-1.5 px-2"}
-            aria-label={label}
-            title={label}
-            aria-expanded={open}>
+          <>
             <Icon aria-hidden="true" />
             {count !== undefined && <Badge variant="secondary">{count}</Badge>}
-          </Button>
+          </>
         ) : (
-          <Button
-            variant="outline"
-            className="h-11 min-w-0 justify-between py-0 sm:py-0"
-            aria-expanded={open}>
+          <>
             <span className="truncate text-left">{label}</span>
             <ChevronsUpDown aria-hidden="true" className="shrink-0" />
-          </Button>
+          </>
         )}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-[min(40rem,calc(100vw-2rem))] p-0">

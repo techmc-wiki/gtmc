@@ -261,7 +261,11 @@ export function PropertyLookup({ initialCatalog }: { initialCatalog: PropertyCat
     <div className="space-y-6">
       <Tabs
         value={kind}
-        onValueChange={(value) => changeDataset(value as "blocks" | "entities" | "items")}>
+        onValueChange={(value) => {
+          if (value === "blocks" || value === "entities" || value === "items") {
+            changeDataset(value)
+          }
+        }}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <TabsList className="gap-2">
             {(["blocks", "entities", "items"] as const).map((id) => (

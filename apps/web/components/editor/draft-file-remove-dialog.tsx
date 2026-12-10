@@ -40,10 +40,8 @@ export function DraftFileRemoveDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="mt-6">
-          <DialogClose asChild>
-            <Button type="button" variant="secondary">
-              {t("cancelButton")}
-            </Button>
+          <DialogClose render={<Button type="button" variant="secondary" />}>
+            {t("cancelButton")}
           </DialogClose>
           <Button
             type="button"

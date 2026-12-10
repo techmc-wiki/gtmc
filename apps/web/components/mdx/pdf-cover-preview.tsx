@@ -41,11 +41,10 @@ export function PdfCoverPreview({ filename }: { filename: string }) {
         </ImagePeel>
       </Button>
       {baseUrl ? (
-        <Button asChild>
-          <a href={`${baseUrl}/${filename}`} download>
-            <ArrowDownToLine />
-            {t("downloadButton")}
-          </a>
+        <Button
+          render={<a href={`${baseUrl}/${filename}`} download aria-label={t("downloadButton")} />}>
+          <ArrowDownToLine />
+          {t("downloadButton")}
         </Button>
       ) : (
         <p className="text-tech-main/60 text-sm">{t("unavailableNote")}</p>

@@ -26,20 +26,22 @@ export function MediaViewer({
 
   return (
     <Dialog>
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      <DialogTrigger render={trigger} />
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
         className="bg-surface fixed top-1/2 left-1/2 w-[min(96vw,90rem)] -translate-x-1/2 -translate-y-1/2 p-3 sm:p-5">
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        <DialogClose asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="ml-auto size-11"
-            aria-label={t("closeViewer")}>
-            <X aria-hidden="true" />
-          </Button>
+        <DialogClose
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="ml-auto size-11"
+              aria-label={t("closeViewer")}
+            />
+          }>
+          <X aria-hidden="true" />
         </DialogClose>
         {children}
       </DialogContent>

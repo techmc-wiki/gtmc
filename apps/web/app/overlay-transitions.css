@@ -46,11 +46,12 @@
     opacity: 0;
   }
 }
-.t-menu[data-slot][data-state="open"] {
+.t-menu[data-slot][data-open] {
   animation: t-menu-in var(--dropdown-open-dur) var(--dropdown-ease);
 }
-.t-menu[data-slot][data-state="closed"] {
+.t-menu[data-slot][data-closed] {
   animation: t-menu-out var(--dropdown-close-dur) var(--dropdown-ease);
+  animation-fill-mode: forwards;
 }
 
 /* transitions.dev: 06-modal.md */
@@ -82,13 +83,14 @@
     opacity: 0;
   }
 }
-[data-slot="dialog-content"].t-modal[data-state="open"] {
+[data-slot="dialog-content"].t-modal[data-open] {
   transform-origin: center;
   animation: t-modal-in var(--modal-open-dur) var(--modal-ease);
 }
-[data-slot="dialog-content"].t-modal[data-state="closed"] {
+[data-slot="dialog-content"].t-modal[data-closed] {
   transform-origin: center;
   animation: t-modal-out var(--modal-close-dur) var(--modal-ease);
+  animation-fill-mode: forwards;
 }
 
 /* Overlay fade shared by dialog and sheet, on the modal clock. */
@@ -108,11 +110,12 @@
     opacity: 0;
   }
 }
-.t-overlay[data-slot][data-state="open"] {
+.t-overlay[data-slot][data-open] {
   animation: t-overlay-in var(--modal-open-dur) var(--modal-ease);
 }
-.t-overlay[data-slot][data-state="closed"] {
+.t-overlay[data-slot][data-closed] {
   animation: t-overlay-out var(--modal-close-dur) var(--modal-ease);
+  animation-fill-mode: forwards;
 }
 
 /* Sheet Presence bridge: per-side travel read by the shared keyframes so open
@@ -154,11 +157,12 @@
     filter: blur(var(--panel-blur));
   }
 }
-[data-slot="sheet-content"].t-sheet[data-state="open"] {
+.t-sheet[data-slot][data-open] {
   animation: t-sheet-in var(--panel-open-dur) var(--panel-ease);
 }
-[data-slot="sheet-content"].t-sheet[data-state="closed"] {
+.t-sheet[data-slot][data-closed] {
   animation: t-sheet-out var(--panel-close-dur) var(--panel-ease);
+  animation-fill-mode: forwards;
 }
 
 /* transitions.dev: 17-tooltip.md: fitted to a single Radix tooltip (no shared
@@ -193,13 +197,17 @@
     opacity: 0;
   }
 }
-.t-tooltip[data-slot]:is([data-state="delayed-open"], [data-state="instant-open"]) {
-  transform-origin: var(--radix-tooltip-content-transform-origin);
+.t-tooltip[data-slot][data-open][data-instant] {
+  animation: none;
+}
+.t-tooltip[data-slot][data-open] {
+  transform-origin: var(--transform-origin);
   animation: t-tooltip-in var(--tt-in-dur) var(--tt-in-ease) var(--tt-delay) both;
 }
-.t-tooltip[data-slot][data-state="closed"] {
-  transform-origin: var(--radix-tooltip-content-transform-origin);
+.t-tooltip[data-slot][data-closed] {
+  transform-origin: var(--transform-origin);
   animation: t-tooltip-out var(--tt-out-dur) var(--tt-out-ease);
+  animation-fill-mode: forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -103,14 +103,16 @@ export function DraftFileNavigator({
               <PanelLeftIcon aria-hidden />
             </IconButton>
             <Sheet open={filesOpen} onOpenChange={setFilesOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="min-h-11 lg:hidden"
-                  aria-label={t("filesLabel")}>
-                  <PanelLeftIcon aria-hidden className="size-4" />
-                </Button>
+              <SheetTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11 lg:hidden"
+                    aria-label={t("filesLabel")}
+                  />
+                }>
+                <PanelLeftIcon aria-hidden className="size-4" />
               </SheetTrigger>
               <SheetContent
                 side="left"

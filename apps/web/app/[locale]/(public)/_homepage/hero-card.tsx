@@ -104,11 +104,20 @@ export function HeroCard() {
                 </div>
               </div>
             </div>
-            <Button asChild variant="secondary" size="sm" className="mt-4 self-start sm:mt-6">
-              <a href="https://qm.qq.com/q/IIaL1EnBuY" target="_blank" rel="noopener noreferrer">
-                <QqIcon className="size-4" />
-                {t("joinQqGroup")}
-              </a>
+            <Button
+              render={
+                <a
+                  href="https://qm.qq.com/q/IIaL1EnBuY"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t("joinQqGroup")}
+                />
+              }
+              variant="secondary"
+              size="sm"
+              className="mt-4 self-start sm:mt-6">
+              <QqIcon className="size-4" />
+              {t("joinQqGroup")}
             </Button>
           </div>
           <div aria-hidden="true" className="t-tilt-glare" />

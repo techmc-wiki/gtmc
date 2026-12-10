@@ -26,10 +26,13 @@ export function DownloadButton({
   }
 
   return (
-    <Button asChild className="w-full sm:w-auto">
-      <a href={`${baseUrl}/${filename}`} download>
-        {children}
-      </a>
-    </Button>
+    <Button
+      className="w-full sm:w-auto"
+      render={
+        <a href={`${baseUrl}/${filename}`} download>
+          {children}
+        </a>
+      }
+    />
   )
 }

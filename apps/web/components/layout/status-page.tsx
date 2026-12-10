@@ -51,12 +51,10 @@ export async function StatusPage({ kind }: StatusPageProps) {
             </div>
             <div className="w-full">
               <Button
-                asChild
-                className="flex h-12 items-center justify-center px-8 transition-transform duration-300 hover:scale-105 active:scale-95">
-                <Link href="/">
-                  {returnHome}
-                  <ArrowRight aria-hidden="true" />
-                </Link>
+                className="flex h-12 items-center justify-center px-8 transition-transform duration-300 hover:scale-105 active:scale-95"
+                render={<Link href="/" />}>
+                {returnHome}
+                <ArrowRight aria-hidden="true" />
               </Button>
             </div>
           </div>

@@ -35,13 +35,17 @@ function EditTermCta({ locale, slug }: { locale: string; slug: string }) {
 
   return (
     <div className="border-tech-line/20 border-t pt-5">
-      <Button asChild variant="outline" className="w-full justify-between">
-        <Link
-          href={`/glossary/edit/new?prefill=${encodeURIComponent(slug)}`}
-          locale={locale as "en" | "zh"}>
-          <span>{t("detailEditCta")}</span>
-          <ArrowRight aria-hidden="true" />
-        </Link>
+      <Button
+        variant="outline"
+        className="w-full justify-between"
+        render={
+          <Link
+            href={`/glossary/edit/new?prefill=${encodeURIComponent(slug)}`}
+            locale={locale as "en" | "zh"}
+          />
+        }>
+        <span>{t("detailEditCta")}</span>
+        <ArrowRight aria-hidden="true" />
       </Button>
     </div>
   )
@@ -127,10 +131,7 @@ export function GlossaryDetailPanel({
       <SheetContent
         side="right"
         showCloseButton={false}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          headingRef.current?.focus()
-        }}
+        initialFocus={() => headingRef.current}
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         className="border-tech-main/35 bg-surface-modal w-full gap-0 p-0 sm:w-[min(34rem,calc(100vw-2rem))] sm:max-w-none">
@@ -156,10 +157,8 @@ export function GlossaryDetailPanel({
               {entry.description}
             </p>
           </div>
-          <SheetClose asChild>
-            <IconButton type="button" variant="ghost" label={t("detailPanelClose")}>
-              <X aria-hidden />
-            </IconButton>
+          <SheetClose render={<IconButton label={t("detailPanelClose")} />}>
+            <X aria-hidden />
           </SheetClose>
         </header>
         <div className="custom-vertical-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-7 sm:py-7">

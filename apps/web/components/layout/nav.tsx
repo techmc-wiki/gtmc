@@ -201,15 +201,17 @@ export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
 
   return (
     <Sheet open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
-      <SheetTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="xl:hidden"
-          aria-label={t("toggleNavigationMenu")}
-          aria-expanded={isDrawerOpen}>
-          <MenuIcon className="size-5" />
-        </Button>
+      <SheetTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="xl:hidden"
+            aria-label={t("toggleNavigationMenu")}
+            aria-expanded={isDrawerOpen}
+          />
+        }>
+        <MenuIcon className="size-5" />
       </SheetTrigger>
 
       <SheetContent
@@ -222,10 +224,9 @@ export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
           <div className="border-tech-main/30 flex h-16 shrink-0 items-center justify-between border-b px-4">
             <Logo size="md" />
             <SheetTitle className="sr-only">{t("toggleNavigationMenu")}</SheetTitle>
-            <SheetClose asChild>
-              <Button variant="ghost" size="icon" aria-label={t("closeNavigationMenu")}>
-                <XIcon className="size-5" />
-              </Button>
+            <SheetClose
+              render={<Button variant="ghost" size="icon" aria-label={t("closeNavigationMenu")} />}>
+              <XIcon className="size-5" />
             </SheetClose>
           </div>
           <nav aria-label={t("toggleNavigationMenu")} className="flex-1 overflow-y-auto p-3">

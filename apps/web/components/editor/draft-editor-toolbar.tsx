@@ -152,10 +152,8 @@ export function DraftEditorToolbar({
         }}
       />
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <IconButton label={t("insert")} disabled={disabled}>
-            <PlusIcon aria-hidden className="size-4" />
-          </IconButton>
+        <DropdownMenuTrigger render={<IconButton label={t("insert")} disabled={disabled} />}>
+          <PlusIcon aria-hidden className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           <DropdownMenuItem onSelect={() => onInsertText(t("calloutTemplate"))}>

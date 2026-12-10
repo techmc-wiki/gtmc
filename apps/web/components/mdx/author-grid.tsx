@@ -1,5 +1,4 @@
 import { ArrowRight } from "lucide-react"
-import Image from "next/image"
 
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/shadcn/avatar"
 import { Card } from "@/components/ui/shadcn/card"
@@ -49,16 +48,12 @@ export function AuthorGrid({
                 <div className={`shrink-0 ${isCompact ? "size-9" : "size-12"}`}>
                   <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
                     {person.profile ? (
-                      <AvatarImage asChild src={person.profile}>
-                        <Image
-                          src={person.profile}
-                          alt={person.name}
-                          fill
-                          sizes={isCompact ? "36px" : "48px"}
-                          loading="lazy"
-                          className="object-cover"
-                        />
-                      </AvatarImage>
+                      <AvatarImage
+                        src={person.profile}
+                        alt={person.name}
+                        loading="lazy"
+                        className="object-cover"
+                      />
                     ) : (
                       <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
                         {person.name[0]}

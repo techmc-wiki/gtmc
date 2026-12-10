@@ -2,7 +2,6 @@ import { type ArticleLocale } from "@gtmc/ssg/articles/types"
 import { ArrowLeft, ArrowRight, GlobeIcon } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
-import Image from "next/image"
 import { notFound, permanentRedirect } from "next/navigation"
 
 import { AdvancedMarker } from "@/components/articles/advanced-marker"
@@ -203,16 +202,12 @@ function AuthorAvatar({ person }: Pick<AuthorPageData, "person">) {
     <div className="size-24 shrink-0 md:size-32">
       <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
         {person.profile ? (
-          <AvatarImage asChild src={person.profile}>
-            <Image
-              src={person.profile}
-              alt={person.name}
-              fill
-              sizes="(max-width: 768px) 96px, 128px"
-              loading="eager"
-              className="object-cover"
-            />
-          </AvatarImage>
+          <AvatarImage
+            src={person.profile}
+            alt={person.name}
+            loading="eager"
+            className="object-cover"
+          />
         ) : (
           <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
             {person.name[0]}

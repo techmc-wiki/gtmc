@@ -38,19 +38,21 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("languageSwitcher")}
-          title={t("languageSwitcher")}
-          className={cn(
-            "hover:bg-tech-main/10 hover:text-tech-main-dark hover:no-underline md:size-10",
-            className,
-          )}>
-          <GlobeIcon className="size-4" />
-        </Button>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("languageSwitcher")}
+            title={t("languageSwitcher")}
+            className={cn(
+              "hover:bg-tech-main/10 hover:text-tech-main-dark hover:no-underline md:size-10",
+              className,
+            )}
+          />
+        }>
+        <GlobeIcon className="size-4" />
       </DropdownMenuTrigger>
 
       <DropdownMenuContent

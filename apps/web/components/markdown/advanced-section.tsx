@@ -28,14 +28,12 @@ function AdvancedSection({ children, headingId }: { children: ReactNode; heading
           <span>{t("optional")}</span>
         </span>
         <Button
-          asChild
           variant="ghost"
           size="xs"
-          className="text-tech-main -my-2 min-h-11 shrink-0 sm:min-h-0">
-          <a href={`#${encodeURIComponent(endId)}`}>
-            {t("skipSection")}
-            <ArrowDown aria-hidden="true" />
-          </a>
+          className="text-tech-main -my-2 min-h-11 shrink-0 sm:min-h-0"
+          render={<a href={`#${encodeURIComponent(endId)}`} aria-label={t("skipSection")} />}>
+          {t("skipSection")}
+          <ArrowDown aria-hidden="true" />
         </Button>
       </div>
       <div className="advanced-section-body min-w-0">{children}</div>

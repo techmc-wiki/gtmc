@@ -245,87 +245,86 @@ function SearchCommandDialog({
   inputRef: React.RefObject<HTMLInputElement | null>
 }) {
   return (
-    <CommandDialog
-      open={search.isOpen}
-      onOpenChange={search.handleOpenChange}
-      onOpenAutoFocus={(event) => {
-        event.preventDefault()
-        inputRef.current?.focus()
-      }}
-      trigger={
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label={`${search.t("searchAriaLabel")} (${search.shortcutLabel})`}
-              aria-keyshortcuts={search.shortcutLabel}
-              className="hover:bg-accent aria-pressed:bg-accent hover:no-underline">
-              <SearchIcon aria-hidden className="size-4" />
-            </Button>
+    <Tooltip>
+      <CommandDialog
+        open={search.isOpen}
+        onOpenChange={search.handleOpenChange}
+        initialFocus='[data-slot="command-input"]'
+        trigger={
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label={`${search.t("searchAriaLabel")} (${search.shortcutLabel})`}
+                aria-keyshortcuts={search.shortcutLabel}
+                className="hover:bg-accent aria-pressed:bg-accent hover:no-underline"
+              />
+            }>
+            <SearchIcon aria-hidden className="size-4" />
           </TooltipTrigger>
-          <TooltipContent>
-            <span className="inline-flex items-center gap-1.5">
-              <span>{search.t("searchAriaLabel")}</span>
-              <KbdGroup>
-                {search.isMac ? <Kbd>⌘</Kbd> : <Kbd>Ctrl</Kbd>}
-                <Kbd>K</Kbd>
-              </KbdGroup>
-            </span>
-          </TooltipContent>
-        </Tooltip>
-      }
-      title={search.t("searchAriaLabel")}
-      description={search.t("placeholder")}
-      shouldFilter={false}
-      showCloseButton={false}
-      className="bg-popover top-[10vh] left-1/2 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 sm:top-[15vh]">
-      <header className="guide-line flex items-center justify-between border-b px-4 py-3">
-        <div className="text-tech-main-dark flex items-center gap-2 text-sm font-semibold">
-          {search.t("modalTitle")}
+        }
+        title={search.t("searchAriaLabel")}
+        description={search.t("placeholder")}
+        shouldFilter={false}
+        showCloseButton={false}
+        className="bg-popover top-[10vh] left-1/2 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 sm:top-[15vh]">
+        <header className="guide-line flex items-center justify-between border-b px-4 py-3">
+          <div className="text-tech-main-dark flex items-center gap-2 text-sm font-semibold">
+            {search.t("modalTitle")}
+          </div>
+          <IconButton
+            label={search.t("dismissHint")}
+            onClick={search.closeModal}
+            variant="ghost"
+            aria-label={search.t("dismissHint")}>
+            <X aria-hidden />
+          </IconButton>
+        </header>
+        <div className="border-b">
+          <CommandInput
+            ref={inputRef}
+            value={search.query}
+            onValueChange={search.handleQueryChange}
+            placeholder={search.t("placeholder")}
+            aria-label={search.t("searchAriaLabel")}
+          />
         </div>
-        <IconButton
-          label={search.t("dismissHint")}
-          onClick={search.closeModal}
-          variant="ghost"
-          aria-label={search.t("dismissHint")}>
-          <X aria-hidden />
-        </IconButton>
-      </header>
-      <div className="border-b">
-        <CommandInput
-          ref={inputRef}
-          value={search.query}
-          onValueChange={search.handleQueryChange}
-          placeholder={search.t("placeholder")}
-          aria-label={search.t("searchAriaLabel")}
-        />
-      </div>
-      <SearchCommandResults search={search} />
-      <footer className="text-muted-foreground hidden items-center gap-4 border-t px-4 py-2 text-xs sm:flex">
+        <SearchCommandResults search={search} />
+        <footer className="text-muted-foreground hidden items-center gap-4 border-t px-4 py-2 text-xs sm:flex">
+          <span className="inline-flex items-center gap-1.5">
+            <KbdGroup>
+              <Kbd>
+                <ArrowUp aria-hidden="true" />
+              </Kbd>
+              <Kbd>
+                <ArrowDown aria-hidden="true" />
+              </Kbd>
+            </KbdGroup>{" "}
+            {search.t("navigateHint")}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>
+              <CornerDownLeft aria-hidden="true" />
+            </Kbd>{" "}
+            {search.t("openHint")}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Kbd>ESC</Kbd> {search.t("dismissHint")}
+          </span>
+        </footer>
+      </CommandDialog>
+      <TooltipContent>
         <span className="inline-flex items-center gap-1.5">
+          <span>{search.t("searchAriaLabel")}</span>
           <KbdGroup>
-            <Kbd>
-              <ArrowUp aria-hidden="true" />
-            </Kbd>
-            <Kbd>
-              <ArrowDown aria-hidden="true" />
-            </Kbd>
-          </KbdGroup>{" "}
-          {search.t("navigateHint")}
+            {search.isMac ? <Kbd>⌘</Kbd> : <Kbd>Ctrl</Kbd>}
+            <Kbd>K</Kbd>
+          </KbdGroup>
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Kbd>
-            <CornerDownLeft aria-hidden="true" />
-          </Kbd>{" "}
-          {search.t("openHint")}
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Kbd>ESC</Kbd> {search.t("dismissHint")}
-        </span>
-      </footer>
-    </CommandDialog>
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

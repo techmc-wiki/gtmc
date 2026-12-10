@@ -1,37 +1,34 @@
 "use client"
 
-import { Tooltip as TooltipPrimitive } from "radix-ui"
+import * as TooltipPrimitive from "@ui-sdk/react/tooltip"
 import * as React from "react"
 
 import { cn } from "@/lib/cn"
 
-function TooltipProvider(props: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
-  return <TooltipPrimitive.Provider delayDuration={350} {...props} />
+function Tooltip({ delay = 350, ...props }: React.ComponentProps<typeof TooltipPrimitive.Tooltip>) {
+  return <TooltipPrimitive.Tooltip delay={delay} {...props} />
 }
-function Tooltip(props: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root {...props} />
+
+function TooltipTrigger(props: React.ComponentProps<typeof TooltipPrimitive.TooltipTrigger>) {
+  return <TooltipPrimitive.TooltipTrigger data-slot="tooltip-trigger" {...props} />
 }
-function TooltipTrigger(props: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
-}
+
 function TooltipContent({
   className,
   sideOffset = 6,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+}: React.ComponentProps<typeof TooltipPrimitive.TooltipContent>) {
   return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        data-slot="tooltip-content"
-        sideOffset={sideOffset}
-        className={cn(
-          "t-tooltip bg-tech-main-dark text-tech-bg z-[60] max-w-64 px-2.5 py-1.5 text-xs leading-relaxed shadow-sm",
-          className,
-        )}
-        {...props}
-      />
-    </TooltipPrimitive.Portal>
+    <TooltipPrimitive.TooltipContent
+      data-slot="tooltip-content"
+      sideOffset={sideOffset}
+      className={cn(
+        "t-tooltip bg-tech-main-dark text-tech-bg max-w-64 px-2.5 py-1.5 text-xs leading-relaxed shadow-sm",
+        className,
+      )}
+      {...props}
+    />
   )
 }
 
-export { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent }
+export { Tooltip, TooltipTrigger, TooltipContent }

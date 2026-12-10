@@ -22,16 +22,18 @@ export function DraftEditorModeBar({ onOpenChanges }: { onOpenChanges: () => voi
       <TabsList aria-label={t("editorModeAria")} className="gap-0">
         {modes.map(({ value, label, icon: Icon }) => (
           <Tooltip key={value}>
-            <TooltipTrigger asChild>
-              <TabsTrigger
-                value={value}
-                aria-label={label}
-                className={cn(
-                  "size-11 border-0 bg-transparent p-0 shadow-none data-[state=active]:bg-tech-main/10 data-[state=active]:text-tech-main-dark data-[state=active]:shadow-[inset_0_-2px_0_var(--color-tech-signal)]",
-                  value === "split" && "hidden md:flex",
-                )}>
-                <Icon aria-hidden className="size-4" />
-              </TabsTrigger>
+            <TooltipTrigger
+              render={
+                <TabsTrigger
+                  value={value}
+                  aria-label={label}
+                  className={cn(
+                    "size-11 border-0 bg-transparent p-0 shadow-none data-selected:bg-tech-main/10 data-selected:text-tech-main-dark data-selected:shadow-[inset_0_-2px_0_var(--color-tech-signal)]",
+                    value === "split" && "hidden md:flex",
+                  )}
+                />
+              }>
+              <Icon aria-hidden className="size-4" />
             </TooltipTrigger>
             <TooltipContent>{label}</TooltipContent>
           </Tooltip>

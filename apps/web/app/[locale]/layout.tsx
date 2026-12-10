@@ -16,7 +16,6 @@ import Footer from "@/components/layout/footer"
 import { FooterProvider, FooterWrapper } from "@/components/layout/footer-context"
 import { ScrollRoot } from "@/components/layout/navigation-effects"
 import { SpeculationRules } from "@/components/layout/speculation-rules"
-import { TooltipProvider } from "@/components/ui/shadcn/tooltip"
 import { routing } from "@/i18n/routing"
 import { buildOrganizationJsonLd, serializeJsonLd } from "@/lib/seo/json-ld"
 import { getSiteUrl } from "@/lib/site-url"
@@ -177,18 +176,16 @@ export default async function RootLayout({
         <Analytics />
         <SpeedInsights />
         <NextIntlClientProvider locale={locale} messages={messages}>
-          <TooltipProvider>
-            <ThemeProvider>
-              <FooterProvider>
-                <ScrollRoot>
-                  {children}
-                  <FooterWrapper>
-                    <Footer />
-                  </FooterWrapper>
-                </ScrollRoot>
-              </FooterProvider>
-            </ThemeProvider>
-          </TooltipProvider>
+          <ThemeProvider>
+            <FooterProvider>
+              <ScrollRoot>
+                {children}
+                <FooterWrapper>
+                  <Footer />
+                </FooterWrapper>
+              </ScrollRoot>
+            </FooterProvider>
+          </ThemeProvider>
         </NextIntlClientProvider>
         <SpeculationRules />
       </body>

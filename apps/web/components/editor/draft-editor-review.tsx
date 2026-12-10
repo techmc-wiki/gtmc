@@ -7,7 +7,7 @@ import { LazyMarkdownPreview } from "@/components/editor/lazy-markdown-preview"
 import { Button } from "@/components/ui/shadcn/button"
 import {
   Collapsible,
-  CollapsibleContent,
+  CollapsiblePanel,
   CollapsibleTrigger,
 } from "@/components/ui/shadcn/collapsible"
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/shadcn/tabs"
@@ -167,31 +167,33 @@ function ChangePreviewCard({
   const t = useTranslations("Editor")
   return (
     <Collapsible defaultOpen className="border-tech-main/20 border">
-      <CollapsibleTrigger asChild>
-        <Button
-          variant="ghost"
-          className="h-auto min-h-14 w-full justify-between gap-3 px-3 py-3 text-left font-sans tracking-normal normal-case">
-          <p className="text-tech-main font-mono text-xs break-all">{filePath}</p>
-          <span
-            className={`border px-2 py-1 font-mono text-xs ${
-              changeType === "new"
-                ? "border-emerald-500/30 text-emerald-700"
-                : changeType === "modified"
-                  ? "border-amber-500/30 text-amber-700"
-                  : "guide-line text-tech-main/55"
-            }`}>
-            {changeType === "new"
-              ? t("changeNew")
+      <CollapsibleTrigger
+        render={
+          <Button
+            variant="ghost"
+            className="h-auto min-h-14 w-full justify-between gap-3 px-3 py-3 text-left font-sans tracking-normal normal-case"
+          />
+        }>
+        <p className="text-tech-main font-mono text-xs break-all">{filePath}</p>
+        <span
+          className={`border px-2 py-1 font-mono text-xs ${
+            changeType === "new"
+              ? "border-emerald-500/30 text-emerald-700"
               : changeType === "modified"
-                ? t("changeModified")
-                : changeType === "error"
-                  ? t("changeError")
-                  : t("changePending")}
-          </span>
-          <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
-        </Button>
+                ? "border-amber-500/30 text-amber-700"
+                : "guide-line text-tech-main/55"
+          }`}>
+          {changeType === "new"
+            ? t("changeNew")
+            : changeType === "modified"
+              ? t("changeModified")
+              : changeType === "error"
+                ? t("changeError")
+                : t("changePending")}
+        </span>
+        <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
       </CollapsibleTrigger>
-      <CollapsibleContent>
+      <CollapsiblePanel>
         {changeType === "error" ? (
           <p className="p-4 text-sm text-amber-800 dark:text-amber-300">{t("comparisonError")}</p>
         ) : changeType === "pending" ? (
@@ -233,7 +235,7 @@ function ChangePreviewCard({
             ))}
           </div>
         )}
-      </CollapsibleContent>
+      </CollapsiblePanel>
     </Collapsible>
   )
 }

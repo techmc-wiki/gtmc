@@ -16,7 +16,7 @@ import { Card } from "@/components/ui/shadcn/card"
 import {
   Collapsible,
   CollapsibleTrigger,
-  CollapsibleContent,
+  CollapsiblePanel,
 } from "@/components/ui/shadcn/collapsible"
 import { Link } from "@/i18n/navigation"
 import { getArticlePullRequest } from "@/lib/articles/pr"
@@ -129,22 +129,19 @@ function DraftRecord({
 
       <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:min-w-40 sm:items-end">
         <Button
-          asChild
+          render={<Link href={href} />}
           variant={history ? "outline" : "default"}
           className="w-full justify-between sm:w-auto">
-          <Link href={href}>
-            <span>{actionLabel}</span>
-            <ArrowRight aria-hidden="true" />
-          </Link>
+          <span>{actionLabel}</span>
+          <ArrowRight aria-hidden="true" />
         </Button>
         {deleteAction ? (
           <Collapsible className="w-full text-left sm:w-auto sm:text-right">
-            <CollapsibleTrigger asChild>
-              <IconButton label={moreActionsLabelForDraft} title={moreActionsLabel}>
-                <MoreHorizontal aria-hidden />
-              </IconButton>
+            <CollapsibleTrigger
+              render={<IconButton label={moreActionsLabelForDraft} title={moreActionsLabel} />}>
+              <MoreHorizontal aria-hidden />
             </CollapsibleTrigger>
-            <CollapsibleContent className="border-tech-main/20 mt-1 space-y-2 border-t pt-3 sm:w-52">
+            <CollapsiblePanel className="border-tech-main/20 mt-1 space-y-2 border-t pt-3 sm:w-52">
               <p className="text-tech-main/65 text-xs leading-relaxed">{deleteWarning}</p>
               <form action={deleteAction}>
                 <Button
@@ -155,7 +152,7 @@ function DraftRecord({
                   {deleteLabel}
                 </Button>
               </form>
-            </CollapsibleContent>
+            </CollapsiblePanel>
           </Collapsible>
         ) : null}
       </div>
@@ -320,17 +317,16 @@ async function DraftDashboard({ locale }: { locale: string }) {
           </p>
 
           <div className="mt-6 space-y-3">
-            <Button asChild className="w-full justify-between">
-              <Link href="/draft/new">
-                <span>{t("newArticle")}</span>
-                <ArrowRight aria-hidden="true" />
-              </Link>
+            <Button render={<Link href="/draft/new" />} className="w-full justify-between">
+              <span>{t("newArticle")}</span>
+              <ArrowRight aria-hidden="true" />
             </Button>
-            <Button asChild variant="outline" className="w-full justify-between">
-              <Link href="/glossary/edit/new">
-                <span>{t("newGlossary")}</span>
-                <ArrowRight aria-hidden="true" />
-              </Link>
+            <Button
+              render={<Link href="/glossary/edit/new" />}
+              variant="outline"
+              className="w-full justify-between">
+              <span>{t("newGlossary")}</span>
+              <ArrowRight aria-hidden="true" />
             </Button>
           </div>
         </Card>

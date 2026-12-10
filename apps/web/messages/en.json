@@ -702,8 +702,7 @@
       "ticks": "ticks",
       "events": "events",
       "fullscreen": "Fullscreen",
-      "exitFullscreen": "Exit fullscreen",
-      "resizeTrace": "Resize the trace panel"
+      "exitFullscreen": "Exit fullscreen"
     },
     "event": {
       "previous": "Previous event",

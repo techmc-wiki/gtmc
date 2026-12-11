@@ -685,6 +685,7 @@
     "live": {
       "opening": "正在启动仿真…",
       "running": "实时仿真",
+      "waiting": "已静止，等待交互",
       "failure": "第 {tick} 刻 · {code}：{message}",
       "tps": "{tps, number, ::.0} TPS",
       "speed": "播放倍速",

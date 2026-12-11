@@ -320,6 +320,8 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       </Button>
     </TransportBar>
   )
+  // Caught up with a frozen world: nothing will happen until the reader clicks.
+  const waiting = running && s.waiting && s.tick >= s.newest
   const status = (
     <div className="border-tech-line text-tech-main/70 flex flex-wrap items-center gap-2 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
       <span role={s.status.kind === "failed" ? "alert" : undefined}>
@@ -329,9 +331,15 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
               code: s.status.code,
               message: s.status.message,
             })
-          : t(s.status.kind === "opening" ? "live.opening" : "live.running")}
+          : t(
+              s.status.kind === "opening"
+                ? "live.opening"
+                : waiting
+                  ? "live.waiting"
+                  : "live.running",
+            )}
       </span>
-      {running && s.playing && !eventMode && s.tps !== null && s.tps < 20 * s.speed ? (
+      {running && !waiting && s.playing && !eventMode && s.tps !== null && s.tps < 20 * s.speed ? (
         <span>{t("live.tps", { tps: s.tps })}</span>
       ) : null}
       {standaloneHref ? (

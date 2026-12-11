@@ -19,6 +19,7 @@ function clock(): LiveClock {
     tick: 0,
     oldest: 0,
     newest: 2,
+    waiting: false,
     history: false,
     buffer: new Map([[2, tick(2)]]),
   }

@@ -12,6 +12,12 @@ export type LiveProjection = {
 
 type LiveDetail = { projection: LiveProjection; queueSeed: QueueSeed; cells: Change[] }
 
+/**
+ * Ticks the worker holds, and whether it stopped at `newest` because the world froze:
+ * it computes nothing more until a click.
+ */
+export type WorkerWindow = { oldest: number; newest: number; waiting: boolean }
+
 export type PageMessage =
   | { type: "open"; blueprint: Uint8Array; sidecar: Uint8Array }
   | { type: "played"; tick: number }
@@ -37,7 +43,7 @@ export type WorkerMessage =
   | { type: "rewound"; tick: number; cells: Change[] }
   | { type: "reset"; cells: Change[] }
   | { type: "expired"; request: "snapshot" | "replay" | "rewind"; tick: number }
-  | { type: "window"; oldest: number; newest: number }
+  | ({ type: "window" } & WorkerWindow)
   | { type: "stats"; tps: number }
   | { type: "failed"; code: ErrorCode; message: string; tick: number; details: SimErrorDetails }
 

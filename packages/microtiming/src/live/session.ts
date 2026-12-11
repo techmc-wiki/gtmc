@@ -53,6 +53,11 @@ export class LiveSession {
     return this.error
   }
 
+  /** The frontier is frozen and no click is queued: further ticks would change nothing. */
+  get waiting(): boolean {
+    return !this.clicks.has(this.tick + 1) && this.world.isFrozen()
+  }
+
   window(): { oldest: number; newest: number } {
     return { oldest: this.checkpoints[0]!.tick, newest: this.tick }
   }

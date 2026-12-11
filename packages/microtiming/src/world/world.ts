@@ -1504,6 +1504,14 @@ export class World implements RuleWorld {
     return this.ticks.size === 0 && this.isOtherwiseQuiet(this.settled)
   }
 
+  /**
+   * Quiet with nothing a random tick could change: every later tick is a no-op until
+   * an interaction. Scans every block for random ticks once the world is quiet.
+   */
+  isFrozen(): boolean {
+    return this.isQuiet() && this.randomTickCandidates().length === 0
+  }
+
   private isOtherwiseQuiet(settled: boolean): boolean {
     return (
       this.ready.length === 0 &&

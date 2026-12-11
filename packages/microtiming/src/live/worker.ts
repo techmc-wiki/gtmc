@@ -15,7 +15,7 @@ import {
 import { LIVE_LEAD } from "../wire/live"
 import type { ActionInput } from "../world/world"
 import { prepareLive, resolveLiveClick } from "./context"
-import type { LiveProjection, PageMessage, WorkerMessage } from "./protocol"
+import type { LiveProjection, PageMessage, WorkerMessage, WorkerWindow } from "./protocol"
 import { LiveSession, type LiveTick } from "./session"
 
 function project(
@@ -53,14 +53,20 @@ export function startWorker(scope: {
   let doors = new Map<string, Record<DoorHalf, Pos>>()
   let played = 0
   let scheduled = false
-  let published: ReturnType<LiveSession["window"]> | undefined
+  let published: WorkerWindow | undefined
   let stats: ReturnType<typeof setInterval> | undefined
   let computed = 0
   let measuredAt = 0
 
   function postWindow(current: LiveSession): void {
-    const window = current.window()
-    if (window.oldest === published?.oldest && window.newest === published.newest) return
+    const window: WorkerWindow = { ...current.window(), waiting: current.waiting }
+    if (
+      window.oldest === published?.oldest &&
+      window.newest === published.newest &&
+      window.waiting === published.waiting
+    ) {
+      return
+    }
     published = window
     scope.postMessage({ type: "window", ...window })
   }
@@ -77,7 +83,15 @@ export function startWorker(scope: {
   }
 
   function schedule(): void {
-    if (scheduled || !session || session.failure || session.frontier >= played + LIVE_LEAD) return
+    if (
+      scheduled ||
+      !session ||
+      session.failure ||
+      session.frontier >= played + LIVE_LEAD ||
+      session.waiting
+    ) {
+      return
+    }
     scheduled = true
     setTimeout(pump, 0)
   }
@@ -88,7 +102,7 @@ export function startWorker(scope: {
     const current = session
     const items: Extract<WorkerMessage, { type: "ticks" }>["items"] = []
     let failure: SimError | null = null
-    while (current.frontier < played + LIVE_LEAD) {
+    while (current.frontier < played + LIVE_LEAD && !current.waiting) {
       try {
         const detail = current.frontierDetail()
         const item = current.advance()
@@ -109,8 +123,8 @@ export function startWorker(scope: {
     if (items.length) {
       computed += items.length
       scope.postMessage({ type: "ticks", items })
-      postWindow(current)
     }
+    postWindow(current)
     if (failure) postFailure(failure, current.frontier + 1)
   }
 
@@ -140,7 +154,10 @@ export function startWorker(scope: {
         measuredAt = performance.now()
         stats = setInterval(() => {
           const now = performance.now()
-          scope.postMessage({ type: "stats", tps: (computed * 1000) / (now - measuredAt) })
+          // A frozen world computes nothing on purpose; a rate would read as a stall.
+          if (!session?.waiting) {
+            scope.postMessage({ type: "stats", tps: (computed * 1000) / (now - measuredAt) })
+          }
           computed = 0
           measuredAt = now
         }, 1000)

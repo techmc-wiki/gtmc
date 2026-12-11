@@ -437,15 +437,9 @@ function resolve(
       )
     }
   }
-  const missing = Object.keys(type.properties).filter((k) => !(k in properties))
-  if (missing.length > 0) {
-    throw new SimError(
-      "E_INITIAL_STATE_INCOMPLETE",
-      `${entry.name} lacks ${missing.join(", ")}`,
-      details,
-    )
-  }
-  const state = ctx.states.intern(type, properties)
+  // `NbtHelper#toBlockState`: properties the save lacks keep the default state's values.
+  const defaults = ctx.states.get(ctx.states.defaultState(type)).props
+  const state = ctx.states.intern(type, { ...defaults, ...properties })
   const flags = ctx.states.get(state).material[MaterialField.flags]
   if (type.automatic && flags & NON_STATIC_FLAGS) {
     throw new SimError(

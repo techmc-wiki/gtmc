@@ -47,8 +47,9 @@ Put the file under the topic's `litematic/` folder and embed it where the old il
 ::litematica{url="MicroTiming/litematic/redstone_torch&comparator.litematic"}
 ```
 
-Requirements: Litematica format 5 or 6, Minecraft 1.20.1 (data version 3465), every block in a
-settled state (no lit torch on a powered block, no pending ticks in the file).
+Requirements: Litematica format 5 or 6, Minecraft 1.16–1.20.4 (read as 1.20.1). Blocks load as saved:
+pending scheduled ticks in the file are dropped, and a block whose state disagrees with its
+neighbors or power (a BUD) keeps it until an update reaches it.
 
 ### 2. Generate the sidecar
 

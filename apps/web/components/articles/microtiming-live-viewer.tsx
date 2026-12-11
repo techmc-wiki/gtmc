@@ -27,7 +27,7 @@ import { copyAsText, DEFAULT_LOG_FILTER, visibleStepIndices } from "@/lib/microt
 import { attachActionPicking, type PickableAction } from "@/lib/microtiming/pick"
 import { STAGE_OF_PHASE } from "@/lib/microtiming/stages"
 
-import { MicrotimingActionHints } from "./microtiming-action-hints"
+import { MicrotimingActionHints, useLeavingActions } from "./microtiming-action-hints"
 import { MicrotimingEventHints } from "./microtiming-event-hints"
 import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
 import { PlayerPanel } from "./microtiming-panel"
@@ -62,6 +62,7 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
   const eventBoard = useRef<typeof event>(null)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
   const [traceOpen, setTraceOpen] = useState(true)
+  const [actionHintsHidden, setActionHintsHidden] = useState(false)
   const tracePanelRef = usePanelRef()
   useEffect(() => {
     if (!expanded) return
@@ -85,6 +86,8 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       return attachActionPicking(canvas, player, actions, boundsMin, onAction)
     }
   }, [actions, boundsMin, canClick, canvas, onAction, player])
+  const offered = canClick && actions.length > 0
+  const shownActions = useLeavingActions(offered && !actionHintsHidden ? actions : null)
   const track = useMemo(() => {
     if (!event) return null
     const { steps, view: trace } = event.projection
@@ -237,6 +240,11 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
         player={player}
         canvas={canvas}
         fullscreen={expanded === true}
+        actionHints={
+          offered
+            ? { hidden: actionHintsHidden, toggle: () => setActionHintsHidden((h) => !h) }
+            : null
+        }
       />
       <MicrotimingParticleOverlay
         canvas={canvas}
@@ -259,15 +267,15 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
           boundsMin={boundsMin}
         />
       ) : null}
-      {canClick && canvas && scene && actions.length > 0 ? (
+      {canvas && scene && shownActions.actions ? (
         <MicrotimingActionHints
           canvas={canvas}
           scene={scene}
           view={view}
-          actions={actions}
+          actions={shownActions.actions}
           boundsMin={boundsMin}
           onAction={onAction}
-          leaving={false}
+          leaving={shownActions.leaving}
         />
       ) : null}
     </div>

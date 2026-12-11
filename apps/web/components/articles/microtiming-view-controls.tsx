@@ -1,15 +1,24 @@
 "use client"
 
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import { Eye, EyeOff, RotateCcw } from "lucide-react"
+import { Eye, EyeOff, RotateCcw, ScanEye } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react"
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 import type { ReactNode, RefObject } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Kbd } from "@/components/ui/shadcn/kbd"
 import { Separator } from "@/components/ui/shadcn/separator"
 import { cn } from "@/lib/cn"
+import { attachFreeCamera, type FreeCamera } from "@/lib/ponder/render/free-camera"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import { attachViewGestures, type ViewGestures } from "@/lib/ponder/render/view-gestures"
 
@@ -58,6 +67,10 @@ const subscribeTouchPrimary = (onChange: () => void) => {
   query.addEventListener("change", onChange)
   return () => query.removeEventListener("change", onChange)
 }
+const subscribePointerLock = (onChange: () => void) => {
+  document.addEventListener("pointerlockchange", onChange)
+  return () => document.removeEventListener("pointerlockchange", onChange)
+}
 
 function ViewTouchHint({
   engaged,
@@ -90,25 +103,55 @@ function ViewTouchHint({
   )
 }
 
-function ViewPointerHint({ active, engaged }: { active: boolean; engaged: boolean }): ReactNode {
+function HintKey({ label, instruction }: { label: string; instruction: string }): ReactNode {
+  return (
+    <span className="flex items-center gap-1.5">
+      <Kbd>{label}</Kbd> {instruction}
+    </span>
+  )
+}
+
+function ViewPointerHint({
+  active,
+  engaged,
+  free,
+}: {
+  active: boolean
+  engaged: boolean
+  /** Spectator flight, and whether the mouse is locked to the canvas. */
+  free: { locked: boolean } | null
+}): ReactNode {
+  const keys = free
+    ? free.locked
+      ? [
+          { label: "WASD", instruction: "Move" },
+          { label: "Space", instruction: "Up" },
+          { label: "Shift", instruction: "Down" },
+          { label: "Esc", instruction: "Unlock" },
+        ]
+      : [{ label: "Click", instruction: "Lock mouse" }]
+    : [
+        { label: "Left", instruction: "Rotate" },
+        { label: "Right", instruction: "Pan" },
+        engaged
+          ? { label: "Wheel", instruction: "Zoom" }
+          : { label: "Click", instruction: "Enable zoom" },
+      ]
   return (
     <div
       className={cn(
         "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 font-mono transition-opacity duration-300",
-        active ? "opacity-90" : "opacity-60 group-hover/microtiming-view:opacity-90",
+        active || free ? "opacity-90" : "opacity-60 group-hover/microtiming-view:opacity-90",
       )}>
       <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-sm border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
-        <span className="flex items-center gap-1.5">
-          <Kbd>Left</Kbd> Rotate
-        </span>
-        <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
-        <span className="flex items-center gap-1.5">
-          <Kbd>Right</Kbd> Pan
-        </span>
-        <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
-        <span className="flex items-center gap-1.5">
-          <Kbd>{engaged ? "Wheel" : "Click"}</Kbd> {engaged ? "Zoom" : "Enable zoom"}
-        </span>
+        {keys.map((key, index) => (
+          <Fragment key={key.label}>
+            {index > 0 ? (
+              <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
+            ) : null}
+            <HintKey {...key} />
+          </Fragment>
+        ))}
       </div>
     </div>
   )
@@ -152,6 +195,22 @@ export function MicrotimingViewControls({
   const active = engagement.kind === "engaged"
   const hint = engagement.kind === "idle" ? engagement.hint : null
   const engaged = active || fullscreen
+  const freeRef = useRef<FreeCamera | null>(null)
+  const [free, setFree] = useState(false)
+  const locked = useSyncExternalStore(
+    subscribePointerLock,
+    () => canvas !== null && document.pointerLockElement === canvas,
+    () => false,
+  )
+  const exitFree = useCallback(() => {
+    freeRef.current?.dispose()
+    freeRef.current = null
+    setFree(false)
+  }, [])
+  // A new canvas or player starts in the orbit view.
+  useEffect(() => {
+    if (canvas && player) return exitFree
+  }, [canvas, player, exitFree])
 
   useEffect(() => {
     const container = containerRef.current
@@ -259,6 +318,14 @@ export function MicrotimingViewControls({
   if (!canvas || !player) return null
   const viewMoved = snapshot !== null && snapshot.view !== IDENTITY_VIEW
   const showWheelHint = !engaged && !isTouch && hint === "wheel"
+  const canFly = !isTouch && player.getScene().projection === "perspective"
+  const toggleFree = () => {
+    if (free) exitFree()
+    else {
+      freeRef.current = attachFreeCamera(canvas, player)
+      setFree(true)
+    }
+  }
   return (
     <>
       <div
@@ -280,12 +347,26 @@ export function MicrotimingViewControls({
             </IconButton>
           </div>
         ) : null}
+        {canFly ? (
+          <div className={VIEW_BUTTON_BOX}>
+            <IconButton
+              className="size-7"
+              label={t(free ? "exitFreeCamera" : "enterFreeCamera")}
+              aria-pressed={free}
+              onClick={toggleFree}>
+              <ScanEye aria-hidden />
+            </IconButton>
+          </div>
+        ) : null}
         <div className={VIEW_BUTTON_BOX}>
           <IconButton
             className="size-7"
             label={t("resetView")}
             disabled={!viewMoved}
-            onClick={() => player.setView(IDENTITY_VIEW)}>
+            onClick={() => {
+              exitFree()
+              player.setView(IDENTITY_VIEW)
+            }}>
             <RotateCcw aria-hidden />
           </IconButton>
         </div>
@@ -309,7 +390,7 @@ export function MicrotimingViewControls({
           onRelease={() => setActive(false)}
         />
       ) : (
-        <ViewPointerHint active={active} engaged={engaged} />
+        <ViewPointerHint active={active} engaged={engaged} free={free ? { locked } : null} />
       )}
     </>
   )

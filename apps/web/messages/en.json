@@ -739,6 +739,8 @@
       "resetView": "Reset view",
       "hideActionHints": "Hide interaction hints",
       "showActionHints": "Show interaction hints",
+      "enterFreeCamera": "Spectator camera",
+      "exitFreeCamera": "Exit spectator camera",
       "tick": "Tick",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",

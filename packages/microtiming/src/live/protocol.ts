@@ -10,6 +10,8 @@ export type LiveProjection = {
   view: TraceViewFrame[]
 }
 
+type LiveDetail = { projection: LiveProjection; queueSeed: QueueSeed; cells: Change[] }
+
 export type PageMessage =
   | { type: "open"; blueprint: Uint8Array; sidecar: Uint8Array }
   | { type: "played"; tick: number }
@@ -22,7 +24,7 @@ export type PageMessage =
 
 export type WorkerMessage =
   | { type: "ready"; cells: Change[]; bounds: SimContext["bounds"]; actions: ActionInput[] }
-  | { type: "ticks"; items: LiveTick[] }
+  | { type: "ticks"; items: (LiveTick & { detail?: LiveDetail })[] }
   | { type: "replayed"; detail: false; from: number; items: LiveTick[] }
   | {
       type: "replayed"

@@ -227,7 +227,7 @@ function GpuNotice({
 }
 
 /** Class names of the player chrome; the accordion panels add their own borders. */
-function chromeOf(filled: boolean) {
+export function chromeOf(filled: boolean) {
   return {
     shell: cn("@container w-full", filled ? "bg-tech-bg flex h-full flex-col" : "my-8"),
     card: cn(
@@ -240,7 +240,7 @@ function chromeOf(filled: boolean) {
 }
 
 /** The collapsed trace sidebar in fullscreen: a rail that restores the column. */
-function TraceRail({
+export function TraceRail({
   title,
   expand,
   onOpen,
@@ -420,11 +420,11 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
       speed={s.speed}
       setSpeed={s.setSpeed}
       portal={shell}
-      snapshot={s.snapshot}
+      playing={s.snapshot?.playing === true}
       canPlay={s.canPlay}
       playPause={s.playPause}
       reset={s.restart}
-      player={s.player}
+      canReset={s.player !== null}
       hasRun={live !== null}
       fullscreen={actions ? null : fullscreen}
       cursor={s.cursor}>

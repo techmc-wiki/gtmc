@@ -15,7 +15,6 @@ import { type ReactNode, useState } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/popover"
-import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 
 import { PonderTimeline } from "./ponder-timeline"
 import { PLAYBACK_SPEEDS, type PlaybackSpeed } from "./use-microtiming-session"
@@ -49,11 +48,11 @@ interface PlaybackControlsProps {
 }
 
 interface TransportBarProps extends PlaybackControlsProps {
-  snapshot: PonderPlayerSnapshot | null
+  playing: boolean
   canPlay: boolean
   playPause: () => void
   reset: () => void
-  player: PonderPlayer | null
+  canReset: boolean
   /** False while nothing plays: the timeline shows an empty track. */
   hasRun: boolean
   /** Null where the browser has no fullscreen for elements (iPhone Safari). */
@@ -64,8 +63,7 @@ interface TransportBarProps extends PlaybackControlsProps {
 }
 
 export function TransportBar(props: TransportBarProps) {
-  const { label, cursor, fullscreen } = props
-  const playing = props.snapshot?.playing ?? false
+  const { label, cursor, fullscreen, playing } = props
 
   return (
     <div className="border-tech-line flex flex-wrap items-center gap-1 border-t px-2 py-2">
@@ -81,7 +79,7 @@ export function TransportBar(props: TransportBarProps) {
         className="size-7"
         label={label("controls.reset", "Reset")}
         onClick={props.reset}
-        disabled={!props.player}>
+        disabled={!props.canReset}>
         <RotateCcw aria-hidden />
       </IconButton>
       <IconButton

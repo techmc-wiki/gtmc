@@ -12,6 +12,7 @@ import {
   type Pos,
   type QueueSeed,
 } from "../wire"
+import { LIVE_LEAD } from "../wire/live"
 import type { ActionInput } from "../world/world"
 import { prepareLive, resolveLiveClick } from "./context"
 import type { LiveProjection, PageMessage, WorkerMessage } from "./protocol"
@@ -76,7 +77,7 @@ export function startWorker(scope: {
   }
 
   function schedule(): void {
-    if (scheduled || !session || session.failure || session.frontier >= played + 2) return
+    if (scheduled || !session || session.failure || session.frontier >= played + LIVE_LEAD) return
     scheduled = true
     setTimeout(pump, 0)
   }
@@ -85,11 +86,20 @@ export function startWorker(scope: {
     scheduled = false
     if (!session || session.failure) return
     const current = session
-    const items: LiveTick[] = []
+    const items: Extract<WorkerMessage, { type: "ticks" }>["items"] = []
     let failure: SimError | null = null
-    while (current.frontier < played + 2) {
+    while (current.frontier < played + LIVE_LEAD) {
       try {
-        items.push(current.advance())
+        const detail = current.frontierDetail()
+        const item = current.advance()
+        items.push(
+          detail
+            ? {
+                ...item,
+                detail: { ...detail, projection: project(item, blueprint, placementOffset) },
+              }
+            : item,
+        )
       } catch (error) {
         if (!(error instanceof SimError)) throw error
         failure = error
@@ -199,7 +209,7 @@ export function startWorker(scope: {
           }
           scope.postMessage({ type: "rewound", tick: data.tick, cells: session.rewind(data.tick) })
           // Wait for the page to load the rewound snapshot and send its click.
-          played = data.tick - 2
+          played = data.tick - LIVE_LEAD
           postWindow(session)
           break
         case "reset":

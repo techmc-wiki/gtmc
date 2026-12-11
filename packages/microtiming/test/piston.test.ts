@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test"
 import type { Publication } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
 import type { Pos, TraceEvent } from "../src/wire"
-import { FORCE_STATE, type SimContext, World } from "../src/world/world"
+import { FORCE_STATE, NOTIFY_ALL, type SimContext, World } from "../src/world/world"
 import { branchFor, childrenOf, compileWith, expectCode, runs, steps, trackOf } from "./helpers"
 
 const BASE: Pos = [5, 65, 5]
@@ -279,6 +279,18 @@ describe("vanilla piston movement", () => {
       object: { sha256: expect.any(String), bytes: expect.any(Number) },
     })
   })
+})
+
+it("drops a block pushed out of the simulation domain", () => {
+  const world = placedWorld([
+    [[12, 65, 5], PISTON],
+    [[13, 65, 5], STONE],
+  ])
+  world.setBlockState([11, 65, 5], world.states.parse("minecraft:redstone_block"), NOTIFY_ALL)
+  for (let tick = 0; tick < 4; tick++) world.step()
+  expect(world.states.get(world.getState([12, 65, 5])).name).toBe(EXTENDED)
+  expect(world.states.get(world.getState([13, 65, 5])).name).toBe(HEAD)
+  expect(world.isQuiet()).toBe(true)
 })
 
 it.each([12, 13])("applies the 12-block push limit to a line of %i", (length) => {

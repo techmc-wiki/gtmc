@@ -506,13 +506,8 @@ export class World implements RuleWorld {
     maxUpdateDepth = DEFAULT_UPDATE_DEPTH,
   ): boolean {
     const cell = this.cellOf(p)
-    if (cell < 0) {
-      throw new SimError("E_SIMULATION_OUTSIDE_WRITE", "write outside the simulation domain", {
-        pos: p,
-        tick: this.rec.tick,
-        phase: this.rec.phase,
-      })
-    }
+    // Outside the domain the world stays air: writes there are dropped.
+    if (cell < 0) return false
     const old = this.grid[cell]!
     if (old === state) return false
     this.changed = true
@@ -587,6 +582,7 @@ export class World implements RuleWorld {
 
   addPiston(p: Pos, init: Pick<PistonMotion, "pushed" | "facing" | "extending" | "source">) {
     const cell = this.cellOf(p)
+    if (cell < 0) return
     if (!this.isMovingPiston(cell)) {
       throw new SimError("E_ENGINE_FAULT", "piston block entity outside a moving piston", {
         pos: p,

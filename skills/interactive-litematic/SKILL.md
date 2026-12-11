@@ -142,6 +142,9 @@ Set them under `"rules"` / `"gamerules"` only when the lesson needs them; all de
   machines that must return to their starting state.
 - `gamerules.doTileDrops` — off by default; turn on only if dropped items are part of the lesson.
 
+Outside `bounds` the world is constant air: blocks pushed out and water flowing out disappear.
+Extend `bounds` past the schematic only when the lesson needs what happens out there.
+
 ## Errors
 
 The CLI prints one JSON line `{ code, message, ...details }`.

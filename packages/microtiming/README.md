@@ -107,7 +107,7 @@ which actions to try. To start over from the blueprint, `--fresh` discards all e
 
 | Field | Meaning |
 | --- | --- |
-| `bounds` | Inclusive simulation domain in schematic coordinates. Reads outside it are air; writes outside it are an error. The layer below `min.y` counts as a solid floor, so blocks on the bottom layer have support. |
+| `bounds` | Inclusive simulation domain in schematic coordinates. Outside it the world is constant air: reads return air and writes are dropped, so a block pushed out or water flowing out disappears. Bounds may extend past the schematic. The layer below `min.y` counts as a solid floor, so blocks on the bottom layer have support. |
 | `placementOffset` | Optional `[x, y, z]` added to bounds and action positions. Default `[0, 0, 0]`. |
 | `defaultRoot` | Label assigned to the schematic's initial state. It must declare `on` or be expanded by `explore`. |
 | `actions` | Action ID → `{ type, at, half?, cutUnpress? }`. `type` is `button`, `lever`, `note_block`, `door`, `fence_gate`, or `trapdoor`. `half` (`lower` / `upper`) is for doors only; without it, both halves are simulated and must reach the same state. `cutUnpress: true` is for buttons only: once the button's release scheduled tick is the only pending work, the run ends, the tick is dropped (traced as `tileTick.cut`), and the button stays pressed. If anything else is still pending when the release comes due, the button releases as usual. |

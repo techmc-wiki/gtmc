@@ -58,6 +58,13 @@ const standing: BlockBehavior = {
   },
 }
 
+// `CarpetBlock#canPlaceAt`: anything but air below, checked on every neighbor update.
+const carpet: BlockBehavior = {
+  getStateForNeighborUpdate(w, pos, state) {
+    return w.getState(offset(pos, "down")) === AIR ? AIR : state
+  },
+}
+
 export const attachedBlocks: BlockTypeDef[] = []
 for (const [id, block] of Object.entries(materialBlocks)) {
   switch (block.overrides.getStateForNeighborUpdate) {
@@ -74,6 +81,9 @@ for (const [id, block] of Object.entries(materialBlocks)) {
     case "net.minecraft.block.BannerBlock":
     case "net.minecraft.block.SignBlock":
       attachedBlocks.push({ id, behavior: standing, blockEntity: "inert" })
+      break
+    case "net.minecraft.block.CarpetBlock":
+      attachedBlocks.push({ id, behavior: carpet })
       break
   }
 }

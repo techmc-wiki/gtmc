@@ -4,22 +4,54 @@ import type { NbtCompound } from "./nbt"
 
 /** The data version the rules model (1.20.1); everything after `decodeLitematic` sees only it. */
 export const BASELINE_DATA_VERSION = 3465
+/** The oldest data version `UPGRADES` covers (1.16). */
+export const OLDEST_DATA_VERSION = 2566
 /** The newest data version `DOWNGRADES` covers (1.20.4). */
 export const LATEST_DATA_VERSION = 3700
 
 /**
- * One vanilla data change after the baseline, undone on import. `since` is the data version
- * that introduced it (vanilla `DataFixers` schema or the snapshot's data version); files saved
- * before it skip the step. A hook may throw when the baseline cannot represent the data.
- * Changes nothing here reads are left alone: item `tag` contents (`MobEffectIdFix`, 3568) and
+ * One vanilla data change, keyed by `at`, the data version that introduced it (vanilla
+ * `DataFixers` schema or the snapshot's data version). Files saved before `at` replay an upgrade;
+ * files saved at or after `at` undo a downgrade. A hook may throw when the baseline cannot
+ * represent the data. Block properties a save lacks need no step: they take the default state.
+ * Only public releases are covered; changes nothing here reads are left alone: item `tag`
+ * contents (`GoatHornIdFix` 3094, `StatusEffectDurationFix` 3322, `MobEffectIdFix` 3568) and
  * decorated pot storage (23w41a).
  */
-interface Downgrade {
-  readonly since: number
+interface Conversion {
+  readonly at: number
   readonly blockState?: (entry: PaletteEntry, nbtPath: string) => PaletteEntry
   readonly itemStack?: (stack: NbtCompound) => void
   readonly entity?: (entity: NbtCompound) => void
 }
+
+function renameDirtPath(id: string): string {
+  return id === "minecraft:grass_path" ? "minecraft:dirt_path" : id
+}
+
+/** Oldest first, so each step sees data in the shape the previous version wrote. */
+const UPGRADES: readonly Conversion[] = [
+  {
+    // 20w45a `CauldronRenameFix`: a cauldron holding water became `water_cauldron`.
+    at: 2679,
+    blockState: (entry) => {
+      if (entry.name !== "minecraft:cauldron") return entry
+      const level = entry.properties.level
+      return level === undefined || level === "0"
+        ? { name: entry.name, properties: {} }
+        : { ...entry, name: "minecraft:water_cauldron" }
+    },
+  },
+  {
+    // 20w45a: `grass_path` renamed `dirt_path` in the block and item registries.
+    at: 2680,
+    blockState: (entry) => ({ ...entry, name: renameDirtPath(entry.name) }),
+    itemStack: (stack) => {
+      const id = stack.get("id")
+      if (typeof id === "string") stack.set("id", renameDirtPath(id))
+    },
+  },
+]
 
 /** Blocks that gained `powered` in 23w35a; none of them has it in 1.20.1. */
 const MOB_HEADS: ReadonlySet<string> = new Set([
@@ -44,10 +76,10 @@ function renameGrass(id: string): string {
 }
 
 /** Newest first, so each step sees data in the shape its own version wrote. */
-const DOWNGRADES: readonly Downgrade[] = [
+const DOWNGRADES: readonly Conversion[] = [
   {
     // 1.20.3-pre1: `grass` renamed `short_grass` in the block and item registries.
-    since: 3692,
+    at: 3692,
     blockState: (entry) => ({ ...entry, name: renameGrass(entry.name) }),
     itemStack: (stack) => {
       const id = stack.get("id")
@@ -56,7 +88,7 @@ const DOWNGRADES: readonly Downgrade[] = [
   },
   {
     // 23w42a `PrimedTntBlockStateFixer`: `Fuse` became `fuse`; `block_state` only picks the model.
-    since: 3683,
+    at: 3683,
     entity: (entity) => {
       if (entity.get("id") !== "minecraft:tnt") return
       const fuse = entity.get("fuse")
@@ -67,7 +99,7 @@ const DOWNGRADES: readonly Downgrade[] = [
   },
   {
     // 23w35a: heads gained `powered`. A powered head reacts to redstone, which 1.20.1 cannot.
-    since: 3571,
+    at: 3571,
     blockState: (entry, nbtPath) => {
       if (!MOB_HEADS.has(entry.name) || entry.properties.powered === undefined) return entry
       if (entry.properties.powered === "true") {
@@ -86,18 +118,22 @@ const DOWNGRADES: readonly Downgrade[] = [
  * are the compounds in a tile entity's or entity's `Items` list and an entity's `Item`; malformed
  * NBT is skipped here and reported by the readers that need it.
  */
-export function downgradeToBaseline(blueprint: Blueprint, dataVersion: number): void {
-  if (dataVersion < BASELINE_DATA_VERSION || dataVersion > LATEST_DATA_VERSION) {
+export function convertToBaseline(blueprint: Blueprint, dataVersion: number): void {
+  if (dataVersion < OLDEST_DATA_VERSION || dataVersion > LATEST_DATA_VERSION) {
     throw new SimError(
       "E_IMPORT_FORMAT",
-      `MinecraftDataVersion ${dataVersion} is not 1.20.1–1.20.4`,
-      { nbtPath: ".MinecraftDataVersion" },
+      `MinecraftDataVersion ${dataVersion} is not 1.16–1.20.4`,
+      {
+        nbtPath: ".MinecraftDataVersion",
+      },
     )
   }
-  for (const step of DOWNGRADES) {
-    if (dataVersion < step.since) continue
+  const steps =
+    dataVersion < BASELINE_DATA_VERSION
+      ? UPGRADES.filter((step) => dataVersion < step.at)
+      : DOWNGRADES.filter((step) => dataVersion >= step.at)
+  for (const { blockState, itemStack, entity } of steps) {
     for (const region of blueprint.regions) {
-      const { blockState, itemStack, entity } = step
       if (blockState) {
         region.palette = region.palette.map((entry, i) =>
           blockState(entry, `.Regions.${region.name}.BlockStatePalette[${i}]`),

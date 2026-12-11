@@ -18,7 +18,7 @@ vpx packages/microtiming/src/cli.ts \
 
 | Flag | Default | Effect |
 | --- | --- | --- |
-| `--blueprint <file>` | required | Input `.litematic` (Litematica format 5 or 6, data version 3465). |
+| `--blueprint <file>` | required | Input `.litematic` (Litematica format 5 or 6, data versions 2566–3700, i.e. 1.16–1.20.4, converted to 1.20.1 on import). Missing block properties take the default state; pending scheduled ticks are dropped. |
 | `--interaction <file>` | required | Interaction sidecar JSON. |
 | `--out <dir>` | required | Output root for publication objects. Existing objects are not rewritten. |
 | `--trace <dir>` | off | Also write a readable trace and a JSONL trace per branch. |

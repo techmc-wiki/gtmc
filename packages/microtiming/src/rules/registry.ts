@@ -383,6 +383,18 @@ export class StateTable {
     return id
   }
 
+  /** `Block#getDefaultState`. */
+  defaultState(type: BlockType): StateId {
+    const props: Record<string, string> = {}
+    let rest = type.materials.defaultState
+    for (const key of Object.keys(type.properties).toReversed()) {
+      const values = type.properties[key]!
+      props[key] = values[rest % values.length]!
+      rest = Math.floor(rest / values.length)
+    }
+    return this.intern(type, props)
+  }
+
   /** Parses a wire state string produced by this table. */
   parse(name: string): StateId {
     const known = this.byName.get(name)

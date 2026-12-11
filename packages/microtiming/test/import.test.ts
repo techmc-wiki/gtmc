@@ -234,13 +234,34 @@ describe("litematic decoding", () => {
     })
   })
 
-  it.each([3464, 3701])("rejects data version %i at MinecraftDataVersion", (dataVersion) => {
+  it.each([2565, 3701])("rejects data version %i at MinecraftDataVersion", (dataVersion) => {
     expect(
       expectCode(() => decodeLitematic(litematic([region], { dataVersion })), "E_IMPORT_FORMAT"),
     ).toMatchObject({
-      message: `E_IMPORT_FORMAT: MinecraftDataVersion ${dataVersion} is not 1.20.1–1.20.4`,
+      message: `E_IMPORT_FORMAT: MinecraftDataVersion ${dataVersion} is not 1.16–1.20.4`,
       details: { nbtPath: ".MinecraftDataVersion" },
     })
+  })
+
+  it.each([
+    { dataVersion: 2586, level: "0", name: "minecraft:cauldron", properties: {} },
+    { dataVersion: 2586, level: "2", name: "minecraft:water_cauldron", properties: { level: "2" } },
+    { dataVersion: 2730, level: "2", name: "minecraft:cauldron", properties: { level: "2" } },
+  ])(
+    "reads cauldron level $level at data version $dataVersion as $name",
+    ({ dataVersion, level, name, properties }) => {
+      const palette = [`minecraft:cauldron[level=${level}]`]
+      const bytes = litematic([{ ...region, palette }], { dataVersion })
+      expect(decodeLitematic(bytes).regions[0]?.palette).toEqual([{ name, properties }])
+    },
+  )
+
+  it("fills block properties a 1.17 save lacks from the default state", () => {
+    const palette = ["minecraft:oak_leaves[distance=7,persistent=true]"]
+    const world = load(litematic([{ ...region, palette }], { dataVersion: 2730 }))
+    expect(world.states.get(world.getState([0, 0, 0])).name).toBe(
+      "minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]",
+    )
   })
 
   it.each([

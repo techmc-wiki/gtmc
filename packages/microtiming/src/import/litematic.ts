@@ -3,7 +3,7 @@ import { Gunzip } from "fflate"
 import { SimError } from "../errors"
 import type { Pos } from "../wire"
 import { isLongArray, type NbtCompound, nbtNumber, type NbtValue, readNbt } from "./nbt"
-import { downgradeToBaseline } from "./versions"
+import { convertToBaseline } from "./versions"
 
 export const LIMITS = {
   sidecarBytes: 128 * 1024,
@@ -167,7 +167,7 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
     regions.push(region)
   }
   const blueprint: Blueprint = { regions }
-  downgradeToBaseline(blueprint, dataVersion)
+  convertToBaseline(blueprint, dataVersion)
   return blueprint
 }
 

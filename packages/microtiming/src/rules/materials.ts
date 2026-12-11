@@ -56,6 +56,8 @@ export type Material = readonly [
 
 export interface MaterialBlock {
   readonly properties: Readonly<Record<string, readonly string[]>>
+  /** Index of the default state in `states` (`Block#getDefaultState`), first property most significant. */
+  readonly defaultState: number
   readonly palette: readonly Material[]
   readonly states: readonly number[]
   readonly overrides: Readonly<Record<string, string>>

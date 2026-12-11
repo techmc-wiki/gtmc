@@ -1,14 +1,12 @@
 import { coldWorld, resolveBots } from "../import/cold"
 import { decodeLitematic } from "../import/litematic"
-import { type ExploreOptions, parseSidecar } from "../import/sidecar"
-import type { CompileInput } from "../index"
+import type { GraphSidecar } from "../import/sidecar"
 import { createRuleset, StateTable } from "../rules"
 import type { SimContext } from "../world/world"
 import { buildGraph } from "./build"
 
-export function loadGraph(input: CompileInput, explore?: ExploreOptions) {
-  const sidecar = parseSidecar(input.sidecar, explore)
-  const blueprint = decodeLitematic(input.blueprint)
+export function loadGraph(blueprintBytes: Uint8Array, sidecar: GraphSidecar) {
+  const blueprint = decodeLitematic(blueprintBytes)
   const ruleset = createRuleset()
   const states = new StateTable(ruleset)
   const ctx: SimContext = {
@@ -21,5 +19,5 @@ export function loadGraph(input: CompileInput, explore?: ExploreOptions) {
     bots: resolveBots({ ruleset, states }, sidecar.bots),
   }
   const graph = buildGraph(ctx, sidecar, coldWorld(ctx, blueprint))
-  return { graph, sidecar, blueprint }
+  return { graph, blueprint }
 }

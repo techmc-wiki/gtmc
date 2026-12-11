@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test"
 import { initSidecar } from "../src/graph/init"
 import { loadGraph } from "../src/graph/load"
 import { formatSummary } from "../src/graph/summary"
+import { parseGraphSidecar } from "../src/import/sidecar"
 import { blueprintOf } from "./helpers"
 
 const stone = "minecraft:stone"
@@ -31,7 +32,7 @@ it("discovers hand actions in scan order and reports only the iron door's lower 
   expect(skipped).toEqual([
     { at: [0, 1, 0], state: door("iron", "lower"), reason: "cannot_open_by_hand" },
   ])
-  const { graph } = loadGraph({ blueprint, sidecar: Buffer.from(sidecar) })
+  const { graph } = loadGraph(blueprint, parseGraphSidecar(Buffer.from(sidecar)))
   expect(
     graph.edges.filter((edge) => edge.source === graph.defaultRootId).map((edge) => edge.actionId),
   ).toEqual(["door-1", "lever-1", "note-block-1"])
@@ -51,7 +52,7 @@ it("writes an empty action table for a blueprint without interactable blocks", (
 
 it("summarizes the lever branch from cold and the property changed at its destination", () => {
   const { sidecar } = initSidecar(blueprint)
-  const { graph } = loadGraph({ blueprint, sidecar: Buffer.from(sidecar) })
+  const { graph } = loadGraph(blueprint, parseGraphSidecar(Buffer.from(sidecar)))
   const sections = formatSummary(graph).split(/(?=^\[)/m)
   const cold = sections.find((section) => section.startsWith("[cold]"))
   const lever = sections.find((section) => section.startsWith("[cold.lever-1]"))

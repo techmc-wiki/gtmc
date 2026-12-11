@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { compile } from "../src/index"
 import type { Branch, Pos } from "../src/wire"
-import { blueprintOf, BOUNDS, branchFor, expectCode } from "./helpers"
+import { blueprintOf, BOUNDS, branchFor, compileGraph, expectCode } from "./helpers"
 import { json } from "./litematic"
 
 const STONE = "minecraft:stone"
@@ -55,7 +54,7 @@ const doorSidecar = {
 }
 
 function compileWithPresentation(cells: [Pos, string][], sidecar: object, presentation: object) {
-  return compile({
+  return compileGraph({
     blueprint: blueprintOf(cells),
     sidecar: json({ bounds: BOUNDS, ...sidecar }),
     presentation: json(presentation),

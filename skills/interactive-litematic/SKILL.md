@@ -11,8 +11,13 @@ shows an interactive player: the reader clicks a button, lever, note block, door
 trapdoor, and watches the structure tick by tick with a scheduled-tick / block-event log. Without
 a sidecar the page shows the ordinary 3D viewer.
 
-All simulation happens at build time. The sidecar declares **which clicks exist**; the simulator
-plays each click from each settled state into a finite graph, and the browser only replays it.
+In graph mode, all simulation happens at build time. The sidecar declares **which clicks exist**;
+the simulator plays each click from each settled state into a finite graph, and the browser only replays it.
+
+Use `"mode": "live"` for large machines, random growth, or clocks that never close into a finite
+graph. Keep the actions and rules, omit the graph fields, and build with `--out`. The build runs a
+1,200-tick smoke test and publishes an initial snapshot; the web player does not yet play it.
+`explore` and `summary` do not apply.
 
 CLI reference and the full sidecar schema: `packages/microtiming/README.md`. Read it when this
 skill does not answer a field-level question.

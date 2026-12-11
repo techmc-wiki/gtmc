@@ -1,6 +1,6 @@
 import { expect } from "vite-plus/test"
 
-import { compile, type Publication, SimError } from "../src/index"
+import { compile, type CompileInput, type GraphPublication, SimError } from "../src/index"
 import type { Branch, Pos, Track, TraceEvent } from "../src/wire"
 import { type FixtureTileData, json, litematic } from "./litematic"
 
@@ -33,18 +33,26 @@ export function blueprintOf(
   ])
 }
 
+export type { GraphPublication } from "../src/index"
+
+export function compileGraph(input: CompileInput): GraphPublication {
+  const publication = compile(input)
+  if (!("cores" in publication)) throw new Error("expected a graph publication")
+  return publication
+}
+
 export function compileWith(
   cells: [Pos, string][],
   sidecar: object,
   blockEntities: [Pos, FixtureTileData][] = [],
-): Publication {
-  return compile({
+): GraphPublication {
+  return compileGraph({
     blueprint: blueprintOf(cells, blockEntities),
     sidecar: json({ bounds: BOUNDS, ...sidecar }),
   })
 }
 
-export function readTrack(pub: Publication, track: Track) {
+export function readTrack(pub: GraphPublication, track: Track) {
   return {
     core: pub.cores.get(track.core.sha256)!,
     events: pub.events.get(track.events.sha256)!,
@@ -52,13 +60,13 @@ export function readTrack(pub: Publication, track: Track) {
   }
 }
 
-export function trackOf(pub: Publication, branch: Branch) {
+export function trackOf(pub: GraphPublication, branch: Branch) {
   if (!("track" in branch)) throw new Error("expected a single track")
   return readTrack(pub, branch.track)
 }
 
 /** The branch leaving the node that `label`'s root action leads from, by action ID. */
-export function branchFor(pub: Publication, sourceNodeId: string, actionId: string): Branch {
+export function branchFor(pub: GraphPublication, sourceNodeId: string, actionId: string): Branch {
   const node = pub.manifest.nodes[sourceNodeId]!
   if (!("on" in node)) throw new Error("not a root")
   return pub.manifest.branches[node.on[actionId]!]!

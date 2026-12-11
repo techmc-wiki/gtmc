@@ -395,7 +395,7 @@ export function resolveBots(
   ctx: Pick<SimContext, "ruleset" | "states">,
   bots: ReadonlyMap<string, BotDecl>,
 ): BotSpec[] {
-  return Array.from(bots, ([id, { stage, use, block, at }]) => {
+  return Array.from(bots, ([id, { stage, use, block, at, when }]) => {
     const details = { pointer: `/bots/${id}/place/block` }
     const [matched, name, raw] = /^([^\s[\]=,]+)(?:\[([^\s[\]]+)\])?$/.exec(block) ?? []
     if (matched !== block || !name) {
@@ -415,7 +415,7 @@ export function resolveBots(
     if (!ctx.states.typeOf(state).behavior.canPlaceAt) {
       throw new SimError("E_UNSUPPORTED_MECHANISM", `bot cannot place ${name}`, details)
     }
-    return { id, stage, use, state, at }
+    return { id, stage, use, state, at, when }
   })
 }
 

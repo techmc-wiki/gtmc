@@ -35,12 +35,18 @@ function structure(soil: string): [Pos, string][] {
   ]
 }
 
-function interaction(use: string, at: readonly Pos[] = positions, stage?: string, block = sapling) {
-  return { ...sidecar, bots: { planter: { use, stage, place: { block, at } } } }
+function interaction(
+  use: string,
+  at: readonly Pos[] = positions,
+  stage?: string,
+  block = sapling,
+  when?: unknown,
+) {
+  return { ...sidecar, bots: { planter: { use, stage, place: { block, at }, when } } }
 }
 
-function cold(use: string, soil = "minecraft:dirt") {
-  const parsed = parseSidecar(json(interaction(use)))
+function cold(use: string, soil = "minecraft:dirt", when?: unknown) {
+  const parsed = parseSidecar(json(interaction(use, positions, undefined, sapling, when)))
   const ruleset = createRuleset()
   const states = new StateTable(ruleset)
   const ctx = {
@@ -63,6 +69,10 @@ it.each([
   [{ place: { ...planting, at: [] } }, "place/at"],
   [{ place: { ...planting, at: [[5, 1, 0]] } }, "place/at/0"],
   [{ place: { ...planting, extra: true } }, "place/extra"],
+  [{ when: [] }, "when"],
+  [{ when: [{ at: [5, 1, 0], props: { powered: "true" } }] }, "when/0/at"],
+  [{ when: [{ at: action.at, props: {} }] }, "when/0/props"],
+  [{ when: [{ at: action.at, props: { powered: true } }] }, "when/0/props/powered"],
 ])("rejects malformed bot settings: %j", (override, pointer) => {
   const bytes = json({
     ...sidecar,
@@ -177,6 +187,18 @@ it("does not place or log bot use over stone", () => {
   const frame = world.step()
   expect(frame.core.delta).toEqual([])
   expect(frame.events.filter(({ kind }) => kind.startsWith("bot.use."))).toEqual([])
+})
+
+it("acts only while every when condition holds", () => {
+  const world = cold("continuous", "minecraft:dirt", [
+    { at: action.at, props: { face: "floor", powered: "true" } },
+  ])
+  expect(world.step().core.delta).toEqual([])
+  world.place(
+    action.at,
+    world.states.parse("minecraft:lever[face=floor,facing=north,powered=true]"),
+  )
+  expect(world.step().core.delta).toEqual([{ pos: positions[0], state: sapling }])
 })
 
 it("a world with only a continuous bot becomes quiet after the placements and cooldown", () => {

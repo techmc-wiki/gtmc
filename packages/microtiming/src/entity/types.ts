@@ -99,13 +99,19 @@ export type NewEntity = EntityState extends infer E
 export type BotUse = { kind: "once" } | { kind: "continuous" } | { kind: "interval"; ticks: number }
 /** When a bot acts: the entity phase in tick-list order (carpet), or between ticks after clicks. */
 export type BotStage = "entity" | "playerAction"
-/** A resolved bot (`SimContext.bots`): places `state` at the first placeable `at`. */
+/** Holds when the block at `at` has every listed property value. */
+export interface BotCondition {
+  readonly at: Pos
+  readonly props: readonly (readonly [key: string, value: string])[]
+}
+/** A resolved bot (`SimContext.bots`): places `state` at the first placeable `at` while `when` holds. */
 export interface BotSpec {
   readonly id: string
   readonly stage: BotStage
   readonly use: BotUse
   readonly state: StateId
   readonly at: readonly Pos[]
+  readonly when: readonly BotCondition[]
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { BotStage, BotUse } from "../entity/types"
+import type { BotCondition, BotStage, BotUse } from "../entity/types"
 import { SimError } from "../errors"
 import {
   CARPET_RULES,
@@ -42,6 +42,8 @@ export interface BotDecl {
   block: string
   /** Simulation coordinates `B`, inside `bounds`, tried in order. */
   at: Pos[]
+  /** All must hold for the bot to act; empty when absent. */
+  when: BotCondition[]
 }
 /**
  * How random draws build: `enumerate` branches every draw (picks fully, streams as `samples`
@@ -309,13 +311,20 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     }
   }
 
+  const inBounds = (value: unknown, pointer: string): Pos => {
+    const pos = add(triple(value, pointer), offset)
+    if (pos.some((c, axis) => c < min[axis] || c > max[axis])) {
+      schema(pointer, "position outside bounds")
+    }
+    return pos
+  }
   const bots = new Map<string, BotDecl>()
   if (root.bots !== undefined) {
     if (!isRecord(root.bots)) schema("/bots", "expected object")
     for (const [id, raw] of Object.entries(root.bots)) {
       const p = `/bots/${pointerKey(id)}`
       label(id, p, ACTION_ID)
-      const bot = fields(raw, p, ["use", "place"], ["stage"])
+      const bot = fields(raw, p, ["use", "place"], ["stage", "when"])
       const stage = bot.stage === undefined ? "entity" : bot.stage
       if (stage !== "entity" && stage !== "playerAction") {
         schema(`${p}/stage`, "expected entity|playerAction")
@@ -326,15 +335,26 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
       if (!Array.isArray(place.at) || place.at.length === 0 || place.at.length > 64) {
         schema(`${p}/place/at`, "expected 1 to 64 positions")
       }
-      const at = place.at.map((value, index) => {
-        const pointer = `${p}/place/at/${index}`
-        const pos = add(triple(value, pointer), offset)
-        if (pos.some((c, axis) => c < min[axis] || c > max[axis])) {
-          schema(pointer, "position outside bounds")
+      const at = place.at.map((value, index) => inBounds(value, `${p}/place/at/${index}`))
+      let when: BotCondition[] = []
+      if (bot.when !== undefined) {
+        if (!Array.isArray(bot.when) || bot.when.length === 0) {
+          schema(`${p}/when`, "expected a non-empty array")
         }
-        return pos
-      })
-      bots.set(id, { stage, use, block: place.block, at })
+        when = bot.when.map((value, index) => {
+          const pointer = `${p}/when/${index}`
+          const condition = fields(value, pointer, ["at", "props"])
+          if (!isRecord(condition.props) || Object.keys(condition.props).length === 0) {
+            schema(`${pointer}/props`, "expected a non-empty object")
+          }
+          const props = Object.entries(condition.props).map(([key, prop]) => {
+            if (typeof prop !== "string") schema(`${pointer}/props/${key}`, "expected string")
+            return [key, prop] as const
+          })
+          return { at: inBounds(condition.at, `${pointer}/at`), props }
+        })
+      }
+      bots.set(id, { stage, use, block: place.block, at, when })
     }
   }
 

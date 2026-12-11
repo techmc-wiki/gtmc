@@ -1438,6 +1438,10 @@ export class World implements RuleWorld {
   }
 
   private attemptBotPlacement(spec: BotSpec): boolean {
+    for (const { at, props } of spec.when) {
+      const actual = this.states.get(this.getState(at)).props
+      if (props.some(([key, value]) => actual[key] !== value)) return false
+    }
     const { type, name } = this.states.get(spec.state)
     for (const pos of spec.at) {
       if (!(this.states.get(this.getState(pos)).material[MaterialField.flags] & MaterialFlag.air)) {

@@ -52,12 +52,7 @@ function buttonBehavior(pressTicks: number): BlockBehavior {
     ...mounted,
     checkAction: (w, pos, state) =>
       powered(w, state) ? "already_powered" : canStay(w, pos, state) ? null : "invalid_support",
-    checkCold: (w, pos, state) =>
-      powered(w, state)
-        ? "pressed button has no recorded release"
-        : canStay(w, pos, state)
-          ? null
-          : "button has no valid support",
+    checkCold: (w, pos, state) => (canStay(w, pos, state) ? null : "button has no valid support"),
     onUse(w, pos, state) {
       if (powered(w, state)) return "CONSUME"
       w.setBlockState(pos, w.states.with(state, "powered", "true"), NOTIFY_ALL)

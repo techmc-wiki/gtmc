@@ -262,7 +262,7 @@ describe("build diagnostics", () => {
     )
   })
 
-  it("rejects a pressed button in the cold blueprint", () => {
+  it("loads a saved pressed button, which cannot be pressed again", () => {
     const pressedBlueprint = litematic([
       {
         position: [5, 64, 5],
@@ -271,14 +271,15 @@ describe("build diagnostics", () => {
         block: (_x, y) => (y === 0 ? 1 : 2),
       },
     ])
-    expectCode(
+    const error = expectCode(
       () =>
         build(
           { defaultRoot: "ready", nodes: { ready: { on: { press: { to: "ready" } } } } },
           pressedBlueprint,
         ),
-      "E_INITIAL_STATE_INCOMPLETE",
+      "E_ACTION_TARGET",
     )
+    expect(error.details.reason).toBe("already_powered")
   })
 
   it("rejects an unsupported block inside the domain", () => {

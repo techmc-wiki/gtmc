@@ -529,13 +529,10 @@ describe("container cold import", () => {
     ).toMatchObject({ pos: SOURCE, nbtPath: ".Regions.r0.TileEntities[0].id" })
   })
 
-  it("rejects an open barrel without the viewer recheck", () => {
-    expect(
-      expectCode(
-        () => placed([[SOURCE, BARREL.replace("false", "true")]], [[SOURCE, {}]]),
-        "E_INITIAL_STATE_INCOMPLETE",
-      ).details.pos,
-    ).toEqual(SOURCE)
+  it("loads an open barrel as saved", () => {
+    const open = BARREL.replace("false", "true")
+    const world = placed([[SOURCE, open]], [[SOURCE, {}]])
+    expect(world.states.get(world.getState(SOURCE)).name).toBe(open)
   })
 
   it("locks using flag 4 and supports wire on its top without a full face", () => {

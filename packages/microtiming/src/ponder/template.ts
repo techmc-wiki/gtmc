@@ -6,6 +6,7 @@ import {
   type StructureTemplate,
 } from "@gtmc/ponder"
 
+import type { Change, Pos } from "../wire"
 import type { SimPublication } from "./publication"
 
 /**
@@ -26,13 +27,21 @@ export function templateOf(
     throw new Error(`publication at ${publication.root}: snapshot for node ${nodeId} is missing`)
   }
 
-  const { min, max } = publication.manifest.bounds
+  return templateFromCells(cells, publication.manifest.bounds, resources)
+}
+
+export function templateFromCells(
+  cells: Iterable<Change>,
+  { min, max }: { min: Pos; max: Pos },
+  resources: PonderResources,
+): StructureTemplate {
   const blocks: StructureBlock[] = []
   for (const cell of cells) {
-    if (cell.state === null) continue
+    const state = cell.state
+    if (state === null) continue
     blocks.push({
       pos: new BlockPos(cell.pos[0] - min[0], cell.pos[1] - min[1], cell.pos[2] - min[2]),
-      state: parseBlockState(cell.state, resources),
+      state: parseBlockState(state, resources),
     })
   }
 

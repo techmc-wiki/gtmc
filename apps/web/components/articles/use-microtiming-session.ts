@@ -12,6 +12,7 @@ import {
 } from "@gtmc/microtiming/ponder"
 import {
   buildQueueTimeline,
+  type InteractionManifest,
   type Pos,
   type QueueSeed,
   type Sha,
@@ -38,7 +39,7 @@ import {
 } from "@/lib/microtiming/graph"
 import { buildHints, type HintLabels, hintVisible } from "@/lib/microtiming/hints"
 import { copyAsText, DEFAULT_LOG_FILTER, type LogFilter } from "@/lib/microtiming/log"
-import { pickAction } from "@/lib/microtiming/pick"
+import { attachActionPicking } from "@/lib/microtiming/pick"
 import {
   type ActiveRun,
   failureOf,
@@ -165,7 +166,7 @@ function actionHintOf(phase: Phase, policy: NodePolicy | null): readonly NodeAct
 }
 
 /** Plays one published simulation: publication, playback machine, scenes, cursor and log. */
-export function useMicrotimingSession(root: string, manifest: Sha) {
+export function useMicrotimingSession(root: string, manifest: InteractionManifest) {
   const t = useTranslations("ponderPlayback")
   const locale = useLocale()
   const lang: "zh" | "en" = locale === "zh" ? "zh" : "en"
@@ -672,37 +673,13 @@ export function useMicrotimingSession(root: string, manifest: Sha) {
   // Canvas picking, only at a waiting node with declared actions.
   useEffect(() => {
     if (!canvas || !player || !ready || phase !== "waiting" || policy?.kind !== "actions") return
-    const actions = policy.actions
-    const boundsMin = ready.manifest.bounds.min
-    const hitAt = (event: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return null
-      return pickAction(
-        player.getScene(),
-        { width: rect.width, height: rect.height },
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        actions,
-        boundsMin,
-        player.getSnapshot().view,
-      )
-    }
-    const onClick = (event: MouseEvent): void => {
-      const hit = hitAt(event)
-      if (hit) beginAction(hit.action, hit.half)
-    }
-    // Only a resting mouse or pen gets the hand; a drag keeps the default cursor.
-    const onMove = (event: PointerEvent): void => {
-      if (event.pointerType === "touch" || event.buttons !== 0) return
-      canvas.style.cursor = hitAt(event) ? "pointer" : ""
-    }
-    canvas.addEventListener("click", onClick)
-    canvas.addEventListener("pointermove", onMove)
-    return () => {
-      canvas.removeEventListener("click", onClick)
-      canvas.removeEventListener("pointermove", onMove)
-      canvas.style.cursor = ""
-    }
+    return attachActionPicking(
+      canvas,
+      player,
+      policy.actions,
+      ready.manifest.bounds.min,
+      beginAction,
+    )
   }, [beginAction, canvas, phase, player, policy, ready])
   const hoverFrameRef = useRef<number | null>(null)
   const hoverPendingRef = useRef<readonly Pos[] | null>(null)

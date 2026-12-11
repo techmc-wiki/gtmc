@@ -1,0 +1,494 @@
+"use client"
+
+import type { LiveProjection, LiveTick, PageMessage, WorkerMessage } from "@gtmc/microtiming/live"
+import {
+  type Change,
+  type DoorHalf,
+  type LiveManifest,
+  objectPath,
+  type QueueSeed,
+} from "@gtmc/microtiming/wire"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+
+import { type LiveStage, liveStage, liveStageSource } from "@/lib/ponder/live-stage"
+import type { PonderPlayer } from "@/lib/ponder/render/player"
+
+import type { MicrotimingParticleHandle } from "./microtiming-particle-overlay"
+
+export const LIVE_SPEEDS = [0.25, 0.5, 1, 1.5, 2] as const
+export type LiveSpeed = (typeof LIVE_SPEEDS)[number]
+type Mode = "tick" | "event"
+type Ready = Extract<WorkerMessage, { type: "ready" }>
+type Failure = { kind: "failed"; code: string; message: string; tick: number }
+type Status = { kind: "opening" } | { kind: "running" } | Failure
+type EventTick = { projection: LiveProjection; cells: Change[]; queueSeed: QueueSeed }
+
+export type LiveClock = {
+  status: Status
+  playing: boolean
+  mode: Mode
+  tick: number
+  oldest: number
+  newest: number
+  history: boolean
+  buffer: Map<number, LiveTick>
+}
+
+export function consumeTick(clock: LiveClock): LiveTick | undefined {
+  if (clock.status.kind !== "running" || !clock.playing || clock.mode !== "tick") return
+  const item = clock.buffer.get(clock.tick + 1)
+  if (!item) return
+  clock.buffer.delete(item.tick)
+  clock.tick = item.tick
+  return item
+}
+
+type ClickMessage = Extract<PageMessage, { type: "click" }>
+type RewindMessage = Extract<PageMessage, { type: "rewind" }>
+
+export function clickAtCursor(
+  clock: LiveClock,
+  actionId: string,
+  half?: DoorHalf,
+): [ClickMessage] | [RewindMessage, ClickMessage] {
+  const click: ClickMessage = { type: "click", actionId, ...(half && { half }) }
+  if (!clock.history || clock.tick >= clock.newest) return [click]
+  clock.buffer.clear()
+  clock.history = false
+  return [{ type: "rewind", tick: clock.tick }, click]
+}
+
+const initialClock = (): LiveClock => ({
+  status: { kind: "opening" },
+  playing: true,
+  mode: "tick",
+  tick: 0,
+  oldest: 0,
+  newest: 0,
+  history: false,
+  buffer: new Map(),
+})
+
+async function objectBytes(
+  root: string,
+  path: string,
+  signal: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const response = await fetch(`${root}/${path}`, { signal })
+  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+export function useMicrotimingLive(root: string, manifest: LiveManifest) {
+  const clock = useRef(initialClock())
+  const worker = useRef<Worker | null>(null)
+  const stage = useRef<LiveStage | null>(null)
+  const playerRef = useRef<PonderPlayer | null>(null)
+  const [player, setPlayer] = useState<PonderPlayer | null>(null)
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
+  const [ready, setReady] = useState<Ready | null>(null)
+  const [speed, setSpeed] = useState<LiveSpeed>(1)
+  const [tps, setTps] = useState<number | null>(null)
+  const [event, setEvent] = useState<EventTick | null>(null)
+  const [view, setView] = useState<
+    Pick<LiveClock, "status" | "playing" | "mode" | "tick" | "oldest" | "newest"> & {
+      target: number | null
+    }
+  >(() => ({
+    status: { kind: "opening" },
+    playing: true,
+    mode: "tick",
+    tick: 0,
+    oldest: 0,
+    newest: 0,
+    target: null,
+  }))
+  const particles = useRef<MicrotimingParticleHandle>(null)
+  const cells = useRef<Change[] | null>(null)
+  const pending = useRef<
+    | { kind: "seek"; tick: number }
+    | { kind: "event"; tick: number; cells: Change[] | null }
+    | { kind: "rewind"; tick: number; click: ClickMessage }
+    | { kind: "reset" }
+    | null
+  >(null)
+  const replayFrom = useRef<number | null>(null)
+  const acknowledged = useRef(0)
+  const eventFinished = useRef(false)
+  const source = useMemo(
+    () => (ready ? liveStageSource(root, ready.cells, ready.bounds) : null),
+    [ready, root],
+  )
+
+  const publish = useCallback(() => {
+    const { status, playing, mode, tick, oldest, newest } = clock.current
+    const request = pending.current
+    const target = request && "tick" in request ? request.tick : null
+    setView({ status, playing, mode, tick, oldest, newest, target })
+  }, [])
+
+  const send = useCallback((message: PageMessage) => {
+    worker.current?.postMessage(message)
+  }, [])
+
+  const played = useCallback(
+    (tick: number) => {
+      if (tick <= acknowledged.current) return
+      acknowledged.current = tick
+      send({ type: "played", tick })
+    },
+    [send],
+  )
+
+  const load = useCallback((snapshot: Change[]) => {
+    cells.current = snapshot
+    stage.current?.load(snapshot)
+    particles.current?.clear()
+  }, [])
+
+  const fail = useCallback(
+    (error: Omit<Failure, "kind">) => {
+      clock.current.status = { kind: "failed", ...error }
+      clock.current.playing = false
+      pending.current = null
+      replayFrom.current = null
+      playerRef.current?.pause()
+      publish()
+    },
+    [publish],
+  )
+
+  const seekTo = useCallback(
+    (tick: number, continuing = false) => {
+      const state = clock.current
+      replayFrom.current = null
+      playerRef.current?.pause()
+      setEvent(null)
+      eventFinished.current = false
+      if (!continuing) particles.current?.clear()
+      if (state.mode === "event" && tick > state.oldest) {
+        pending.current = { kind: "event", tick, cells: null }
+        send({ type: "snapshot", tick: tick - 1 })
+        send({ type: "replay", from: tick, to: tick, detail: true })
+      } else {
+        pending.current = { kind: "seek", tick }
+        send({ type: "snapshot", tick })
+      }
+      publish()
+    },
+    [publish, send],
+  )
+
+  const advanceEvent = useCallback(() => {
+    const state = clock.current
+    if (
+      state.status.kind !== "running" ||
+      state.mode !== "event" ||
+      !state.playing ||
+      pending.current ||
+      !eventFinished.current
+    ) {
+      return
+    }
+    if (state.tick < state.newest) seekTo(Math.max(state.tick + 1, state.oldest + 1), true)
+  }, [seekTo])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const host = new Worker(new URL("../../lib/microtiming/live.worker.ts", import.meta.url), {
+      type: "module",
+    })
+    worker.current = host
+    const onError = (error: ErrorEvent) =>
+      fail({ code: "WORKER", message: error.message, tick: clock.current.tick })
+    const onMessage = ({ data }: MessageEvent<WorkerMessage>) => {
+      const state = clock.current
+      const request = pending.current
+      if (
+        request?.kind === "rewind" &&
+        data.type !== "rewound" &&
+        data.type !== "expired" &&
+        data.type !== "window"
+      ) {
+        return
+      }
+      if (request?.kind === "reset" && data.type !== "reset") return
+      switch (data.type) {
+        case "ready":
+          state.status = { kind: "running" }
+          cells.current = data.cells
+          setReady(data)
+          publish()
+          break
+        case "ticks":
+          for (const item of data.items) {
+            if (item.tick > state.tick) state.buffer.set(item.tick, item)
+          }
+          break
+        case "window":
+          state.oldest = data.oldest
+          state.newest = data.newest
+          publish()
+          advanceEvent()
+          break
+        case "stats":
+          setTps(data.tps)
+          break
+        case "expired":
+          if (
+            data.request === "rewind" &&
+            request?.kind === "rewind" &&
+            request.tick === data.tick
+          ) {
+            seekTo(state.oldest)
+          } else if (
+            (data.request === "snapshot" &&
+              request?.kind === "seek" &&
+              request.tick === data.tick) ||
+            (request?.kind === "event" &&
+              request.tick === data.tick + (data.request === "snapshot" ? 1 : 0)) ||
+            (data.request === "replay" && replayFrom.current === data.tick)
+          ) {
+            seekTo(state.oldest)
+          }
+          break
+        case "failed":
+          fail({ code: data.code, message: data.message, tick: data.tick })
+          break
+        case "snapshot":
+          if (request?.kind === "event" && data.tick === request.tick - 1) {
+            request.cells = data.cells
+          } else if (request?.kind === "seek" && data.tick === request.tick) {
+            state.tick = data.tick
+            state.history = data.tick < state.newest
+            pending.current = null
+            load(data.cells)
+            for (const buffered of state.buffer.keys()) {
+              if (buffered <= state.tick) state.buffer.delete(buffered)
+            }
+            played(state.tick)
+            eventFinished.current = state.mode === "event"
+            publish()
+            advanceEvent()
+          }
+          break
+        case "replayed":
+          if (data.detail) {
+            if (request?.kind !== "event" || request.tick !== data.from || !request.cells) break
+            state.tick = data.from
+            pending.current = null
+            for (const buffered of state.buffer.keys()) {
+              if (buffered <= state.tick) state.buffer.delete(buffered)
+            }
+            setEvent({
+              cells: request.cells,
+              projection: data.projections[0]!,
+              queueSeed: data.queueSeed,
+            })
+            publish()
+          } else if (replayFrom.current === data.from) {
+            replayFrom.current = null
+            for (const item of data.items) {
+              if (item.tick > state.tick) state.buffer.set(item.tick, item)
+            }
+          }
+          break
+        case "rewound":
+          if (request?.kind !== "rewind") break
+          pending.current = null
+          state.newest = data.tick
+          acknowledged.current = data.tick
+          load(data.cells)
+          publish()
+          send(request.click)
+          send({ type: "played", tick: data.tick })
+          if (state.mode === "event") seekTo(data.tick)
+          break
+        case "reset":
+          pending.current = null
+          state.status = { kind: "running" }
+          state.tick = state.oldest = state.newest = acknowledged.current = 0
+          state.mode = "tick"
+          state.history = false
+          state.playing = true
+          load(data.cells)
+          setTps(null)
+          publish()
+          break
+      }
+    }
+    host.addEventListener("message", onMessage)
+    host.addEventListener("error", onError)
+    void Promise.all([
+      objectBytes(root, objectPath({ kind: "blueprint", ...manifest.blueprint }), signal),
+      objectBytes(root, objectPath({ kind: "sidecar", ...manifest.sidecar }), signal),
+    ])
+      .then(([blueprint, sidecar]) => {
+        if (!signal.aborted) {
+          host.postMessage({ type: "open", blueprint, sidecar } satisfies PageMessage, [
+            blueprint.buffer,
+            sidecar.buffer,
+          ])
+        }
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted) {
+          fail({
+            code: "ASSET",
+            message: error instanceof Error ? error.message : String(error),
+            tick: 0,
+          })
+        }
+      })
+    return () => {
+      controller.abort()
+      host.removeEventListener("message", onMessage)
+      host.removeEventListener("error", onError)
+      host.terminate()
+      worker.current = null
+    }
+  }, [advanceEvent, fail, load, manifest, played, publish, root, seekTo, send])
+
+  useEffect(() => {
+    if (!player || view.status.kind !== "running" || !view.playing || view.mode !== "tick") return
+    const timer = setInterval(() => {
+      const state = clock.current
+      const target = stage.current
+      if (!target || pending.current) return
+      const item = consumeTick(state)
+      if (!item) {
+        const from = state.tick + 1
+        if (
+          state.status.kind === "running" &&
+          state.playing &&
+          state.mode === "tick" &&
+          from <= state.newest &&
+          replayFrom.current === null
+        ) {
+          replayFrom.current = from
+          send({ type: "replay", from, to: Math.min(from + 19, state.newest), detail: false })
+        }
+        return
+      }
+      if (item.click) {
+        target.apply(item.click.core.delta)
+        particles.current?.spawn(item.click.core.effects)
+      }
+      target.apply(item.frame.core.delta)
+      particles.current?.spawn(item.frame.core.effects)
+      if (item.tick >= state.newest) state.history = false
+      played(item.tick)
+      publish()
+    }, 50 / speed)
+    return () => clearInterval(timer)
+  }, [played, player, publish, send, speed, view.mode, view.playing, view.status.kind])
+
+  const handlePlayer = useCallback(
+    (next: PonderPlayer | null) => {
+      playerRef.current = next
+      stage.current = next ? liveStage(next, manifest.bounds) : null
+      if (cells.current) stage.current?.load(cells.current)
+      setPlayer(next)
+    },
+    [manifest],
+  )
+
+  const switchMode = () => {
+    const state = clock.current
+    if (state.status.kind !== "running" || pending.current?.kind === "rewind") return
+    state.mode = state.mode === "tick" ? "event" : "tick"
+    state.playing = state.mode === "tick"
+    seekTo(pending.current && "tick" in pending.current ? pending.current.tick : state.tick)
+  }
+
+  const seek = (tick: number) => {
+    if (pending.current?.kind === "rewind") return
+    const state = clock.current
+    state.playing = false
+    state.history = tick < state.newest
+    seekTo(Math.max(state.oldest, Math.min(state.newest, tick)))
+  }
+
+  const togglePlaying = () => {
+    const state = clock.current
+    state.playing = !state.playing
+    if (!state.playing) playerRef.current?.pause()
+    else advanceEvent()
+    publish()
+  }
+
+  const click = useCallback(
+    (actionId: string, half?: DoorHalf) => {
+      const state = clock.current
+      if (state.status.kind !== "running" || pending.current) return
+      const messages = clickAtCursor(state, actionId, half)
+      const first = messages[0]
+      if (messages.length === 2) {
+        pending.current = { kind: "rewind", tick: messages[0].tick, click: messages[1] }
+        replayFrom.current = null
+        playerRef.current?.pause()
+        publish()
+      }
+      send(first)
+    },
+    [publish, send],
+  )
+
+  const reset = () => {
+    if (!ready) return
+    pending.current = { kind: "reset" }
+    replayFrom.current = null
+    eventFinished.current = false
+    clock.current.buffer.clear()
+    clock.current.status = { kind: "opening" }
+    playerRef.current?.pause()
+    setEvent(null)
+    send({ type: "reset" })
+    publish()
+  }
+
+  const finishEvent = useCallback(
+    (projection: LiveProjection) => {
+      const { tick, core } = projection
+      const state = clock.current
+      if (
+        state.mode !== "event" ||
+        state.tick !== tick ||
+        pending.current ||
+        eventFinished.current
+      ) {
+        return
+      }
+      eventFinished.current = true
+      particles.current?.spawn(core.entryFrame.effects)
+      for (const frame of core.frames) particles.current?.spawn(frame.effects)
+      if (tick >= state.newest) state.history = false
+      played(tick)
+      advanceEvent()
+    },
+    [advanceEvent, played],
+  )
+
+  return {
+    ...view,
+    ready,
+    event,
+    source,
+    stage,
+    player,
+    canvas,
+    speed,
+    tps,
+    particles,
+    handlePlayer,
+    handleCanvas: setCanvas,
+    setSpeed,
+    switchMode,
+    seek,
+    togglePlaying,
+    click,
+    reset,
+    finishEvent,
+  }
+}

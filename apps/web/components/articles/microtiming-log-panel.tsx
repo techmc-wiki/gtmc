@@ -17,13 +17,13 @@ import {
   type LogKind,
   type LogLine,
 } from "@/lib/microtiming/log"
-import type { ActiveRun, PinnedRun, RunData } from "@/lib/microtiming/playback"
+import type { PinnedRun, RunData } from "@/lib/microtiming/playback"
 
 import { KindDot, TraceRows } from "./microtiming-log-rows"
 
 /** The run the log shows: the focused pinned run, or the one the player is walking. */
 export interface LogRunView {
-  readonly run: RunData | ActiveRun | null
+  readonly run: Pick<RunData, "view" | "steps"> | null
   readonly stepIndex: number
   readonly selectable: boolean
   readonly following: boolean

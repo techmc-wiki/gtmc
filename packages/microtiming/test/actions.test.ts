@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
 import { loadGraph } from "../src/graph/load"
+import { parseGraphSidecar } from "../src/import/sidecar"
 import type { Pos } from "../src/wire"
 import {
   BOUNDS,
@@ -179,10 +180,10 @@ describe("button cutUnpress", () => {
       { params: { dueTick: 20, origin }, effective: true },
     ])
     expect(view?.[0]?.roots.find((node) => node.key === "tileTick.cut")?.failure).toBeUndefined()
-    const { graph } = loadGraph({
-      blueprint: blueprintOf(lone),
-      sidecar: json({ bounds: BOUNDS, ...sidecar(true) }),
-    })
+    const { graph } = loadGraph(
+      blueprintOf(lone),
+      parseGraphSidecar(json({ bounds: BOUNDS, ...sidecar(true) })),
+    )
     expect(graph.nodes.get(branch.targetNodeId)?.record.blockTicks).toEqual([])
   })
 

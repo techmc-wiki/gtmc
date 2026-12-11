@@ -2,7 +2,7 @@ import { expect, it } from "vite-plus/test"
 
 import { buildGraph, sha256 } from "../src/graph/build"
 import { loadGraph } from "../src/graph/load"
-import { parseSidecar } from "../src/import/sidecar"
+import { parseGraphSidecar } from "../src/import/sidecar"
 import { Ruleset, StateTable } from "../src/rules"
 import { canonicalJson, type Pos } from "../src/wire"
 import { CheckedRandom } from "../src/world/random"
@@ -155,7 +155,7 @@ it("merges same-target outcomes with the same core even when draw events differ"
       },
     },
   ])
-  const sidecar = parseSidecar(json({ bounds: BOUNDS, ...explore }))
+  const sidecar = parseGraphSidecar(json({ bounds: BOUNDS, ...explore }))
   const ctx = {
     ruleset,
     states: new StateTable(ruleset),
@@ -202,7 +202,7 @@ it("orders choices by pick prefix and seeds each stream from the random checkpoi
       },
     },
   ])
-  const sidecar = parseSidecar(json({ bounds: BOUNDS, ...explore, randomSamples: 2 }))
+  const sidecar = parseGraphSidecar(json({ bounds: BOUNDS, ...explore, randomSamples: 2 }))
   const ctx = {
     ruleset,
     states: new StateTable(ruleset),
@@ -278,7 +278,7 @@ it("uses seed draws for bone meal without cutting or enumerating the dispenser t
     bounds: { min: BOUNDS.min, max: [13, 78, 13] },
     explore: { seeds: 4 },
   })
-  const { graph } = loadGraph({ blueprint, sidecar })
+  const { graph } = loadGraph(blueprint, parseGraphSidecar(sidecar))
   const fork = graph.labelToNode.get("cold.press")
   expect(graph.nodes.get(fork ?? "")?.decl.kind).toBe("fork")
   expect([...graph.nodes.values()].every((node) => node.decl.kind !== "random")).toBe(true)

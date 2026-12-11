@@ -1,0 +1,172 @@
+import { SimError } from "../errors"
+import type { Change, QueueSeed } from "../wire"
+import {
+  type ActionInput,
+  type CheckpointRecord,
+  type Frame,
+  type SimContext,
+  World,
+  type WorldTransient,
+} from "../world/world"
+import { TickRandomness } from "./random"
+import { sampleRandomTicks } from "./random-ticks"
+
+export interface LiveTick {
+  tick: number
+  click: Frame | null
+  frame: Frame
+}
+
+interface LiveCheckpoint {
+  tick: number
+  record: CheckpointRecord
+  transient: WorldTransient
+}
+
+export class LiveSession {
+  static readonly CHECKPOINT_EVERY = 60
+  static readonly MAX_CHECKPOINTS = 20
+
+  private world: World
+  private readonly randomness: TickRandomness
+  private readonly cold: LiveCheckpoint
+  private readonly checkpoints: LiveCheckpoint[]
+  private readonly clicks = new Map<number, ActionInput>()
+  private tick = 0
+  private error: SimError | null = null
+  private detail = false
+
+  constructor(
+    private readonly ctx: SimContext,
+    cold: CheckpointRecord,
+    private readonly seed: number,
+  ) {
+    this.randomness = new TickRandomness(seed)
+    this.world = World.restore(ctx, cold, this.randomness, { trace: false })
+    this.cold = { tick: 0, record: cold, transient: this.world.transient() }
+    this.checkpoints = [this.cold]
+  }
+
+  get frontier(): number {
+    return this.tick
+  }
+
+  get failure(): SimError | null {
+    return this.error
+  }
+
+  window(): { oldest: number; newest: number } {
+    return { oldest: this.checkpoints[0]!.tick, newest: this.tick }
+  }
+
+  setDetail(on: boolean): void {
+    this.detail = on
+    this.world.setTrace(on)
+  }
+
+  click(action: ActionInput): void {
+    let tick = this.tick + 1
+    while (this.clicks.has(tick)) tick++
+    this.clicks.set(tick, action)
+  }
+
+  advance(): LiveTick {
+    if (this.error) throw this.error
+    const tick = this.tick + 1
+    let item: LiveTick
+    try {
+      item = this.compute(this.world, this.randomness, tick)
+    } catch (error) {
+      if (error instanceof SimError) this.error = error
+      throw error
+    }
+    this.tick = tick
+    if (tick % LiveSession.CHECKPOINT_EVERY === 0) {
+      this.checkpoints.push({
+        tick,
+        record: this.world.record(),
+        transient: this.world.transient(),
+      })
+      if (this.checkpoints.length > LiveSession.MAX_CHECKPOINTS) {
+        this.checkpoints.shift()
+        const oldest = this.checkpoints[0]!.tick
+        for (const logged of this.clicks.keys()) {
+          if (logged >= oldest) break
+          this.clicks.delete(logged)
+        }
+      }
+    }
+    return item
+  }
+
+  /** Replay inclusive ticks with `oldest < from <= to <= newest`. */
+  replay(
+    from: number,
+    to: number,
+    detail: boolean,
+    seed?: (queues: QueueSeed) => void,
+  ): LiveTick[] {
+    const items: LiveTick[] = []
+    const randomness = new TickRandomness(this.seed)
+    const world = this.worldAt(from - 1, randomness, detail)
+    seed?.(world.queueSeed(0))
+    for (let tick = from; tick <= to; tick++) {
+      items.push(this.compute(world, randomness, tick))
+    }
+    return items
+  }
+
+  /** Display cells for `oldest <= tick <= newest`. */
+  snapshot(tick: number): Change[] {
+    return this.worldAt(tick, new TickRandomness(this.seed), false).displayCells()
+  }
+
+  rewind(tick: number): Change[] {
+    this.world = this.worldAt(tick, this.randomness, this.detail)
+    this.tick = tick
+    this.error = null
+    for (const logged of this.clicks.keys()) {
+      if (logged > tick) this.clicks.delete(logged)
+    }
+    while (this.checkpoints.at(-1)!.tick > tick) this.checkpoints.pop()
+    return this.world.displayCells()
+  }
+
+  reset(): Change[] {
+    this.world = this.restore(this.cold, this.randomness, this.detail)
+    this.tick = 0
+    this.error = null
+    this.clicks.clear()
+    this.checkpoints.length = 1
+    this.checkpoints[0] = this.cold
+    return this.world.displayCells()
+  }
+
+  private worldAt(tick: number, randomness: TickRandomness, detail: boolean): World {
+    const checkpoint = this.checkpoints.findLast((point) => point.tick <= tick)!
+    const world = this.restore(checkpoint, randomness, detail)
+    for (let t = checkpoint.tick + 1; t <= tick; t++) this.compute(world, randomness, t)
+    return world
+  }
+
+  private restore(checkpoint: LiveCheckpoint, randomness: TickRandomness, trace: boolean): World {
+    return World.restore(this.ctx, checkpoint.record, randomness, {
+      gameTime: checkpoint.tick,
+      trace,
+      transient: checkpoint.transient,
+    })
+  }
+
+  private compute(world: World, randomness: TickRandomness, tick: number): LiveTick {
+    let click: Frame | null = null
+    const action = this.clicks.get(tick)
+    if (action) {
+      randomness.begin(tick, "entry")
+      click = world.entry(action)
+    }
+    randomness.begin(tick, "randomTicks")
+    const positions = sampleRandomTicks(world, randomness.stream(), world.gamerules.randomTickSpeed)
+    randomness.begin(tick, "step")
+    return { tick, click, frame: world.step(positions) }
+  }
+}

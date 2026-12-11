@@ -682,6 +682,19 @@
     "loadFailed": "The Ponder scene failed to load"
   },
   "ponderPlayback": {
+    "live": {
+      "opening": "Opening simulation…",
+      "running": "Live simulation",
+      "failure": "Tick {tick} · {code}: {message}",
+      "tps": "{tps, number, ::.0} TPS",
+      "speed": "Playback speed",
+      "tickMode": "Tick mode",
+      "eventMode": "Event mode",
+      "previousTick": "Previous tick",
+      "nextTick": "Next tick",
+      "backToLatest": "Back to latest",
+      "noEvents": "No events are available at this tick."
+    },
     "randomTick": "Random tick (~{gt} gt)",
     "route": {
       "label": "Route",

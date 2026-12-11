@@ -682,6 +682,19 @@
     "loadFailed": "Ponder 场景加载失败"
   },
   "ponderPlayback": {
+    "live": {
+      "opening": "正在启动仿真…",
+      "running": "实时仿真",
+      "failure": "第 {tick} 刻 · {code}：{message}",
+      "tps": "{tps, number, ::.0} TPS",
+      "speed": "播放倍速",
+      "tickMode": "按刻模式",
+      "eventMode": "事件模式",
+      "previousTick": "上一刻",
+      "nextTick": "下一刻",
+      "backToLatest": "回到最新",
+      "noEvents": "这一刻没有可查看的事件。"
+    },
     "randomTick": "随机刻（约 {gt} gt）",
     "route": {
       "label": "路线",

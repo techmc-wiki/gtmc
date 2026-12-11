@@ -1,0 +1,350 @@
+import { expect, it, vi } from "vite-plus/test"
+
+import {
+  type ActionInput,
+  coldWorld,
+  createRuleset,
+  decodeLitematic,
+  LiveSession,
+  type PageMessage,
+  type SimContext,
+  startWorker,
+  StateTable,
+  type WorkerMessage,
+  World,
+} from "../src/live"
+import { TickRandomness } from "../src/live/random"
+import { sampleRandomTicks } from "../src/live/random-ticks"
+import { buildTrace, type Pos, type TraceEvent } from "../src/wire"
+import { blueprintOf, compileGraph } from "./helpers"
+import { json } from "./litematic"
+
+const start: ActionInput = { id: "start", type: "lever", at: [0, 2, -1] }
+const bounds = { min: [-2, 0, -3], max: [5, 4, 4] } satisfies SimContext["bounds"]
+const clock: [Pos, string][] = [
+  [start.at, "minecraft:lever[face=wall,facing=north,powered=true]"],
+  [[0, 2, 0], "minecraft:stone"],
+  [[1, 2, 0], "minecraft:redstone_wall_torch[facing=east,lit=false]"],
+  [[0, 2, 1], "minecraft:repeater[delay=4,facing=south,locked=false,powered=false]"],
+  [[0, 2, 2], "minecraft:redstone_wire[east=side,north=side,power=0,south=none,west=none]"],
+  [[1, 2, 2], "minecraft:redstone_wire[east=none,north=side,power=0,south=none,west=side]"],
+  [[1, 2, 1], "minecraft:redstone_wire[east=none,north=none,power=0,south=side,west=none]"],
+  [[0, 1, 1], "minecraft:stone"],
+  [[0, 1, 2], "minecraft:stone"],
+  [[1, 1, 2], "minecraft:stone"],
+  [[1, 1, 1], "minecraft:stone"],
+]
+
+function machine() {
+  const dropper: Pos = [2, 2, 0]
+  const hopper: Pos = [3, 2, 0]
+  const blueprint = blueprintOf(
+    [
+      ...clock,
+      [dropper, "minecraft:dropper[facing=east,triggered=false]"],
+      [hopper, "minecraft:hopper[enabled=true,facing=west]"],
+    ],
+    [
+      [
+        dropper,
+        {
+          id: "minecraft:dropper",
+          Items: [
+            { Slot: 1, id: "minecraft:stone", Count: 1 },
+            { Slot: 7, id: "minecraft:granite", Count: 1 },
+          ],
+        },
+      ],
+      [hopper, { id: "minecraft:hopper", Items: [], TransferCooldown: 0 }],
+    ],
+  )
+  const ruleset = createRuleset()
+  return coldWorld(
+    { ruleset, states: new StateTable(ruleset), bounds, placementOffset: [0, 0, 0] },
+    decodeLitematic(blueprint),
+  )
+}
+
+it("keeps live cores identical with detail off through 108 ticks of random dropper draws", () => {
+  const cold = machine()
+  const checkpoint = cold.record()
+  const detailed = new LiveSession(cold.ctx, checkpoint, 42)
+  const compact = new LiveSession(cold.ctx, checkpoint, 42)
+  detailed.setDetail(true)
+  detailed.click(start)
+  compact.click(start)
+  const outcomes = new Set<number>()
+  for (let tick = 1; tick <= 108; tick++) {
+    const on = detailed.advance()
+    const off = compact.advance()
+    expect(off).toEqual({
+      tick,
+      click: on.click && { core: on.click.core, events: [] },
+      frame: { core: on.frame.core, events: [] },
+    })
+    for (const event of on.frame.events) {
+      if (event.kind === "random.pick") outcomes.add(event.outcome)
+    }
+  }
+  expect(outcomes).toEqual(new Set([0, 1]))
+})
+
+function replayEventsMatch(replayed: TraceEvent[], original: TraceEvent[]) {
+  expect(replayed).toHaveLength(original.length)
+  for (const [index, event] of replayed.entries()) {
+    const before = original[index]!
+    const origin = event.fromEventId
+    const checkpoint = origin !== null && "origin" in origin
+    const item = "item" in event && event.item
+    const previous = "item" in before && before.item
+    expect({
+      ...event,
+      ...(checkpoint && { fromEventId: before.fromEventId }),
+      ...(item &&
+        previous &&
+        "subTickOrder" in item &&
+        "subTickOrder" in previous && {
+          item: { ...item, subTickOrder: previous.subTickOrder },
+        }),
+    }).toEqual(before)
+  }
+}
+
+it("replays a detailed click immediately after a checkpoint with the same IDs and trace tree", () => {
+  const cold = machine()
+  const session = new LiveSession(cold.ctx, cold.record(), 42)
+  session.setDetail(true)
+  for (let tick = 1; tick < 59; tick++) session.advance()
+  session.click(start)
+  session.advance()
+  const before = session.advance()
+  session.click(start)
+  const actual = session.advance()
+  const [replay] = session.replay(61, 61, true)
+  expect(before.frame.events.length).toBeGreaterThan(0)
+  expect(actual.click?.events[0]).toMatchObject({
+    kind: "action.begin",
+    tick: 60,
+    seq: before.frame.events.length,
+  })
+  expect(replay?.tick).toBe(61)
+  expect(replay?.click?.core).toEqual(actual.click?.core)
+  expect(replay?.frame.core).toEqual(actual.frame.core)
+  replayEventsMatch(replay!.click!.events, actual.click!.events)
+  replayEventsMatch(replay!.frame.events, actual.frame.events)
+  const click = replay!.click!
+  const [trace] = buildTrace(
+    { entryFrame: click.core, frames: [] },
+    { entryFrame: click.events, frames: [] },
+  )
+  expect(trace.roots.map(({ event }) => event.kind)).toEqual(["action.begin"])
+  expect(trace.roots[0]?.children.map(({ event }) => event.kind)).toContain("world.write")
+})
+
+it("rewinds to the same next frame, drops later clicks, and accepts a different click", () => {
+  const cold = machine()
+  const session = new LiveSession(cold.ctx, cold.record(), 42)
+  session.setDetail(true)
+  session.click(start)
+  const first = session.advance()
+  const second = session.advance()
+  session.click({ ...start, id: "third" })
+  session.click({ ...start, id: "fourth" })
+  expect(
+    [session.advance(), session.advance()].map(({ tick, click }) => ({
+      tick,
+      event: click?.events[0],
+    })),
+  ).toMatchObject([
+    { tick: 3, event: { kind: "action.begin", actionId: "third" } },
+    { tick: 4, event: { kind: "action.begin", actionId: "fourth" } },
+  ])
+
+  session.rewind(1)
+  expect(session.advance()).toEqual(second)
+  expect(session.advance().click).toBeNull()
+  session.rewind(1)
+  session.click(start)
+  const changed = session.advance()
+  expect(changed.click?.core.delta).toContainEqual({ pos: start.at, state: clock[0]![1] })
+  expect(session.snapshot(2)).toEqual(expect.arrayContaining(changed.click!.core.delta))
+  session.reset()
+  expect(session.window()).toEqual({ oldest: 0, newest: 0 })
+  session.click(start)
+  expect(session.advance()).toEqual(first)
+})
+
+it("retains only the last 20 checkpoints and replays from the oldest one", () => {
+  const ruleset = createRuleset()
+  const ctx: SimContext = {
+    ruleset,
+    states: new StateTable(ruleset),
+    bounds: { min: [0, 0, 0], max: [0, 0, 0] },
+    placementOffset: [0, 0, 0],
+  }
+  const session = new LiveSession(ctx, new World(ctx).record(), 42)
+  let tick61
+  for (let tick = 1; tick <= 1201; tick++) {
+    const item = session.advance()
+    if (tick === 61) tick61 = item
+  }
+  expect(session.window()).toEqual({ oldest: 60, newest: 1201 })
+  expect(session.replay(61, 61, false)).toEqual([tick61])
+  expect(session.snapshot(60)).toEqual([])
+})
+
+it("samples only eligible positions, deterministically across clipped chunk sections", () => {
+  const ruleset = createRuleset()
+  const states = new StateTable(ruleset)
+  const world = new World({
+    ruleset,
+    states,
+    bounds: { min: [-1, 15, 0], max: [0, 16, 0] },
+    placementOffset: [-1, 15, 0],
+  })
+  const low: Pos = [-1, 15, 0]
+  const high: Pos = [0, 16, 0]
+  const leaves = states.parse("minecraft:oak_leaves[distance=7,persistent=false,waterlogged=false]")
+  world.place(low, leaves)
+  world.place(high, leaves)
+  world.place([0, 15, 0], states.with(leaves, "persistent", "true"))
+  const random = new TickRandomness(42)
+  random.begin(9, "randomTicks")
+  expect(sampleRandomTicks(world, random.stream(), 0)).toEqual([])
+  random.begin(9, "randomTicks")
+  const sampled = sampleRandomTicks(world, random.stream(), 16_384)
+  random.begin(9, "randomTicks")
+  expect(sampleRandomTicks(world, random.stream(), 16_384)).toEqual(sampled)
+  expect(new Set(sampled.map((pos) => pos.join()))).toEqual(new Set([low.join(), high.join()]))
+})
+
+it("opens a clock and batches no more than two ticks ahead of playback", async () => {
+  vi.useFakeTimers()
+  try {
+    const posted: WorkerMessage[] = []
+    const scope: Parameters<typeof startWorker>[0] = {
+      postMessage(message) {
+        posted.push(message)
+      },
+      onmessage: null,
+    }
+    const send = (data: PageMessage) => scope.onmessage!(new MessageEvent("message", { data }))
+    const sidecar = json({
+      bounds,
+      mode: "live",
+      seed: 42,
+      actions: { start: { type: start.type, at: start.at } },
+    })
+    startWorker(scope)
+    send({ type: "open", blueprint: blueprintOf(clock), sidecar })
+    expect(posted[0]).toMatchObject({ type: "ready", actions: [start], bounds })
+    await vi.advanceTimersByTimeAsync(0)
+    let batches = posted.filter((message) => message.type === "ticks")
+    expect(batches.map(({ items }) => items.map(({ tick }) => tick))).toEqual([[1, 2]])
+
+    send({ type: "click", actionId: "start" })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(posted.filter((message) => message.type === "ticks")).toEqual(batches)
+    send({ type: "played", tick: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    batches = posted.filter((message) => message.type === "ticks")
+    expect(batches.map(({ items }) => items.map(({ tick }) => tick))).toEqual([[1, 2], [3]])
+    expect(batches[1]?.items[0]?.click?.core.delta).toContainEqual({
+      pos: start.at,
+      state: "minecraft:lever[face=wall,facing=north,powered=false]",
+    })
+
+    send({ type: "rewind", tick: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(posted.filter((message) => message.type === "ticks")).toEqual(batches)
+    send({ type: "click", actionId: "start" })
+    send({ type: "played", tick: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    const replacement = posted.findLast((message) => message.type === "ticks")?.items[0]
+    expect(replacement).toMatchObject({
+      tick: 2,
+      click: {
+        core: {
+          delta: expect.arrayContaining([
+            { pos: start.at, state: "minecraft:lever[face=wall,facing=north,powered=false]" },
+          ]),
+        },
+      },
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("projects a replayed button tick like the graph publisher and seeds the pending release", async () => {
+  const at: Pos = [0, 1, 0]
+  const fixtureBounds = { min: [-2, 0, -2], max: [2, 3, 2] }
+  const blueprint = blueprintOf([
+    [[0, 0, 0], "minecraft:stone"],
+    [at, "minecraft:stone_button[face=floor,facing=north,powered=false]"],
+  ])
+  const actions = { press: { type: "button", at } }
+  const publication = compileGraph({
+    blueprint,
+    sidecar: json({
+      bounds: fixtureBounds,
+      actions,
+      defaultRoot: "cold",
+      nodes: {
+        cold: { on: { press: { ticks: 1, to: "stop" } } },
+        stop: { stop: true },
+      },
+    }),
+  })
+  const branch = Object.values(publication.manifest.branches)[0]!
+  if (!("track" in branch)) throw new Error("expected a single track")
+  const { track } = branch
+  const snapshot = publication.manifest.nodes[branch.sourceNodeId]!.snapshot.object.sha256
+  const source = JSON.parse(
+    new TextDecoder().decode(publication.objects.get(`${snapshot}/snapshot.json`)!.bytes),
+  )
+
+  vi.useFakeTimers()
+  try {
+    const posted: WorkerMessage[] = []
+    const scope: Parameters<typeof startWorker>[0] = {
+      postMessage: (message) => {
+        posted.push(message)
+      },
+      onmessage: null,
+    }
+    const send = (data: PageMessage) => scope.onmessage!(new MessageEvent("message", { data }))
+    startWorker(scope)
+    send({
+      type: "open",
+      blueprint,
+      sidecar: json({ mode: "live", bounds: fixtureBounds, actions, seed: 42 }),
+    })
+    send({ type: "click", actionId: "press" })
+    await vi.advanceTimersByTimeAsync(0)
+    send({ type: "replay", from: 1, to: 2, detail: true })
+    const replayed = posted.at(-1)
+    if (replayed?.type !== "replayed" || !replayed.detail) {
+      throw new Error("expected a detailed replay")
+    }
+    expect(replayed.queueSeed).toEqual({
+      blockTicks: source.blockTicks ?? [],
+      blockEvents: source.blockEvents ?? [],
+    })
+    expect(replayed.projections[0]).toEqual({
+      tick: 1,
+      core: publication.cores.get(track.core.sha256),
+      steps: publication.steps.get(track.steps.sha256),
+      view: publication.views.get(track.view.sha256),
+    })
+    expect(replayed.projections[1]?.tick).toBe(2)
+    send({ type: "replay", from: 2, to: 2, detail: true })
+    expect(posted.at(-1)).toMatchObject({
+      type: "replayed",
+      detail: true,
+      queueSeed: { blockTicks: [[at, "minecraft:stone_button", 20, 0, 0]], blockEvents: [] },
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})

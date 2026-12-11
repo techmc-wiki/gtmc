@@ -20,8 +20,12 @@ import type { BotDecl } from "./sidecar"
  * Builds the cold world for the default root: only cells inside the simulation domain are
  * imported, no lifecycle runs, and every state must be a settled one the rules can verify.
  */
-export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
-  const world = new World(ctx)
+export function coldWorld(
+  ctx: SimContext,
+  blueprint: Blueprint,
+  options?: { trace?: boolean },
+): World {
+  const world = new World(ctx, undefined, options)
   const { min, max } = ctx.bounds
   const offset = ctx.placementOffset
   const placed: Pos[] = []

@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { compile, objectPath, type Publication } from "@gtmc/microtiming"
+import { compile, objectPath, type GraphPublication, type Publication } from "@gtmc/microtiming"
 import { assertStatesSupported, type BranchCores, publicationOf } from "@gtmc/microtiming/ponder"
 import type { PonderResources } from "@gtmc/ponder"
 import { collectLitematicaReferences } from "@gtmc/ssg/markdown/litematica-references"
@@ -28,7 +28,7 @@ function collectReferences(artifactDir: string): Set<string> {
   return references
 }
 
-function branchCoresOf({ manifest, cores }: Publication): Map<string, BranchCores> {
+function branchCoresOf({ manifest, cores }: GraphPublication): Map<string, BranchCores> {
   const branchCores = new Map<string, BranchCores>()
   for (const [branchId, branch] of Object.entries(manifest.branches)) {
     const lowerRef = "track" in branch ? branch.track.core : branch.doorTracks.lower.core
@@ -82,16 +82,18 @@ export function generateMicrotimingAssets({
           ? { presentation: fs.readFileSync(presentationPath) }
           : {}),
       })
-      assertStatesSupported(
-        publicationOf(
-          repoPath,
-          publication.manifest,
-          publication.cells,
-          new Map(),
-          branchCoresOf(publication),
-        ),
-        resources,
-      )
+      if ("cores" in publication) {
+        assertStatesSupported(
+          publicationOf(
+            repoPath,
+            publication.manifest,
+            publication.cells,
+            new Map(),
+            branchCoresOf(publication),
+          ),
+          resources,
+        )
+      }
     } catch (error) {
       index[repoPath] = { error: error instanceof Error ? error.message : String(error) }
       continue

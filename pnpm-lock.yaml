@@ -444,6 +444,10 @@ importers:
         version: 1.4.0
 
   packages/microtiming:
+    dependencies:
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
     devDependencies:
       '@gtmc/ponder':
         specifier: workspace:*

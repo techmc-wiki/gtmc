@@ -1,4 +1,5 @@
 export * from "./types"
+export { objectPath } from "./object-path"
 export { canonicalBytes, canonicalJson } from "./canon"
 export {
   blockLabel,

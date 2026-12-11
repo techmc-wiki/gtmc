@@ -382,7 +382,32 @@ it("offers a random decay tick only for unsupported nonpersistent leaves", () =>
     { ...world.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
     world.record(),
   )
-  expect(dropsOff.step(BASE).core.writes).toEqual([{ pos: BASE, state: null }])
+  expect(dropsOff.step([BASE]).core.writes).toEqual([{ pos: BASE, state: null }])
+})
+
+it("executes two random ticks in the order requested", () => {
+  const second: Pos = [11, 65, 11]
+  const cold = loadWorld([
+    [BASE, leaf(7)],
+    [second, leaf(7)],
+  ])
+  const world = World.restore(
+    { ...cold.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
+    cold.record(),
+  )
+  const { core, events } = world.step([second, BASE])
+  expect(core.writes).toEqual([
+    { pos: second, state: null },
+    { pos: BASE, state: null },
+  ])
+  expect(
+    events.filter((e) => e.kind.startsWith("randomTick.")).map((e) => [e.kind, e.targetPos]),
+  ).toEqual([
+    ["randomTick.begin", second],
+    ["randomTick.end", second],
+    ["randomTick.begin", BASE],
+    ["randomTick.end", BASE],
+  ])
 })
 
 it("keeps water on leaf decay", () => {
@@ -393,7 +418,7 @@ it("keeps water on leaf decay", () => {
     { ...world.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
     world.record(),
   )
-  expect(dropsOff.step(BASE).core.writes).toEqual([
+  expect(dropsOff.step([BASE]).core.writes).toEqual([
     { pos: BASE, state: "minecraft:water[level=0]" },
   ])
 })

@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs"
-
 import type { Box, FluidState } from "../entity/types"
 import type { Dir } from "../wire"
+import table from "./data/materials-1.20.1.json" with { type: "json" }
 
 export const MaterialFlag = {
   solidBlock: 1 << 0,
@@ -73,8 +72,7 @@ export interface MaterialBlock {
 export type CookingType = "smelting" | "smoking" | "blasting"
 type CookingRecipe = { result: string; cookTime: number }
 
-const source = readFileSync(new URL("./data/materials-1.20.1.json", import.meta.url), "utf8")
-const table = JSON.parse(source) as {
+export interface MaterialData {
   directions: Dir[]
   blockTags: Record<
     `minecraft:${

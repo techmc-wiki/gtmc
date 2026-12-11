@@ -89,7 +89,7 @@ test("publishes valid referenced simulations, records a broken one, and omits st
     mkdirSync(path.join(articlesPath, "A"), { recursive: true })
     mkdirSync(artifactDir, { recursive: true })
     const blueprint = leverBlueprint()
-    for (const name of ["broken", "valid", "static"]) {
+    for (const name of ["broken", "valid", "live", "static"]) {
       writeFileSync(path.join(articlesPath, "A", `${name}.litematic`), blueprint)
     }
     writeFileSync(path.join(articlesPath, "A", "broken.interaction.json"), "{")
@@ -98,12 +98,21 @@ test("publishes valid referenced simulations, records a broken one, and omits st
       JSON.stringify(interaction),
     )
     writeFileSync(
+      path.join(articlesPath, "A", "live.interaction.json"),
+      JSON.stringify({
+        mode: "live",
+        bounds: interaction.bounds,
+        actions: interaction.actions,
+      }),
+    )
+    writeFileSync(
       path.join(artifactDir, "chapter.json"),
       JSON.stringify({
         content: [
           '::litematica{url="A/broken.litematic"}',
           '::litematica{url="articles/A/valid.litematic"}',
           '::litematica{url="A/valid.litematic"}',
+          '::litematica{url="A/live.litematic"}',
           '::litematica{url="A/static.litematic"}',
         ].join("\n\n"),
       }),
@@ -122,7 +131,7 @@ test("publishes valid referenced simulations, records a broken one, and omits st
       resources,
     })
 
-    expect(referenceCount).toBe(3)
+    expect(referenceCount).toBe(4)
     expect(index["A/broken.litematic"]).toEqual({
       error: expect.stringContaining("E_INTERACTION_JSON"),
     })
@@ -132,6 +141,13 @@ test("publishes valid referenced simulations, records a broken one, and omits st
       throw new Error(`No published manifest: ${JSON.stringify(valid)}`)
     }
     expect(existsSync(path.join(outputDir, valid.manifest, "manifest.json"))).toBe(true)
+    const live = index["A/live.litematic"]
+    if (!live || !("manifest" in live)) {
+      throw new Error(`No published live manifest: ${JSON.stringify(live)}`)
+    }
+    expect(
+      JSON.parse(readFileSync(path.join(outputDir, live.manifest, "manifest.json"), "utf-8")),
+    ).toMatchObject({ mode: "live" })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

@@ -3,6 +3,7 @@
     "jsx": "react-jsx",
     "module": "esnext",
     "moduleResolution": "bundler",
+    "allowArbitraryExtensions": true,
     "target": "ES2020",
     "lib": ["dom", "dom.iterable", "esnext"],
     "paths": {

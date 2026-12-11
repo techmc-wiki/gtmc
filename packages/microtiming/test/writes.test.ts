@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { compile, type Publication } from "../src/index"
 import type { Pos } from "../src/wire"
-import { branchFor, trackOf } from "./helpers"
+import { branchFor, compileGraph, trackOf } from "./helpers"
 import { json, litematic } from "./litematic"
 
 const B: Pos = [5, 65, 5]
@@ -20,8 +19,8 @@ const blueprint = litematic([
 ])
 const bounds = { min: [2, 63, 2], max: [13, 69, 13] }
 
-function build(): Publication {
-  return compile({
+function build() {
+  return compileGraph({
     blueprint,
     sidecar: json({
       bounds,

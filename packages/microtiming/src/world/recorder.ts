@@ -1,12 +1,4 @@
-import type {
-  EventBase,
-  EventId,
-  LocalOrigin,
-  Phase,
-  Pos,
-  TraceEvent,
-  TraceEventBody,
-} from "../wire"
+import type { EventId, LocalOrigin, Phase, Pos, TraceEvent, TraceEventBody } from "../wire"
 
 export interface Links {
   /** Defaults to the innermost open context. */
@@ -21,8 +13,9 @@ export interface Links {
 interface Context {
   readonly id: EventId
   readonly pos: Pos | null
-  /** Base fields of the open `*.begin`, repeated on its `*.end`; `null` for pseudo contexts. */
-  readonly begin: EventBase | null
+  readonly kind: TraceEventBody["kind"] | null
+  /** Resolved links from the open begin, repeated on its end when recording. */
+  readonly links?: Links
 }
 
 /**
@@ -30,13 +23,33 @@ interface Context {
  * `sourcePos` from the innermost open context; deferred updater work passes explicit links.
  */
 export class Recorder {
-  tick = 0
+  private currentTick = 0
+  private seq = 0
   phase: Phase = "between_ticks"
   private events: TraceEvent[] = []
   private readonly stack: Context[] = []
 
-  emit(body: TraceEventBody, links: Links = {}): EventId {
-    return this.append(body, links).id
+  constructor(public trace: boolean) {}
+
+  get tick(): number {
+    return this.currentTick
+  }
+
+  set tick(tick: number) {
+    if (this.currentTick === tick) return
+    this.currentTick = tick
+    this.seq = 0
+  }
+
+  restoreNextId([tick, seq]: EventId): void {
+    this.currentTick = tick
+    this.seq = seq
+  }
+
+  emit(body: TraceEventBody, links?: Links): EventId {
+    const id: EventId = [this.tick, this.seq++]
+    if (this.trace) this.append(id, body, links)
+    return id
   }
 
   /** Position of the innermost open context: where the running callback lives. */
@@ -46,25 +59,25 @@ export class Recorder {
 
   /** The ID the next appended event will get; `update.enqueue` references itself. */
   nextId(): EventId {
-    return [this.tick, this.events.length]
+    return [this.tick, this.seq]
   }
 
-  begin(body: TraceEventBody, links: Links = {}): EventId {
-    const { id, base } = this.append(body, links)
-    this.stack.push({ id, pos: base.targetPos, begin: base })
+  begin(body: TraceEventBody, links?: Links): EventId {
+    const id: EventId = [this.tick, this.seq++]
+    const resolved = this.trace ? this.append(id, body, links) : undefined
+    this.stack.push({ id, pos: links?.targetPos ?? null, kind: body.kind, links: resolved })
     return id
   }
 
   end(body: TraceEventBody): EventId {
     const open = this.stack.pop()
-    if (!open?.begin) throw new Error("end without an open begin")
-    const { tick: _t, seq: _s, phase: _p, ...links } = open.begin
-    return this.append(body, links).id
+    if (!open?.kind) throw new Error("end without an open begin")
+    return this.emit(body, open.links)
   }
 
   /** Runs `fn` with `id` as the parent of synchronous children, without emitting an event. */
   within<T>(id: EventId, pos: Pos | null, fn: () => T): T {
-    this.stack.push({ id, pos, begin: null })
+    this.stack.push({ id, pos, kind: null })
     try {
       return fn()
     } finally {
@@ -75,9 +88,8 @@ export class Recorder {
   /** The innermost open context of the given begin kind, e.g. the running block event. */
   innermost(kind: TraceEventBody["kind"]): EventId | null {
     for (let i = this.stack.length - 1; i >= 0; i--) {
-      if (this.events[this.stack[i]!.id[1]]?.kind === kind && this.stack[i]!.id[0] === this.tick) {
-        return this.stack[i]!.id
-      }
+      const context = this.stack[i]!
+      if (context.kind === kind) return context.id
     }
     return null
   }
@@ -89,25 +101,20 @@ export class Recorder {
     return events
   }
 
-  discard() {
-    this.events = []
-    this.stack.length = 0
-  }
-
-  private append(body: TraceEventBody, links: Links): { id: EventId; base: EventBase } {
+  private append([tick, seq]: EventId, body: TraceEventBody, links: Links = {}): TraceEvent {
     const top = this.stack.at(-1)
-    const id: EventId = [this.tick, this.events.length]
-    const base: EventBase = {
-      tick: this.tick,
-      seq: this.events.length,
+    const event = {
+      tick,
+      seq,
       phase: this.phase,
       parent: links.parent !== undefined ? links.parent : (top?.id ?? null),
       updateEntryId: links.updateEntryId ?? null,
       fromEventId: links.fromEventId ?? null,
       sourcePos: links.sourcePos !== undefined ? links.sourcePos : (top?.pos ?? null),
       targetPos: links.targetPos ?? null,
-    }
-    this.events.push({ ...base, ...body } as TraceEvent)
-    return { id, base }
+      ...body,
+    } as TraceEvent
+    this.events.push(event)
+    return event
   }
 }

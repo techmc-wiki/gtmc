@@ -182,6 +182,17 @@ export class PonderPlayer {
     return this.#storyBoards.length - 1
   }
 
+  /** Updates an inactive slot without retaining its old storyboard, template or scene. */
+  replaceInactiveScene(
+    index: number,
+    storyBoard: PonderStoryBoard,
+    template: StructureTemplate,
+  ): void {
+    this.#storyBoards[index] = storyBoard
+    this.#templates[index] = template
+    this.#scenes.delete(index)
+  }
+
   setIndex(index: number, options?: { keepCamera?: boolean }): void {
     if (index === this.#index || index < 0 || index >= this.#storyBoards.length) return
     // A new scene begins at the authored camera; carry the current view over when

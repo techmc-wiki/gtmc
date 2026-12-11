@@ -100,6 +100,19 @@ export type InteractionManifest = {
   intro?: IntroAddition[]
 }
 
+export type LiveManifest = {
+  mode: "live"
+  blueprint: Ref & { format: "litematic" }
+  sidecar: Ref & { format: "json" }
+  placementOffset: Pos
+  blockIndexes: BlockIndexes
+  bounds: { min: Pos; max: Pos }
+  cold: SnapshotRef
+  actions: Record<string, Action>
+}
+
+export type Manifest = InteractionManifest | LiveManifest
+
 export type EventId = [tick: number, seq: number]
 export type CheckpointOrigin = { origin: "checkpoint" }
 export type LocalOrigin = EventId | CheckpointOrigin

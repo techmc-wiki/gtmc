@@ -6,7 +6,8 @@ import { initSidecar } from "./graph/init"
 import { loadGraph } from "./graph/load"
 import { expandedSidecar } from "./graph/sidecar-output"
 import { formatSummary } from "./graph/summary"
-import { compile, objectPath, SimError } from "./index"
+import { parseGraphSidecar } from "./import/sidecar"
+import { compile, compileGraph, objectPath, SimError } from "./index"
 import {
   buildTrace,
   formatTraceJsonl,
@@ -47,7 +48,7 @@ function runInit(args: string[]) {
     console.log(`  skipped (${at}) ${state.replace(/^minecraft:/, "")}: ${reason}`)
   }
   try {
-    const { graph } = loadGraph({ blueprint, sidecar })
+    const { graph } = loadGraph(blueprint, parseGraphSidecar(sidecar))
     console.log(`${graph.nodes.size} nodes, ${graph.edges.length} branches`)
   } catch (error) {
     if (error instanceof SimError) {
@@ -74,10 +75,8 @@ function runSummary(args: string[]) {
     console.error("usage: cli.ts summary --blueprint <file> --interaction <file>")
     process.exit(2)
   }
-  const { graph } = loadGraph({
-    blueprint: readFileSync(values.blueprint),
-    sidecar: readFileSync(values.interaction),
-  })
+  const sidecar = parseGraphSidecar(readFileSync(values.interaction))
+  const { graph } = loadGraph(readFileSync(values.blueprint), sidecar)
   process.stdout.write(formatSummary(graph))
 }
 
@@ -98,13 +97,11 @@ function runExplore(args: string[]) {
     )
     process.exit(2)
   }
-  const { graph, sidecar } = loadGraph(
-    { blueprint: readFileSync(values.blueprint), sidecar: readFileSync(values.interaction) },
-    {
-      fresh: values.fresh,
-      actions: values.actions?.flatMap((value) => value.split(",")),
-    },
-  )
+  const sidecar = parseGraphSidecar(readFileSync(values.interaction), {
+    fresh: values.fresh,
+    actions: values.actions?.flatMap((value) => value.split(",")),
+  })
+  const { graph } = loadGraph(readFileSync(values.blueprint), sidecar)
   const output = expandedSidecar(graph, sidecar)
   if (values.write) writeFileSync(values.interaction, output)
   else process.stdout.write(output)
@@ -161,20 +158,24 @@ function runCompile() {
     indexedLabels: values["trace-indexed-labels"],
   }
 
-  const publication = compile({
+  const input = {
     blueprint: readFileSync(values.blueprint),
     sidecar: readFileSync(values.interaction),
     presentation: values.presentation ? readFileSync(values.presentation) : undefined,
-  })
+  }
+  const graphPublication = values.trace
+    ? compileGraph(input, parseGraphSidecar(input.sidecar))
+    : undefined
+  const publication = graphPublication ?? compile(input)
   for (const object of publication.objects.values()) {
     const file = path.join(values.out, objectPath(object))
     if (existsSync(file)) continue
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, object.bytes)
   }
-  if (values.trace) {
+  if (values.trace && graphPublication) {
     const dir = values.trace
-    const { manifest } = publication
+    const { manifest, cores, events, views } = graphPublication
     const actions = new Map<string, string>()
     for (const node of Object.values(manifest.nodes)) {
       if ("on" in node) {
@@ -185,11 +186,11 @@ function runCompile() {
     function writeTrace(name: string, track: Track) {
       const coords = { placementOffset: manifest.placementOffset }
       const frames = buildTrace(
-        published(publication.cores, track.core.sha256),
-        published(publication.events, track.events.sha256),
+        published(cores, track.core.sha256),
+        published(events, track.events.sha256),
         { ...coords, blockIndexes: traceOptions.indexedLabels ? manifest.blockIndexes : undefined },
       )
-      const view = published(publication.views, track.view.sha256)
+      const view = published(views, track.view.sha256)
       const text = formatTraceText(view, { ...coords, ...traceOptions })
       writeFileSync(path.join(dir, `${name}.txt`), text)
       writeFileSync(path.join(dir, `${name}.jsonl`), formatTraceJsonl(frames))

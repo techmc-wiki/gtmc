@@ -1,7 +1,7 @@
 "use client"
 
 import type { SimPublication } from "@gtmc/microtiming/ponder"
-import type { Pos, Sha } from "@gtmc/microtiming/wire"
+import type { InteractionManifest, Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { ArrowUpRight, Maximize2, PanelRightOpen } from "lucide-react"
 import {
@@ -52,6 +52,10 @@ export interface MicrotimingPonderViewerProps {
   expanded?: boolean
   /** Locale-less route of the standalone page; renders the "open full page" action. */
   standaloneHref?: string
+}
+
+type GraphViewerProps = Omit<MicrotimingPonderViewerProps, "manifest"> & {
+  manifest: InteractionManifest
 }
 
 /** The fullscreen toggle's chip, shared with the standalone-page link beside it. */
@@ -263,12 +267,7 @@ function tickBannerOf(live: ActiveRun | null, stepIndex: number, text: string) {
   return { tick: live.steps[stepIndex]?.tick ?? 0, text }
 }
 
-function SimulationSession({
-  root,
-  manifest,
-  expanded,
-  standaloneHref,
-}: MicrotimingPonderViewerProps) {
+function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphViewerProps) {
   const s = useMicrotimingSession(root, manifest)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
@@ -514,7 +513,4 @@ function SimulationSession({
   )
 }
 
-export default function MicrotimingPonderViewer(props: MicrotimingPonderViewerProps) {
-  // A different publication is a fresh session; remount so no stale run state leaks.
-  return <SimulationSession key={`${props.root}/${props.manifest}`} {...props} />
-}
+export default SimulationSession

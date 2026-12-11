@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import { coldWorld } from "../src/import/cold"
 import { decodeLitematic } from "../src/import/litematic"
-import type { Publication } from "../src/index"
+import { compile } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
 import { isReceivingPower } from "../src/rules/redstone"
 import { canonicalJson, type Pos } from "../src/wire"
@@ -16,9 +16,10 @@ import {
   childrenOf,
   compileWith,
   expectCode,
+  type GraphPublication,
   trackOf,
 } from "./helpers"
-import type { FixtureTileData } from "./litematic"
+import { type FixtureTileData, json } from "./litematic"
 
 type Cells = [Pos, string][]
 type Tiles = [Pos, FixtureTileData][]
@@ -80,7 +81,7 @@ function pulseCells(source: string, extra: Cells = [], switchAt = SWITCH): Cells
   ]
 }
 
-function pressed(pub: Publication) {
+function pressed(pub: GraphPublication) {
   const branch = branchFor(pub, pub.manifest.defaultRootNodeId, "press")
   return { branch, ...trackOf(pub, branch) }
 }
@@ -427,6 +428,20 @@ it("rejects a registered dispenser behavior only when its stack is selected", ()
   expect(
     expectCode(() => compilePulse(pulseCells(DISPENSER), tiles), "E_UNSUPPORTED_MECHANISM").details,
   ).toMatchObject({ pos: SOURCE, item: "minecraft:arrow" })
+})
+
+it("reports the tick of an unsupported live dispenser shot", () => {
+  const blueprint = blueprintOf(pulseCells(DISPENSER), [
+    [SOURCE, { Items: [item(0, 1, "minecraft:arrow")] }],
+  ])
+  const sidecar = json({
+    mode: "live",
+    bounds: BOUNDS,
+    actions: { press: { type: "button", at: SWITCH } },
+  })
+  expect(
+    expectCode(() => compile({ blueprint, sidecar }), "E_UNSUPPORTED_MECHANISM").details,
+  ).toMatchObject({ tick: 603, pos: SOURCE, item: "minecraft:arrow" })
 })
 
 it("keeps inventory-only node differences", () => {

@@ -16,6 +16,7 @@ export function prepareLive(blueprint: Blueprint, sidecar: Sidecar) {
     placementOffset: sidecar.placementOffset,
     carpet: sidecar.carpet,
     gamerules: sidecar.gamerules,
+    frameWorkLimit: sidecar.frameWorkLimit,
     bots: resolveBots({ ruleset, states }, sidecar.bots),
   }
   const cold = coldWorld(ctx, blueprint, { trace: false })

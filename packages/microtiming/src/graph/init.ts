@@ -56,6 +56,7 @@ export function initSidecar(blueprint: Uint8Array): InitResult {
     placementOffset: sidecar.placementOffset,
     carpet: sidecar.carpet,
     gamerules: sidecar.gamerules,
+    frameWorkLimit: sidecar.frameWorkLimit,
   }
   const world = coldWorld(ctx, decoded)
   const actions: FoundAction[] = []

@@ -15,6 +15,7 @@ import {
   MAX_EDGE_GT,
   type Pos,
 } from "../wire"
+import { FRAME_WORK_LIMIT } from "../world/world"
 import { LIMITS } from "./litematic"
 
 export interface EdgeDecl {
@@ -59,6 +60,8 @@ interface SidecarBase {
   placementOffset: Pos
   carpet: CarpetRules
   gamerules: GameRules
+  /** Work items allowed per frame (`SimContext.frameWorkLimit`). */
+  frameWorkLimit: number
   actions: Map<string, ActionDecl>
   /** In declaration order, which is their order in the entity tick list. */
   bots: Map<string, BotDecl>
@@ -246,6 +249,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     "placementOffset",
     "rules",
     "gamerules",
+    "frameWorkLimit",
     ...(mode === "graph" ? ["nodes", "explore", "randomSamples"] : ["seed", "defaultRoot"]),
   ])
   const carpet: Record<(typeof CARPET_RULES)[number], boolean> = {
@@ -287,6 +291,10 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
   }
   const randomSamples =
     root.randomSamples === undefined ? 4 : intIn(root.randomSamples, "/randomSamples", 1, 16)
+  const frameWorkLimit =
+    root.frameWorkLimit === undefined
+      ? FRAME_WORK_LIMIT
+      : intIn(root.frameWorkLimit, "/frameWorkLimit", 1, 1_048_576)
   const offset: Pos =
     root.placementOffset === undefined
       ? [0, 0, 0]
@@ -375,6 +383,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     placementOffset: offset,
     carpet,
     gamerules,
+    frameWorkLimit,
     actions,
     bots,
     source: root,

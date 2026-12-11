@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import { compile, objectPath } from "../src/index"
 import { canonicalJson, type Sha } from "../src/wire"
-import { childrenOf, compileGraph, expectCode, trackOf } from "./helpers"
+import { branchFor, childrenOf, compileGraph, expectCode, trackOf } from "./helpers"
 import { json, litematic } from "./litematic"
 
 const B: [number, number, number] = [5, 65, 5]
@@ -280,6 +280,35 @@ describe("build diagnostics", () => {
       "E_ACTION_TARGET",
     )
     expect(error.details.reason).toBe("already_powered")
+  })
+
+  it("drops pending scheduled ticks saved in the blueprint", () => {
+    const withTicks = litematic([
+      {
+        position: [5, 64, 5],
+        size: [1, 2, 1],
+        palette: ["minecraft:air", "minecraft:stone", BUTTON],
+        block: (_x, y) => (y === 0 ? 1 : 2),
+        pendingTicks: 2,
+      },
+    ])
+    const sidecar = { defaultRoot: "ready", nodes: { ready: { on: { press: { to: "ready" } } } } }
+    const frames = (pub: ReturnType<typeof build>) =>
+      trackOf(pub, branchFor(pub, pub.manifest.defaultRootNodeId, "press")).core.frames
+    expect(frames(build(sidecar, withTicks))).toEqual(frames(build(sidecar)))
+  })
+
+  it("applies the interaction file's frameWorkLimit", () => {
+    const error = expectCode(
+      () =>
+        build({
+          defaultRoot: "ready",
+          frameWorkLimit: 2,
+          nodes: { ready: { on: { press: { to: "ready" } } } },
+        }),
+      "E_TICK_WORK_LIMIT",
+    )
+    expect(error.details.limit).toBe(2)
   })
 
   it("rejects an unsupported block inside the domain", () => {

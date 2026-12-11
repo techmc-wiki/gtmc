@@ -129,6 +129,16 @@ it("branches a quiet leaf's decay into its loot outcomes without changing the wa
   )
 })
 
+it.each([
+  [{ gamerules: { randomTickSpeed: 6 } }, Math.round(4096 / 6)],
+  [{ gamerules: { randomTickSpeed: 0 } }, undefined],
+  [{ rules: { leavesNoDecay: true } }, undefined],
+])("scales or disables quiet random ticks with %j", (settings, waitGt) => {
+  const pub = compileWith([...buttonCells, [leaf, leaves]], { ...explore, ...settings })
+  const cold = pub.manifest.nodes[pub.manifest.defaultRootNodeId]
+  expect(cold && "on" in cold ? cold.randomTicks?.waitGt : null).toBe(waitGt)
+})
+
 it("merges same-target outcomes with the same core even when draw events differ", () => {
   const ruleset = new Ruleset([
     {

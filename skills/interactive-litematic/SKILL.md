@@ -140,7 +140,11 @@ Set them under `"rules"` / `"gamerules"` only when the lesson needs them; all de
 - Carpet: `hopperCounters`, `hopperCountersUnlimitedSpeed`, `hopperNoItemCost`,
   `dispenserNoItemCost`, `dropperNoItemCost`, `explosionNoBlockDamage` — for item and TNT
   machines that must return to their starting state.
+- `leavesNoDecay` — leaves never decay. Use when leftover tree leaves would add random-tick
+  branches that the lesson does not care about.
 - `gamerules.doTileDrops` — off by default; turn on only if dropped items are part of the lesson.
+- `gamerules.randomTickSpeed` — vanilla default `3`; `0` disables every random tick (saplings
+  grow only by bone meal, leaves never decay).
 
 Outside `bounds` the world is constant air: blocks pushed out and water flowing out disappear.
 Extend `bounds` past the schematic only when the lesson needs what happens out there.

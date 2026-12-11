@@ -65,16 +65,21 @@ export const CARPET_RULES = [
   "explosionNoBlockDamage",
   /** Not a carpet rule: the simulator records no torch turn-offs, so torches never burn out. */
   "redstoneTorchNoBurnout",
+  /** Not a carpet rule: non-persistent leaves never decay on a random tick. */
+  "leavesNoDecay",
 ] as const
 export type CarpetRule = (typeof CARPET_RULES)[number]
 export type CarpetRules = Readonly<Record<CarpetRule, boolean>>
 
-export const GAME_RULES = ["doTileDrops"] as const
-export type GameRule = (typeof GAME_RULES)[number]
-export type GameRules = Readonly<Record<GameRule, boolean>>
+export const GAME_RULES = ["doTileDrops", "randomTickSpeed"] as const
+export interface GameRules {
+  doTileDrops: boolean
+  /** Vanilla `randomTickSpeed`; `0` disables random ticks. */
+  randomTickSpeed: number
+}
 
 /** Block drops are off unless the interaction file turns them on: items take thousands of ticks to settle. */
-export const DEFAULT_GAME_RULES: GameRules = { doTileDrops: false }
+export const DEFAULT_GAME_RULES: Readonly<GameRules> = { doTileDrops: false, randomTickSpeed: 3 }
 
 /** `net.minecraft.util.math.random.CheckedRandom`: Java's 48-bit LCG and its bounded draws. */
 export interface JavaRandom {

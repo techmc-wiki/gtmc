@@ -236,8 +236,8 @@ it("runs random ticks on the post-scheduled state before block events", () => {
   world.place(target, granite)
   world.place([2, 0, 0], stone)
   expect(world.randomTickCandidates()).toEqual([
-    { pos: first, chance: 0.5 },
-    { pos: target, chance: 0.5 },
+    { pos: first, chance: (0.5 * 3) / 4096 },
+    { pos: target, chance: (0.5 * 3) / 4096 },
   ])
   world.place(target, stone)
   world.scheduleBlockTick(target, ctx.states.typeOf(stone), 1)

@@ -377,9 +377,9 @@ it("offers a random decay tick only for unsupported nonpersistent leaves", () =>
     [[10, 65, 4], "minecraft:oak_log[axis=y]"],
     [[10, 66, 4], leaf(1)],
   ])
-  expect(world.randomTickCandidates()).toEqual([{ pos: BASE, chance: 1 }])
+  expect(world.randomTickCandidates()).toEqual([{ pos: BASE, chance: 3 / 4096 }])
   const dropsOff = World.restore(
-    { ...world.ctx, gamerules: { doTileDrops: false } },
+    { ...world.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
     world.record(),
   )
   expect(dropsOff.step(BASE).core.writes).toEqual([{ pos: BASE, state: null }])
@@ -390,7 +390,7 @@ it("keeps water on leaf decay", () => {
     [BASE, "minecraft:oak_leaves[distance=7,persistent=false,waterlogged=true]"],
   ])
   const dropsOff = World.restore(
-    { ...world.ctx, gamerules: { doTileDrops: false } },
+    { ...world.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
     world.record(),
   )
   expect(dropsOff.step(BASE).core.writes).toEqual([

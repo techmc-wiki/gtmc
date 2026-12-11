@@ -246,6 +246,7 @@ const leaves: BlockBehavior = {
     w.setBlockState(pos, w.states.with(state, "distance", leafDistance(w, pos)), NOTIFY_ALL)
   },
   randomTickChance(w, _pos, state) {
+    if (w.carpet.leavesNoDecay) return 0
     const { distance, persistent } = w.states.get(state).props
     return distance === "7" && persistent === "false" ? 1 : 0
   },

@@ -27,7 +27,7 @@ function placed(cells: readonly (readonly [Pos, string])[], doTileDrops = true) 
       states,
       bounds: BOUNDS,
       placementOffset: [0, 0, 0],
-      gamerules: { doTileDrops },
+      gamerules: { doTileDrops, randomTickSpeed: 3 },
     },
     {
       pick() {

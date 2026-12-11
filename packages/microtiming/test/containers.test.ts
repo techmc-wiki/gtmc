@@ -625,7 +625,10 @@ it.each([CHEST, BARREL, HOPPER, DROPPER, DISPENSER, SHULKER])(
     )
     const world =
       target === SHULKER
-        ? World.restore({ ...cold.ctx, gamerules: { doTileDrops: false } }, cold.record())
+        ? World.restore(
+            { ...cold.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
+            cold.record(),
+          )
         : cold
     world.entry({ type: "lever", id: "flip", at: SWITCH })
     const tick = world.step()

@@ -19,7 +19,7 @@ function world(doTileDrops = false) {
       states: new StateTable(ruleset),
       bounds: { min: [-7, -2, -7], max: [7, 4, 7] },
       placementOffset: A,
-      gamerules: { doTileDrops },
+      gamerules: { doTileDrops, randomTickSpeed: 3 },
     },
     {
       pick() {

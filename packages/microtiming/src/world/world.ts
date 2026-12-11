@@ -114,7 +114,7 @@ export interface Randomness {
   ): JavaRandom & { readonly sample: number; readonly samples: number }
 }
 
-/** A cell that can take a world-changing random tick, with that tick's probability. */
+/** A cell that can take a world-changing random tick, with its per-tick probability at the current `randomTickSpeed`. */
 export interface RandomTickCandidate {
   readonly pos: Pos
   readonly chance: number
@@ -237,6 +237,7 @@ const VANILLA_CARPET: CarpetRules = {
   [CARPET_RULES[4]]: false,
   [CARPET_RULES[5]]: false,
   [CARPET_RULES[6]]: false,
+  [CARPET_RULES[7]]: false,
 }
 
 /** Restorable state at a tick boundary, with relative clocks and all block properties. */
@@ -1456,13 +1457,15 @@ export class World implements RuleWorld {
 
   randomTickCandidates(): RandomTickCandidate[] {
     const candidates: RandomTickCandidate[] = []
+    const speed = this.gamerules.randomTickSpeed / 4096
+    if (speed === 0) return candidates
     for (let cell = 0; cell < this.grid.length; cell++) {
       const state = this.grid[cell]!
       const chanceAt = this.states.typeOf(state).behavior.randomTickChance
       if (!chanceAt) continue
       const pos = this.posOf(cell)
       const chance = chanceAt(this, pos, state)
-      if (chance > 0) candidates.push({ pos, chance })
+      if (chance > 0) candidates.push({ pos, chance: chance * speed })
     }
     candidates.sort((a, b) => comparePos(a.pos, b.pos))
     return candidates

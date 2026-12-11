@@ -28,7 +28,7 @@ function context(explosionNoBlockDamage = false) {
     states: new StateTable(ruleset),
     bounds: { min: [-3, -2, -3], max: [5, 7, 5] },
     placementOffset: [0, 0, 0],
-    gamerules: { doTileDrops: true },
+    gamerules: { doTileDrops: true, randomTickSpeed: 3 },
     carpet: {
       hopperCounters: false,
       hopperCountersUnlimitedSpeed: false,
@@ -37,6 +37,7 @@ function context(explosionNoBlockDamage = false) {
       dropperNoItemCost: false,
       explosionNoBlockDamage,
       redstoneTorchNoBurnout: false,
+      leavesNoDecay: false,
     },
   } satisfies ConstructorParameters<typeof World>[0]
 }

@@ -199,7 +199,7 @@ it("advances the sapling stage with PP and schedules its observer", () => {
     ],
     1n,
   )
-  expect(world.randomTickCandidates()).toEqual([{ pos: BASE, chance: 1 / 7 }])
+  expect(world.randomTickCandidates()).toEqual([{ pos: BASE, chance: 3 / 4096 / 7 }])
   const { events } = world.step(BASE)
   expect(writes(events)).toEqual([[BASE, "minecraft:oak_sapling[stage=1]", 4]])
   expect(events).toContainEqual(

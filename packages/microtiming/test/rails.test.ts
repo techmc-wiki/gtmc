@@ -124,7 +124,7 @@ function importRails(cells: [Pos, string][]) {
       states: new StateTable(ruleset),
       bounds: { min: [2, 63, 2], max: [13, 69, 13] },
       placementOffset: [0, 0, 0],
-      gamerules: { doTileDrops: false },
+      gamerules: { doTileDrops: false, randomTickSpeed: 3 },
     },
     decodeLitematic(blueprintOf(cells)),
   )

@@ -4,7 +4,6 @@ import {
   CARPET_RULES,
   type CarpetRules,
   DEFAULT_GAME_RULES,
-  type GameRule,
   GAME_RULES,
   type GameRules,
 } from "../rules/registry"
@@ -244,6 +243,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     dropperNoItemCost: false,
     explosionNoBlockDamage: false,
     redstoneTorchNoBurnout: false,
+    leavesNoDecay: false,
   }
   if (root.rules !== undefined) {
     const rules = fields(root.rules, "/rules", [], [...CARPET_RULES])
@@ -254,14 +254,22 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
       carpet[key] = value
     }
   }
-  const gamerules: Record<GameRule, boolean> = { ...DEFAULT_GAME_RULES }
+  const gamerules: GameRules = { ...DEFAULT_GAME_RULES }
   if (root.gamerules !== undefined) {
     const rules = fields(root.gamerules, "/gamerules", [], [...GAME_RULES])
-    for (const key of GAME_RULES) {
-      const value = rules[key]
-      if (value === undefined) continue
-      if (typeof value !== "boolean") schema(`/gamerules/${key}`, "expected boolean")
-      gamerules[key] = value
+    if (rules.doTileDrops !== undefined) {
+      if (typeof rules.doTileDrops !== "boolean") {
+        schema("/gamerules/doTileDrops", "expected boolean")
+      }
+      gamerules.doTileDrops = rules.doTileDrops
+    }
+    if (rules.randomTickSpeed !== undefined) {
+      gamerules.randomTickSpeed = intIn(
+        rules.randomTickSpeed,
+        "/gamerules/randomTickSpeed",
+        0,
+        4096,
+      )
     }
   }
   const randomSamples =

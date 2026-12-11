@@ -727,9 +727,9 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
     const source = entry?.source ?? node
     const action = entry?.action ?? null
     const sameTrack = new Map<string, WeightedBranch>()
-    const total = candidates?.reduce((sum, { chance }) => sum + (3 / 4096) * chance, 0) ?? 0
+    const total = candidates?.reduce((sum, { chance }) => sum + chance, 0) ?? 0
     for (const candidate of candidates ?? [null]) {
-      const rate = candidate ? ((3 / 4096) * candidate.chance) / total : 1
+      const rate = candidate ? candidate.chance / total : 1
       const addChoice = (run: TrackRun, choice: Choice, weight: number, seed?: number) => {
         const generated =
           seed !== undefined && !candidate

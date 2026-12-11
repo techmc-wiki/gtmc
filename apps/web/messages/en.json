@@ -685,6 +685,7 @@
     "live": {
       "opening": "Opening simulation…",
       "running": "Live simulation",
+      "waiting": "At rest; waiting for interaction",
       "failure": "Tick {tick} · {code}: {message}",
       "tps": "{tps, number, ::.0} TPS",
       "speed": "Playback speed",

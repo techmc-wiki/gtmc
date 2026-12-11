@@ -218,7 +218,32 @@ it("samples only eligible positions, deterministically across clipped chunk sect
   expect(new Set(sampled.map((pos) => pos.join()))).toEqual(new Set([low.join(), high.join()]))
 })
 
-it("opens a clock and batches no more than two ticks ahead of playback", async () => {
+it("waits only while nothing, random ticks included, can change the world", () => {
+  const ruleset = createRuleset()
+  const states = new StateTable(ruleset)
+  const ctx: SimContext = {
+    ruleset,
+    states,
+    bounds: { min: [0, 0, 0], max: [1, 0, 0] },
+    placementOffset: [0, 0, 0],
+  }
+  const world = new World(ctx)
+  world.place([0, 0, 0], states.parse("minecraft:stone"))
+  expect(new LiveSession(ctx, world.record(), 42).waiting).toBe(true)
+
+  world.place(
+    [1, 0, 0],
+    states.parse("minecraft:oak_leaves[distance=7,persistent=false,waterlogged=false]"),
+  )
+  const decaying = new LiveSession(ctx, world.record(), 42)
+  expect(decaying.waiting).toBe(false)
+
+  const idle = new LiveSession(ctx, new World(ctx).record(), 42)
+  idle.click({ id: "none", type: "lever", at: [0, 0, 0] })
+  expect(idle.waiting).toBe(false)
+})
+
+it("waits at a frozen cold state, then batches no more than two ticks ahead of playback", async () => {
   vi.useFakeTimers()
   try {
     const posted: WorkerMessage[] = []
@@ -229,6 +254,7 @@ it("opens a clock and batches no more than two ticks ahead of playback", async (
       onmessage: null,
     }
     const send = (data: PageMessage) => scope.onmessage!(new MessageEvent("message", { data }))
+    const ticks = () => posted.filter((message) => message.type === "ticks")
     const sidecar = json({
       bounds,
       mode: "live",
@@ -238,32 +264,43 @@ it("opens a clock and batches no more than two ticks ahead of playback", async (
     startWorker(scope)
     send({ type: "open", blueprint: blueprintOf(clock), sidecar })
     expect(posted[0]).toMatchObject({ type: "ready", actions: [start], bounds })
-    await vi.advanceTimersByTimeAsync(0)
-    let batches = posted.filter((message) => message.type === "ticks")
-    expect(batches.map(({ items }) => items.map(({ tick }) => tick))).toEqual([[1, 2]])
-    expect(batches[0]?.items.map((item) => item.detail)).toEqual([undefined, undefined])
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(ticks()).toEqual([])
+    expect(posted.findLast((message) => message.type === "window")).toEqual({
+      type: "window",
+      oldest: 0,
+      newest: 0,
+      waiting: true,
+    })
+    expect(posted.some((message) => message.type === "stats")).toBe(false)
 
     send({ type: "click", actionId: "start" })
-    await vi.advanceTimersByTimeAsync(10)
-    expect(posted.filter((message) => message.type === "ticks")).toEqual(batches)
-    send({ type: "played", tick: 1 })
     await vi.advanceTimersByTimeAsync(0)
-    batches = posted.filter((message) => message.type === "ticks")
-    expect(batches.map(({ items }) => items.map(({ tick }) => tick))).toEqual([[1, 2], [3]])
-    expect(batches[1]?.items[0]?.click?.core.delta).toContainEqual({
+    let batches = ticks()
+    expect(batches.map(({ items }) => items.map(({ tick }) => tick))).toEqual([[1, 2]])
+    expect(batches[0]?.items.map((item) => item.detail)).toEqual([undefined, undefined])
+    expect(batches[0]?.items[0]?.click?.core.delta).toContainEqual({
       pos: start.at,
       state: "minecraft:lever[face=wall,facing=north,powered=false]",
     })
+    expect(posted.findLast((message) => message.type === "window")).toMatchObject({
+      waiting: false,
+    })
 
-    send({ type: "rewind", tick: 1 })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(posted.filter((message) => message.type === "ticks")).toEqual(batches)
-    send({ type: "click", actionId: "start" })
     send({ type: "played", tick: 1 })
     await vi.advanceTimersByTimeAsync(0)
-    const replacement = posted.findLast((message) => message.type === "ticks")?.items[0]
+    batches = ticks()
+    expect(batches.map(({ items }) => items.map(({ tick }) => tick))).toEqual([[1, 2], [3]])
+
+    send({ type: "rewind", tick: 0 })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(ticks()).toEqual(batches)
+    send({ type: "click", actionId: "start" })
+    send({ type: "played", tick: 0 })
+    await vi.advanceTimersByTimeAsync(0)
+    const replacement = ticks().at(-1)?.items[0]
     expect(replacement).toMatchObject({
-      tick: 2,
+      tick: 1,
       click: {
         core: {
           delta: expect.arrayContaining([

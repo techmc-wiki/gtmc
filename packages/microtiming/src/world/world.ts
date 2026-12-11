@@ -374,6 +374,15 @@ export class World implements RuleWorld {
     return this.supportsFace(p, face, MaterialField.fullFaces, FaceSupport.full, state)
   }
 
+  isCollisionFaceFullSquare(p: Pos, face: Dir): boolean {
+    if (this.isFloor(p)) return face === "up"
+    return (
+      (this.states.get(this.getState(p)).material[MaterialField.collisionFullFaces] &
+        faceBit[face]) !==
+      0
+    )
+  }
+
   isSolid(p: Pos): boolean {
     return (
       (this.states.get(this.getState(p)).material[MaterialField.flags] & MaterialFlag.solid) !== 0

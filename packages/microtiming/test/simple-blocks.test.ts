@@ -12,6 +12,7 @@ import type { FixtureTileData } from "./litematic"
 const STONE = "minecraft:stone"
 const GLASS = "minecraft:glass"
 const SNOW = "minecraft:snow_block"
+const SNOW_LAYER = "minecraft:snow[layers=1]"
 const WALL_BANNER = "minecraft:white_wall_banner[facing=south]"
 const WALL_SIGN = "minecraft:oak_wall_sign[facing=south,waterlogged=false]"
 const BANNER = "minecraft:white_banner[rotation=0]"
@@ -91,6 +92,38 @@ it.each([BANNER, SIGN])("drops %s when its base becomes non-solid", (state) => {
   ])
   world.setBlockState(base, world.states.parse(LEVER_OFF), NOTIFY_ALL)
   expect(world.getState(WALL)).toBe(AIR)
+})
+
+it.each([
+  [STONE, SNOW_LAYER],
+  ["minecraft:packed_ice", "minecraft:air"],
+  ["minecraft:barrier", "minecraft:air"],
+  ["minecraft:soul_sand", SNOW_LAYER],
+  ["minecraft:honey_block", SNOW_LAYER],
+  ["minecraft:mud", SNOW_LAYER],
+  ["minecraft:snow[layers=8]", SNOW_LAYER],
+  ["minecraft:snow[layers=7]", "minecraft:air"],
+  ["minecraft:stone_slab[type=bottom,waterlogged=false]", "minecraft:air"],
+  ["minecraft:stone_slab[type=top,waterlogged=false]", SNOW_LAYER],
+  ["minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]", SNOW_LAYER],
+])("updates a snow layer on %s to %s when a side neighbor changes", (support, expected) => {
+  const world = loadWorld([
+    [[5, 63, 5], STONE],
+    [[5, 64, 5], support],
+    [BASE, SNOW_LAYER],
+  ])
+  world.setBlockState(FRONT, world.states.parse(STONE), NOTIFY_ALL)
+  expect(world.states.get(world.getState(BASE)).name).toBe(expected)
+})
+
+it("drops a snow layer when its support is removed", () => {
+  const below: Pos = [5, 64, 5]
+  const world = loadWorld([
+    [below, STONE],
+    [BASE, SNOW_LAYER],
+  ])
+  world.setBlockState(below, AIR, NOTIFY_ALL)
+  expect(world.getState(BASE)).toBe(AIR)
 })
 
 it.each([

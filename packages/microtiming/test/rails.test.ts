@@ -5,6 +5,7 @@ import { decodeLitematic } from "../src/import/litematic"
 import { createRuleset, StateTable } from "../src/rules"
 import type { Pos, TraceEvent } from "../src/wire"
 import { offset, OPPOSITE, samePos } from "../src/world/geometry"
+import { NOTIFY_ALL } from "../src/world/world"
 import {
   blueprintOf,
   branchFor,
@@ -20,6 +21,7 @@ const REDSTONE_BLOCK = "minecraft:redstone_block"
 const LEVER = "minecraft:lever[face=floor,facing=north,powered=false]"
 const rail = (powered: boolean, shape = "east_west", kind = "powered_rail") =>
   `minecraft:${kind}[powered=${powered},shape=${shape},waterlogged=false]`
+const normalRail = (shape = "north_south") => `minecraft:rail[shape=${shape},waterlogged=false]`
 
 function flip(cells: [Pos, string][], at: Pos, doTileDrops = true) {
   const pub = compileWith(cells, {
@@ -249,6 +251,31 @@ it("powers a pushed powered rail that lands beside a power source", () => {
   expect(landed.at(-1)).toEqual({ pos: to, state: rail(true) })
 })
 
+it("reshapes a pushed activator rail and powers it from the line it joins", () => {
+  const at: Pos = [4, 65, 5]
+  const from: Pos = [6, 65, 5]
+  const to: Pos = [7, 65, 5]
+  const next = offset(to, "east")
+  const { core } = flip(
+    [
+      [at, LEVER],
+      [offset(at, "down"), STONE],
+      [[5, 65, 5], "minecraft:sticky_piston[extended=false,facing=east]"],
+      [from, rail(false, "north_south", "activator_rail")],
+      [offset(from, "down"), STONE],
+      [offset(to, "down"), STONE],
+      [next, rail(true, "east_west", "activator_rail")],
+      [offset(next, "down"), STONE],
+      [offset(next, "east"), REDSTONE_BLOCK],
+    ],
+    at,
+  )
+  expect(core.frames.at(-1)!.delta).toContainEqual({
+    pos: to,
+    state: rail(true, "east_west", "activator_rail"),
+  })
+})
+
 it("breaks when a sticky piston pulls away its support", () => {
   const at: Pos = [4, 64, 5]
   const support: Pos = [7, 64, 5]
@@ -289,6 +316,83 @@ it("loses its raised-end support without losing its base support (AbstractRailBl
 const coldRail: Pos = [5, 65, 5]
 const below: Pos = [5, 64, 5]
 const east: Pos = [6, 65, 5]
+
+it("connects and powers a new activator rail between two east-west rails in the same frame", () => {
+  const west = offset(coldRail, "west")
+  const world = importRails([
+    [offset(west, "west"), REDSTONE_BLOCK],
+    [west, rail(true, "east_west", "activator_rail")],
+    [offset(west, "down"), STONE],
+    [below, STONE],
+    [east, rail(false, "east_west", "activator_rail")],
+    [offset(east, "down"), STONE],
+  ])
+  world.setBlockState(
+    coldRail,
+    world.states.parse(rail(false, "north_south", "activator_rail")),
+    NOTIFY_ALL,
+  )
+  const finalState = rail(true, "east_west", "activator_rail")
+  expect(world.entry(null).core.delta).toEqual([
+    { pos: coldRail, state: finalState },
+    { pos: east, state: finalState },
+  ])
+})
+
+it.each<{ neighbors: [Pos, string][]; shape: string }>([
+  {
+    neighbors: [
+      [east, normalRail()],
+      [[5, 65, 6], normalRail()],
+    ],
+    shape: "south_east",
+  },
+  { neighbors: [[[5, 66, 4], normalRail()]], shape: "ascending_north" },
+])("places a $shape rail to meet its neighbors", ({ neighbors, shape }) => {
+  const world = importRails([
+    [below, STONE],
+    ...neighbors,
+    ...neighbors.map(([pos]): [Pos, string] => [offset(pos, "down"), STONE]),
+  ])
+  world.setBlockState(coldRail, world.states.parse(normalRail()), NOTIFY_ALL)
+  expect(world.getState(coldRail)).toBe(world.states.parse(normalRail(shape)))
+})
+
+it("reshapes the existing rail when a rail is placed east of it", () => {
+  const world = importRails([
+    [coldRail, normalRail()],
+    [below, STONE],
+    [offset(east, "down"), STONE],
+  ])
+  world.setBlockState(east, world.states.parse(normalRail()), NOTIFY_ALL)
+  const expected = world.states.parse(normalRail("east_west"))
+  expect(world.getState(east)).toBe(expected)
+  expect(world.getState(coldRail)).toBe(expected)
+})
+
+it("switches a three-way rail junction on and off when a neighboring lever toggles", () => {
+  const north = offset(coldRail, "north")
+  const south = offset(coldRail, "south")
+  const west = offset(coldRail, "west")
+  const world = importRails([
+    [below, STONE],
+    [north, normalRail()],
+    [offset(north, "down"), STONE],
+    [south, normalRail()],
+    [offset(south, "down"), STONE],
+    [east, normalRail("east_west")],
+    [offset(east, "down"), STONE],
+    [west, LEVER],
+    [offset(west, "down"), STONE],
+  ])
+  world.setBlockState(coldRail, world.states.parse(normalRail()), NOTIFY_ALL)
+  expect(world.getState(coldRail)).toBe(world.states.parse(normalRail("south_east")))
+  const off = world.states.parse(LEVER)
+  world.setBlockState(west, world.states.with(off, "powered", "true"), NOTIFY_ALL)
+  expect(world.getState(coldRail)).toBe(world.states.parse(normalRail("north_east")))
+  world.setBlockState(west, off, NOTIFY_ALL)
+  expect(world.getState(coldRail)).toBe(world.states.parse(normalRail("south_east")))
+})
 
 it.each<{ name: string; cells: [Pos, string][]; pos: Pos }>([
   { name: "missing base support", cells: [[coldRail, rail(false)]], pos: coldRail },

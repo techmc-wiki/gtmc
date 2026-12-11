@@ -1,7 +1,7 @@
 import { SimError } from "../errors"
 import { coldWorld } from "../import/cold"
 import { decodeLitematic } from "../import/litematic"
-import { parseSidecar } from "../import/sidecar"
+import { parseGraphSidecar } from "../import/sidecar"
 import { createRuleset, StateTable } from "../rules"
 import type { ActionType, Pos } from "../wire"
 import type { SimContext } from "../world/world"
@@ -45,7 +45,7 @@ export function initSidecar(blueprint: Uint8Array): InitResult {
   }
 
   const bounds = { min, max }
-  const sidecar = parseSidecar(
+  const sidecar = parseGraphSidecar(
     Buffer.from(JSON.stringify({ bounds, defaultRoot: "cold", explore: {} })),
   )
   const ruleset = createRuleset()

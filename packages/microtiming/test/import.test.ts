@@ -5,7 +5,7 @@ import { describe, expect, it } from "vite-plus/test"
 import { SimError } from "../src/errors"
 import { coldWorld } from "../src/import/cold"
 import { decodeLitematic, LIMITS } from "../src/import/litematic"
-import { parseSidecar, parseStrictJson } from "../src/import/sidecar"
+import { parseGraphSidecar, parseSidecar, parseStrictJson } from "../src/import/sidecar"
 import { createRuleset, Ruleset, StateTable } from "../src/rules"
 import { expectCode } from "./helpers"
 import { type FixtureRegion, json, litematic } from "./litematic"
@@ -227,6 +227,13 @@ describe("litematic decoding", () => {
     })
   })
 
+  it("rejects gzip NBT that inflates beyond the decompressed size limit", () => {
+    const bytes = gzipSync(new Uint8Array(LIMITS.nbtBytes + 1))
+    expect(expectCode(() => decodeLitematic(bytes), "E_IMPORT_INPUT_LIMIT")).toMatchObject({
+      details: { limit: LIMITS.nbtBytes },
+    })
+  })
+
   it.each([3464, 3701])("rejects data version %i at MinecraftDataVersion", (dataVersion) => {
     expect(
       expectCode(() => decodeLitematic(litematic([region], { dataVersion })), "E_IMPORT_FORMAT"),
@@ -344,13 +351,13 @@ describe("sidecar parsing", () => {
   })
 
   it("defaults to vanilla rules and four samples", () => {
-    const sidecar = parseSidecar(json(valid))
+    const sidecar = parseGraphSidecar(json(valid))
     expect(Object.values(sidecar.carpet).every((enabled) => !enabled)).toBe(true)
     expect(sidecar.random).toEqual({ kind: "enumerate", samples: 4 })
   })
 
   it("preserves explicit rule switches and the sample count", () => {
-    const sidecar = parseSidecar(
+    const sidecar = parseGraphSidecar(
       json({ ...valid, rules: { hopperCounters: true }, randomSamples: 16 }),
     )
     expect(sidecar.carpet).toMatchObject({ hopperCounters: true, hopperNoItemCost: false })
@@ -360,7 +367,7 @@ describe("sidecar parsing", () => {
   const { nodes: _nodes, ...explored } = valid
 
   it.each([1, 8])("accepts %i exploration seeds", (seeds) => {
-    expect(parseSidecar(json({ ...explored, explore: { seeds } })).random).toEqual({
+    expect(parseGraphSidecar(json({ ...explored, explore: { seeds } })).random).toEqual({
       kind: "seeds",
       seeds,
     })
@@ -430,9 +437,37 @@ describe("sidecar parsing", () => {
 
   it("accepts a manual edge with zero ticks", () => {
     expect(
-      parseSidecar(
+      parseGraphSidecar(
         json({ ...valid, nodes: { a: { on: { p: { to: "a", ticks: 0 } } } } }),
       ).nodes.get("a"),
     ).toMatchObject({ kind: "root" })
+  })
+})
+
+describe("live sidecar parsing", () => {
+  const bounds = { min: [0, 0, 0], max: [3, 3, 3] }
+  const live = { mode: "live", bounds }
+
+  it("defaults the seed and accepts the largest seed", () => {
+    expect(parseSidecar(json(live))).toMatchObject({ mode: "live", seed: 0 })
+    expect(parseSidecar(json({ ...live, seed: 2 ** 31 - 1 }))).toMatchObject({
+      mode: "live",
+      seed: 2 ** 31 - 1,
+    })
+  })
+
+  it.each([
+    [{ ...live, nodes: {} }, "/nodes"],
+    [{ ...live, explore: {} }, "/explore"],
+    [{ ...live, randomSamples: 2 }, "/randomSamples"],
+    [{ ...live, seeds: 2 }, "/seeds"],
+    [{ bounds, defaultRoot: "cold", explore: {}, seed: 0 }, "/seed"],
+    [{ ...live, seed: -1 }, "/seed"],
+    [{ ...live, seed: 1.5 }, "/seed"],
+    [{ ...live, seed: 2 ** 31 }, "/seed"],
+  ])("rejects %j at %s", (value, pointer) => {
+    expect(
+      expectCode(() => parseSidecar(json(value)), "E_INTERACTION_SCHEMA").details.pointer,
+    ).toBe(pointer)
   })
 })

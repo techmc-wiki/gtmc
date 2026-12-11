@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 
 import { SimError } from "../errors"
-import { type EdgeDecl, NODE_LABEL, type NodeDecl, type Sidecar } from "../import/sidecar"
+import { type EdgeDecl, type GraphSidecar, NODE_LABEL, type NodeDecl } from "../import/sidecar"
 import { doorHalves } from "../rules/openable"
 import {
   canonicalJson,
@@ -276,7 +276,7 @@ const checkGeneratedLabel = (label: string, pointer: string) => {
 }
 
 /** Compiles the reachable graph, including missing quiet edges at explored roots. */
-export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Graph {
+export function buildGraph(ctx: SimContext, sidecar: GraphSidecar, cold: World): Graph {
   const nodes = new Map<Sha, GraphNode>()
   const labelToNode = new Map<string, Sha>()
   const edges: GraphEdge[] = []
@@ -466,7 +466,7 @@ export function buildGraph(ctx: SimContext, sidecar: Sidecar, cold: World): Grap
         } else {
           randomness.tick = tick + 1
         }
-        const frame = world.step(tick === 0 ? randomTick : undefined)
+        const frame = world.step(tick === 0 && randomTick !== undefined ? [randomTick] : [])
         core.frames.push(frame.core)
         events.frames.push(frame.events)
       }

@@ -8,13 +8,15 @@ import { expect, it } from "vite-plus/test"
 
 import { publish } from "../src/artifacts/publish"
 import { buildGraph, GRAPH_LIMITS } from "../src/graph/build"
+import { checkpointIdentity } from "../src/graph/identity"
 import { loadGraph } from "../src/graph/load"
-import { parseSidecar } from "../src/import/sidecar"
-import { compile } from "../src/index"
+import { parseGraphSidecar, parseSidecar } from "../src/import/sidecar"
+import { coldWorld, decodeLitematic, type ActionInput, type Randomness } from "../src/live"
 import { createRuleset, Ruleset, StateTable } from "../src/rules"
 import type { Pos } from "../src/wire"
+import { CheckedRandom } from "../src/world/random"
 import { World } from "../src/world/world"
-import { blueprintOf, branchFor, expectCode, trackOf } from "./helpers"
+import { blueprintOf, branchFor, compileGraph as compile, expectCode, trackOf } from "./helpers"
 import { json } from "./litematic"
 
 const observer = (facing: string) => `minecraft:observer[facing=${facing},powered=false]`
@@ -54,7 +56,7 @@ function input(extra: object) {
 
 it("discovers the same latch as the hand-written graph, including both labels and all branch IDs", () => {
   const explored = input({ explore: {} })
-  const { graph } = loadGraph(explored)
+  const { graph } = loadGraph(explored.blueprint, parseGraphSidecar(explored.sidecar))
   const actual = compile(explored)
   const expected = compile(input({ nodes: manual }))
   expect([...graph.labelToNode]).toEqual([
@@ -146,7 +148,7 @@ it.each([false, true])(
     const a: Pos = [0, 1, 0]
     const b: Pos = [1, 1, 0]
     const click: Pos = [0, 0, 1]
-    const sidecar = parseSidecar(
+    const sidecar = parseGraphSidecar(
       input({
         actions: { click: { type: "note_block", at: click } },
         ...(explore ? { explore: {} } : { nodes: { cold: { on: { click: { to: "cold" } } } } }),
@@ -218,6 +220,29 @@ function withExploreCli(
   }
 }
 
+it("rejects summary for a live sidecar at /mode", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "litematica-live-summary-"))
+  const bp = path.join(dir, "latch.litematic")
+  const file = path.join(dir, "latch.interaction.json")
+  try {
+    writeFileSync(bp, blueprint)
+    writeFileSync(file, json({ mode: "live", bounds: base.bounds }))
+    const result = spawnSync(
+      process.execPath,
+      ["--import", "tsx", cli, "summary", "--blueprint", bp, "--interaction", file],
+      { cwd: path.dirname(cli), encoding: "utf8" },
+    )
+    expect(result.status).toBe(1)
+    expect(JSON.parse(result.stderr)).toEqual({
+      code: "E_INTERACTION_SCHEMA",
+      pointer: "/mode",
+      message: "E_INTERACTION_SCHEMA: live mode has no branch graph",
+    })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 const clockCells: [Pos, string][] = [
   [[0, 2, -1], "minecraft:lever[face=wall,facing=north,powered=true]"],
   [[0, 2, 0], "minecraft:stone"],
@@ -284,6 +309,87 @@ function dropperLoop() {
   )
 }
 
+function seededDropperDraws(): Randomness {
+  const stream = new CheckedRandom(42n)
+  return {
+    pick(_site, _pos, weights) {
+      let draw = stream.nextDouble()
+      for (const [i, weight] of weights.entries()) {
+        draw -= weight
+        if (draw < 0) return i
+      }
+      return weights.length - 1
+    },
+    sample() {
+      throw new Error("the dropper loop only makes discrete draws")
+    },
+  }
+}
+
+it("keeps clock and hopper frames and checkpoints identical without trace", () => {
+  const ruleset = createRuleset()
+  const { bounds, placementOffset } = parseSidecar(clockSidecar)
+  const ctx = { ruleset, states: new StateTable(ruleset), bounds, placementOffset }
+  const data = decodeLitematic(dropperLoop())
+  const cold = coldWorld(ctx, data)
+  cold.place([1, 3, 0], ctx.states.parse(note))
+  const checkpoint = cold.record()
+  const on = World.restore(ctx, checkpoint, seededDropperDraws())
+  const off = World.restore(ctx, checkpoint, seededDropperDraws(), { trace: false })
+  const start: ActionInput = { id: "start", type: "lever", at: [0, 2, -1] }
+  expect(off.entry(start)).toEqual({ core: on.entry(start).core, events: [] })
+  expect(coldWorld(ctx, data, { trace: false }).entry(start).events).toEqual([])
+  const picks = new Set<number>()
+  let transfers = 0
+  let effects = 0
+  for (let tick = 1; tick <= 100; tick++) {
+    const frame = on.step()
+    effects += frame.core.effects.length
+    for (const e of frame.events) {
+      if (e.kind === "random.pick") picks.add(e.outcome)
+      if (e.kind === "transfer.end" && e.moved) transfers++
+    }
+    expect(off.step()).toEqual({ core: frame.core, events: [] })
+    expect(checkpointIdentity(off.record())).toEqual(checkpointIdentity(on.record()))
+  }
+  expect(picks).toEqual(new Set([0, 1]))
+  expect(transfers).toBeGreaterThan(0)
+  expect(effects).toBeGreaterThan(0)
+  off.setTrace(true)
+  const stop = { ...start, id: "stop" }
+  expect(off.entry(stop)).toEqual(on.entry(stop))
+})
+
+it("replays a click during a running clock without reusing that tick's event IDs", () => {
+  const ruleset = createRuleset()
+  const { bounds, placementOffset } = parseSidecar(clockSidecar)
+  const ctx = { ruleset, states: new StateTable(ruleset), bounds, placementOffset }
+  const start: ActionInput = { id: "start", type: "lever", at: [0, 2, -1] }
+  const cold = coldWorld(ctx, decodeLitematic(blueprintOf(clockCells)))
+  cold.entry(start)
+  const checkpoint = cold.record()
+  const run = (world: World) => {
+    const first = world.step()
+    const tickFrame = world.step()
+    expect(world.isQuiet()).toBe(false)
+    const click = world.entry({ ...start, id: "stop" })
+    expect(click.core.delta).toContainEqual({
+      pos: start.at,
+      state: "minecraft:lever[face=wall,facing=north,powered=true]",
+    })
+    expect(tickFrame.events[0]).toMatchObject({ tick: 2, seq: 0 })
+    expect(click.events[0]).toMatchObject({
+      kind: "action.begin",
+      tick: 2,
+      seq: tickFrame.events.length,
+    })
+    const ids = [...tickFrame.events, ...click.events].map(({ tick, seq }) => `${tick}:${seq}`)
+    expect(new Set(ids).size).toBe(ids.length)
+    return [first, tickFrame, click, world.step(), world.step()]
+  }
+  expect(run(World.restore(ctx, checkpoint))).toEqual(run(World.restore(ctx, checkpoint)))
+})
+
 it("closes a clock that repeatedly draws from a dropper refilled by a hopper", () => {
   const data = dropperLoop()
   const pub = compile({ blueprint: data, sidecar: clockSidecar })
@@ -309,7 +415,8 @@ it("builds the dropper loop with seed forks whose distinct outcomes share the se
     blueprint: dropperLoop(),
     sidecar: json({ ...clockConfig, explore: { seeds: 2 } }),
   }
-  const { graph, sidecar, blueprint: decoded } = loadGraph(fixture)
+  const sidecar = parseGraphSidecar(fixture.sidecar)
+  const { graph, blueprint: decoded } = loadGraph(fixture.blueprint, sidecar)
   const pub = publish(graph, { sidecar, blueprint: decoded, blueprintBytes: fixture.blueprint })
   expect(compile(fixture).objects).toEqual(pub.objects)
   const { branches, defaultRootNodeId, nodes } = pub.manifest
@@ -385,7 +492,7 @@ it.each([false, true])("locates the filling container when closure fails (quiet=
       i + 1 === labels.length ? { stop: true } : { on: { fill: { to: labels[i + 1] } } },
     ]),
   )
-  const sidecar = parseSidecar(
+  const sidecar = parseGraphSidecar(
     input({
       actions: { fill: { type: "button", at: click } },
       ...(quiet ? { nodes } : { explore: {} }),

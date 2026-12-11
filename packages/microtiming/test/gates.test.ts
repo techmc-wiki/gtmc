@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import type { Publication } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
 import { canonicalJson, type Pos, type TraceEvent } from "../src/wire"
 import { World } from "../src/world/world"
-import { branchFor, compileWith, expectCode, runs, steps, trackOf } from "./helpers"
+import {
+  branchFor,
+  compileWith,
+  expectCode,
+  type GraphPublication,
+  runs,
+  steps,
+  trackOf,
+} from "./helpers"
 
 const STONE = "minecraft:stone"
 const lever = (face: string, facing: string) =>
@@ -24,7 +31,7 @@ const enqueued = (frame: TraceEvent[]) =>
   )
 
 /** Follows `flip` from the default root `count` times and returns each branch's track. */
-function walk(pub: Publication, count: number) {
+function walk(pub: GraphPublication, count: number) {
   let node = pub.manifest.defaultRootNodeId
   return Array.from({ length: count }, () => {
     const branch = branchFor(pub, node, "flip")

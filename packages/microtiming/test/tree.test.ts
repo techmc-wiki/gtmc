@@ -49,7 +49,7 @@ function placeTree(species: Species, seed: bigint, extra: [Pos, string][] = []) 
     [[GROUND, "minecraft:dirt"], [BASE, `minecraft:${species}_sapling[stage=1]`], ...extra],
     seed,
   )
-  return world.step(BASE)
+  return world.step([BASE])
 }
 
 function canopyWrites(
@@ -200,7 +200,7 @@ it("advances the sapling stage with PP and schedules its observer", () => {
     1n,
   )
   expect(world.randomTickCandidates()).toEqual([{ pos: BASE, chance: 3 / 4096 / 7 }])
-  const { events } = world.step(BASE)
+  const { events } = world.step([BASE])
   expect(writes(events)).toEqual([[BASE, "minecraft:oak_sapling[stage=1]", 4]])
   expect(events).toContainEqual(
     expect.objectContaining({

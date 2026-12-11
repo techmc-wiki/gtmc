@@ -1,7 +1,14 @@
-import type { DoorHalf, Pos } from "@gtmc/microtiming/wire"
+import type { ActionType, DoorHalf, Pos } from "@gtmc/microtiming/wire"
 import { type CameraView, computeCamera, type PonderScene } from "@gtmc/ponder"
 
-import type { NodeAction } from "./graph"
+import type { PonderPlayer } from "@/lib/ponder/render/player"
+
+export interface PickableAction {
+  readonly action: string
+  readonly at: Pos
+  readonly type?: ActionType
+  readonly half?: DoorHalf
+}
 
 /** CSS-pixel size of the canvas the scene is rendered into. */
 export interface PickViewport {
@@ -10,16 +17,16 @@ export interface PickViewport {
 }
 
 /** One clickable action, plus the door half the click landed on. */
-export interface PickHit {
-  readonly action: NodeAction
+export interface PickHit<A extends PickableAction> {
+  readonly action: A
   readonly half: DoorHalf
 }
 
 /** A matrix entry or direction component at or below this magnitude counts as zero. */
 const EPSILON = 1e-9
 
-export interface HitBox {
-  readonly action: NodeAction
+export interface HitBox<A extends PickableAction> {
+  readonly action: A
   readonly half: DoorHalf
   readonly min: Pos
 }
@@ -28,7 +35,7 @@ export interface HitBox {
  * Unit boxes an action occupies. A door without a declared half is opened from
  * either of its two cells; every other action occupies a single cell.
  */
-export function boxesOf(action: NodeAction, boundsMin: Pos): HitBox[] {
+export function boxesOf<A extends PickableAction>(action: A, boundsMin: Pos): HitBox<A>[] {
   const base: Pos = [
     action.at[0] - boundsMin[0],
     action.at[1] - boundsMin[1],
@@ -90,15 +97,15 @@ function intersectBox(
  * Casts the view ray through one canvas pixel and returns the nearest declared
  * action it hits, or `null` for empty space.
  */
-export function pickAction(
+export function pickAction<A extends PickableAction>(
   scene: PonderScene,
   viewport: PickViewport,
   x: number,
   y: number,
-  actions: readonly NodeAction[],
+  actions: readonly A[],
   boundsMin: Pos,
   view: CameraView,
-): PickHit | null {
+): PickHit<A> | null {
   if (actions.length === 0) return null
 
   const { origin, direction } = computeCamera(
@@ -109,7 +116,7 @@ export function pickAction(
     view,
   ).rayThrough(x, y)
 
-  let nearest: PickHit | null = null
+  let nearest: PickHit<A> | null = null
   let nearestDistance = Infinity
   for (const action of actions) {
     for (const box of boxesOf(action, boundsMin)) {
@@ -122,4 +129,41 @@ export function pickAction(
   }
 
   return nearest
+}
+
+export function attachActionPicking<A extends PickableAction>(
+  canvas: HTMLCanvasElement,
+  player: PonderPlayer,
+  actions: readonly A[],
+  boundsMin: Pos,
+  onAction: (action: A, half: DoorHalf) => void,
+): () => void {
+  const hitAt = (event: MouseEvent) => {
+    const rect = canvas.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return null
+    return pickAction(
+      player.getScene(),
+      { width: rect.width, height: rect.height },
+      event.clientX - rect.left,
+      event.clientY - rect.top,
+      actions,
+      boundsMin,
+      player.getSnapshot().view,
+    )
+  }
+  const onClick = (event: MouseEvent) => {
+    const hit = hitAt(event)
+    if (hit) onAction(hit.action, hit.half)
+  }
+  const onMove = (event: PointerEvent) => {
+    if (event.pointerType === "touch" || event.buttons !== 0) return
+    canvas.style.cursor = hitAt(event) ? "pointer" : ""
+  }
+  canvas.addEventListener("click", onClick)
+  canvas.addEventListener("pointermove", onMove)
+  return () => {
+    canvas.removeEventListener("click", onClick)
+    canvas.removeEventListener("pointermove", onMove)
+    canvas.style.cursor = ""
+  }
 }

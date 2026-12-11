@@ -147,12 +147,10 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
   expect(world.step().core.delta).toContainEqual({ pos: watcher, state: observer })
 })
 
-it("rejects a cold stair corner without its perpendicular neighbor", () => {
-  const error = expectCode(
-    () => loadWorld([[BASE, STAIR.replace("straight", "outer_left")]]),
-    "E_INITIAL_STATE_INCOMPLETE",
-  )
-  expect(error.details.pos).toEqual(BASE)
+it("keeps a cold stair corner without its perpendicular neighbor until an update", () => {
+  const corner = STAIR.replace("straight", "outer_left")
+  const world = loadWorld([[BASE, corner]])
+  expect(world.states.get(world.getState(BASE)).name).toBe(corner)
 })
 
 it.each([
@@ -364,9 +362,9 @@ it("skips a distance-1 leaf tick only for PP from a log", () => {
   expect(world.states.get(world.getState(BASE)).name).toBe(leaf(1))
 })
 
-it("rejects a cold leaf distance that would change in its next scheduled tick", () => {
-  const error = expectCode(() => loadWorld([[BASE, leaf(1)]]), "E_INITIAL_STATE_INCOMPLETE")
-  expect(error.details.pos).toEqual(BASE)
+it("keeps a cold leaf distance as saved", () => {
+  const world = loadWorld([[BASE, leaf(1)]])
+  expect(world.states.get(world.getState(BASE)).name).toBe(leaf(1))
 })
 
 it("offers a random decay tick only for unsupported nonpersistent leaves", () => {

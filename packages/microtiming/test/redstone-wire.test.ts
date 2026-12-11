@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import { hashedCenters } from "../src/rules/redstone-wire"
 import type { Change, Pos, TraceEvent } from "../src/wire"
-import { branchFor, compileWith, expectCode, runs, steps, trackOf } from "./helpers"
+import { branchFor, compileWith, runs, steps, trackOf } from "./helpers"
 
 const STONE = "minecraft:stone"
 const LEVER = "minecraft:lever[face=floor,facing=north,powered=false]"
@@ -137,14 +137,5 @@ describe("redstone wire step-up", () => {
     const on = trackOf(pub, branchFor(pub, pub.manifest.defaultRootNodeId, "flip"))
     expect(powerAt(settled(on), W1)).toBe(15)
     expect(settled(on).has(W2.join())).toBe(false)
-  })
-})
-
-describe("redstone wire cold state", () => {
-  it("rejects a stored power that its inputs do not give", () => {
-    expectCode(
-      () => compileWith(row([[[5, 65, 5], wire("side", "none", "none", "side", 3)]]), toggle),
-      "E_INITIAL_STATE_INCOMPLETE",
-    )
   })
 })

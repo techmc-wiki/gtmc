@@ -39,11 +39,6 @@ export function coldWorld(
     const lo = origin.map((c, a) => Math.max(c, min[a]!))
     const hi = origin.map((c, a) => Math.min(c + region.size[a]! - 1, max[a]!))
     if (lo.some((c, a) => c > hi[a]!)) continue
-    if (region.pendingTicks > 0) {
-      throw new SimError("E_INITIAL_STATE_INCOMPLETE", "region has pending scheduled ticks", {
-        nbtPath: `.Regions.${region.name}.PendingBlockTicks`,
-      })
-    }
     const resolved = new Map<number, StateId>()
     for (let y = lo[1]!; y <= hi[1]!; y++) {
       for (let z = lo[2]!; z <= hi[2]!; z++) {

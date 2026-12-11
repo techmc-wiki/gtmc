@@ -231,7 +231,10 @@ export interface BlockBehavior {
   onUse?(w: RuleWorld, pos: Pos, state: StateId): UseResult
   /** Why a declared action may not run on this state, or `null`; mirrors `E_ACTION_TARGET` reasons. */
   checkAction?(w: RuleWorld, pos: Pos, state: StateId): string | null
-  /** Why this state is not a verifiable cold (settled) state, or `null`. */
+  /**
+   * Why the simulator cannot load this state (no support, unsupported mechanism), or `null`. States
+   * that disagree with their neighbors or inputs load as saved and stay until an update reaches them.
+   */
   checkCold?(w: RuleWorld, pos: Pos, state: StateId): string | null
   neighborUpdate?(
     w: RuleWorld,

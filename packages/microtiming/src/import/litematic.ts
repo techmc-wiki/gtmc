@@ -32,7 +32,6 @@ export interface BlueprintRegion {
   paletteIndex(x: number, y: number, z: number): number
   tileEntities: { pos: Pos; nbt: NbtCompound; nbtPath: string }[]
   entities: { nbt: NbtCompound; nbtPath: string }[]
-  pendingTicks: number
 }
 
 export interface Blueprint {
@@ -238,7 +237,6 @@ function readRegion(name: string, tag: NbtCompound, path: string): BlueprintRegi
     if (!(nbt instanceof Map)) return fmt("entity is not a compound", nbtPath)
     return { nbt, nbtPath }
   })
-  const pendingTicks =
-    list(tag, "PendingBlockTicks", path).length + list(tag, "PendingFluidTicks", path).length
-  return { name, min, position, size, palette, paletteIndex, tileEntities, entities, pendingTicks }
+  // Pending block and fluid ticks are dropped: the world starts with empty tick queues.
+  return { name, min, position, size, palette, paletteIndex, tileEntities, entities }
 }

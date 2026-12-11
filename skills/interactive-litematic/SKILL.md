@@ -150,6 +150,8 @@ Set them under `"rules"` / `"gamerules"` only when the lesson needs them; all de
 - `gamerules.doTileDrops` — off by default; turn on only if dropped items are part of the lesson.
 - `gamerules.randomTickSpeed` — vanilla default `3`; `0` disables every random tick (saplings
   grow only by bone meal, leaves never decay).
+- `frameWorkLimit` (top level, default `32768`) — raise it when a large machine fails with
+  `E_TICK_WORK_LIMIT`; the error's `tick` and `phase` show where.
 
 Outside `bounds` the world is constant air: blocks pushed out and water flowing out disappear.
 Extend `bounds` past the schematic only when the lesson needs what happens out there.

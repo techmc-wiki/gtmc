@@ -97,6 +97,8 @@ export interface SimContext {
   /** Absent means vanilla (every rule off). */
   readonly carpet?: CarpetRules
   readonly gamerules?: GameRules
+  /** Work items allowed per frame; absent means `FRAME_WORK_LIMIT`. */
+  readonly frameWorkLimit?: number
   /** Resolved `Sidecar.bots` in declaration order; absent means none. */
   readonly bots?: readonly BotSpec[]
 }
@@ -291,6 +293,7 @@ export class World implements RuleWorld {
   private readonly pendingPistonWrites = new Map<number, Change>()
   private effects: Effect[] = []
   private work = 0
+  private readonly workLimit: number
   /** Comparator `OutputSignal`, kept while the cell stays a comparator; absent reads as 0. */
   private readonly outputs = new Map<number, number>()
   /** Copy on write: checkpoints can share immutable inventory versions. */
@@ -323,6 +326,7 @@ export class World implements RuleWorld {
     this.states = ctx.states
     this.carpet = ctx.carpet ?? VANILLA_CARPET
     this.gamerules = ctx.gamerules ?? DEFAULT_GAME_RULES
+    this.workLimit = ctx.frameWorkLimit ?? FRAME_WORK_LIMIT
     this.min = ctx.bounds.min
     this.size = ctx.bounds.max.map((c, a) => c - this.min[a]! + 1) as Pos
     this.grid = new Uint32Array(this.size[0] * this.size[1] * this.size[2])
@@ -1757,12 +1761,12 @@ export class World implements RuleWorld {
   }
 
   private spend() {
-    if (++this.work > FRAME_WORK_LIMIT) {
+    if (++this.work > this.workLimit) {
       throw new SimError("E_TICK_WORK_LIMIT", "too much work in one frame", {
         tick: this.rec.tick,
         phase: this.rec.phase,
-        completed: FRAME_WORK_LIMIT,
-        limit: FRAME_WORK_LIMIT,
+        completed: this.workLimit,
+        limit: this.workLimit,
       })
     }
   }

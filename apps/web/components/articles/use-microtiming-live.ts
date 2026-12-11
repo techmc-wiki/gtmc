@@ -31,6 +31,8 @@ export type LiveClock = {
   tick: number
   oldest: number
   newest: number
+  /** The worker stopped at `newest` because the world froze; it resumes on a click. */
+  waiting: boolean
   history: boolean
   buffer: Map<number, BufferedTick>
 }
@@ -66,6 +68,7 @@ const initialClock = (): LiveClock => ({
   tick: 0,
   oldest: 0,
   newest: 0,
+  waiting: false,
   history: false,
   buffer: new Map(),
 })
@@ -94,7 +97,10 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   const [tps, setTps] = useState<number | null>(null)
   const [event, setEvent] = useState<EventTick | null>(null)
   const [view, setView] = useState<
-    Pick<LiveClock, "status" | "playing" | "mode" | "tick" | "oldest" | "newest" | "history"> & {
+    Pick<
+      LiveClock,
+      "status" | "playing" | "mode" | "tick" | "oldest" | "newest" | "waiting" | "history"
+    > & {
       target: number | null
     }
   >(() => ({
@@ -104,6 +110,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
     tick: 0,
     oldest: 0,
     newest: 0,
+    waiting: false,
     history: false,
     target: null,
   }))
@@ -125,10 +132,10 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   )
 
   const publish = useCallback(() => {
-    const { status, playing, mode, tick, oldest, newest, history } = clock.current
+    const { status, playing, mode, tick, oldest, newest, waiting, history } = clock.current
     const request = pending.current
     const target = request && "tick" in request ? request.tick : null
-    setView({ status, playing, mode, tick, oldest, newest, history, target })
+    setView({ status, playing, mode, tick, oldest, newest, waiting, history, target })
   }, [])
 
   const send = useCallback((message: PageMessage) => {
@@ -252,6 +259,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
         case "window":
           state.oldest = data.oldest
           state.newest = data.newest
+          state.waiting = data.waiting
           publish()
           advanceEvent()
           break

@@ -44,6 +44,8 @@ export interface BotDecl {
   at: Pos[]
   /** All must hold for the bot to act; empty when absent. */
   when: BotCondition[]
+  /** Ticks in which `when` holds that pass before the bot starts; 0 when absent. */
+  delay: number
 }
 /**
  * How random draws build: `enumerate` branches every draw (picks fully, streams as `samples`
@@ -324,7 +326,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     for (const [id, raw] of Object.entries(root.bots)) {
       const p = `/bots/${pointerKey(id)}`
       label(id, p, ACTION_ID)
-      const bot = fields(raw, p, ["use", "place"], ["stage", "when"])
+      const bot = fields(raw, p, ["use", "place"], ["stage", "when", "delay"])
       const stage = bot.stage === undefined ? "entity" : bot.stage
       if (stage !== "entity" && stage !== "playerAction") {
         schema(`${p}/stage`, "expected entity|playerAction")
@@ -354,7 +356,8 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
           return { at: inBounds(condition.at, `${pointer}/at`), props }
         })
       }
-      bots.set(id, { stage, use, block: place.block, at, when })
+      const delay = bot.delay === undefined ? 0 : intIn(bot.delay, `${p}/delay`, 0, 72_000)
+      bots.set(id, { stage, use, block: place.block, at, when, delay })
     }
   }
 

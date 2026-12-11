@@ -40,13 +40,13 @@ function interaction(
   at: readonly Pos[] = positions,
   stage?: string,
   block = sapling,
-  when?: unknown,
+  extra: object = {},
 ) {
-  return { ...sidecar, bots: { planter: { use, stage, place: { block, at }, when } } }
+  return { ...sidecar, bots: { planter: { use, stage, place: { block, at }, ...extra } } }
 }
 
-function cold(use: string, soil = "minecraft:dirt", when?: unknown) {
-  const parsed = parseSidecar(json(interaction(use, positions, undefined, sapling, when)))
+function cold(use: string, soil = "minecraft:dirt", extra: object = {}) {
+  const parsed = parseSidecar(json(interaction(use, positions, undefined, sapling, extra)))
   const ruleset = createRuleset()
   const states = new StateTable(ruleset)
   const ctx = {
@@ -73,6 +73,9 @@ it.each([
   [{ when: [{ at: [5, 1, 0], props: { powered: "true" } }] }, "when/0/at"],
   [{ when: [{ at: action.at, props: {} }] }, "when/0/props"],
   [{ when: [{ at: action.at, props: { powered: true } }] }, "when/0/props/powered"],
+  [{ delay: -1 }, "delay"],
+  [{ delay: 72001 }, "delay"],
+  [{ delay: "600" }, "delay"],
 ])("rejects malformed bot settings: %j", (override, pointer) => {
   const bytes = json({
     ...sidecar,
@@ -189,15 +192,29 @@ it("does not place or log bot use over stone", () => {
   expect(frame.events.filter(({ kind }) => kind.startsWith("bot.use."))).toEqual([])
 })
 
+const leverOn = { at: action.at, props: { face: "floor", powered: "true" } }
+
 it("acts only while every when condition holds", () => {
-  const world = cold("continuous", "minecraft:dirt", [
-    { at: action.at, props: { face: "floor", powered: "true" } },
-  ])
+  const world = cold("continuous", "minecraft:dirt", { when: [leverOn] })
   expect(world.step().core.delta).toEqual([])
   world.place(
     action.at,
     world.states.parse("minecraft:lever[face=floor,facing=north,powered=true]"),
   )
+  expect(world.step().core.delta).toEqual([{ pos: positions[0], state: sapling }])
+})
+
+it("starts after `delay` ticks of holding conditions and restarts the count when one fails", () => {
+  const world = cold("continuous", "minecraft:dirt", { when: [leverOn], delay: 2 })
+  const on = world.states.parse("minecraft:lever[face=floor,facing=north,powered=true]")
+  const off = world.states.parse("minecraft:lever[face=floor,facing=north,powered=false]")
+  world.place(action.at, on)
+  expect(world.step().core.delta).toEqual([])
+  world.place(action.at, off)
+  expect(world.step().core.delta).toEqual([])
+  world.place(action.at, on)
+  expect(world.step().core.delta).toEqual([])
+  expect(world.step().core.delta).toEqual([])
   expect(world.step().core.delta).toEqual([{ pos: positions[0], state: sapling }])
 })
 
@@ -237,7 +254,7 @@ it("records and restores cooldown as part of checkpoint identity", () => {
   expect(checkpointIdentity(cooling)).not.toEqual(checkpointIdentity(after))
   expect(checkpointIdentity(cooling)).toEqual({
     ...checkpointIdentity(after),
-    entities: [{ kind: "bot", bot: 0, next: 1, cooldown: 3, done: false }],
+    entities: [{ kind: "bot", bot: 0, next: 1, cooldown: 3, done: false, wait: 0 }],
   })
   const restored = World.restore(world.ctx, cooling)
   expect(restored.step().core.delta).toEqual([])

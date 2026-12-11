@@ -145,7 +145,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
   }
   for (const [bot, spec] of (ctx.bots ?? []).entries()) {
     const next = spec.use.kind === "interval" ? spec.use.ticks : 1
-    world.placeEntity({ kind: "bot", bot, next, cooldown: 0, done: false })
+    world.placeEntity({ kind: "bot", bot, next, cooldown: 0, done: false, wait: spec.delay })
   }
   for (const [p, data] of tileEntities) {
     if (data) world.placeInventory(p, data)
@@ -395,7 +395,7 @@ export function resolveBots(
   ctx: Pick<SimContext, "ruleset" | "states">,
   bots: ReadonlyMap<string, BotDecl>,
 ): BotSpec[] {
-  return Array.from(bots, ([id, { stage, use, block, at, when }]) => {
+  return Array.from(bots, ([id, { stage, use, block, at, when, delay }]) => {
     const details = { pointer: `/bots/${id}/place/block` }
     const [matched, name, raw] = /^([^\s[\]=,]+)(?:\[([^\s[\]]+)\])?$/.exec(block) ?? []
     if (matched !== block || !name) {
@@ -415,7 +415,7 @@ export function resolveBots(
     if (!ctx.states.typeOf(state).behavior.canPlaceAt) {
       throw new SimError("E_UNSUPPORTED_MECHANISM", `bot cannot place ${name}`, details)
     }
-    return { id, stage, use, state, at, when }
+    return { id, stage, use, state, at, when, delay }
   })
 }
 

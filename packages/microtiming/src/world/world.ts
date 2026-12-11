@@ -1410,7 +1410,7 @@ export class World implements RuleWorld {
         const spec = this.ctx.bots![entity.bot]
         if (spec.stage === "entity") {
           this.spend()
-          useTick(entity, spec.use, () => this.attemptBotPlacement(spec))
+          this.tickBot(entity, spec)
         }
         continue
       }
@@ -1432,16 +1432,34 @@ export class World implements RuleWorld {
       if (spec.stage !== "playerAction") continue
       this.spend()
       const before = this.entitiesSettled ? JSON.stringify(entity) : undefined
-      useTick(entity, spec.use, () => this.attemptBotPlacement(spec))
+      this.tickBot(entity, spec)
       this.entitiesSettled &&= JSON.stringify(entity) === before
     }
   }
 
-  private attemptBotPlacement(spec: BotSpec): boolean {
-    for (const { at, props } of spec.when) {
-      const actual = this.states.get(this.getState(at)).props
-      if (props.some(([key, value]) => actual[key] !== value)) return false
+  private tickBot(bot: BotState, spec: BotSpec): void {
+    if (spec.delay > 0) {
+      if (!this.botConditionsHold(spec)) {
+        bot.wait = spec.delay
+        return
+      }
+      if (bot.wait > 0) {
+        bot.wait--
+        return
+      }
     }
+    useTick(bot, spec.use, () => this.attemptBotPlacement(spec))
+  }
+
+  private botConditionsHold(spec: BotSpec): boolean {
+    return spec.when.every(({ at, props }) => {
+      const actual = this.states.get(this.getState(at)).props
+      return props.every(([key, value]) => actual[key] === value)
+    })
+  }
+
+  private attemptBotPlacement(spec: BotSpec): boolean {
+    if (!this.botConditionsHold(spec)) return false
     const { type, name } = this.states.get(spec.state)
     for (const pos of spec.at) {
       if (!(this.states.get(this.getState(pos)).material[MaterialField.flags] & MaterialFlag.air)) {

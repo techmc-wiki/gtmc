@@ -112,14 +112,24 @@ export interface BotSpec {
   readonly state: StateId
   readonly at: readonly Pos[]
   readonly when: readonly BotCondition[]
+  /** Ticks in which every `when` condition holds that pass before the bot starts using. */
+  readonly delay: number
 }
 
 /**
  * The `use` action counters of a carpet fake player (`EntityPlayerActionPack`): `next` is
- * `Action#next`, `cooldown` is `itemUseCooldown`, `done` is a finished `once`. `bot` indexes
- * `SimContext.bots`. Bots share the entity tick list but have no position, box or section.
+ * `Action#next`, `cooldown` is `itemUseCooldown`, `done` is a finished `once`. `wait` counts down
+ * `BotSpec.delay` while `when` holds and resets when it fails. `bot` indexes `SimContext.bots`.
+ * Bots share the entity tick list but have no position, box or section.
  */
-export type BotState = { kind: "bot"; bot: number; next: number; cooldown: number; done: boolean }
+export type BotState = {
+  kind: "bot"
+  bot: number
+  next: number
+  cooldown: number
+  done: boolean
+  wait: number
+}
 
 /** One entity in a track frame. `key` is stable within one track, not across tracks. */
 export type EntitySnapshot = {

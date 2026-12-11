@@ -1,5 +1,6 @@
 import { SimError } from "../errors"
 import type { Change, QueueSeed } from "../wire"
+import { LIVE_CHECKPOINT_EVERY, LIVE_MAX_CHECKPOINTS } from "../wire/live"
 import {
   type ActionInput,
   type CheckpointRecord,
@@ -24,9 +25,6 @@ interface LiveCheckpoint {
 }
 
 export class LiveSession {
-  static readonly CHECKPOINT_EVERY = 60
-  static readonly MAX_CHECKPOINTS = 20
-
   private world: World
   private readonly randomness: TickRandomness
   private readonly cold: LiveCheckpoint
@@ -59,6 +57,10 @@ export class LiveSession {
     return { oldest: this.checkpoints[0]!.tick, newest: this.tick }
   }
 
+  frontierDetail(): { cells: Change[]; queueSeed: QueueSeed } | undefined {
+    if (this.detail) return { cells: this.world.displayCells(), queueSeed: this.world.queueSeed(0) }
+  }
+
   setDetail(on: boolean): void {
     this.detail = on
     this.world.setTrace(on)
@@ -81,13 +83,13 @@ export class LiveSession {
       throw error
     }
     this.tick = tick
-    if (tick % LiveSession.CHECKPOINT_EVERY === 0) {
+    if (tick % LIVE_CHECKPOINT_EVERY === 0) {
       this.checkpoints.push({
         tick,
         record: this.world.record(),
         transient: this.world.transient(),
       })
-      if (this.checkpoints.length > LiveSession.MAX_CHECKPOINTS) {
+      if (this.checkpoints.length > LIVE_MAX_CHECKPOINTS) {
         this.checkpoints.shift()
         const oldest = this.checkpoints[0]!.tick
         for (const logged of this.clicks.keys()) {

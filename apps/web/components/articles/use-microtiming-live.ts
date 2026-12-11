@@ -4,9 +4,9 @@ import type { LiveProjection, LiveTick, PageMessage, WorkerMessage } from "@gtmc
 import {
   type Change,
   type DoorHalf,
+  LIVE_LEAD,
   type LiveManifest,
   objectPath,
-  type QueueSeed,
 } from "@gtmc/microtiming/wire"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
@@ -14,14 +14,15 @@ import { type LiveStage, liveStage, liveStageSource } from "@/lib/ponder/live-st
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 
 import type { MicrotimingParticleHandle } from "./microtiming-particle-overlay"
+import type { PlaybackSpeed } from "./use-microtiming-session"
 
-export const LIVE_SPEEDS = [0.25, 0.5, 1, 1.5, 2] as const
-export type LiveSpeed = (typeof LIVE_SPEEDS)[number]
 type Mode = "tick" | "event"
 type Ready = Extract<WorkerMessage, { type: "ready" }>
 type Failure = { kind: "failed"; code: string; message: string; tick: number }
 type Status = { kind: "opening" } | { kind: "running" } | Failure
-type EventTick = { projection: LiveProjection; cells: Change[]; queueSeed: QueueSeed }
+type Landing = "start" | "end"
+type BufferedTick = Extract<WorkerMessage, { type: "ticks" }>["items"][number]
+type EventTick = NonNullable<BufferedTick["detail"]> & { landing?: Landing }
 
 export type LiveClock = {
   status: Status
@@ -31,7 +32,7 @@ export type LiveClock = {
   oldest: number
   newest: number
   history: boolean
-  buffer: Map<number, LiveTick>
+  buffer: Map<number, BufferedTick>
 }
 
 export function consumeTick(clock: LiveClock): LiveTick | undefined {
@@ -87,11 +88,13 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   const [player, setPlayer] = useState<PonderPlayer | null>(null)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState<Ready | null>(null)
-  const [speed, setSpeed] = useState<LiveSpeed>(1)
+  const [speed, setSpeed] = useState<PlaybackSpeed>(1)
+  // Event mode plays each tick as a Ponder scene; tick mode paces its own clock by `speed`.
+  useEffect(() => player?.setSpeed(speed), [player, speed])
   const [tps, setTps] = useState<number | null>(null)
   const [event, setEvent] = useState<EventTick | null>(null)
   const [view, setView] = useState<
-    Pick<LiveClock, "status" | "playing" | "mode" | "tick" | "oldest" | "newest"> & {
+    Pick<LiveClock, "status" | "playing" | "mode" | "tick" | "oldest" | "newest" | "history"> & {
       target: number | null
     }
   >(() => ({
@@ -101,13 +104,14 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
     tick: 0,
     oldest: 0,
     newest: 0,
+    history: false,
     target: null,
   }))
   const particles = useRef<MicrotimingParticleHandle>(null)
   const cells = useRef<Change[] | null>(null)
   const pending = useRef<
     | { kind: "seek"; tick: number }
-    | { kind: "event"; tick: number; cells: Change[] | null }
+    | { kind: "event"; tick: number; cells: Change[] | null; landing?: Landing }
     | { kind: "rewind"; tick: number; click: ClickMessage }
     | { kind: "reset" }
     | null
@@ -121,10 +125,10 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   )
 
   const publish = useCallback(() => {
-    const { status, playing, mode, tick, oldest, newest } = clock.current
+    const { status, playing, mode, tick, oldest, newest, history } = clock.current
     const request = pending.current
     const target = request && "tick" in request ? request.tick : null
-    setView({ status, playing, mode, tick, oldest, newest, target })
+    setView({ status, playing, mode, tick, oldest, newest, history, target })
   }, [])
 
   const send = useCallback((message: PageMessage) => {
@@ -158,25 +162,44 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
     [publish],
   )
 
+  const showEvent = useCallback(
+    (detail: EventTick) => {
+      const state = clock.current
+      state.tick = detail.projection.tick
+      pending.current = null
+      for (const buffered of state.buffer.keys()) {
+        if (buffered <= state.tick) state.buffer.delete(buffered)
+      }
+      setEvent(detail)
+      publish()
+    },
+    [publish],
+  )
+
   const seekTo = useCallback(
-    (tick: number, continuing = false) => {
+    (tick: number, continuing = false, landing?: Landing) => {
       const state = clock.current
       replayFrom.current = null
       playerRef.current?.pause()
-      setEvent(null)
       eventFinished.current = false
       if (!continuing) particles.current?.clear()
       if (state.mode === "event" && tick > state.oldest) {
-        pending.current = { kind: "event", tick, cells: null }
+        const detail = state.buffer.get(tick)?.detail
+        if (detail) {
+          showEvent({ ...detail, landing })
+          return
+        }
+        pending.current = { kind: "event", tick, cells: null, landing }
         send({ type: "snapshot", tick: tick - 1 })
         send({ type: "replay", from: tick, to: tick, detail: true })
       } else {
         pending.current = { kind: "seek", tick }
         send({ type: "snapshot", tick })
       }
+      setEvent(null)
       publish()
     },
-    [publish, send],
+    [publish, send, showEvent],
   )
 
   const advanceEvent = useCallback(() => {
@@ -261,7 +284,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
             request.cells = data.cells
           } else if (request?.kind === "seek" && data.tick === request.tick) {
             state.tick = data.tick
-            state.history = data.tick < state.newest
+            state.history = data.tick < state.newest - LIVE_LEAD
             pending.current = null
             load(data.cells)
             for (const buffered of state.buffer.keys()) {
@@ -276,17 +299,12 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
         case "replayed":
           if (data.detail) {
             if (request?.kind !== "event" || request.tick !== data.from || !request.cells) break
-            state.tick = data.from
-            pending.current = null
-            for (const buffered of state.buffer.keys()) {
-              if (buffered <= state.tick) state.buffer.delete(buffered)
-            }
-            setEvent({
+            showEvent({
               cells: request.cells,
               projection: data.projections[0]!,
               queueSeed: data.queueSeed,
+              landing: request.landing,
             })
-            publish()
           } else if (replayFrom.current === data.from) {
             replayFrom.current = null
             for (const item of data.items) {
@@ -309,7 +327,8 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
           pending.current = null
           state.status = { kind: "running" }
           state.tick = state.oldest = state.newest = acknowledged.current = 0
-          state.mode = "tick"
+          eventFinished.current = state.mode === "event"
+          if (eventFinished.current) send({ type: "detail", on: true })
           state.history = false
           state.playing = true
           load(data.cells)
@@ -348,7 +367,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       host.terminate()
       worker.current = null
     }
-  }, [advanceEvent, fail, load, manifest, played, publish, root, seekTo, send])
+  }, [advanceEvent, fail, load, manifest, played, publish, root, seekTo, send, showEvent])
 
   useEffect(() => {
     if (!player || view.status.kind !== "running" || !view.playing || view.mode !== "tick") return
@@ -377,7 +396,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       }
       target.apply(item.frame.core.delta)
       particles.current?.spawn(item.frame.core.effects)
-      if (item.tick >= state.newest) state.history = false
+      if (item.tick >= state.newest - LIVE_LEAD) state.history = false
       played(item.tick)
       publish()
     }, 50 / speed)
@@ -398,16 +417,17 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
     const state = clock.current
     if (state.status.kind !== "running" || pending.current?.kind === "rewind") return
     state.mode = state.mode === "tick" ? "event" : "tick"
+    send({ type: "detail", on: state.mode === "event" })
     state.playing = state.mode === "tick"
     seekTo(pending.current && "tick" in pending.current ? pending.current.tick : state.tick)
   }
 
-  const seek = (tick: number) => {
+  const seek = (tick: number, landing?: Landing) => {
     if (pending.current?.kind === "rewind") return
     const state = clock.current
     state.playing = false
-    state.history = tick < state.newest
-    seekTo(Math.max(state.oldest, Math.min(state.newest, tick)))
+    state.history = tick < state.newest - LIVE_LEAD
+    seekTo(Math.max(state.oldest, Math.min(state.newest, tick)), false, landing)
   }
 
   const togglePlaying = () => {
@@ -463,7 +483,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       eventFinished.current = true
       particles.current?.spawn(core.entryFrame.effects)
       for (const frame of core.frames) particles.current?.spawn(frame.effects)
-      if (tick >= state.newest) state.history = false
+      if (tick >= state.newest - LIVE_LEAD) state.history = false
       played(tick)
       advanceEvent()
     },

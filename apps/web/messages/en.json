@@ -690,6 +690,7 @@
       "speed": "Playback speed",
       "tickMode": "Tick mode",
       "eventMode": "Event mode",
+      "eventModeHint": "Switch to event mode to see this tick's events.",
       "previousTick": "Previous tick",
       "nextTick": "Next tick",
       "backToLatest": "Back to latest",

@@ -241,6 +241,7 @@ it("opens a clock and batches no more than two ticks ahead of playback", async (
     await vi.advanceTimersByTimeAsync(0)
     let batches = posted.filter((message) => message.type === "ticks")
     expect(batches.map(({ items }) => items.map(({ tick }) => tick))).toEqual([[1, 2]])
+    expect(batches[0]?.items.map((item) => item.detail)).toEqual([undefined, undefined])
 
     send({ type: "click", actionId: "start" })
     await vi.advanceTimersByTimeAsync(10)
@@ -320,6 +321,7 @@ it("projects a replayed button tick like the graph publisher and seeds the pendi
       blueprint,
       sidecar: json({ mode: "live", bounds: fixtureBounds, actions, seed: 42 }),
     })
+    send({ type: "detail", on: true })
     send({ type: "click", actionId: "press" })
     await vi.advanceTimersByTimeAsync(0)
     send({ type: "replay", from: 1, to: 2, detail: true })
@@ -344,6 +346,30 @@ it("projects a replayed button tick like the graph publisher and seeds the pendi
       detail: true,
       queueSeed: { blockTicks: [[at, "minecraft:stone_button", 20, 0, 0]], blockEvents: [] },
     })
+
+    const batch = posted.find((message) => message.type === "ticks")!
+    for (const item of batch.items) {
+      send({ type: "replay", from: item.tick, to: item.tick, detail: true })
+      const replay = posted.at(-1)
+      if (replay?.type !== "replayed" || !replay.detail) {
+        throw new Error("expected a detailed replay")
+      }
+      send({ type: "snapshot", tick: item.tick - 1 })
+      const before = posted.at(-1)
+      if (before?.type !== "snapshot") throw new Error("expected a snapshot")
+      expect(item.detail).toEqual({
+        projection: replay.projections[0],
+        queueSeed: replay.queueSeed,
+        cells: before.cells,
+      })
+    }
+
+    send({ type: "detail", on: false })
+    send({ type: "played", tick: 1 })
+    await vi.advanceTimersByTimeAsync(0)
+    const next = posted.findLast((message) => message.type === "ticks")?.items[0]
+    expect(next?.tick).toBe(3)
+    expect(next?.detail).toBeUndefined()
   } finally {
     vi.useRealTimers()
   }

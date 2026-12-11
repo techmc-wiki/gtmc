@@ -83,6 +83,8 @@ function observedState(e: TraceEvent): State | undefined {
     case "nc.respond.begin":
     case "tileTick.execute.begin":
     case "tileTick.skip":
+    case "fluidTick.execute.begin":
+    case "fluidTick.skip":
     case "blockEvent.execute.begin":
     case "blockEvent.skip":
     case "randomTick.begin":
@@ -100,7 +102,9 @@ function observedState(e: TraceEvent): State | undefined {
 
 function blockAt(e: TraceEvent): [Pos, State | undefined] | undefined {
   if (e.kind === "explosion.begin") return undefined
-  if ("item" in e && e.item && "pos" in e.item) return [e.item.pos, e.item.block]
+  if ("item" in e && e.item && "pos" in e.item) {
+    return [e.item.pos, "fluid" in e.item ? observedState(e) : e.item.block]
+  }
   if ("key" in e) return [e.key.pos, e.key.block]
   // The neighbor position is not necessarily occupied by the block type passed as the sender.
   if (e.kind === "nc.call") return [e.neighborPos, undefined]
@@ -122,6 +126,7 @@ function directlyEffective(e: TraceRow["event"], begin: TraceRow | undefined): b
   switch (e.kind) {
     case "world.write":
     case "tileTick.enqueue":
+    case "fluidTick.enqueue":
     case "tileTick.cut":
     case "blockEvent.enqueue":
     case "ticker.register":

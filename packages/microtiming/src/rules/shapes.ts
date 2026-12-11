@@ -5,6 +5,7 @@ import { NOTIFY_ALL } from "../world/world"
 import { blockTags, materialBlocks, MaterialField, MaterialFlag } from "./materials"
 import { HORIZONTAL, VALUES_ORDER } from "./redstone"
 import type { BlockBehavior, BlockTypeDef, RuleWorld, StateDef, StateId } from "./registry"
+import { scheduleWaterloggedTick } from "./water"
 
 type Horizontal = Exclude<Dir, "up" | "down">
 
@@ -74,6 +75,7 @@ const stairs: BlockBehavior = {
       : "stair shape does not match its neighbors"
   },
   getStateForNeighborUpdate(w, pos, state, dir) {
+    scheduleWaterloggedTick(w, pos, state)
     return dir === "up" || dir === "down"
       ? state
       : w.states.with(state, "shape", stairShape(w, pos, state))
@@ -127,7 +129,8 @@ function connectedSides(kind: "fence" | "pane"): BlockBehavior {
       }
       return null
     },
-    getStateForNeighborUpdate(w, _pos, state, dir, neighbor, neighborPos) {
+    getStateForNeighborUpdate(w, pos, state, dir, neighbor, neighborPos) {
+      scheduleWaterloggedTick(w, pos, state)
       if (dir === "up" || dir === "down") return state
       return w.states.with(
         state,
@@ -203,8 +206,12 @@ function wallState(
 const wall: BlockBehavior = {
   checkCold: (w, pos, state) =>
     wallState(w, pos, state) === state ? null : "wall shape does not match its neighbors",
-  getStateForNeighborUpdate: (w, pos, state, dir, neighbor, neighborPos) =>
-    dir === "down" ? state : wallState(w, pos, state, { dir, state: neighbor, pos: neighborPos }),
+  getStateForNeighborUpdate(w, pos, state, dir, neighbor, neighborPos) {
+    scheduleWaterloggedTick(w, pos, state)
+    return dir === "down"
+      ? state
+      : wallState(w, pos, state, { dir, state: neighbor, pos: neighborPos })
+  },
 }
 
 function leafDistance(w: RuleWorld, pos: Pos): string {
@@ -225,6 +232,7 @@ const leaves: BlockBehavior = {
       ? null
       : "leaf distance does not match its neighbors",
   getStateForNeighborUpdate(w, pos, state, _dir, neighbor) {
+    scheduleWaterloggedTick(w, pos, state)
     const type = w.states.typeOf(state)
     if (
       !blockTags.logs.has(w.states.typeOf(neighbor).id) ||

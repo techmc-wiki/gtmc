@@ -63,6 +63,8 @@ function closingText(
       return f.botClosing(tree, node.params.bot)
     case "tileTick.execute.begin":
       return f.tileTickClosing(tree)
+    case "fluidTick.execute.begin":
+      return f.fluidTickClosing(tree)
     case "nc.respond.begin":
       return f.ncRespondClosing(tree)
     case "pp.call":

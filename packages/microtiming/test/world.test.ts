@@ -175,6 +175,7 @@ const vector = (shift: number, subTickOrder: number): CheckpointRecord => ({
   cells: [],
   // The spec vector: T=17, item due at 16 → relative -1, plus a uniform shift of both clocks.
   blockTicks: [[[4, 65, 5], "minecraft:stone_button", 16 + shift - (17 + shift), 0, subTickOrder]],
+  fluidTicks: [],
   nextSubTickOrder: subTickOrder + 1,
   blockEvents: [],
   tickerActive: [],
@@ -188,7 +189,7 @@ describe("checkpoint canonicalization", () => {
   it("encodes the fixed vector byte for byte", () => {
     const text = canonicalJson(World.restore(ctx, vector(0, 42)).record())
     expect(text).toBe(
-      '{"blockEvents":[],"blockTicks":[[[4,65,5],"minecraft:stone_button",-1,0,0]],"bounds":{"max":[5,65,5],"min":[4,65,5]},"burnout":[],"cells":[],"gameTime":0,"nextSubTickOrder":1,"placementOffset":[0,0,0],"tickerActive":[],"tickerPending":[]}\n',
+      '{"blockEvents":[],"blockTicks":[[[4,65,5],"minecraft:stone_button",-1,0,0]],"bounds":{"max":[5,65,5],"min":[4,65,5]},"burnout":[],"cells":[],"fluidTicks":[],"gameTime":0,"nextSubTickOrder":1,"placementOffset":[0,0,0],"tickerActive":[],"tickerPending":[]}\n',
     )
     expect(canonicalJson(World.restore(ctx, vector(100, 99)).record())).toBe(text)
   })

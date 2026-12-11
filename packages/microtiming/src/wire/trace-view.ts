@@ -11,6 +11,7 @@ import type {
   Dir,
   DoorHalf,
   EventId,
+  Fluid,
   ItemStack,
   PickSite,
   Pos,
@@ -44,6 +45,13 @@ export type TraceParamsMap = {
   "tileTick.execute.begin": Origin
   "tileTick.skip": Origin & { reason: Skip }
   "tileTick.cut": Origin & { dueTick: number }
+  "fluidTick.enqueue": Origin & { fluid: Fluid; dueTick: number; delay: number }
+  "fluidTick.duplicate": Origin & { fluid: Fluid; dueTick: number; delay: number }
+  "fluidTick.reject": Origin & { fluid: Fluid; dueTick: number; delay: number }
+  "fluidTick.dequeue": Origin & { fluid: Fluid }
+  "fluidTick.limit": Origin & { completed: number; limit: number }
+  "fluidTick.execute.begin": Origin & { fluid: Fluid }
+  "fluidTick.skip": Origin & { fluid: Fluid; reason: Skip }
   "blockEvent.enqueue": Origin & { eventType: number; data: number }
   "blockEvent.duplicate": Origin & { eventType: number; data: number }
   "blockEvent.dequeue": Origin & { eventType: number; data: number }
@@ -233,6 +241,9 @@ const PRUNABLE: ReadonlySet<TraceViewKey> = new Set([
   "tileTick.dequeue",
   "tileTick.reject",
   "tileTick.limit",
+  "fluidTick.dequeue",
+  "fluidTick.reject",
+  "fluidTick.limit",
   "blockEvent.dequeue",
   "blockEvent.reject",
   "ticker.skip",
@@ -329,6 +340,7 @@ export function buildTraceView(
       key === "action.end" ||
       key === "bot.use.end" ||
       key === "tileTick.execute.end" ||
+      key === "fluidTick.execute.end" ||
       key === "blockEvent.execute.end" ||
       key === "nc.respond.end" ||
       key === "pp.respond.end" ||
@@ -392,6 +404,7 @@ export function buildTraceView(
       case "randomTick.begin":
         return { key, params: origin, ...base } satisfies TraceViewNode
       case "tileTick.limit":
+      case "fluidTick.limit":
         return {
           key,
           params: { ...origin, completed: e.completed, limit: e.limit },
@@ -412,6 +425,27 @@ export function buildTraceView(
       case "tileTick.skip":
         base.failure = true
         return { key, params: { ...origin, reason: e.reason }, ...base } satisfies TraceViewNode
+      case "fluidTick.enqueue":
+      case "fluidTick.duplicate":
+      case "fluidTick.reject": {
+        const { fluid, triggerTick } = e.item
+        if (key === "fluidTick.duplicate") base.failure = true
+        return {
+          key,
+          params: { ...origin, fluid, dueTick: triggerTick + baseTick, delay: e.delay },
+          ...base,
+        } satisfies TraceViewNode
+      }
+      case "fluidTick.dequeue":
+      case "fluidTick.execute.begin":
+        return { key, params: { ...origin, fluid: e.item.fluid }, ...base } satisfies TraceViewNode
+      case "fluidTick.skip":
+        base.failure = true
+        return {
+          key,
+          params: { ...origin, fluid: e.item.fluid, reason: e.reason },
+          ...base,
+        } satisfies TraceViewNode
       case "blockEvent.enqueue":
       case "blockEvent.duplicate":
       case "blockEvent.dequeue": {

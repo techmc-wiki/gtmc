@@ -34,10 +34,13 @@ export type SnapshotTick = [
   order: number,
 ]
 export type SnapshotBlockEvent = [pos: Pos, block: string, eventType: number, data: number]
+/** A waiting fluid tick: due tick relative to the node, and its rank among the node's fluid ticks. */
+export type SnapshotFluidTick = [pos: Pos, fluid: Fluid, dueTick: number, order: number]
 /** `snapshot.json`; the queue fields are omitted when empty. */
 export type NodeSnapshot = {
   cells: Change[]
   blockTicks?: SnapshotTick[]
+  fluidTicks?: SnapshotFluidTick[]
   blockEvents?: SnapshotBlockEvent[]
 }
 export type Track = {
@@ -128,6 +131,8 @@ export type Phase =
   | "between_ticks"
   | "blockTicks.collect"
   | "blockTicks.run"
+  | "fluidTicks.collect"
+  | "fluidTicks.run"
   | "randomTicks"
   | "blockEvents"
   | "entities"
@@ -149,6 +154,10 @@ export type Scheduled = ScheduledKey & {
   priority: Priority
   subTickOrder: number
 }
+/** Exact fluid of a fluid tick: still water (level 8, not falling) or any flowing/falling water. */
+export type Fluid = "minecraft:water" | "minecraft:flowing_water"
+/** Water never schedules with a priority, so fluid ticks order by `(triggerTick, subTickOrder)`. */
+export type ScheduledFluid = { pos: Pos; fluid: Fluid; triggerTick: number; subTickOrder: number }
 export type BlockEventKey = { pos: Pos; block: string; eventType: number; data: number }
 export const BLOCK_EVENT_FAILURES = [
   "extend_unpowered",
@@ -225,6 +234,13 @@ export type TraceEventBody =
   | { kind: "tileTick.skip"; item: Scheduled; reason: Skip; state: State }
   /** A `cutUnpress` button's release tick, dropped once nothing else is pending. */
   | { kind: "tileTick.cut"; item: Scheduled }
+  | { kind: "fluidTick.enqueue" | "fluidTick.duplicate"; item: ScheduledFluid; delay: number }
+  | { kind: "fluidTick.reject"; item: ScheduledFluid; delay: number; reason: Reject }
+  | { kind: "fluidTick.dequeue"; item: ScheduledFluid }
+  | { kind: "fluidTick.limit"; completed: number; limit: number }
+  | { kind: "fluidTick.execute.begin"; item: ScheduledFluid; state: State }
+  | { kind: "fluidTick.execute.end"; item: ScheduledFluid }
+  | { kind: "fluidTick.skip"; item: ScheduledFluid; reason: Skip; state: State }
   | {
       kind: "blockEvent.enqueue" | "blockEvent.duplicate" | "blockEvent.dequeue"
       key: BlockEventKey
@@ -294,6 +310,14 @@ export const STEP_KINDS = {
   "tileTick.execute.end": true,
   "tileTick.skip": true,
   "tileTick.cut": true,
+  "fluidTick.enqueue": true,
+  "fluidTick.duplicate": true,
+  "fluidTick.reject": true,
+  "fluidTick.dequeue": true,
+  "fluidTick.limit": true,
+  "fluidTick.execute.begin": true,
+  "fluidTick.execute.end": true,
+  "fluidTick.skip": true,
   "blockEvent.enqueue": true,
   "blockEvent.duplicate": true,
   "blockEvent.dequeue": true,

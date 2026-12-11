@@ -377,6 +377,7 @@ it("drains block events appended during execution in FIFO order in the same tick
       gameTime: 0,
       cells: [[pos, block, null]],
       blockTicks: [],
+      fluidTicks: [],
       nextSubTickOrder: 0,
       blockEvents: [
         [pos, block, 3, 1],

@@ -6,6 +6,7 @@ import { NOTIFY_ALL } from "../world/world"
 import { comparatorFullness } from "./inventory"
 import { isReceivingPower } from "./redstone"
 import type { BlockBehavior, BlockType, BlockTypeDef, RuleWorld, StateId } from "./registry"
+import { scheduleWaterloggedTick } from "./water"
 
 interface RailShape {
   /** Direction searched first by `PoweredRailBlock#updateBlockState`. */
@@ -76,7 +77,14 @@ function shouldPower(w: RuleWorld, pos: Pos, state: StateId, shape: RailShape): 
   )
 }
 
+/** `AbstractRailBlock#getStateForNeighborUpdate`, inherited by all rail types. */
+function railNeighborState(w: RuleWorld, pos: Pos, state: StateId): StateId {
+  scheduleWaterloggedTick(w, pos, state)
+  return state
+}
+
 const behavior: BlockBehavior = {
+  getStateForNeighborUpdate: railNeighborState,
   checkCold(w, pos, state) {
     const shape = shapeOf(w, state)
     if (!hasSupport(w, pos, shape)) return "rail has no support"
@@ -139,6 +147,7 @@ function updateDetector(w: RuleWorld, pos: Pos, state: StateId): void {
 }
 
 const detector: BlockBehavior = {
+  getStateForNeighborUpdate: railNeighborState,
   checkCold(w, pos, state) {
     return hasSupport(w, pos, shapeOf(w, state)) ? null : "rail has no support"
   },
@@ -174,6 +183,7 @@ export const rails: BlockTypeDef[] = [
   {
     id: "minecraft:rail",
     behavior: {
+      getStateForNeighborUpdate: railNeighborState,
       neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
         const rise = SHAPES[w.states.prop(state, "shape")]?.rise
         if (!w.hasTopRim(offset(pos, "down")) || (rise && !w.hasTopRim(offset(pos, rise)))) {

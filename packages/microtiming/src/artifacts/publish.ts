@@ -228,9 +228,10 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   const nodes: Record<Sha, ManifestNode> = {}
   for (const node of graph.nodes.values()) {
     cells.set(node.id, node.cells)
-    const { blockTicks, blockEvents } = node.record
+    const { blockTicks, fluidTicks, blockEvents } = node.record
     const value: NodeSnapshot = { cells: node.cells }
     if (blockTicks.length) value.blockTicks = blockTicks
+    if (fluidTicks.length) value.fluidTicks = fluidTicks
     if (blockEvents.length) value.blockEvents = blockEvents
     const snapshot: SnapshotRef = {
       kind: "snapshot",

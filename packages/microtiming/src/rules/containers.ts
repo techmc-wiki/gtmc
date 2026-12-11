@@ -15,6 +15,7 @@ import { blockTags, MaterialField, MaterialFlag, specialDispenseItems } from "./
 import { isReceivingPower } from "./redstone"
 import type { BlockBehavior, BlockTypeDef, RuleWorld, StateId } from "./registry"
 import { boneMeal } from "./sapling"
+import { scheduleWaterloggedTick } from "./water"
 
 const CHEST = "minecraft:chest"
 const TRAPPED_CHEST = "minecraft:trapped_chest"
@@ -68,7 +69,8 @@ const barrelBehavior: BlockBehavior = {
 
 const chestBehavior: BlockBehavior = {
   ...containerBehavior,
-  getStateForNeighborUpdate(w, _pos, state, direction, neighbor) {
+  getStateForNeighborUpdate(w, pos, state, direction, neighbor) {
+    scheduleWaterloggedTick(w, pos, state)
     const { type, props } = w.states.get(state)
     const other = w.states.get(neighbor)
     if (other.type === type && direction !== "up" && direction !== "down") {

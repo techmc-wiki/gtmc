@@ -302,20 +302,6 @@ it("rejects an explosion reaching a boat before damaging other targets", () => {
   ])
 })
 
-it("rejects blast damage that would let still water flow", () => {
-  const w = world()
-  block(w, [1, 2, 0], stone)
-  block(w, [2, 2, 0], water)
-  fuse(w)
-  w.entry(null)
-  expect(() => w.step()).toThrowError(
-    expect.objectContaining({
-      code: "E_UNSUPPORTED_MECHANISM",
-      message: "E_UNSUPPORTED_MECHANISM: water would flow",
-    }),
-  )
-})
-
 it("drops the carried block and removes its piston motion", () => {
   const w = world()
   const pos: Pos = [1, 2, 0]

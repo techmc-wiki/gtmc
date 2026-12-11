@@ -16,6 +16,8 @@ export const STAGE_OF_PHASE: Record<Phase, Stage> = {
   between_ticks: "input",
   "blockTicks.collect": "tileTicks",
   "blockTicks.run": "tileTicks",
+  "fluidTicks.collect": "tileTicks",
+  "fluidTicks.run": "tileTicks",
   randomTicks: "randomTicks",
   blockEvents: "blockEvents",
   entities: "entities",

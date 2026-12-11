@@ -2,6 +2,7 @@ import { FORCE_STATE, NOTIFY_ALL, NOTIFY_LISTENERS } from "../world/world"
 import { blockTags } from "./materials"
 import { isReceivingPower } from "./redstone"
 import type { BlockTypeDef } from "./registry"
+import { scheduleWaterloggedTick } from "./water"
 
 /** `RedstoneBlock`: weak 15 everywhere, never strong; not a conductor. */
 export const redstoneBlock: BlockTypeDef = {
@@ -75,4 +76,14 @@ export const podzol: BlockTypeDef = {
   },
 }
 
-export const enderChest: BlockTypeDef = { id: "minecraft:ender_chest", blockEntity: "inert" }
+/** `EnderChestBlock#getStateForNeighborUpdate`: only a waterlogged fluid tick. */
+export const enderChest: BlockTypeDef = {
+  id: "minecraft:ender_chest",
+  blockEntity: "inert",
+  behavior: {
+    getStateForNeighborUpdate(w, pos, state) {
+      scheduleWaterloggedTick(w, pos, state)
+      return state
+    },
+  },
+}

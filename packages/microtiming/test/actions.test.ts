@@ -457,19 +457,4 @@ describe("trapdoor", () => {
     )
     expect(error.details.reason).toBe("cannot_open_by_hand")
   })
-
-  it("rejects a waterlogged trapdoor that opens", () => {
-    expectCode(
-      () =>
-        compileWith(
-          [[T, trapdoor("oak", false).replace("waterlogged=false", "waterlogged=true")]],
-          {
-            defaultRoot: "shut",
-            actions: { use: { type: "trapdoor", at: T } },
-            nodes: toggle,
-          },
-        ),
-      "E_UNSUPPORTED_MECHANISM",
-    )
-  })
 })

@@ -66,6 +66,7 @@ export const bubbleBlocks: BlockTypeDef[] = [
     id: BUBBLE_COLUMN,
     behavior: {
       getStateForNeighborUpdate(w, pos, state, direction, neighbor) {
+        w.scheduleFluidTick(pos, WATER, 5)
         const above = direction === "up" ? w.states.get(neighbor) : null
         if (
           !canPlaceAt(w, pos) ||

@@ -6,7 +6,7 @@ import type {
   TraceViewKey,
   TraceViewNode,
 } from "./trace-view"
-import type { BlockEventFailure, Dir, ItemStack, Progress, State } from "./types"
+import type { BlockEventFailure, Dir, Fluid, ItemStack, Progress, State } from "./types"
 
 export type Lang = "zh" | "en"
 export type RenderContext = TraceCoordinates & {
@@ -47,6 +47,7 @@ export type Catalog = {
     actionClosing: (tree: boolean) => string
     botClosing: (tree: boolean, bot: string) => string
     tileTickClosing: (tree: boolean) => string
+    fluidTickClosing: (tree: boolean) => string
     blockEventClosing: (tree: boolean, reason?: BlockEventFailure) => string
     blockEventFailed: (reason: BlockEventFailure) => string
     ncClosing: (tree: boolean) => string
@@ -62,6 +63,14 @@ const transferEn = {
   push: "Hopper pushes to",
   pull: "Hopper pulls from",
   insert: "Dropper inserts into",
+}
+const fluidZh: Record<Fluid, string> = {
+  "minecraft:water": "水",
+  "minecraft:flowing_water": "流动水",
+}
+const fluidEn: Record<Fluid, string> = {
+  "minecraft:water": "water",
+  "minecraft:flowing_water": "flowing water",
 }
 const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 })
 
@@ -89,6 +98,25 @@ export const ZH: Catalog = {
     "tileTick.skip": (_, __, { mode }) =>
       mode === "compact" ? "执行计划刻事件失败：方块类型不符" : "跳过计划刻事件：方块类型不符",
     "tileTick.cut": ({ dueTick }) => `保持按下：不再执行弹起的计划刻（到期刻 ${dueTick}）`,
+    "fluidTick.enqueue": ({ fluid, dueTick, delay }, _, { mode }) =>
+      mode === "compact"
+        ? `添加流体计划刻事件（${fluidZh[fluid]}，到期刻 ${dueTick}，+${delay}）`
+        : `添加流体计划刻事件（${fluidZh[fluid]}，到期刻 ${dueTick}，延迟 ${delay}）`,
+    "fluidTick.duplicate": ({ fluid, dueTick, delay }, _, { mode }) =>
+      mode === "compact"
+        ? `添加流体计划刻事件失败：已在队列（${fluidZh[fluid]}，请求到期刻 ${dueTick}）`
+        : `重复添加流体计划刻事件（${fluidZh[fluid]}，请求到期刻 ${dueTick}，延迟 ${delay}）`,
+    "fluidTick.reject": ({ fluid, dueTick, delay }, _, { mode }) =>
+      mode === "compact"
+        ? `添加流体计划刻事件（${fluidZh[fluid]}，到期刻 ${dueTick}，+${delay}）`
+        : `拒绝添加流体计划刻事件（${fluidZh[fluid]}，到期刻 ${dueTick}，延迟 ${delay}）：仿真域外`,
+    "fluidTick.dequeue": ({ fluid }) => `流体计划刻事件出队（${fluidZh[fluid]}）`,
+    "fluidTick.limit": ({ completed, limit }) => `达到流体计划刻执行上限（${completed}/${limit}）`,
+    "fluidTick.execute.begin": ({ fluid }) => `执行流体计划刻事件（${fluidZh[fluid]}） @流体计划刻`,
+    "fluidTick.skip": ({ fluid }, _, { mode }) =>
+      mode === "compact"
+        ? `执行流体计划刻事件失败：流体类型不符（${fluidZh[fluid]}）`
+        : `跳过流体计划刻事件：流体类型不符（${fluidZh[fluid]}）`,
     "blockEvent.enqueue": ({ eventType, data }) =>
       `添加方块事件（类型 ${eventType}，数据 ${data}）`,
     "blockEvent.duplicate": ({ eventType, data }, _, { mode }) =>
@@ -201,6 +229,7 @@ export const ZH: Catalog = {
     actionClosing: (tree) => `玩家操作${tree ? "完成" : "结束"}`,
     botClosing: (tree, bot) => `假人 ${bot} 放置${tree ? "完成" : "结束"}`,
     tileTickClosing: (tree) => `执行计划刻事件${tree ? "完成" : "结束"}`,
+    fluidTickClosing: (tree) => `执行流体计划刻事件${tree ? "完成" : "结束"}`,
     blockEventClosing: (tree, reason) =>
       `执行方块事件${tree ? "完成" : "结束"}${reason ? `：未处理（${ZH.fragments.failures[reason]}）` : ""}`,
     blockEventFailed: (reason) => `执行失败：${ZH.fragments.failures[reason]}`,
@@ -242,6 +271,25 @@ export const EN: Catalog = {
         ? "scheduled tick execution failed: block type mismatch"
         : "scheduled tick skipped: block type mismatch",
     "tileTick.cut": ({ dueTick }) => `held down: release scheduled tick (due ${dueTick}) cut`,
+    "fluidTick.enqueue": ({ fluid, dueTick, delay }, _, { mode }) =>
+      mode === "compact"
+        ? `fluid tick added (${fluidEn[fluid]}, due tick ${dueTick}, +${delay})`
+        : `fluid tick added (${fluidEn[fluid]}, due tick ${dueTick}, delay ${delay})`,
+    "fluidTick.duplicate": ({ fluid, dueTick, delay }, _, { mode }) =>
+      mode === "compact"
+        ? `fluid tick not added: already queued (${fluidEn[fluid]}, requested due tick ${dueTick})`
+        : `fluid tick added again (${fluidEn[fluid]}, requested due tick ${dueTick}, delay ${delay})`,
+    "fluidTick.reject": ({ fluid, dueTick, delay }, _, { mode }) =>
+      mode === "compact"
+        ? `fluid tick added (${fluidEn[fluid]}, due tick ${dueTick}, +${delay})`
+        : `fluid tick rejected (${fluidEn[fluid]}, due tick ${dueTick}, delay ${delay}): outside the simulation`,
+    "fluidTick.dequeue": ({ fluid }) => `fluid tick dequeued (${fluidEn[fluid]})`,
+    "fluidTick.limit": ({ completed, limit }) => `fluid tick limit reached (${completed}/${limit})`,
+    "fluidTick.execute.begin": ({ fluid }) => `execute fluid tick (${fluidEn[fluid]}) @fluid-tick`,
+    "fluidTick.skip": ({ fluid }, _, { mode }) =>
+      mode === "compact"
+        ? `fluid tick execution failed: fluid type mismatch (${fluidEn[fluid]})`
+        : `fluid tick skipped: fluid type mismatch (${fluidEn[fluid]})`,
     "blockEvent.enqueue": ({ eventType, data }) =>
       `block event added (type ${eventType}, data ${data})`,
     "blockEvent.duplicate": ({ eventType, data }, _, { mode }) =>
@@ -365,6 +413,7 @@ export const EN: Catalog = {
     actionClosing: (tree) => `player action ${tree ? "completed" : "ended"}`,
     botClosing: (tree, bot) => `bot ${bot} placement ${tree ? "completed" : "ended"}`,
     tileTickClosing: (tree) => `scheduled tick execution ${tree ? "completed" : "ended"}`,
+    fluidTickClosing: (tree) => `fluid tick execution ${tree ? "completed" : "ended"}`,
     blockEventClosing: (tree, reason) =>
       `block event execution ${tree ? "completed" : "ended"}${reason ? `: unhandled (${EN.fragments.failures[reason]})` : ""}`,
     blockEventFailed: (reason) => `execution failed: ${EN.fragments.failures[reason]}`,

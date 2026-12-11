@@ -34,6 +34,7 @@ import {
   type StateId,
   type StateTable,
 } from "../rules/registry"
+import { fluidOf, waterTick } from "../rules/water"
 import {
   type ActionType,
   type BlockEventKey,
@@ -45,6 +46,7 @@ import {
   type DoorHalf,
   type Effect,
   type EventId,
+  type Fluid,
   type ItemStack,
   type LocalOrigin,
   type NcCallSite,
@@ -55,7 +57,9 @@ import {
   type Priority,
   type SampleSite,
   type Scheduled,
+  type ScheduledFluid,
   type SnapshotBlockEvent,
+  type SnapshotFluidTick,
   type SnapshotTick,
   type TraceEvent,
   type TransferMode,
@@ -63,6 +67,9 @@ import {
 import { NC_ORDER, offset, OPPOSITE, PP_ORDER } from "./geometry"
 import { Recorder } from "./recorder"
 import { ScheduledQueue, type ScheduledTick } from "./scheduler"
+
+/** Fluid queue `type` index; `FLUIDS[index]` maps back. */
+const FLUIDS = ["minecraft:water", "minecraft:flowing_water"] as const satisfies readonly Fluid[]
 
 /** `Block` flag bits. */
 export const NOTIFY_NEIGHBORS = 1
@@ -215,7 +222,6 @@ interface TickerSlot {
 
 const MOVING_PISTON = "minecraft:moving_piston"
 const PISTON_PROGRESS = [0, 0.5, 1] as const
-const WATER_NEIGHBORS: readonly Dir[] = ["up", ...HORIZONTAL]
 
 function entityBlockPos(entity: EntityState): Pos {
   const [x, y, z] = entityPosition(entity)
@@ -238,6 +244,8 @@ export interface CheckpointRecord {
   gameTime: 0
   cells: [Pos, string, CellData][]
   blockTicks: SnapshotTick[]
+  fluidTicks: SnapshotFluidTick[]
+  /** Both queues are renumbered from 0, so this is the larger queue size. */
   nextSubTickOrder: number
   blockEvents: SnapshotBlockEvent[]
   tickerActive: Pos[]
@@ -262,6 +270,7 @@ export class World implements RuleWorld {
   private gameTime = 0
   private nextSubTickOrder = 0
   private readonly ticks: ScheduledQueue
+  private readonly fluidTicks = new ScheduledQueue(FLUIDS.length)
   private ready: ScheduledTick[] = []
   private cutTarget: Pos | undefined
   private blockEvents: BlockEvent[] = []
@@ -504,18 +513,6 @@ export class World implements RuleWorld {
     }
     const old = this.grid[cell]!
     if (old === state) return false
-    const beforeFluid = this.fluidAt(p)
-    const { material } = this.states.get(state)
-    const afterFluid = material[MaterialField.fluid]
-    if (
-      beforeFluid?.[0] !== afterFluid?.[0] ||
-      beforeFluid?.[1] !== afterFluid?.[1] ||
-      (afterFluid === null &&
-        material[MaterialField.collision].length === 0 &&
-        WATER_NEIGHBORS.some((dir) => this.fluidAt(offset(p, dir)) !== null))
-    ) {
-      throw new SimError("E_UNSUPPORTED_MECHANISM", "water would flow", { pos: p })
-    }
     this.changed = true
     const before = this.displayAt(cell)
     this.touch(cell, before)
@@ -1212,6 +1209,44 @@ export class World implements RuleWorld {
     this.rec.emit({ kind: "tileTick.enqueue", item, delay }, { targetPos: p })
   }
 
+  scheduleFluidTick(p: Pos, fluid: Fluid, delay: number) {
+    this.spend()
+    const item: ScheduledFluid = {
+      pos: p,
+      fluid,
+      triggerTick: this.gameTime + delay,
+      subTickOrder: this.nextSubTickOrder++,
+    }
+    const cell = this.cellOf(p)
+    if (cell < 0) {
+      this.rec.emit(
+        { kind: "fluidTick.reject", item, delay, reason: "outside_simulation" },
+        { targetPos: p },
+      )
+      return
+    }
+    const type = FLUIDS.indexOf(fluid)
+    const existing = this.fluidTicks.waitingItem(cell, type)
+    if (existing) {
+      this.rec.emit(
+        { kind: "fluidTick.duplicate", item, delay },
+        { targetPos: p, fromEventId: existing.origin },
+      )
+      return
+    }
+    this.changed = true
+    const origin = this.rec.nextId()
+    this.fluidTicks.schedule({
+      cell,
+      type,
+      triggerTick: item.triggerTick,
+      priority: 0,
+      subTickOrder: item.subTickOrder,
+      origin,
+    })
+    this.rec.emit({ kind: "fluidTick.enqueue", item, delay }, { targetPos: p })
+  }
+
   isQueued(p: Pos, type: BlockType): boolean {
     const cell = this.cellOf(p)
     return this.query(
@@ -1322,6 +1357,7 @@ export class World implements RuleWorld {
     this.rec.tick = this.gameTime
     this.inBlockTick = true
     this.runBlockTicks()
+    this.runFluidTicks()
     this.rec.phase = "randomTicks"
     if (randomTick !== undefined) {
       this.spend()
@@ -1423,6 +1459,7 @@ export class World implements RuleWorld {
   private isOtherwiseQuiet(settled: boolean): boolean {
     return (
       this.ready.length === 0 &&
+      this.fluidTicks.size === 0 &&
       this.blockEvents.length === 0 &&
       this.pistons.size === 0 &&
       (this.gameTime === 0 ? !this.entities.hasMoving() : this.entitiesSettled) &&
@@ -1496,6 +1533,45 @@ export class World implements RuleWorld {
       this.rec.end({ kind: "tileTick.execute.end", item: wire })
     }
     this.ready = []
+  }
+
+  private runFluidTicks() {
+    this.rec.phase = "fluidTicks.collect"
+    const now = this.gameTime
+    const queue = this.fluidTicks
+    const ready: ScheduledTick[] = []
+    while (ready.length < TICK_BATCH && (queue.peek()?.triggerTick ?? Infinity) <= now) {
+      this.spend()
+      const item = queue.pop()
+      ready.push(item)
+      const wire = this.scheduledFluid(item)
+      this.rec.emit(
+        { kind: "fluidTick.dequeue", item: wire },
+        { parent: null, sourcePos: null, targetPos: wire.pos, fromEventId: item.origin },
+      )
+    }
+    if (ready.length === TICK_BATCH && (queue.peek()?.triggerTick ?? Infinity) <= now) {
+      this.rec.emit(
+        { kind: "fluidTick.limit", completed: TICK_BATCH, limit: TICK_BATCH },
+        { parent: null, sourcePos: null },
+      )
+    }
+    this.rec.phase = "fluidTicks.run"
+    for (const item of ready) {
+      queue.readyKeys.delete(queue.key(item.cell, item.type))
+      const wire = this.scheduledFluid(item)
+      const p = wire.pos
+      const fluid = this.fluidAt(p)
+      const state = this.states.get(this.getState(p)).name
+      const links = { parent: null, sourcePos: null, targetPos: p, fromEventId: item.origin }
+      if (fluid === null || fluidOf(fluid) !== wire.fluid) {
+        this.rec.emit({ kind: "fluidTick.skip", item: wire, reason: "type_mismatch", state }, links)
+        continue
+      }
+      this.rec.begin({ kind: "fluidTick.execute.begin", item: wire, state }, links)
+      waterTick(this, p, fluid)
+      this.rec.end({ kind: "fluidTick.execute.end", item: wire })
+    }
   }
 
   private runBlockEvents() {
@@ -1594,8 +1670,13 @@ export class World implements RuleWorld {
       this.setBlockState(p, pushed, NO_REDRAW | FORCE_STATE | MOVED)
       this.replace(pushed, AIR, p, NOTIFY_ALL, DEFAULT_UPDATE_DEPTH)
     } else {
-      this.setBlockState(p, state, NOTIFY_ALL | MOVED)
-      this.updateNeighbor(p, this.states.typeOf(state), p)
+      // Only the landing tick drops the water; `finishPiston` keeps a waterlogged payload.
+      const dry =
+        this.states.get(state).material[MaterialField.flags] & MaterialFlag.waterlogged
+          ? this.states.with(state, "waterlogged", "false")
+          : state
+      this.setBlockState(p, dry, NOTIFY_ALL | MOVED)
+      this.updateNeighbor(p, this.states.typeOf(dry), p)
     }
   }
 
@@ -1662,6 +1743,16 @@ export class World implements RuleWorld {
       block: this.ctx.ruleset.typeAt(item.type).id,
       triggerTick: item.triggerTick,
       priority: item.priority,
+      subTickOrder: item.subTickOrder,
+    }
+  }
+
+  private scheduledFluid(item: ScheduledTick): ScheduledFluid {
+    return {
+      pos: this.posOf(item.cell),
+      // Fluid queue items use indexes into FLUIDS.
+      fluid: FLUIDS[item.type]!,
+      triggerTick: item.triggerTick,
       subTickOrder: item.subTickOrder,
     }
   }
@@ -1735,7 +1826,11 @@ export class World implements RuleWorld {
         const s = this.scheduled(item)
         return [s.pos, s.block, s.triggerTick - t, s.priority, i]
       }),
-      nextSubTickOrder: this.ticks.size,
+      fluidTicks: this.fluidTicks.sorted().map((item, i) => {
+        const s = this.scheduledFluid(item)
+        return [s.pos, s.fluid, s.triggerTick - t, i]
+      }),
+      nextSubTickOrder: Math.max(this.ticks.size, this.fluidTicks.size),
       blockEvents: this.blockEvents.map((e) => [
         this.posOf(e.cell),
         e.type.id,
@@ -1787,6 +1882,16 @@ export class World implements RuleWorld {
         type: type.index,
         triggerTick,
         priority,
+        subTickOrder,
+        origin: { origin: "checkpoint" },
+      })
+    }
+    for (const [p, fluid, triggerTick, subTickOrder] of record.fluidTicks) {
+      w.fluidTicks.schedule({
+        cell: w.cellOf(p),
+        type: FLUIDS.indexOf(fluid),
+        triggerTick,
+        priority: 0,
         subTickOrder,
         origin: { origin: "checkpoint" },
       })

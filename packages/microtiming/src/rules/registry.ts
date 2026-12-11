@@ -4,6 +4,7 @@ import {
   type ActionType,
   type BlockEventFailure,
   type Dir,
+  type Fluid,
   type ItemStack,
   type NcCallSite,
   type PickSite,
@@ -128,6 +129,8 @@ export interface RuleWorld {
   scheduleBlockTick(pos: Pos, type: BlockType, delay: number, priority?: Priority): void
   isQueued(pos: Pos, type: BlockType): boolean
   isTicking(pos: Pos, type: BlockType): boolean
+  /** `WorldAccess#scheduleFluidTick` at `NORMAL` priority; shares the sub-tick counter with block ticks. */
+  scheduleFluidTick(pos: Pos, fluid: Fluid, delay: number): void
   addBlockEvent(pos: Pos, type: BlockType, eventType: number, data: number): void
   emitNoteParticle(pos: Pos, note: number): void
   /** Comparator block entity `OutputSignal`; 0 when the cell has none. */

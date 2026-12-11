@@ -1,4 +1,3 @@
-import { SimError } from "../errors"
 import type { Dir, DoorHalf, Pos } from "../wire"
 import { offset, OPPOSITE } from "../world/geometry"
 import { NOTIFY_LISTENERS } from "../world/world"
@@ -12,6 +11,7 @@ import {
   type StateId,
 } from "./registry"
 import { canWallConnect } from "./shapes"
+import { scheduleWaterloggedTick } from "./water"
 
 /** `Block.NOTIFY_LISTENERS | Block.REDRAW_ON_MAIN_THREAD`, used by hand-opened doors and gates. */
 const HAND_FLAGS = 10
@@ -167,23 +167,18 @@ export const fenceGates: BlockTypeDef[] = WOODS.map((wood) => ({
   action: "fence_gate",
 }))
 
-/**
- * `TrapdoorBlock`. Opening or closing a waterlogged trapdoor changes the faces water can flow
- * through, and this engine does not run fluid ticks.
- */
-function writeTrapdoor(w: RuleWorld, pos: Pos, state: StateId, next: StateId) {
-  if (is(w, state, "waterlogged") && is(w, state, "open") !== is(w, next, "open")) {
-    throw new SimError("E_UNSUPPORTED_MECHANISM", "waterlogged trapdoor opens or closes", { pos })
-  }
-  w.setBlockState(pos, next, NOTIFY_LISTENERS)
-}
-
 function trapdoorBehavior(openByHand: boolean): BlockBehavior {
   return {
     checkAction: () => (openByHand ? null : "cannot_open_by_hand"),
+    getStateForNeighborUpdate(w, pos, state) {
+      scheduleWaterloggedTick(w, pos, state)
+      return state
+    },
     onUse(w, pos, state) {
       if (!openByHand) return "PASS"
-      writeTrapdoor(w, pos, state, w.states.with(state, "open", String(!is(w, state, "open"))))
+      const next = w.states.with(state, "open", String(!is(w, state, "open")))
+      w.setBlockState(pos, next, NOTIFY_LISTENERS)
+      scheduleWaterloggedTick(w, pos, next)
       return "CONSUME"
     },
     neighborUpdate(w, pos, state) {
@@ -194,7 +189,8 @@ function trapdoorBehavior(openByHand: boolean): BlockBehavior {
         "open",
         String(powered),
       )
-      writeTrapdoor(w, pos, state, next)
+      w.setBlockState(pos, next, NOTIFY_LISTENERS)
+      scheduleWaterloggedTick(w, pos, next)
     },
   }
 }

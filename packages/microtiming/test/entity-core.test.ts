@@ -6,8 +6,7 @@ import type { Box, Vec3 } from "../src/entity/types"
 import { checkpointIdentity } from "../src/graph/identity"
 import { createRuleset, Ruleset, StateTable } from "../src/rules"
 import { canonicalJson, type Pos } from "../src/wire"
-import { FORCE_STATE, World } from "../src/world/world"
-import { expectCode } from "./helpers"
+import { World } from "../src/world/world"
 
 function world(ruleset = createRuleset()): World {
   return new World({
@@ -192,35 +191,6 @@ it("resets fall distance when a long move crosses a fall-resetting block", () =>
   move(w, entity, [2, 0, 0])
   expect(entity.pos).toEqual([2.5, 0, 0.5])
   expect(entity.fallDistance).toBe(0)
-})
-
-it("rejects changes to static water and the opening of adjacent horizontal or lower cells", () => {
-  const w = world()
-  const water = w.states.parse("minecraft:water[level=0]")
-  const shallow = w.states.parse("minecraft:water[level=4]")
-  const stone = w.states.parse("minecraft:stone")
-  const p: Pos = [0, 0, 0]
-  const beside: Pos = [0, 0, 1]
-  const below: Pos = [0, -1, 0]
-  const above: Pos = [0, 1, 0]
-  expect(
-    expectCode(() => w.setBlockState(p, water, FORCE_STATE), "E_UNSUPPORTED_MECHANISM").message,
-  ).toContain("water would flow")
-  w.place(p, water)
-  for (const pos of [beside, below, above]) w.place(pos, stone)
-  for (const [pos, replacement] of [
-    [p, shallow],
-    [p, 0],
-    [beside, 0],
-    [below, 0],
-  ] satisfies [Pos, number][]) {
-    expect(
-      expectCode(() => w.setBlockState(pos, replacement, FORCE_STATE), "E_UNSUPPORTED_MECHANISM")
-        .details.pos,
-    ).toEqual(pos)
-  }
-  expect(w.setBlockState(above, 0, FORCE_STATE)).toBe(true)
-  expect(w.fluidAt(p)).toEqual([8, false])
 })
 
 it("round-trips tick and section orders and ignores absolute track keys in identity", () => {

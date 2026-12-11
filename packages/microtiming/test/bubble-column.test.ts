@@ -23,6 +23,17 @@ function world(column: readonly string[] = []): World {
     bounds: { min: [-2, -2, -2], max: [2, 6, 2] },
     placementOffset: [0, 0, 0],
   })
+  const stone = w.states.parse(STONE)
+  w.place(at(-1), stone)
+  const sides = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+  ] as const
+  for (let y = 0; y < column.length; y++) {
+    for (const [x, z] of sides) w.place([x, y, z], stone)
+  }
   for (const [y, name] of column.entries()) w.place(at(y), w.states.parse(name))
   return w
 }

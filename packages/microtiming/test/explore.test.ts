@@ -170,6 +170,7 @@ it.each([false, true])(
         [[0, 1, 1], "minecraft:stone", null],
       ],
       blockTicks: [[a, "minecraft:observer", 1, 0, 0]],
+      fluidTicks: [],
       nextSubTickOrder: 1,
       blockEvents: [],
       tickerActive: [],

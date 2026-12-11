@@ -247,6 +247,7 @@ describe("face-to-face observers with a pending tick (engine reference)", () => 
       [B, observer("west"), null],
     ],
     blockTicks: [[A, "minecraft:observer", 1, 0, 0]],
+    fluidTicks: [],
     nextSubTickOrder: 1,
     blockEvents: [],
     tickerActive: [],

@@ -21,6 +21,7 @@ import { shapeBlocks } from "./shapes"
 import { enderChest, podzol, redstoneBlock, redstoneLamp, target } from "./simple"
 import { tnt } from "./tnt"
 import { buttons, lever } from "./wall-mounted"
+import { water, waterloggableBlocks } from "./water"
 
 const explicitRules: BlockTypeDef[] = [
   ...attachedBlocks,
@@ -51,6 +52,8 @@ const explicitRules: BlockTypeDef[] = [
   ...saplings,
   scaffolding,
   tnt,
+  water,
+  ...waterloggableBlocks,
 ]
 const staticBlocks = staticBlockIds
   .filter((id) => id !== "minecraft:air" && !explicitRules.some((rule) => rule.id === id))

@@ -5,6 +5,7 @@ import { offset } from "../world/geometry"
 import { NOTIFY_ALL } from "../world/world"
 import { HORIZONTAL } from "./redstone"
 import type { BlockTypeDef, RuleWorld } from "./registry"
+import { scheduleWaterloggedTick } from "./water"
 
 const ID = "minecraft:scaffolding"
 const MAX_DISTANCE = 7
@@ -50,6 +51,7 @@ export const scaffolding: BlockTypeDef = {
       w.scheduleBlockTick(pos, w.states.typeOf(state), 1)
     },
     getStateForNeighborUpdate(w, pos, state) {
+      scheduleWaterloggedTick(w, pos, state)
       w.scheduleBlockTick(pos, w.states.typeOf(state), 1)
       return state
     },

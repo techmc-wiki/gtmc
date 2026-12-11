@@ -264,6 +264,11 @@ export interface BlockBehavior {
   onEntityLand?(w: RuleWorld, entity: EntityState): void
   /** `onSteppedOn` while the entity is on ground. */
   onSteppedOn?(w: RuleWorld, pos: Pos, state: StateId, entity: EntityState): void
+  /**
+   * `AbstractBlock#canPlaceAt` for a bot placement. Absent means a bot cannot place this block
+   * (compile reports `E_UNSUPPORTED_MECHANISM`), not the vanilla default `true`.
+   */
+  canPlaceAt?(w: RuleWorld, pos: Pos, state: StateId): boolean
 }
 
 export interface BlockTypeDef {

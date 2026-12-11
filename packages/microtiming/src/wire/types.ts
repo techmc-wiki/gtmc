@@ -212,6 +212,8 @@ export type TraceEventBody =
       half?: DoorHalf
     }
   | { kind: "action.end"; actionId: string; result: "CONSUME" }
+  | { kind: "bot.use.begin"; bot: string; state: State }
+  | { kind: "bot.use.end"; bot: string }
   | { kind: "tileTick.query"; key: ScheduledKey; query: "isQueued" | "isTicking"; result: boolean }
   | { kind: "tileTick.enqueue" | "tileTick.duplicate"; item: Scheduled; delay: number }
   | { kind: "tileTick.reject"; item: Scheduled; delay: number; reason: Reject }
@@ -279,6 +281,8 @@ export type StepKind = TraceEventKind | "noteParticle"
 export const STEP_KINDS = {
   "action.begin": true,
   "action.end": true,
+  "bot.use.begin": true,
+  "bot.use.end": true,
   "tileTick.query": true,
   "tileTick.enqueue": true,
   "tileTick.duplicate": true,

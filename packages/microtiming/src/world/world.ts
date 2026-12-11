@@ -1,8 +1,18 @@
+import { useTick } from "../entity/bot"
 import { dropStacks } from "../entity/drop"
 import { pistonCollisionBoxes, pushPistonEntities } from "../entity/piston-push"
 import { entityPosition, EntityStore } from "../entity/store"
 import { tickEntity } from "../entity/tick"
-import type { Box, EntityKind, EntityState, FluidState, NewEntity, Vec3 } from "../entity/types"
+import type {
+  BotSpec,
+  BotState,
+  Box,
+  EntityKind,
+  EntityState,
+  FluidState,
+  NewEntity,
+  Vec3,
+} from "../entity/types"
 import { SimError } from "../errors"
 import { faceBit, MaterialField, MaterialFlag } from "../rules/materials"
 import { HORIZONTAL } from "../rules/redstone"
@@ -80,6 +90,8 @@ export interface SimContext {
   /** Absent means vanilla (every rule off). */
   readonly carpet?: CarpetRules
   readonly gamerules?: GameRules
+  /** Resolved `Sidecar.bots` in declaration order; absent means none. */
+  readonly bots?: readonly BotSpec[]
 }
 
 /**
@@ -231,7 +243,7 @@ export interface CheckpointRecord {
   tickerActive: Pos[]
   tickerPending: Pos[]
   burnout: [Pos, number][]
-  entities?: EntityState[]
+  entities?: (EntityState | BotState)[]
   entitySections?: number[][]
   nextIdMod4?: number
 }
@@ -430,8 +442,8 @@ export class World implements RuleWorld {
     return this.states.get(this.getState(p)).material[MaterialField.fluid]
   }
 
-  /** Cold import only: installs entities in NBT order without spawn events. */
-  placeEntity(entity: NewEntity | Extract<EntityState, { kind: "obstacle" }>): void {
+  /** Cold import only: installs entities without spawn events. */
+  placeEntity(entity: NewEntity | Extract<EntityState, { kind: "obstacle" }> | BotState): void {
     this.entities.add(entity)
   }
 
@@ -1286,6 +1298,7 @@ export class World implements RuleWorld {
       }
       this.rec.end({ kind: "action.end", actionId: action.id, result: "CONSUME" })
     }
+    this.tickPlayerActionBots()
     this.cutUnpress(this.settled)
     return this.commit()
   }
@@ -1313,6 +1326,7 @@ export class World implements RuleWorld {
     this.tickEntities()
     this.rec.phase = "blockEntities"
     this.tickBlockEntities()
+    this.tickPlayerActionBots()
     this.cutUnpress(!this.changed)
     const frame = this.commit()
     this.settled = !this.changed
@@ -1326,12 +1340,54 @@ export class World implements RuleWorld {
     const before = list.map((entity) => JSON.stringify(entity))
     for (const entity of list) {
       if (entity.kind === "obstacle" || !this.entities.has(entity)) continue
+      if (entity.kind === "bot") {
+        // Live bots index the specs in their world's context.
+        const spec = this.ctx.bots![entity.bot]
+        if (spec.stage === "entity") {
+          this.spend()
+          useTick(entity, spec.use, () => this.attemptBotPlacement(spec))
+        }
+        continue
+      }
       this.spend()
       if (entity.kind === "item") entity.ageMod40 = (entity.ageMod40 + 1) % 40
       tickEntity(this, entity)
       if (this.cellOf(entityBlockPos(entity)) < 0) this.removeEntity(entity)
     }
     this.entitiesSettled &&= list.every((entity, index) => JSON.stringify(entity) === before[index])
+  }
+
+  private tickPlayerActionBots(): void {
+    const bots = this.ctx.bots
+    if (!bots?.some((spec) => spec.stage === "playerAction")) return
+    this.rec.phase = "between_ticks"
+    for (const entity of this.entities.tickList()) {
+      if (entity.kind !== "bot") continue
+      const spec = bots[entity.bot]
+      if (spec.stage !== "playerAction") continue
+      this.spend()
+      const before = this.entitiesSettled ? JSON.stringify(entity) : undefined
+      useTick(entity, spec.use, () => this.attemptBotPlacement(spec))
+      this.entitiesSettled &&= JSON.stringify(entity) === before
+    }
+  }
+
+  private attemptBotPlacement(spec: BotSpec): boolean {
+    const { type, name } = this.states.get(spec.state)
+    for (const pos of spec.at) {
+      if (!(this.states.get(this.getState(pos)).material[MaterialField.flags] & MaterialFlag.air)) {
+        continue
+      }
+      if (!type.behavior.canPlaceAt?.(this, pos, spec.state)) continue
+      this.rec.begin(
+        { kind: "bot.use.begin", bot: spec.id, state: name },
+        { parent: null, sourcePos: null, targetPos: pos },
+      )
+      this.setBlockState(pos, spec.state, NOTIFY_ALL)
+      this.rec.end({ kind: "bot.use.end", bot: spec.id })
+      return true
+    }
+    return false
   }
 
   randomTickCandidates(): RandomTickCandidate[] {

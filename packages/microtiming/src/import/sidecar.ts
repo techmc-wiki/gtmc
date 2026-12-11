@@ -1,3 +1,4 @@
+import type { BotStage, BotUse } from "../entity/types"
 import { SimError } from "../errors"
 import {
   CARPET_RULES,
@@ -34,6 +35,15 @@ export interface ActionDecl {
   /** Buttons only: end the run when its release tick is all that is left, leaving it pressed. */
   cutUnpress?: true
 }
+/** A carpet fake player that places `block` at the first placeable `at` instead of tracing its look. */
+export interface BotDecl {
+  stage: BotStage
+  use: BotUse
+  /** Full block state, as in a palette: `minecraft:oak_sapling[stage=0]`. Resolved at compile. */
+  block: string
+  /** Simulation coordinates `B`, inside `bounds`, tried in order. */
+  at: Pos[]
+}
 /**
  * How random draws build: `enumerate` branches every draw (picks fully, streams as `samples`
  * seeded samples); `seeds` forks N seeds only after clicks and at repeated states, and draws
@@ -49,6 +59,8 @@ export interface Sidecar {
   random: RandomMode
   defaultRoot: string
   actions: Map<string, ActionDecl>
+  /** In declaration order, which is their order in the entity tick list. */
+  bots: Map<string, BotDecl>
   nodes: Map<string, NodeDecl>
   explore?: string[]
   source: Record<string, unknown>
@@ -213,7 +225,16 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     readStrictJson(bytes, "interaction"),
     "",
     ["bounds", "defaultRoot"],
-    ["actions", "placementOffset", "nodes", "explore", "rules", "gamerules", "randomSamples"],
+    [
+      "actions",
+      "bots",
+      "placementOffset",
+      "nodes",
+      "explore",
+      "rules",
+      "gamerules",
+      "randomSamples",
+    ],
   )
   const carpet: Record<(typeof CARPET_RULES)[number], boolean> = {
     hopperCounters: false,
@@ -277,6 +298,35 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
         decl.cutUnpress = true
       }
       actions.set(id, decl)
+    }
+  }
+
+  const bots = new Map<string, BotDecl>()
+  if (root.bots !== undefined) {
+    if (!isRecord(root.bots)) schema("/bots", "expected object")
+    for (const [id, raw] of Object.entries(root.bots)) {
+      const p = `/bots/${pointerKey(id)}`
+      label(id, p, ACTION_ID)
+      const bot = fields(raw, p, ["use", "place"], ["stage"])
+      const stage = bot.stage === undefined ? "entity" : bot.stage
+      if (stage !== "entity" && stage !== "playerAction") {
+        schema(`${p}/stage`, "expected entity|playerAction")
+      }
+      const use = parseBotUse(bot.use, `${p}/use`)
+      const place = fields(bot.place, `${p}/place`, ["block", "at"])
+      if (typeof place.block !== "string") schema(`${p}/place/block`, "expected string")
+      if (!Array.isArray(place.at) || place.at.length === 0 || place.at.length > 64) {
+        schema(`${p}/place/at`, "expected 1 to 64 positions")
+      }
+      const at = place.at.map((value, index) => {
+        const pointer = `${p}/place/at/${index}`
+        const pos = add(triple(value, pointer), offset)
+        if (pos.some((c, axis) => c < min[axis] || c > max[axis])) {
+          schema(pointer, "position outside bounds")
+        }
+        return pos
+      })
+      bots.set(id, { stage, use, block: place.block, at })
     }
   }
 
@@ -373,10 +423,18 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     random,
     defaultRoot,
     actions,
+    bots,
     nodes,
     explore,
     source: root,
   }
+}
+
+function parseBotUse(value: unknown, pointer: string): BotUse {
+  if (value === "once" || value === "continuous") return { kind: value }
+  const match = typeof value === "string" ? /^interval ([0-9]+)$/.exec(value) : null
+  if (!match) schema(pointer, "expected once|continuous|interval <ticks>")
+  return { kind: "interval", ticks: intIn(Number(match[1]), pointer, 1, 72_000) }
 }
 
 function exploreActions(value: unknown, actions: Map<string, ActionDecl>) {

@@ -45,6 +45,7 @@ export type Catalog = {
     failures: Readonly<Record<BlockEventFailure, string>>
     tickerReasons: Readonly<Record<TraceParamsMap["ticker.remove"]["reason"], string>>
     actionClosing: (tree: boolean) => string
+    botClosing: (tree: boolean, bot: string) => string
     tileTickClosing: (tree: boolean) => string
     blockEventClosing: (tree: boolean, reason?: BlockEventFailure) => string
     blockEventFailed: (reason: BlockEventFailure) => string
@@ -67,6 +68,7 @@ const percent = new Intl.NumberFormat("en", { style: "percent", maximumFractionD
 export const ZH: Catalog = {
   nodes: {
     "action.begin": ({ actionId, half }) => `玩家操作开始：${actionId}${half ? ` (${half})` : ""}`,
+    "bot.use.begin": ({ bot, state }) => `假人 ${bot} 放置 ${state}`,
     "tileTick.query": ({ query, result }) => `查询计划刻事件：${query}=${result}`,
     "tileTick.enqueue": ({ dueTick, delay, priority }, _, { mode }) =>
       mode === "compact"
@@ -197,6 +199,7 @@ export const ZH: Catalog = {
     },
     tickerReasons: { replaced: "替换", finish: "提前到位", landed: "到位" },
     actionClosing: (tree) => `玩家操作${tree ? "完成" : "结束"}`,
+    botClosing: (tree, bot) => `假人 ${bot} 放置${tree ? "完成" : "结束"}`,
     tileTickClosing: (tree) => `执行计划刻事件${tree ? "完成" : "结束"}`,
     blockEventClosing: (tree, reason) =>
       `执行方块事件${tree ? "完成" : "结束"}${reason ? `：未处理（${ZH.fragments.failures[reason]}）` : ""}`,
@@ -215,6 +218,7 @@ export const EN: Catalog = {
   nodes: {
     "action.begin": ({ actionId, half }) =>
       `player action began: ${actionId}${half ? ` (${half})` : ""}`,
+    "bot.use.begin": ({ bot, state }) => `bot ${bot} places ${state}`,
     "tileTick.query": ({ query, result }) => `scheduled tick query: ${query}=${result}`,
     "tileTick.enqueue": ({ dueTick, delay, priority }, _, { mode }) =>
       mode === "compact"
@@ -359,6 +363,7 @@ export const EN: Catalog = {
     },
     tickerReasons: { replaced: "replaced", finish: "finished early", landed: "landed" },
     actionClosing: (tree) => `player action ${tree ? "completed" : "ended"}`,
+    botClosing: (tree, bot) => `bot ${bot} placement ${tree ? "completed" : "ended"}`,
     tileTickClosing: (tree) => `scheduled tick execution ${tree ? "completed" : "ended"}`,
     blockEventClosing: (tree, reason) =>
       `block event execution ${tree ? "completed" : "ended"}${reason ? `: unhandled (${EN.fragments.failures[reason]})` : ""}`,

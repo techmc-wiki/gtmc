@@ -1,4 +1,4 @@
-import type { Vec3 } from "../entity/types"
+import type { BotSpec, Vec3 } from "../entity/types"
 import { SimError } from "../errors"
 import { AIR, type StateId } from "../rules"
 import {
@@ -14,6 +14,7 @@ import { JavaHashMap } from "../world/java"
 import { type SimContext, World } from "../world/world"
 import type { Blueprint, PaletteEntry } from "./litematic"
 import { canonicalItemTag, type NbtCompound, nbtNumber, type NbtValue } from "./nbt"
+import type { BotDecl } from "./sidecar"
 
 /**
  * Builds the cold world for the default root: only cells inside the simulation domain are
@@ -46,12 +47,10 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
           const index = region.paletteIndex(x - origin[0], y - origin[1], z - origin[2])
           let state = resolved.get(index)
           if (state === undefined) {
-            state = resolve(
-              ctx,
-              region.palette[index]!,
-              [x, y, z],
-              `.Regions.${region.name}.BlockStatePalette[${index}]`,
-            )
+            state = resolve(ctx, region.palette[index]!, {
+              pos: [x, y, z],
+              nbtPath: `.Regions.${region.name}.BlockStatePalette[${index}]`,
+            })
             resolved.set(index, state)
           }
           if (state !== AIR) {
@@ -143,6 +142,10 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
         }
       }
     }
+  }
+  for (const [bot, spec] of (ctx.bots ?? []).entries()) {
+    const next = spec.use.kind === "interval" ? spec.use.ticks : 1
+    world.placeEntity({ kind: "bot", bot, next, cooldown: 0, done: false })
   }
   for (const [p, data] of tileEntities) {
     if (data) world.placeInventory(p, data)
@@ -344,28 +347,59 @@ function readStack(nbt: NbtCompound, pos: Pos, path: string): ItemStack | null {
     : { id, count, tag: tag instanceof Map ? canonicalItemTag(tag) : null }
 }
 
-function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string): StateId {
+export function resolveBots(
+  ctx: Pick<SimContext, "ruleset" | "states">,
+  bots: ReadonlyMap<string, BotDecl>,
+): BotSpec[] {
+  return Array.from(bots, ([id, { stage, use, block, at }]) => {
+    const details = { pointer: `/bots/${id}/place/block` }
+    const [matched, name, raw] = /^([^\s[\]=,]+)(?:\[([^\s[\]]+)\])?$/.exec(block) ?? []
+    if (matched !== block || !name) {
+      throw new SimError("E_INTERACTION_SCHEMA", `invalid block state ${block}`, details)
+    }
+    const properties: Record<string, string> = Object.create(null)
+    if (raw !== undefined) {
+      for (const pair of raw.split(",")) {
+        const [, key, value] = /^([^=]+)=([^=]+)$/.exec(pair) ?? []
+        if (!key || !value || key in properties) {
+          throw new SimError("E_INTERACTION_SCHEMA", `invalid block property ${pair}`, details)
+        }
+        properties[key] = value
+      }
+    }
+    const state = resolve(ctx, { name, properties }, details)
+    if (!ctx.states.typeOf(state).behavior.canPlaceAt) {
+      throw new SimError("E_UNSUPPORTED_MECHANISM", `bot cannot place ${name}`, details)
+    }
+    return { id, stage, use, state, at }
+  })
+}
+
+function resolve(
+  ctx: Pick<SimContext, "ruleset" | "states">,
+  entry: PaletteEntry,
+  details: Record<string, unknown>,
+): StateId {
   const type = ctx.ruleset.type(entry.name)
   if (!type) {
-    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, {
-      pos,
-      nbtPath,
-    })
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, details)
   }
   for (const [key, value] of Object.entries(entry.properties)) {
     if (!type.properties[key]?.includes(value)) {
-      throw new SimError("E_IMPORT_FORMAT", `invalid property ${key}=${value} for ${entry.name}`, {
-        pos,
-        nbtPath,
-      })
+      throw new SimError(
+        "E_IMPORT_FORMAT",
+        `invalid property ${key}=${value} for ${entry.name}`,
+        details,
+      )
     }
   }
   const missing = Object.keys(type.properties).filter((k) => !(k in entry.properties))
   if (missing.length > 0) {
-    throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${entry.name} lacks ${missing.join(", ")}`, {
-      pos,
-      nbtPath,
-    })
+    throw new SimError(
+      "E_INITIAL_STATE_INCOMPLETE",
+      `${entry.name} lacks ${missing.join(", ")}`,
+      details,
+    )
   }
   const state = ctx.states.intern(type, entry.properties)
   const flags = ctx.states.get(state).material[MaterialField.flags]
@@ -373,10 +407,7 @@ function resolve(ctx: SimContext, entry: PaletteEntry, pos: Pos, nbtPath: string
     throw new SimError(
       "E_UNSUPPORTED_MECHANISM",
       `unsupported state ${ctx.states.get(state).name}`,
-      {
-        pos,
-        nbtPath,
-      },
+      details,
     )
   }
   return flags & MaterialFlag.air ? AIR : state

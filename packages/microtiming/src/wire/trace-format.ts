@@ -59,6 +59,8 @@ function closingText(
   switch (node.key) {
     case "action.begin":
       return f.actionClosing(tree)
+    case "bot.use.begin":
+      return f.botClosing(tree, node.params.bot)
     case "tileTick.execute.begin":
       return f.tileTickClosing(tree)
     case "nc.respond.begin":

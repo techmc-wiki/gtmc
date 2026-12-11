@@ -1,4 +1,5 @@
-import type { ItemStack } from "../wire"
+import type { StateId } from "../rules/registry"
+import type { ItemStack, Pos } from "../wire"
 
 export type Vec3 = readonly [x: number, y: number, z: number]
 /** Axis-aligned box in world coordinates: `[minX, minY, minZ, maxX, maxY, maxZ]`. */
@@ -78,6 +79,26 @@ export type NewEntity = EntityState extends infer E
     ? Omit<E, "idMod4">
     : never
   : never
+
+/** Carpet `/player <name> use once|continuous|interval <ticks>`. */
+export type BotUse = { kind: "once" } | { kind: "continuous" } | { kind: "interval"; ticks: number }
+/** When a bot acts: the entity phase in tick-list order (carpet), or between ticks after clicks. */
+export type BotStage = "entity" | "playerAction"
+/** A resolved bot (`SimContext.bots`): places `state` at the first placeable `at`. */
+export interface BotSpec {
+  readonly id: string
+  readonly stage: BotStage
+  readonly use: BotUse
+  readonly state: StateId
+  readonly at: readonly Pos[]
+}
+
+/**
+ * The `use` action counters of a carpet fake player (`EntityPlayerActionPack`): `next` is
+ * `Action#next`, `cooldown` is `itemUseCooldown`, `done` is a finished `once`. `bot` indexes
+ * `SimContext.bots`. Bots share the entity tick list but have no position, box or section.
+ */
+export type BotState = { kind: "bot"; bot: number; next: number; cooldown: number; done: boolean }
 
 /** One entity in a track frame. `key` is stable within one track, not across tracks. */
 export type EntitySnapshot = {

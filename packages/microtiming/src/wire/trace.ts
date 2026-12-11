@@ -112,7 +112,7 @@ function blockAt(e: TraceEvent): [Pos, State | undefined] | undefined {
   const state =
     e.kind === "world.write"
       ? (e.after.state ?? e.before.state)
-      : e.kind === "pp.respond.begin"
+      : e.kind === "pp.respond.begin" || e.kind === "bot.use.begin"
         ? e.state
         : observedState(e)
   return [pos, state]

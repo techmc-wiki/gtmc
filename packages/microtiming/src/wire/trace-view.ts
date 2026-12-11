@@ -33,6 +33,7 @@ type Origin = { origin?: EventOrigin }
 /** Parameters behind one node key; every value the reader interpolates. */
 export type TraceParamsMap = {
   "action.begin": Origin & { actionId: string; half?: DoorHalf }
+  "bot.use.begin": Origin & { bot: string; state: State }
   "tileTick.query": Origin & { query: "isQueued" | "isTicking"; result: boolean }
   "tileTick.enqueue": Origin & { dueTick: number; delay: number; priority: Priority }
   "tileTick.duplicate": Origin & { dueTick: number; delay: number; priority: Priority }
@@ -326,6 +327,7 @@ export function buildTraceView(
     const key = e.kind
     if (
       key === "action.end" ||
+      key === "bot.use.end" ||
       key === "tileTick.execute.end" ||
       key === "blockEvent.execute.end" ||
       key === "nc.respond.end" ||
@@ -358,6 +360,12 @@ export function buildTraceView(
         return {
           key,
           params: { ...origin, actionId: e.actionId, half: e.half },
+          ...base,
+        } satisfies TraceViewNode
+      case "bot.use.begin":
+        return {
+          key,
+          params: { ...origin, bot: e.bot, state: e.state },
           ...base,
         } satisfies TraceViewNode
       case "tileTick.query":

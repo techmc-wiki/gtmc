@@ -757,6 +757,12 @@
           "begin": "Action begin",
           "end": "Action end"
         },
+        "bot": {
+          "use": {
+            "begin": "Bot placement",
+            "end": "Bot placement end"
+          }
+        },
         "tileTick": {
           "query": "Schedule query",
           "enqueue": "Schedule tick",

@@ -68,12 +68,17 @@ function grow(w: RuleWorld, pos: Pos, state: StateId, species: (typeof SPECIES)[
   }
 }
 
+function canPlaceAt(w: RuleWorld, pos: Pos): boolean {
+  const soil = w.states.typeOf(w.getState(offset(pos, "down"))).id
+  return soil === "minecraft:farmland" || blockTags.dirt.has(soil)
+}
+
 export const saplings: BlockTypeDef[] = SPECIES.map((species) => ({
   id: `minecraft:${species}_sapling`,
   behavior: {
+    canPlaceAt,
     getStateForNeighborUpdate(w, pos, state) {
-      const soil = w.states.typeOf(w.getState(offset(pos, "down"))).id
-      return soil === "minecraft:farmland" || blockTags.dirt.has(soil) ? state : AIR
+      return canPlaceAt(w, pos) ? state : AIR
     },
     randomTickChance: () => 1 / 7,
     randomTick(w, pos, state) {

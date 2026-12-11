@@ -1,6 +1,14 @@
 import type { CheckpointRecord } from "../world/world"
 import { boxOf } from "./move"
-import type { Box, EntityKind, EntitySnapshot, EntityState, NewEntity, Vec3 } from "./types"
+import type {
+  BotState,
+  Box,
+  EntityKind,
+  EntitySnapshot,
+  EntityState,
+  NewEntity,
+  Vec3,
+} from "./types"
 
 export function entityPosition(entity: EntityState): Vec3 {
   if (entity.kind !== "obstacle") return entity.pos
@@ -26,13 +34,13 @@ function intersects(a: Box, b: Box): boolean {
   return a[0] < b[3] && a[3] > b[0] && a[1] < b[4] && a[4] > b[1] && a[2] < b[5] && a[5] > b[2]
 }
 
-function cloneState(entity: EntityState): EntityState {
+function cloneState(entity: EntityState | BotState): EntityState | BotState {
   // Vectors and stacks are readonly; only the live hopper's slot array needs a copy.
   return entity.kind === "hopper_minecart" ? { ...entity, items: [...entity.items] } : { ...entity }
 }
 
 export class EntityStore {
-  private readonly live = new Map<EntityState, { key: number; section: bigint }>()
+  private readonly live = new Map<EntityState | BotState, { key: number; section?: bigint }>()
   private readonly sections = new Map<bigint, Set<EntityState>>()
   private nextKey = 1
   private nextIdMod4 = 1
@@ -42,17 +50,27 @@ export class EntityStore {
     return false
   }
 
-  has(entity: EntityState): boolean {
+  has(entity: EntityState | BotState): boolean {
     return this.live.has(entity)
   }
 
-  tickList(): EntityState[] {
+  tickList(): (EntityState | BotState)[] {
     return [...this.live.keys()]
   }
 
-  add(init: NewEntity | Extract<EntityState, { kind: "obstacle" }>): EntityState {
+  add(init: NewEntity | Extract<EntityState, { kind: "obstacle" }>): EntityState
+  add(
+    init: NewEntity | Extract<EntityState, { kind: "obstacle" }> | BotState,
+  ): EntityState | BotState
+  add(
+    init: NewEntity | Extract<EntityState, { kind: "obstacle" }> | BotState,
+  ): EntityState | BotState {
     const idMod4 = this.nextIdMod4
     this.nextIdMod4 = (idMod4 + 1) % 4
+    if (init.kind === "bot") {
+      this.live.set(init, { key: this.nextKey++ })
+      return init
+    }
     const entity: EntityState = init.kind === "obstacle" ? init : { ...init, idMod4 }
     const section = sectionKey(entity)
     this.live.set(entity, { key: this.nextKey++, section })
@@ -63,7 +81,8 @@ export class EntityStore {
   remove(entity: EntityState): boolean {
     const entry = this.live.get(entity)
     if (!entry) return false
-    this.removeFromSection(entry.section, entity)
+    // Every live spatial entity has a section.
+    this.removeFromSection(entry.section!, entity)
     this.live.delete(entity)
     return true
   }
@@ -74,7 +93,8 @@ export class EntityStore {
     if (!entry) return
     const section = sectionKey(entity)
     if (section === entry.section) return
-    this.removeFromSection(entry.section, entity)
+    // Every live spatial entity has a section.
+    this.removeFromSection(entry.section!, entity)
     this.append(section, entity)
     entry.section = section
   }
@@ -107,23 +127,28 @@ export class EntityStore {
   }
 
   snapshots(): EntitySnapshot[] | undefined {
-    if (this.live.size === 0) return undefined
-    return Array.from(this.live, ([entity, { key }]) => {
+    if (this.sections.size === 0) return undefined
+    const snapshots: EntitySnapshot[] = []
+    for (const [entity, { key }] of this.live) {
+      if (entity.kind === "bot") continue
       const pos = entityPosition(entity)
-      return entity.kind === "item"
-        ? { key, kind: entity.kind, pos, item: entity.stack }
-        : { key, kind: entity.kind, pos }
-    })
+      snapshots.push(
+        entity.kind === "item"
+          ? { key, kind: entity.kind, pos, item: entity.stack }
+          : { key, kind: entity.kind, pos },
+      )
+    }
+    return snapshots
   }
 
   record(): Pick<CheckpointRecord, "entities" | "entitySections" | "nextIdMod4"> {
     if (this.live.size === 0 && this.nextIdMod4 === 1) return {}
     const indices = new Map<EntityState, number>()
     const entities = Array.from(this.live.keys(), (entity, index) => {
-      indices.set(entity, index)
+      if (entity.kind !== "bot") indices.set(entity, index)
       return cloneState(entity)
     })
-    // The section map and index map describe the same live entities.
+    // Both maps contain every live spatial entity.
     const keys = [...this.sections.keys()]
     // oxlint-disable-next-line unicorn/no-array-sort -- keys is an unshared local array.
     keys.sort(compareSection)
@@ -135,15 +160,18 @@ export class EntityStore {
 
   restore(record: CheckpointRecord): void {
     if (record.entities === undefined) return
-    // Checkpoints are internal: section lists partition the recorded entity list.
+    // Checkpoints are internal: section lists partition the recorded spatial entities.
     const entities = record.entities.map(cloneState)
     for (const entity of entities) {
-      this.live.set(entity, { key: this.nextKey++, section: sectionKey(entity) })
+      this.live.set(entity, {
+        key: this.nextKey++,
+        section: entity.kind === "bot" ? undefined : sectionKey(entity),
+      })
     }
     for (const indices of record.entitySections!) {
       for (const index of indices) {
         const entity = entities[index]!
-        this.append(sectionKey(entity), entity)
+        if (entity.kind !== "bot") this.append(sectionKey(entity), entity)
       }
     }
     this.nextIdMod4 = record.nextIdMod4!

@@ -16,6 +16,7 @@ export function loadGraph(blueprintBytes: Uint8Array, sidecar: GraphSidecar) {
     placementOffset: sidecar.placementOffset,
     carpet: sidecar.carpet,
     gamerules: sidecar.gamerules,
+    frameWorkLimit: sidecar.frameWorkLimit,
     bots: resolveBots({ ruleset, states }, sidecar.bots),
   }
   const graph = buildGraph(ctx, sidecar, coldWorld(ctx, blueprint))

@@ -1,6 +1,7 @@
 import { blockTags, MaterialField } from "../rules/materials"
 import type { RuleWorld } from "../rules/registry"
 import type { Pos } from "../wire"
+import { isOnFire } from "./damage"
 import { type Box, ENTITY_SIZE, type EntityState, type Vec3 } from "./types"
 
 const EPS = 1e-7
@@ -27,7 +28,11 @@ export function boxOf(entity: EntityState): Box {
   return [x - r, y, z - r, x + r, y + f(height), z + r]
 }
 
-function* collidingBlocks(w: RuleWorld, box: Box): Generator<[Pos, readonly Box[]]> {
+function* collidingBlocks(
+  w: RuleWorld,
+  entity: EntityState,
+  box: Box,
+): Generator<[Pos, readonly Box[]]> {
   const minX = Math.floor(box[0] - EPS) - 1
   const minY = Math.floor(box[1] - EPS) - 1
   const minZ = Math.floor(box[2] - EPS) - 1
@@ -56,7 +61,7 @@ function* collidingBlocks(w: RuleWorld, box: Box): Generator<[Pos, readonly Box[
             continue
           }
         }
-        const boxes = w.collisionBoxes(pos)
+        const boxes = w.collisionBoxes(pos, entity)
         if (
           boxes.some(
             (b) =>
@@ -132,11 +137,11 @@ function adjust(w: RuleWorld, entity: Moving, box: Box, [x, y, z]: Vec3): Vec3 {
       swept[4] + EPS,
       swept[5] + EPS,
     ],
-    entity.kind === "item" || entity.kind === "tnt" ? OBSTACLES : CART_COLLISIONS,
+    entity.kind === "minecart" || entity.kind === "hopper_minecart" ? CART_COLLISIONS : OBSTACLES,
   )) {
     if (other !== entity) collisions.push([boxOf(other)])
   }
-  for (const [, boxes] of collidingBlocks(w, swept)) collisions.push(boxes)
+  for (const [, boxes] of collidingBlocks(w, entity, swept)) collisions.push(boxes)
   if (collisions.length === 0) return [x, y, z]
   const zFirst = Math.abs(x) < Math.abs(z)
   if (y !== 0) {
@@ -155,10 +160,10 @@ function adjust(w: RuleWorld, entity: Moving, box: Box, [x, y, z]: Vec3): Vec3 {
   return [x, y, z]
 }
 
-function supportAt(w: RuleWorld, box: Box, pos: Vec3): Pos | null {
+function supportAt(w: RuleWorld, entity: EntityState, box: Box, pos: Vec3): Pos | null {
   let nearest: Pos | null = null
   let distance = Infinity
-  for (const [[x, y, z]] of collidingBlocks(w, box)) {
+  for (const [[x, y, z]] of collidingBlocks(w, entity, box)) {
     const dx = x + 0.5 - pos[0]
     const dy = y + 0.5 - pos[1]
     const dz = z + 0.5 - pos[2]
@@ -265,6 +270,22 @@ function resetsFall(w: RuleWorld, start: Vec3, end: Vec3): boolean {
   }
 }
 
+function touchesFire(w: RuleWorld, [minX, minY, minZ, maxX, maxY, maxZ]: Box): boolean {
+  const inset = 1e-6
+  const lastX = Math.floor(maxX - inset)
+  const lastY = Math.floor(maxY - inset)
+  const lastZ = Math.floor(maxZ - inset)
+  for (let x = Math.floor(minX + inset); x <= lastX; x++) {
+    for (let y = Math.floor(minY + inset); y <= lastY; y++) {
+      for (let z = Math.floor(minZ + inset); z <= lastZ; z++) {
+        const id = w.states.typeOf(w.getState([x, y, z])).id
+        if (id === "minecraft:lava" || blockTags.fire.has(id)) return true
+      }
+    }
+  }
+  return false
+}
+
 export function move(w: RuleWorld, entity: EntityState, movement: Vec3): void {
   if (entity.kind === "obstacle") return
   let [x, y, z] = movement
@@ -293,9 +314,14 @@ export function move(w: RuleWorld, entity: EntityState, movement: Vec3): void {
   const [minX, minY, minZ, maxX, maxY, maxZ] = boxOf(entity)
   if (entity.onGround) {
     const bottom = minY - 1e-6
-    let support = supportAt(w, [minX, bottom, minZ, maxX, minY, maxZ], entity.pos)
+    let support = supportAt(w, entity, [minX, bottom, minZ, maxX, minY, maxZ], entity.pos)
     if (support === null && !entity.forceSupportUpdate) {
-      support = supportAt(w, [minX - dx, bottom, minZ - dz, maxX - dx, minY, maxZ - dz], entity.pos)
+      support = supportAt(
+        w,
+        entity,
+        [minX - dx, bottom, minZ - dz, maxX - dx, minY, maxZ - dz],
+        entity.pos,
+      )
     }
     entity.supportingBlock = support
     entity.forceSupportUpdate = support === null
@@ -313,6 +339,7 @@ export function move(w: RuleWorld, entity: EntityState, movement: Vec3): void {
   } else if (dy < 0) {
     entity.fallDistance = f(entity.fallDistance - f(dy))
   }
+  if (w.isRemoved(entity)) return
 
   const clippedX = Math.abs(x - dx) >= 1e-5
   const clippedZ = Math.abs(z - dz) >= 1e-5
@@ -340,31 +367,38 @@ export function move(w: RuleWorld, entity: EntityState, movement: Vec3): void {
   const type = w.states.typeOf(
     w.getState([Math.floor(entity.pos[0]), Math.floor(entity.pos[1]), Math.floor(entity.pos[2])]),
   )
-  if (
+  const onRail =
     (entity.kind === "minecart" || entity.kind === "hopper_minecart") &&
     Object.hasOwn(RAIL_IDS, type.id)
-  ) {
-    return
+  if (!onRail) {
+    let mult = f(type.materials.velocityMultiplier)
+    if (mult === 1 && type.id !== "minecraft:water" && type.id !== "minecraft:bubble_column") {
+      mult = f(
+        w.states.typeOf(
+          w.getState(yOffsetPos(w, entity, f(entity.kind === "item" ? 0.999999 : 0.500001))),
+        ).materials.velocityMultiplier,
+      )
+    }
+    if (mult !== 1) entity.vel = [entity.vel[0] * mult, entity.vel[1], entity.vel[2] * mult]
   }
-  let mult = f(type.materials.velocityMultiplier)
-  if (mult === 1 && type.id !== "minecraft:water" && type.id !== "minecraft:bubble_column") {
-    mult = f(
-      w.states.typeOf(
-        w.getState(yOffsetPos(w, entity, f(entity.kind === "item" ? 0.999999 : 0.500001))),
-      ).materials.velocityMultiplier,
-    )
+
+  // Entity#move tests for fire after collision hooks, contracting the box by 1e-6.
+  if (entity.fireTicks <= 0 && entity.fireTicks !== -1 && !touchesFire(w, boxOf(entity))) {
+    entity.fireTicks = -1
   }
-  if (mult !== 1) entity.vel = [entity.vel[0] * mult, entity.vel[1], entity.vel[2] * mult]
+  if ((entity.touchingWater || type.id === "minecraft:bubble_column") && isOnFire(entity)) {
+    entity.fireTicks = -1
+  }
 }
 
 export function isSpaceEmpty(w: RuleWorld, entity: EntityState, box: Box): boolean {
-  if (!collidingBlocks(w, box).next().done) return false
+  if (!collidingBlocks(w, entity, box).next().done) return false
   const [x, y, z, maxX, maxY, maxZ] = box
   if ((maxX - x + (maxY - y) + (maxZ - z)) / 3 < EPS) return true
   return !w
     .entitiesInBox(
       [x - EPS, y - EPS, z - EPS, maxX + EPS, maxY + EPS, maxZ + EPS],
-      entity.kind === "item" || entity.kind === "tnt" ? OBSTACLES : CART_COLLISIONS,
+      entity.kind === "minecart" || entity.kind === "hopper_minecart" ? CART_COLLISIONS : OBSTACLES,
     )
     .some((other) => other !== entity)
 }

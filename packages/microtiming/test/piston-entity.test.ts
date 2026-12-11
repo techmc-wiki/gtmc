@@ -27,6 +27,8 @@ function movingFields(pos: Vec3, onGround = false) {
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
   }
 }
 
@@ -143,7 +145,6 @@ it("moves a minecart by the part of an extending head's sweep that reaches it", 
     kind: "minecart",
     yaw: 0,
     yawFlipped: false,
-    touchingWater: false,
     wobble: 0,
   })
   if (cart.kind !== "minecart") throw new Error("Expected a minecart")

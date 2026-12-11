@@ -92,7 +92,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
         }
         world.placeComparatorOutput(p, output)
         tileEntities.set(p, null)
-      } else {
+      } else if (type.blockEntity !== "inert") {
         const expectedId = blockTags.shulkerBoxes.has(type.id) ? "minecraft:shulker_box" : type.id
         const id = te.nbt.get("id")
         const qualified = typeof id === "string" && !id.includes(":") ? `minecraft:${id}` : id
@@ -152,7 +152,7 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
   }
   for (const p of placed) {
     const { blockEntity } = ctx.states.typeOf(world.getState(p))
-    if (blockEntity && !world.hasPlacedData(p)) {
+    if (blockEntity && blockEntity !== "inert" && !world.hasPlacedData(p)) {
       const block = blockEntity === "comparator" ? "comparator" : "container"
       throw new SimError("E_INITIAL_STATE_INCOMPLETE", `${block} without block entity data`, {
         pos: p,
@@ -179,6 +179,7 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     id !== "minecraft:minecart" &&
     id !== "minecraft:hopper_minecart" &&
     id !== "minecraft:tnt" &&
+    id !== "minecraft:falling_block" &&
     id !== "minecraft:boat" &&
     id !== "minecraft:chest_boat"
   ) {
@@ -220,6 +221,8 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: ((nbtNumber(nbt.get("Fire")) ?? 0) << 16) >> 16,
   }
   if (id === "minecraft:item") {
     const item = nbt.get("Item")
@@ -251,6 +254,48 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     })
     return
   }
+  if (id === "minecraft:falling_block") {
+    const state = nbt.get("BlockState")
+    const nbtPath = `${path}.BlockState`
+    if (!(state instanceof Map)) {
+      throw new SimError("E_IMPORT_FORMAT", "BlockState is not a compound", { nbtPath })
+    }
+    const name = state.get("Name")
+    if (typeof name !== "string") {
+      throw new SimError("E_IMPORT_FORMAT", "falling block has no named BlockState", { nbtPath })
+    }
+    if (name !== "minecraft:scaffolding") {
+      throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported falling block ${name}`, {
+        nbtPath,
+      })
+    }
+    // NbtHelper#toBlockState applies supplied properties to the block's default state.
+    const properties: Record<string, string> = {
+      bottom: "false",
+      distance: "7",
+      waterlogged: "false",
+    }
+    const nbtProps = state.get("Properties")
+    if (nbtProps !== undefined) {
+      if (!(nbtProps instanceof Map)) {
+        throw new SimError("E_IMPORT_FORMAT", "Properties is not a compound", { nbtPath })
+      }
+      for (const [key, value] of nbtProps) {
+        if (!Object.hasOwn(properties, key) || typeof value !== "string") {
+          throw new SimError("E_IMPORT_FORMAT", `invalid property ${key} for ${name}`, { nbtPath })
+        }
+        properties[key] = value
+      }
+    }
+    world.placeEntity({
+      ...base,
+      kind: "falling_block",
+      block: resolve(world.ctx, { name, properties }, { nbtPath }),
+      time: (nbtNumber(nbt.get("Time")) ?? 0) | 0,
+      dropItem: ((nbtNumber(nbt.get("DropItem")) ?? 1) & 0xff) !== 0,
+    })
+    return
+  }
 
   const rotation = nbt.get("Rotation")
   if (rotation !== undefined && !Array.isArray(rotation)) {
@@ -260,7 +305,6 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     ...base,
     yaw: Math.fround(Math.fround(finiteField(rotation?.[0], `${path}.Rotation[0]`)) % 360),
     yawFlipped: false,
-    touchingWater: false,
     wobble: 0,
   }
   world.placeEntity(

@@ -29,6 +29,8 @@ const moving = {
   slow: null,
   supportingBlock: null,
   forceSupportUpdate: false,
+  touchingWater: false,
+  fireTicks: -1,
 }
 
 function world(dispenserNoItemCost = false) {
@@ -217,7 +219,6 @@ it("ignores a minecart but clips against a boat's collision box", () => {
     vel: [0, 0, 0],
     yaw: 0,
     yawFlipped: false,
-    touchingWater: false,
     wobble: 0,
   })
   w.placeEntity({

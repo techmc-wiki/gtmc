@@ -14,6 +14,8 @@ function spawn(w: RuleWorld, pos: Vec3, stack: ItemStack, vel: Vec3, pickupDelay
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
     ageMod40: 0,
     health: 5,
     pickupDelay,

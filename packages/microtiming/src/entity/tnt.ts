@@ -21,6 +21,8 @@ export function spawnTnt(w: RuleWorld, [x, y, z]: Pos, random: JavaRandom): Tnt 
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
   })
   if (tnt.kind !== "tnt") throw new SimError("E_ENGINE_FAULT", "expected a spawned TNT entity")
   return tnt
@@ -42,6 +44,7 @@ export function tickTnt(w: RuleWorld, tnt: Tnt): void {
     w.removeEntity(tnt)
     explode(w, tnt)
   } else {
-    updateWaterState(w, tnt)
+    tnt.touchingWater = updateWaterState(w, tnt)
+    if (tnt.touchingWater) tnt.fireTicks = 0
   }
 }

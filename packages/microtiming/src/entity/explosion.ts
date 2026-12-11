@@ -1,10 +1,11 @@
 import { SimError } from "../errors"
-import { blockLoot, EMPTY_SHULKER_TAG } from "../rules/loot"
-import { blockTags, itemMaxCounts, MaterialField, MaterialFlag } from "../rules/materials"
+import { blockLoot } from "../rules/loot"
+import { itemMaxCounts, MaterialField, MaterialFlag } from "../rules/materials"
 import { AIR, type JavaRandom, type RuleWorld } from "../rules/registry"
 import type { ItemStack, Pos } from "../wire"
 import { NOTIFY_ALL } from "../world/world"
-import { dropEntityStack, dropStack, scatter } from "./drop"
+import { damageEntity } from "./damage"
+import { dropStack } from "./drop"
 import { boxOf } from "./move"
 import { type Box, ENTITY_KINDS, ENTITY_SIZE, type EntityState, type Vec3 } from "./types"
 
@@ -118,7 +119,7 @@ function blocked(w: RuleWorld, start: Vec3, end: Vec3): boolean {
     next[axis] = stride[axis] * (step > 0 ? 1 - fraction : fraction)
   }
   for (;;) {
-    for (const box of w.collisionBoxes(pos)) if (hits(box, start, delta, inside)) return true
+    for (const box of w.collisionBoxes(pos, null)) if (hits(box, start, delta, inside)) return true
     // Equal crossing times prefer Z, then Y, then X.
     const axis = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2
     if (next[axis] > 1) return false
@@ -184,55 +185,7 @@ function affectEntities(w: RuleWorld, origin: Vec3, stream: () => JavaRandom): v
     const impact = (1 - ratio) * exposure(w, origin, boxOf(entity))
     const damage = Math.trunc(((impact * impact + impact) / 2) * 7 * REACH + 1)
 
-    switch (entity.kind) {
-      case "item": {
-        const { id, tag } = entity.stack
-        if (id === "minecraft:nether_star") break
-        entity.health = Math.trunc(f(f(entity.health) - damage))
-        if (entity.health <= 0) {
-          if (
-            tag !== null &&
-            ((blockTags.shulkerBoxes.has(id) && tag !== EMPTY_SHULKER_TAG) ||
-              id === "minecraft:bundle")
-          ) {
-            throw new SimError(
-              "E_UNSUPPORTED_MECHANISM",
-              "explosion destroying an item with contents",
-              {
-                item: id,
-                pos: entity.pos,
-              },
-            )
-          }
-          w.removeEntity(entity)
-        }
-        break
-      }
-      case "minecart":
-      case "hopper_minecart":
-        entity.wobble = f(entity.wobble + f(10 * damage))
-        if (entity.wobble > 40) {
-          // `dropItems`: `kill()` (storage carts scatter first), then the cart item, then `onBroken`.
-          const random = stream()
-          if (entity.kind === "hopper_minecart") {
-            scatter(w, entity.pos, entity.items, random)
-            entity.items.fill(null)
-          }
-          w.removeEntity(entity)
-          dropEntityStack(
-            w,
-            entity,
-            { id: `minecraft:${entity.kind}`, count: 1, tag: null },
-            random,
-          )
-          if (entity.kind === "hopper_minecart") scatter(w, entity.pos, entity.items, random)
-        }
-        break
-      case "tnt":
-        break
-      default:
-        entity satisfies never
-    }
+    damageEntity(w, entity, "explosion", damage, stream)
     const [vx, vy, vz] = entity.vel
     entity.vel = [
       vx + (dx / length) * impact,

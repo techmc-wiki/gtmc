@@ -1,6 +1,10 @@
+import { attachedBlocks } from "./attached"
+import { bubbleBlocks } from "./bubble-column"
+import { cauldrons } from "./cauldron"
 import { composters } from "./composter"
 import { containers } from "./containers"
 import { entityBlocks } from "./entity-blocks"
+import { soulFire } from "./fire"
 import { furnaces } from "./furnace"
 import { gates } from "./gates"
 import { hoppers } from "./hopper"
@@ -12,12 +16,17 @@ import { rails } from "./rails"
 import { redstoneWire } from "./redstone-wire"
 import { type BlockTypeDef, Ruleset } from "./registry"
 import { saplings } from "./sapling"
+import { scaffolding } from "./scaffolding"
 import { shapeBlocks } from "./shapes"
-import { redstoneBlock, redstoneLamp } from "./simple"
+import { enderChest, podzol, redstoneBlock, redstoneLamp, target } from "./simple"
 import { tnt } from "./tnt"
 import { buttons, lever } from "./wall-mounted"
 
 const explicitRules: BlockTypeDef[] = [
+  ...attachedBlocks,
+  enderChest,
+  podzol,
+  target,
   ...buttons,
   lever,
   redstoneBlock,
@@ -31,12 +40,16 @@ const explicitRules: BlockTypeDef[] = [
   ...pistons,
   ...shapeBlocks,
   ...rails,
+  ...bubbleBlocks,
+  ...cauldrons,
+  soulFire,
   ...entityBlocks,
   ...containers,
   ...hoppers,
   ...furnaces,
   ...composters,
   ...saplings,
+  scaffolding,
   tnt,
 ]
 const staticBlocks = staticBlockIds

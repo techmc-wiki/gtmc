@@ -60,6 +60,8 @@ function moving(pos: Vec3) {
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
   }
 }
 
@@ -88,7 +90,7 @@ function item(w: World, pos: Vec3, itemStack: ItemStack) {
 }
 
 function cart(w: World, pos: Vec3, items?: (ItemStack | null)[]) {
-  const base = { ...moving(pos), yaw: 0, yawFlipped: false, touchingWater: false, wobble: 0 }
+  const base = { ...moving(pos), yaw: 0, yawFlipped: false, wobble: 0 }
   w.placeEntity(
     items
       ? { ...base, kind: "hopper_minecart", items, enabled: true }

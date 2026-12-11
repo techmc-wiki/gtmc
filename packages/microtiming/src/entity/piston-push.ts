@@ -6,7 +6,7 @@ import { isNoClip } from "./item"
 import { boxOf, move } from "./move"
 import type { Box, EntityState, Vec3 } from "./types"
 
-const MOVING_ENTITIES = ["item", "minecart", "hopper_minecart", "tnt"] as const
+const MOVING_ENTITIES = ["item", "minecart", "hopper_minecart", "tnt", "falling_block"] as const
 const AXES = [0, 1, 2] as const
 const FAR = [3, 4, 5] as const
 const CUBE: Box = [0, 0, 0, 1, 1, 1]

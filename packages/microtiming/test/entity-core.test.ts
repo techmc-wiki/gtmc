@@ -28,6 +28,8 @@ function item(w: World, pos: Vec3) {
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
     pickupDelay: 0,
     health: 5,
     ageMod40: 0,

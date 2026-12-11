@@ -211,7 +211,7 @@ export function inventoryAt(
   }
 
   const hopper = id === "minecraft:hopper"
-  const furnace = blockEntity !== "comparator" && blockEntity?.ticker === "furnace"
+  const furnace = typeof blockEntity === "object" && blockEntity?.ticker === "furnace"
   const shulker = blockTags.shulkerBoxes.has(id)
   const lootable = !hopper && !furnace
   const mate = chestMate(w, pos, state)

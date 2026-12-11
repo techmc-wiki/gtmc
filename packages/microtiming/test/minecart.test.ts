@@ -38,6 +38,7 @@ function cartState(pos: Vec3, vel: Vec3) {
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    fireTicks: -1,
   }
 }
 

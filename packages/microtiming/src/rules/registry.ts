@@ -99,6 +99,8 @@ export interface RuleWorld {
   readonly states: StateTable
   getState(pos: Pos): StateId
   isSideSolidFullSquare(pos: Pos, face: Dir, state?: StateId): boolean
+  /** `AbstractBlockState#isSolid` (legacy `solid` flag) of the block at `pos`. */
+  isSolid(pos: Pos): boolean
   sideCoversSmallSquare(pos: Pos, face: Dir): boolean
   /** `Block#hasTopRim`: rigid coverage of the perimeter of the top face. */
   hasTopRim(pos: Pos): boolean
@@ -193,10 +195,15 @@ export interface RuleWorld {
   spawnEntity(entity: NewEntity): EntityState
   /** `Entity#discard`. */
   removeEntity(entity: EntityState): void
+  /** `Entity#isRemoved`: the entity was discarded (or never spawned in this world). */
+  isRemoved(entity: EntityState): boolean
   /** Call after changing an entity's `pos`; moves it to the end of its new section if it changed. */
   updateEntitySection(entity: EntityState): void
-  /** World-space collision boxes of the block at `pos` (moving pistons from their block entity). */
-  collisionBoxes(pos: Pos): readonly Box[]
+  /**
+   * World-space collision boxes of the block at `pos` (moving pistons from their block entity).
+   * `entity` is the `EntityShapeContext`; `null` is `ShapeContext.absent()`.
+   */
+  collisionBoxes(pos: Pos, entity: EntityState | null): readonly Box[]
   /** The fluid at `pos` (water only): level 1..8 and the `falling` flag, or `null`. */
   fluidAt(pos: Pos): FluidState | null
   /** Logs `entity.merge` (`ItemEntity#merge`): `count` items moved from `source` into `target`. */
@@ -265,6 +272,16 @@ export interface BlockBehavior {
   /** `onSteppedOn` while the entity is on ground. */
   onSteppedOn?(w: RuleWorld, pos: Pos, state: StateId, entity: EntityState): void
   /**
+   * `getCollisionShape` for shapes that depend on the entity (`null` = absent context), as
+   * block-local boxes; absent = the dumped absent-context shape.
+   */
+  collisionShape?(
+    w: RuleWorld,
+    pos: Pos,
+    state: StateId,
+    entity: EntityState | null,
+  ): readonly Box[]
+  /**
    * `AbstractBlock#canPlaceAt` for a bot placement. Absent means a bot cannot place this block
    * (compile reports `E_UNSUPPORTED_MECHANISM`), not the vanilla default `true`.
    */
@@ -276,8 +293,12 @@ export interface BlockTypeDef {
   behavior?: BlockBehavior
   /** The author action this block accepts, if any. */
   action?: ActionType
-  /** Block entity data the engine keeps for this type; `ticker` names the timer it carries. */
-  blockEntity?: "comparator" | { inventorySize: number; ticker?: "hopper" | "furnace" }
+  /**
+   * Block entity data the engine keeps for this type; `ticker` names the timer it carries.
+   * `"inert"` is a block entity with no simulated data (banner, sign, ender chest): import
+   * accepts and drops its NBT, and pistons still cannot move it.
+   */
+  blockEntity?: "comparator" | "inert" | { inventorySize: number; ticker?: "hopper" | "furnace" }
 }
 
 export interface BlockType extends Required<Omit<BlockTypeDef, "action" | "blockEntity">> {
@@ -385,7 +406,7 @@ export class Ruleset {
         index: this.byIndex.length,
         properties: materials.properties,
         materials,
-        automatic: def.behavior === undefined,
+        automatic: def.behavior === undefined && def.blockEntity === undefined,
         behavior: def.behavior ?? {},
         action: def.action ?? null,
         blockEntity: def.blockEntity ?? null,

@@ -110,6 +110,8 @@ function spawnItem(w: RuleWorld, pos: Pos, facing: Dir, stack: ItemStack): void 
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
     ageMod40: 0,
     health: 5,
     pickupDelay: 0,

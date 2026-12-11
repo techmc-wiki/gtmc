@@ -356,6 +356,12 @@ export class World implements RuleWorld {
     return this.supportsFace(p, face, MaterialField.fullFaces, FaceSupport.full, state)
   }
 
+  isSolid(p: Pos): boolean {
+    return (
+      (this.states.get(this.getState(p)).material[MaterialField.flags] & MaterialFlag.solid) !== 0
+    )
+  }
+
   sideCoversSmallSquare(p: Pos, face: Dir): boolean {
     return this.supportsFace(p, face, MaterialField.centerFaces, FaceSupport.center)
   }
@@ -412,6 +418,10 @@ export class World implements RuleWorld {
     this.rec.emit({ kind: "entity.remove" }, { targetPos: entityBlockPos(entity) })
   }
 
+  isRemoved(entity: EntityState): boolean {
+    return !this.entities.has(entity)
+  }
+
   updateEntitySection(entity: EntityState): void {
     this.entities.updateSection(entity)
   }
@@ -423,16 +433,18 @@ export class World implements RuleWorld {
     )
   }
 
-  collisionBoxes(p: Pos): readonly Box[] {
-    const { type, material } = this.states.get(this.getState(p))
+  collisionBoxes(p: Pos, entity: EntityState | null): readonly Box[] {
+    const state = this.getState(p)
+    const { type, material } = this.states.get(state)
     if (type.id === MOVING_PISTON) {
       const motion = this.getPiston(p)
       return motion ? pistonCollisionBoxes(this, p, motion) : material[MaterialField.collision]
     }
-    if (type.id === "minecraft:scaffolding" || type.id === "minecraft:powder_snow") {
+    if (type.id === "minecraft:powder_snow") {
       throw new SimError("E_UNSUPPORTED_MECHANISM", `entity collision with ${type.id}`, { pos: p })
     }
-    const boxes = material[MaterialField.collision]
+    const boxes =
+      type.behavior.collisionShape?.(this, p, state, entity) ?? material[MaterialField.collision]
     if (boxes.length === 0) return boxes
     const [x, y, z] = p
     return boxes.map(([a, b, c, d, e, f]) => [a + x, b + y, c + z, d + x, e + y, f + z])

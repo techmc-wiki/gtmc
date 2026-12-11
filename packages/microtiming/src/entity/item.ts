@@ -2,6 +2,7 @@ import { blockTags, itemMaxCounts, MaterialField } from "../rules/materials"
 import type { RuleWorld } from "../rules/registry"
 import type { Dir, Pos } from "../wire"
 import { offset, OFFSET } from "../world/geometry"
+import { damageEntity, isFireImmune } from "./damage"
 import { fluidHeight, updateWaterState } from "./fluid"
 import { boxOf, isSpaceEmpty, move } from "./move"
 import { ENTITY_SIZE, type EntityState } from "./types"
@@ -117,12 +118,27 @@ export function tickItem(w: RuleWorld, item: Item): void {
     w.removeEntity(item)
     return
   }
-  const touchingWater = updateWaterState(w, item)
+  item.touchingWater = updateWaterState(w, item)
+  if (item.touchingWater) item.fireTicks = 0
+  // ItemEntity#tick calls Entity#baseTick before applying gravity or moving.
+  if (item.fireTicks > 0) {
+    if (isFireImmune(item)) {
+      item.fireTicks = Math.max(0, item.fireTicks - 4)
+    } else {
+      if (item.fireTicks % 20 === 0) {
+        damageEntity(w, item, "onFire", 1, () => {
+          const [x, y, z] = item.pos
+          return w.sample("drop", [Math.floor(x), Math.floor(y), Math.floor(z)])
+        })
+      }
+      item.fireTicks--
+    }
+  }
   if (item.pickupDelay > 0 && item.pickupDelay !== 32767) item.pickupDelay--
   const previous = item.pos
   const [vx, vy, vz] = item.vel
   item.vel =
-    touchingWater && fluidHeight(item) > WATER_THRESHOLD
+    item.touchingWater && fluidHeight(item) > WATER_THRESHOLD
       ? [vx * f(0.99), vy + (vy < f(0.06) ? f(0.0005) : 0), vz * f(0.99)]
       : [vx, vy - 0.04, vz]
 
@@ -159,6 +175,9 @@ export function tickItem(w: RuleWorld, item: Item): void {
     Math.floor(previous[0]) !== Math.floor(px) ||
     Math.floor(previous[1]) !== Math.floor(py) ||
     Math.floor(previous[2]) !== Math.floor(pz)
-  if (item.ageMod40 % (movedCell ? 2 : 40) === 0 && canMerge(item)) tryMerge(w, item)
-  updateWaterState(w, item)
+  if (item.ageMod40 % (movedCell ? 2 : 40) === 0 && !w.isRemoved(item) && canMerge(item)) {
+    tryMerge(w, item)
+  }
+  item.touchingWater = updateWaterState(w, item)
+  if (item.touchingWater) item.fireTicks = 0
 }

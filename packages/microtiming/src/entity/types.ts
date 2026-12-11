@@ -7,7 +7,14 @@ export type Box = readonly [number, number, number, number, number, number]
 /** Static water at a block: `level` 1..8 (8 = source / full) and the `falling` flag. */
 export type FluidState = readonly [level: number, falling: boolean]
 
-export const ENTITY_KINDS = ["item", "minecart", "hopper_minecart", "tnt", "obstacle"] as const
+export const ENTITY_KINDS = [
+  "item",
+  "minecart",
+  "hopper_minecart",
+  "tnt",
+  "obstacle",
+  "falling_block",
+] as const
 export type EntityKind = (typeof ENTITY_KINDS)[number]
 
 /** Entity width and height (`EntityType#getDimensions`). */
@@ -16,6 +23,7 @@ export const ENTITY_SIZE = {
   minecart: [0.98, 0.7],
   hopper_minecart: [0.98, 0.7],
   tnt: [0.98, 0.98],
+  falling_block: [0.98, 0.98],
 } as const satisfies Record<Exclude<EntityKind, "obstacle">, readonly [number, number]>
 
 interface Moving {
@@ -32,6 +40,10 @@ interface Moving {
   supportingBlock: readonly [number, number, number] | null
   /** `Entity#forceUpdateSupportingBlockPos`. */
   forceSupportUpdate: boolean
+  /** `Entity#touchingWater`: the latest result from `checkWaterState`. */
+  touchingWater: boolean
+  /** `Entity#fireTicks`: NBT `Fire`; `-getBurningDuration()` after a dry move without fire. */
+  fireTicks: number
 }
 
 /**
@@ -49,22 +61,16 @@ export type EntityState =
       /** `itemAge == -32768` (never despawns, never merges); other item ages are not tracked. */
       infiniteAge: boolean
     })
-  /**
-   * Minecarts skip `baseTick`: they read last tick's `touchingWater` and refresh it after moving,
-   * so the flag persists between ticks (items recompute it before use and do not store it).
-   */
   | (Moving & {
       kind: "minecart"
       yaw: number
       yawFlipped: boolean
-      touchingWater: boolean
       wobble: number
     })
   | (Moving & {
       kind: "hopper_minecart"
       yaw: number
       yawFlipped: boolean
-      touchingWater: boolean
       wobble: number
       items: (ItemStack | null)[]
       enabled: boolean
@@ -72,6 +78,15 @@ export type EntityState =
   | (Moving & { kind: "tnt"; fuse: number })
   /** An unsupported collidable entity (boat) kept as a fixed collision box; never ticks. */
   | { kind: "obstacle"; id: string; box: Box }
+  | (Moving & {
+      kind: "falling_block"
+      /** `FallingBlockEntity#block`. */
+      block: StateId
+      /** `FallingBlockEntity#timeFalling`. */
+      time: number
+      /** `FallingBlockEntity#dropItem`. */
+      dropItem: boolean
+    })
 
 /** An entity about to be spawned; the world assigns `idMod4`. */
 export type NewEntity = EntityState extends infer E

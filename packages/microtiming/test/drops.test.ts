@@ -178,6 +178,8 @@ it("drops an entity's stack at its exact position with default pickup delay", ()
     slow: null,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
   })
   if (source.kind !== "tnt") throw new Error("expected TNT")
   dropEntityStack(w, source, item("minecart"), new CheckedRandom(seed))

@@ -277,5 +277,8 @@ export function tickMinecart(w: RuleWorld, cart: Cart): void {
     }
   }
   cart.touchingWater = updateWaterState(w, cart)
-  if (cart.kind === "hopper_minecart" && cart.enabled) collectHopperMinecart(w, cart)
+  if (cart.touchingWater) cart.fireTicks = 0
+  if (cart.kind === "hopper_minecart" && cart.enabled && !w.isRemoved(cart)) {
+    collectHopperMinecart(w, cart)
+  }
 }

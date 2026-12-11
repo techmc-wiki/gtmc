@@ -43,6 +43,8 @@ function item(w: World, pos: Vec3, vel: Vec3 = [0, 0, 0], count = 1) {
     fallDistance: 0,
     supportingBlock: null,
     forceSupportUpdate: false,
+    touchingWater: false,
+    fireTicks: -1,
     stack: { ...stone, count },
     ageMod40: 0,
     infiniteAge: false,

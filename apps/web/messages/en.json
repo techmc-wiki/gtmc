@@ -737,6 +737,8 @@
       "pause": "Pause",
       "reset": "Reset",
       "resetView": "Reset view",
+      "hideActionHints": "Hide interaction hints",
+      "showActionHints": "Show interaction hints",
       "tick": "Tick",
       "fullscreen": "Fullscreen",
       "exitFullscreen": "Exit fullscreen",

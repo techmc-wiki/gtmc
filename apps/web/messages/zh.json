@@ -737,6 +737,8 @@
       "pause": "暂停",
       "reset": "重置",
       "resetView": "重置视角",
+      "hideActionHints": "隐藏交互提示",
+      "showActionHints": "显示交互提示",
       "tick": "游戏刻",
       "fullscreen": "全屏",
       "exitFullscreen": "退出全屏",

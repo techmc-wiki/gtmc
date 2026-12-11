@@ -13,6 +13,10 @@ export const MaterialFlag = {
   fallingBlock: 1 << 6,
   waterlogged: 1 << 8,
   blocksMovement: 1 << 9,
+  /** `AbstractBlockState#isSolid`, the legacy `solid` flag (banner and sign support). */
+  solid: 1 << 10,
+  replaceable: 1 << 11,
+  liquid: 1 << 12,
 } as const
 
 export const MaterialField = {
@@ -83,11 +87,15 @@ const table = JSON.parse(source) as {
       | "flowers"
       | "leaves"
       | "saplings"
-      | "fall_damage_resetting"}`,
+      | "fall_damage_resetting"
+      | "snow"
+      | "soul_fire_base_blocks"
+      | "fire"}`,
     string[]
   >
   itemMaxCounts: Record<string, number>
   specialDispenseItems: string[]
+  fireproofItems: string[]
   fuelTimes: Record<string, number>
   compostChances: Record<string, number>
   cookingRecipes: Record<CookingType, Record<string, CookingRecipe>>
@@ -97,6 +105,8 @@ const table = JSON.parse(source) as {
 export const materialBlocks = table.blocks
 export const itemMaxCounts = table.itemMaxCounts
 export const specialDispenseItems = new Set(table.specialDispenseItems)
+/** `Item#isFireproof`: item entities of these ignore fire and lava damage. */
+export const fireproofItems: ReadonlySet<string> = new Set(table.fireproofItems)
 
 export const blockTags = {
   fences: new Set(table.blockTags["minecraft:fences"]),
@@ -111,6 +121,9 @@ export const blockTags = {
   leaves: new Set(table.blockTags["minecraft:leaves"]),
   saplings: new Set(table.blockTags["minecraft:saplings"]),
   fallDamageResetting: new Set(table.blockTags["minecraft:fall_damage_resetting"]),
+  snow: new Set(table.blockTags["minecraft:snow"]),
+  soulFireBase: new Set(table.blockTags["minecraft:soul_fire_base_blocks"]),
+  fire: new Set(table.blockTags["minecraft:fire"]),
 }
 export const faceBit = Object.fromEntries(
   table.directions.map((dir, i) => [dir, 1 << i]),

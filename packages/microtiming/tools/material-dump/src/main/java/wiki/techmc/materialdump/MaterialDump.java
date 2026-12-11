@@ -108,7 +108,10 @@ public final class MaterialDump implements DedicatedServerModInitializer {
         isFallingBlock,
         isWaterloggable,
         isWaterlogged,
-        blocksMovement;
+        blocksMovement,
+        isSolid,
+        isReplaceable,
+        isLiquid;
 
         int bitIf(boolean value) {
             return value ? 1 << ordinal() : 0;
@@ -169,6 +172,7 @@ public final class MaterialDump implements DedicatedServerModInitializer {
                 writer.write("  \"blockTags\": " + GSON.toJson(blockTags(resources)) + ",\n");
                 writer.write("  \"itemMaxCounts\": " + GSON.toJson(itemMaxCounts()) + ",\n");
                 writer.write("  \"specialDispenseItems\": " + GSON.toJson(specialDispenseItems()) + ",\n");
+                writer.write("  \"fireproofItems\": " + GSON.toJson(fireproofItems()) + ",\n");
                 writer.write("  \"fuelTimes\": " + GSON.toJson(fuelTimes()) + ",\n");
                 writer.write("  \"compostChances\": " + GSON.toJson(compostChances()) + ",\n");
                 writer.write("  \"cookingRecipes\": " + GSON.toJson(cookingRecipes(resources)) + ",\n");
@@ -300,13 +304,19 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             .map(Registries.ITEM::getId).map(Identifier::toString).sorted().toList();
     }
 
+    private static List<String> fireproofItems() {
+        return Registries.ITEM.stream().filter(Item::isFireproof)
+            .map(Registries.ITEM::getId).map(Identifier::toString).sorted().toList();
+    }
+
     private static Map<String, List<String>> blockTags(ResourceManager resources) {
         var tags = new TagGroupLoader<Block>(Registries.BLOCK::getOrEmpty, "tags/blocks").load(resources);
         var result = new TreeMap<String, List<String>>();
         for (var tag : List.of(BlockTags.FENCES, BlockTags.WOODEN_FENCES, BlockTags.WALLS,
                                BlockTags.WALL_POST_OVERRIDE, BlockTags.LOGS, BlockTags.SHULKER_BOXES,
                                BlockTags.DIRT, BlockTags.REPLACEABLE_BY_TREES, BlockTags.FLOWERS,
-                               BlockTags.LEAVES, BlockTags.SAPLINGS, BlockTags.FALL_DAMAGE_RESETTING)) {
+                               BlockTags.LEAVES, BlockTags.SAPLINGS, BlockTags.FALL_DAMAGE_RESETTING,
+                               BlockTags.SNOW, BlockTags.SOUL_FIRE_BASE_BLOCKS, BlockTags.FIRE)) {
             Identifier id = tag.id();
             result.put(id.toString(), tags.get(id).stream().map(Registries.BLOCK::getId).map(Identifier::toString).sorted().toList());
         }
@@ -425,7 +435,10 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             | Flag.isFallingBlock.bitIf(block instanceof FallingBlock)
             | Flag.isWaterloggable.bitIf(block instanceof Waterloggable)
             | Flag.isWaterlogged.bitIf(state.contains(Properties.WATERLOGGED) && state.get(Properties.WATERLOGGED))
-            | Flag.blocksMovement.bitIf(state.blocksMovement());
+            | Flag.blocksMovement.bitIf(state.blocksMovement())
+            | Flag.isSolid.bitIf(state.isSolid())
+            | Flag.isReplaceable.bitIf(state.isReplaceable())
+            | Flag.isLiquid.bitIf(state.isLiquid());
 
         int full = 0;
         int center = 0;

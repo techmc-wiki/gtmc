@@ -199,19 +199,20 @@ export function buildTrace(
     const rows: TraceRow[] = []
     frames.push({ tick, rows, roots })
     const effects = tick === 0 ? core.entryFrame.effects : core.frames[tick - 1].effects
+    const eventTick = log[0]?.tick
     const particles = effects.length ? new Map<number, TraceParticle[]>() : undefined
     if (particles) {
       for (const [i, effect] of effects.entries()) {
-        const source = effect.sourceEventId[1]
-        const sourceEvent = log.find((event) => event.seq === source)
+        const [sourceTick, source] = effect.sourceEventId
+        const sourceEvent = log.find((event) => event.tick === sourceTick && event.seq === source)
         if (!sourceEvent) {
-          throw new Error(`note particle: source event ${tick}:${source} is missing`)
+          throw new Error(`note particle: source event ${sourceTick}:${source} is missing`)
         }
         const particle: TraceParticle = {
           ...effect,
           kind: "noteParticle",
-          tick,
-          seq: log.length + i,
+          tick: sourceTick,
+          seq: log.at(-1)!.seq + 1 + i,
           phase: sourceEvent.phase,
         }
         const list = particles.get(source)
@@ -219,9 +220,10 @@ export function buildTrace(
         else particles.set(source, [particle])
       }
     }
-    // Particle insertion changes row offsets but not recorded event IDs.
-    const sidecarRows = particles ? [] : rows
-    const lookup = (id: EventId | null) => (id?.[0] === tick ? sidecarRows[id[1]] : undefined)
+    // The log may start mid-tick, and particle rows have no recorded event ID.
+    const eventRows = new Map<number, TraceRow>()
+    const lookup = (id: EventId | null) =>
+      id && id[0] === eventTick ? eventRows.get(id[1]) : undefined
     const owners = new Map<TraceRow, TraceRow>()
     const endings = new Map<TraceRow, TraceRow>()
     const stack: TraceRow[] = []
@@ -229,7 +231,7 @@ export function buildTrace(
     const deliveries = new Map<TraceRow, Map<Dir | null, TraceRow>>()
     const queued = new Map<number, Extract<TraceEvent, { kind: "update.enqueue" }>>()
     for (const e of log) {
-      if (e.kind === "update.enqueue" && e.parent?.[0] === tick) queued.set(e.parent[1], e)
+      if (e.kind === "update.enqueue" && e.parent?.[0] === eventTick) queued.set(e.parent[1], e)
     }
 
     function append(event: TraceRow["event"], owner: TraceRow | undefined, label: string | null) {
@@ -242,7 +244,7 @@ export function buildTrace(
         children: [],
       }
       rows.push(row)
-      if (particles && event.kind !== "noteParticle") sidecarRows.push(row)
+      if (event.kind !== "noteParticle") eventRows.set(event.seq, row)
       if (owner) {
         owners.set(row, owner)
         owner.children.push(row)
@@ -267,7 +269,7 @@ export function buildTrace(
           children: [],
         }
         rows.push(row)
-        if (particles) sidecarRows.push(row)
+        eventRows.set(e.seq, row)
         begin.closing = row
         endings.set(row, begin)
         const effects = particles?.get(begin.event.seq)

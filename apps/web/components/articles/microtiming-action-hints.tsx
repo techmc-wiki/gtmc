@@ -3,26 +3,22 @@
 import type { Pos } from "@gtmc/microtiming/wire"
 import { type CameraView, computeCamera, type PonderScene } from "@gtmc/ponder"
 import { MousePointerClick } from "lucide-react"
-import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react"
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
+import { layoutCallouts, type Rect } from "@/lib/microtiming/callout-layout"
 import type { NodeAction } from "@/lib/microtiming/graph"
 import { convexHull, CUBE_EDGES } from "@/lib/microtiming/outline"
 import { boxesOf } from "@/lib/microtiming/pick"
 
 import { OVERLAY_CLASS } from "./use-mirrored-canvas"
 
-/** Stem between a block and its label, in CSS pixels. */
-const STEM = 14
-/** Space kept between two labels pushed apart, in CSS pixels. */
-const LABEL_GAP = 4
+/** Closest a hinted box may come to the eye, in blocks along the view axis. */
+const NEAR_DEPTH = 0.05
+/** Time constant of a label easing to a new spot, in milliseconds. */
+const EASE_MS = 70
+/** Below this gap, in CSS pixels, an easing label snaps onto its spot. */
+const SETTLE_PX = 0.25
 /** Matches `--animate-hint-out`. */
 const LEAVE_MS = 200
 const LEAVE_CLASS = "motion-safe:animate-hint-out motion-reduce:hidden"
@@ -31,7 +27,7 @@ type Point = [number, number]
 
 interface Pin {
   readonly action: NodeAction
-  /** Top centre of the clicked cells, where the stem starts. */
+  /** Centre of the box's top face, where the leader line starts. */
   readonly anchor: Point
   readonly hull: readonly Point[]
   readonly edges: string
@@ -105,14 +101,17 @@ function pinsOf(
     const boxes = boxesOf(action, boundsMin)
     const min = [0, 1, 2].map((axis) => Math.min(...boxes.map((box) => box.min[axis]!)))
     const max = [0, 1, 2].map((axis) => Math.max(...boxes.map((box) => box.min[axis]!)) + 1)
-    const corners = Array.from({ length: 8 }, (_, i) =>
-      camera.sceneToScreen([
-        i & 1 ? max[0]! : min[0]!,
-        i & 2 ? max[1]! : min[1]!,
-        i & 4 ? max[2]! : min[2]!,
-      ]),
-    )
-    if (corners.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) continue
+    const points = Array.from({ length: 8 }, (_, i): [number, number, number] => [
+      i & 1 ? max[0]! : min[0]!,
+      i & 2 ? max[1]! : min[1]!,
+      i & 4 ? max[2]! : min[2]!,
+    ])
+    // A free camera can stand among the blocks; skip boxes reaching behind the eye.
+    const s = camera.screen
+    if (points.some(([x, y, z]) => s[3]! * x + s[7]! * y + s[11]! * z + s[15]! < NEAR_DEPTH)) {
+      continue
+    }
+    const corners = points.map((point) => camera.sceneToScreen(point))
     pins.push({
       action,
       anchor: camera.sceneToScreen([(min[0]! + max[0]!) / 2, max[1]!, (min[2]! + max[2]!) / 2]),
@@ -125,10 +124,17 @@ function pinsOf(
   return pins
 }
 
+const boundsOf = (points: readonly Point[]): Rect => ({
+  left: Math.min(...points.map(([x]) => x)),
+  top: Math.min(...points.map(([, y]) => y)),
+  right: Math.max(...points.map(([x]) => x)),
+  bottom: Math.max(...points.map(([, y]) => y)),
+})
+
 /**
- * Outlines each clickable block while a node waits for input and pins a
- * clickable label above it. Labels that would overlap are lifted on longer
- * stems, the label nearest the bottom of the view keeps the short one.
+ * Outlines each clickable block while a node waits for input and points a
+ * clickable label at it with a leader line. Each label's side, direction and
+ * leader length are searched so labels stay clear of one another and of the boxes.
  */
 export function MicrotimingActionHints({
   canvas,
@@ -140,46 +146,100 @@ export function MicrotimingActionHints({
   leaving,
 }: MicrotimingActionHintsProps): ReactNode {
   const { width, height } = useElementSize(canvas)
-  const labelRefs = useRef<(HTMLDivElement | null)[]>([])
+  const labelRefs = useRef<(HTMLButtonElement | null)[]>([])
+  const leaderRefs = useRef<(SVGPathElement | null)[]>([])
+  const spots = useRef<ReadonlyMap<string, string>>(new Map())
+  /** Per label: elbow, leader end and label corner, relative to the anchor; shown and goal. */
+  const shown = useRef(new Map<string, number[]>())
+  const goals = useRef(new Map<string, number[]>())
+  const drawn = useRef<readonly Pin[]>([])
+  const easing = useRef(0)
   const [hovered, setHovered] = useState<NodeAction | null>(null)
   const pins = pinsOf(scene, width, height, view, actions, boundsMin)
 
-  // Label sizes are only known after layout, so stems are set straight on the DOM.
+  // Label sizes are only known after layout, so placements are set straight on the DOM.
+  // The camera moves labels at once; a label changing spot eases over, so only the
+  // offsets from its anchor animate.
   useLayoutEffect(() => {
-    const placed: { left: number; right: number; top: number; bottom: number }[] = []
-    const order = pins
-      .map((_, index) => index)
-      .toSorted((a, b) => pins[b]!.anchor[1] - pins[a]!.anchor[1])
-    for (const index of order) {
-      const element = labelRefs.current[index]
-      if (!element) continue
-      const [x, y] = pins[index]!.anchor
-      const label = element.lastElementChild as HTMLElement
-      const left = x - label.offsetWidth / 2
-      const right = x + label.offsetWidth / 2
-      let lift = STEM
-      // Each overlap lifts the label above the one it hits, so the loop ends.
-      for (let moved = true; moved;) {
-        moved = false
-        for (const other of placed) {
-          const bottom = y - lift
-          const top = bottom - label.offsetHeight
-          if (
-            left < other.right &&
-            right > other.left &&
-            top < other.bottom + LABEL_GAP &&
-            bottom > other.top - LABEL_GAP
-          ) {
-            lift = y - other.top + LABEL_GAP
-            moved = true
+    const callouts = pins.map((pin, index) => {
+      const label = labelRefs.current[index]
+      return {
+        key: pin.action.action,
+        anchor: pin.anchor,
+        width: label?.offsetWidth ?? 0,
+        height: label?.offsetHeight ?? 0,
+      }
+    })
+    const placements = layoutCallouts(
+      callouts,
+      pins.map((pin) => boundsOf(pin.hull)),
+      { width, height },
+      spots.current,
+    )
+    spots.current = new Map(placements.map((p, index) => [callouts[index]!.key, p.spot]))
+    const nextGoals = new Map<string, number[]>()
+    for (const [index, { elbow, end, label }] of placements.entries()) {
+      const { key, anchor } = callouts[index]!
+      const [x, y] = anchor
+      nextGoals.set(key, [
+        elbow[0] - x,
+        elbow[1] - y,
+        end[0] - x,
+        end[1] - y,
+        label.left - x,
+        label.top - y,
+      ])
+    }
+    goals.current = nextGoals
+    drawn.current = pins
+    const snap = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    for (const key of shown.current.keys()) if (!nextGoals.has(key)) shown.current.delete(key)
+    for (const [key, goal] of nextGoals) {
+      if (snap || !shown.current.has(key)) shown.current.set(key, [...goal])
+    }
+
+    const draw = () => {
+      for (const [index, pin] of drawn.current.entries()) {
+        const o = shown.current.get(pin.action.action)
+        if (!o) continue
+        const [x, y] = pin.anchor
+        const element = labelRefs.current[index]
+        element?.style.setProperty("left", `${x + o[4]!}px`)
+        element?.style.setProperty("top", `${y + o[5]!}px`)
+        leaderRefs.current[index]?.setAttribute(
+          "d",
+          `M${x} ${y}L${x + o[0]!} ${y + o[1]!}L${x + o[2]!} ${y + o[3]!}`,
+        )
+      }
+    }
+    draw()
+    const settled = [...nextGoals].every(([key, goal]) =>
+      goal.every((target, i) => shown.current.get(key)![i] === target),
+    )
+    if (settled || easing.current !== 0) return
+    let last = performance.now()
+    const step = (now: number) => {
+      const k = 1 - Math.exp(-Math.min(now - last, 100) / EASE_MS)
+      last = now
+      let moving = false
+      for (const [key, goal] of goals.current) {
+        const o = shown.current.get(key)
+        if (!o) continue
+        for (const [i, target] of goal.entries()) {
+          const gap = target - o[i]!
+          if (Math.abs(gap) < SETTLE_PX) o[i] = target
+          else {
+            o[i]! += gap * k
+            moving = true
           }
         }
       }
-      const bottom = y - lift
-      placed.push({ left, right, top: bottom - label.offsetHeight, bottom })
-      element.style.setProperty("--lift", `${lift}px`)
+      draw()
+      easing.current = moving ? requestAnimationFrame(step) : 0
     }
+    easing.current = requestAnimationFrame(step)
   })
+  useEffect(() => () => cancelAnimationFrame(easing.current), [])
 
   const host = canvas.parentElement
   if (!host) return null
@@ -198,32 +258,35 @@ export function MicrotimingActionHints({
             <path d={pin.edges} fill="none" strokeWidth={1.5} strokeLinecap="round" />
           </g>
         ))}
+        {pins.map((pin, index) => (
+          <path
+            key={pin.action.action}
+            ref={(element) => {
+              leaderRefs.current[index] = element
+            }}
+            fill="none"
+            strokeWidth={1.25}
+            className="stroke-tech-signal"
+          />
+        ))}
       </svg>
       {pins.map((pin, index) => (
-        <div
+        <button
           key={pin.action.action}
           ref={(element) => {
             labelRefs.current[index] = element
           }}
-          className={`pointer-events-none absolute size-0 ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
-          style={
-            { left: pin.anchor[0], top: pin.anchor[1], "--lift": `${STEM}px` } as CSSProperties
-          }>
-          <span className="bg-tech-signal absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full" />
-          <span className="bg-tech-signal absolute bottom-0 left-0 h-[var(--lift)] w-px -translate-x-1/2" />
-          <button
-            type="button"
-            disabled={leaving}
-            className="border-tech-signal bg-tech-bg/95 text-tech-signal hover:bg-tech-signal hover:text-tech-signal-ink focus-visible:bg-tech-signal focus-visible:text-tech-signal-ink pointer-events-auto absolute bottom-[var(--lift)] left-0 flex -translate-x-1/2 items-center gap-1 rounded-sm border px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none"
-            onClick={() => onAction(pin.action)}
-            onPointerEnter={() => setHovered(pin.action)}
-            onPointerLeave={() => setHovered(null)}
-            onFocus={() => setHovered(pin.action)}
-            onBlur={() => setHovered(null)}>
-            <MousePointerClick aria-hidden className="size-3" />
-            {pin.action.action}
-          </button>
-        </div>
+          type="button"
+          disabled={leaving}
+          className={`border-tech-signal bg-tech-bg/95 text-tech-signal hover:bg-tech-signal hover:text-tech-signal-ink focus-visible:bg-tech-signal focus-visible:text-tech-signal-ink pointer-events-auto absolute flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
+          onClick={() => onAction(pin.action)}
+          onPointerEnter={() => setHovered(pin.action)}
+          onPointerLeave={() => setHovered(null)}
+          onFocus={() => setHovered(pin.action)}
+          onBlur={() => setHovered(null)}>
+          <MousePointerClick aria-hidden className="size-3" />
+          {pin.action.action}
+        </button>
       ))}
     </>,
     host,

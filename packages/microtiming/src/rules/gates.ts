@@ -154,15 +154,7 @@ const repeaterBehavior: BlockBehavior = {
       w.scheduleBlockTick(pos, w.states.typeOf(state), repeaterDelay(w, state), priority)
     },
   }),
-  checkCold(w, pos, state) {
-    if (!w.hasTopRim(offset(pos, "down"))) return "repeater has no support"
-    const locked = repeaterLocked(w, pos, state)
-    if (is(w, state, "locked") !== locked) return "repeater lock does not match its side inputs"
-    if (!locked && is(w, state, "powered") !== repeaterHasPower(w, pos, state)) {
-      return "repeater output does not match its input"
-    }
-    return null
-  },
+  checkCold: (w, pos) => (w.hasTopRim(offset(pos, "down")) ? null : "repeater has no support"),
   // An unlocked repeater that turns on always turns on, even if its input is already gone.
   scheduledTick(w, pos, state) {
     if (repeaterLocked(w, pos, state)) return
@@ -239,15 +231,7 @@ const comparatorBehavior: BlockBehavior = {
       }
     },
   }),
-  checkCold(w, pos, state) {
-    if (!w.hasTopRim(offset(pos, "down"))) return "comparator has no support"
-    if (w.getComparatorOutput(pos) !== comparatorSignal(w, pos, state)) {
-      return "comparator OutputSignal does not match its inputs"
-    }
-    return is(w, state, "powered") === comparatorHasPower(w, pos, state)
-      ? null
-      : "comparator output does not match its inputs"
-  },
+  checkCold: (w, pos) => (w.hasTopRim(offset(pos, "down")) ? null : "comparator has no support"),
   // `ComparatorBlock#update`: store the signal first, then fix POWERED, then notify the output.
   scheduledTick(w, pos, state) {
     const signal = comparatorSignal(w, pos, state)
@@ -277,8 +261,6 @@ function observerNotify(w: RuleWorld, pos: Pos, state: StateId) {
 }
 
 const observerBehavior: BlockBehavior = {
-  checkCold: (w, _pos, state) =>
-    is(w, state, "powered") ? "powered observer has an unknown pending tick" : null,
   weakPower: (w, _pos, state, dir) =>
     is(w, state, "powered") && facingOf(w, state) === dir ? 15 : 0,
   strongPower: (w, _pos, state, dir) =>
@@ -342,12 +324,7 @@ function torchBehavior(shape: TorchShape): BlockBehavior {
   const weak = (w: RuleWorld, state: StateId, dir: Dir) =>
     lit(w, state) && shape.unpowered(w, state) !== dir ? 15 : 0
   return {
-    checkCold(w, pos, state) {
-      if (!shape.canStay(w, pos, state)) return "torch has no support"
-      return lit(w, state) === !shouldUnpower(w, pos, state)
-        ? null
-        : "torch state does not match its input"
-    },
+    checkCold: (w, pos, state) => (shape.canStay(w, pos, state) ? null : "torch has no support"),
     weakPower: (w, _pos, state, dir) => weak(w, state, dir),
     strongPower: (w, _pos, state, dir) => (dir === "down" ? weak(w, state, dir) : 0),
     onBlockAdded: (w, pos, state) => notifyAround(w, pos, state),

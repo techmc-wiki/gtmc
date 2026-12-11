@@ -165,7 +165,7 @@ The CLI prints one JSON line `{ code, message, ...details }`.
 | `E_UNREACHABLE_NODE` / `E_UNKNOWN_NODE` / `E_UNKNOWN_ACTION` | Typo or orphan in hand-written nodes | Fix the label; run `summary` |
 | `E_GRAPH_NODE_LIMIT` / `E_GRAPH_EDGE_LIMIT` | Too many reachable states or clicks; `details.nearest` and `details.differences` show the closest existing state | Remove actions, add rules, shrink the structure |
 | `E_DOOR_HALF_STATE_MISMATCH` | Clicking the upper and the lower half of a door ends in different states | Declare `half` on the action |
-| `E_INITIAL_STATE_INCOMPLETE` | The schematic is not settled (pending scheduled ticks, a block whose state does not match its power), or a comparator or container lacks its block entity data; `pos` and the message say which | Fix the block in game and re-export the schematic |
+| `E_INITIAL_STATE_INCOMPLETE` | A block without support (a torch or rail on air), or a comparator or container lacks its block entity data; `pos` and the message say which | Fix the block in game and re-export the schematic |
 | `E_EDGE_TICK_LIMIT` | A click never settles within 1,200 ticks; `details.changing` lists what kept moving | Give it a fixed `ticks`, break the clock, or let `explore` find the cycle |
 | `E_UNSUPPORTED_MECHANISM` | A block or behaviour the simulator does not model | Replace the block; see "Supported mechanics" in the README |
 | `E_INTERACTION_SCHEMA` / `E_INTERACTION_JSON` | Malformed sidecar; `pointer` locates it | Fix the field |

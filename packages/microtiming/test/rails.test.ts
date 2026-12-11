@@ -301,6 +301,13 @@ it.each<{ name: string; cells: [Pos, string][]; pos: Pos }>([
     ],
     pos: coldRail,
   },
+])("rejects a cold rail with $name", ({ cells, pos }) => {
+  expect(expectCode(() => importRails(cells), "E_INITIAL_STATE_INCOMPLETE").details.pos).toEqual(
+    pos,
+  )
+})
+
+it.each<{ name: string; cells: [Pos, string][]; pos: Pos; powered: string }>([
   {
     name: "powered activator without power",
     cells: [
@@ -308,6 +315,7 @@ it.each<{ name: string; cells: [Pos, string][]; pos: Pos }>([
       [below, STONE],
     ],
     pos: coldRail,
+    powered: "true",
   },
   {
     name: "inactive rail receiving direct power",
@@ -317,6 +325,7 @@ it.each<{ name: string; cells: [Pos, string][]; pos: Pos }>([
       [east, REDSTONE_BLOCK],
     ],
     pos: coldRail,
+    powered: "false",
   },
   {
     name: "inactive rail receiving power through a matching rail",
@@ -328,11 +337,11 @@ it.each<{ name: string; cells: [Pos, string][]; pos: Pos }>([
       [[6, 64, 5], STONE],
     ],
     pos: east,
+    powered: "false",
   },
-])("rejects a cold rail with $name", ({ cells, pos }) => {
-  expect(expectCode(() => importRails(cells), "E_INITIAL_STATE_INCOMPLETE").details.pos).toEqual(
-    pos,
-  )
+])("preserves saved power on a cold $name", ({ cells, pos, powered }) => {
+  const world = importRails(cells)
+  expect(world.states.prop(world.getState(pos), "powered")).toBe(powered)
 })
 
 it.each(["powered_rail", "activator_rail"])("keeps water in a cold %s", (kind) => {

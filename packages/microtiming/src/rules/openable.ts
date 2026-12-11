@@ -121,16 +121,6 @@ export const doors: BlockTypeDef[] = [
  */
 const fenceGateBehavior: BlockBehavior = {
   checkAction: () => null,
-  checkCold(w, pos, state) {
-    const facing = w.states.prop(state, "facing")
-    const side = facing === "east" || facing === "west" ? "north" : "east"
-    const inWall =
-      blockTags.walls.has(w.states.typeOf(w.getState(offset(pos, side))).id) ||
-      blockTags.walls.has(w.states.typeOf(w.getState(offset(pos, OPPOSITE[side]))).id)
-    return w.states.prop(state, "in_wall") === String(inWall)
-      ? null
-      : "fence gate wall state does not match its neighbors"
-  },
   onUse(w, pos, state) {
     let next: StateId
     if (is(w, state, "open")) next = w.states.with(state, "open", "false")

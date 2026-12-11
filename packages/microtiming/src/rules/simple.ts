@@ -14,12 +14,6 @@ export const redstoneBlock: BlockTypeDef = {
 export const redstoneLamp: BlockTypeDef = {
   id: "minecraft:redstone_lamp",
   behavior: {
-    // A lit lamp without power always has a pending 4 gt tick we cannot recover; an unlit
-    // powered lamp is a stable update-detector state.
-    checkCold: (w, pos, state) =>
-      w.states.prop(state, "lit") === "true" && !isReceivingPower(w, pos)
-        ? "lit lamp without power has an unknown pending tick"
-        : null,
     neighborUpdate(w, pos, state) {
       const lit = w.states.prop(state, "lit") === "true"
       if (lit === isReceivingPower(w, pos)) return
@@ -38,10 +32,6 @@ export const redstoneLamp: BlockTypeDef = {
 export const target: BlockTypeDef = {
   id: "minecraft:target",
   behavior: {
-    checkCold: (w, _pos, state) =>
-      Number(w.states.prop(state, "power")) > 0
-        ? "powered target has an unknown pending tick"
-        : null,
     weakPower: (w, _pos, state) => Number(w.states.prop(state, "power")),
     scheduledTick(w, pos, state) {
       if (w.states.prop(state, "power") !== "0") {

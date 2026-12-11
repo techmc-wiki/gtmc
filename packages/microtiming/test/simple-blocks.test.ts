@@ -6,7 +6,7 @@ import { AIR, createRuleset, StateTable } from "../src/rules"
 import { receivedStrongPower } from "../src/rules/redstone"
 import type { Pos } from "../src/wire"
 import { FORCE_STATE, NOTIFY_ALL } from "../src/world/world"
-import { BOUNDS, blueprintOf, expectCode } from "./helpers"
+import { BOUNDS, blueprintOf } from "./helpers"
 import type { FixtureTileData } from "./litematic"
 
 const STONE = "minecraft:stone"
@@ -109,10 +109,6 @@ it.each([
   expect(world.states.get(world.getState(BASE)).name).toBe(PISTON)
   expect(world.states.get(world.getState(FRONT)).name).toBe(state)
   expect(world.getState(FAR)).toBe(AIR)
-})
-
-it("rejects a powered target in a cold schematic", () => {
-  expectCode(() => loadWorld([[FAR, TARGET]]), "E_INITIAL_STATE_INCOMPLETE")
 })
 
 it("resets power only when a target is newly added with no queued tick", () => {

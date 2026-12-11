@@ -94,11 +94,7 @@ function updateCurves(w: RuleWorld, pos: Pos, state: StateId, moved: boolean): v
 const behavior: BlockBehavior = {
   getStateForNeighborUpdate: railNeighborState,
   checkCold(w, pos, state) {
-    const shape = shapeOf(w, state)
-    if (!hasSupport(w, pos, shape)) return "rail has no support"
-    return powered(w, state) === shouldPower(w, pos, state, shape)
-      ? null
-      : "rail power is not settled"
+    return hasSupport(w, pos, shapeOf(w, state)) ? null : "rail has no support"
   },
   neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
     const shape = shapeOf(w, state)

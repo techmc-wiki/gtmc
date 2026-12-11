@@ -135,10 +135,6 @@ describe("comparator", () => {
   it("needs the OutputSignal of every comparator", () => {
     expectCode(() => compileWith(cells(), sidecar), "E_INITIAL_STATE_INCOMPLETE")
   })
-
-  it("rejects an OutputSignal that its inputs would not produce", () => {
-    expectCode(() => compileWith(cells(), sidecar, entity(7)), "E_INITIAL_STATE_INCOMPLETE")
-  })
 })
 
 describe("observer and torch (TT-06)", () => {

@@ -313,7 +313,6 @@ it.each([23, undefined])("imports short Fuse=%s and the common entity fields", (
         paletteIndex: () => 0,
         tileEntities: [],
         entities: [{ nbt, nbtPath: ".Regions.test.Entities[0]" }],
-        pendingTicks: 0,
       },
     ],
   })

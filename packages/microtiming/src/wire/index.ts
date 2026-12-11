@@ -1,5 +1,6 @@
 export * from "./types"
 export { objectPath } from "./object-path"
+export { LIVE_CHECKPOINT_EVERY, LIVE_LEAD, LIVE_MAX_CHECKPOINTS } from "./live"
 export { canonicalBytes, canonicalJson } from "./canon"
 export {
   blockLabel,

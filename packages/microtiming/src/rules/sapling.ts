@@ -6,7 +6,9 @@ import { blockTags } from "./materials"
 import { AIR, type BlockTypeDef, type RuleWorld, type StateId } from "./registry"
 import { generateTree } from "./tree"
 
-const SPECIES = ["oak", "birch"] as const
+const SPECIES = ["oak", "birch", "spruce", "jungle", "acacia"] as const
+export type TreeSpecies = (typeof SPECIES)[number]
+
 // `nextFloat()` can produce 7,549,748 distinct values strictly below the double literal 0.45.
 const BONE_MEAL_SUCCESS = 7549748 / 2 ** 24
 
@@ -60,7 +62,7 @@ const FERTILIZABLE = new Set(
   ].map((id) => `minecraft:${id}`),
 )
 
-function grow(w: RuleWorld, pos: Pos, state: StateId, species: (typeof SPECIES)[number]) {
+function grow(w: RuleWorld, pos: Pos, state: StateId, species: TreeSpecies) {
   if (w.states.prop(state, "stage") === "0") {
     w.setBlockState(pos, w.states.with(state, "stage", "1"), NO_REDRAW)
   } else {

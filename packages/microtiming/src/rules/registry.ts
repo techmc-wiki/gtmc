@@ -115,6 +115,14 @@ export interface RuleWorld {
   updateNeighborsAlways(core: Pos, sourceType: BlockType, callSite?: NcCallSite): void
   updateNeighborsExcept(core: Pos, sourceType: BlockType, except: Dir): void
   updateNeighbor(target: Pos, sourceType: BlockType, sourcePos: Pos): void
+  /** `World#updateNeighbor(state, pos, sourceBlock, sourcePos, notify)`: a `StatefulEntry` that responds as `state`. */
+  updateNeighborWithState(
+    state: StateId,
+    target: Pos,
+    sourceType: BlockType,
+    sourcePos: Pos,
+    notify: boolean,
+  ): void
   /** One queued PP to `target`; `direction` points from `target` toward `neighborPos`. */
   replaceWithStateForNeighborUpdate(
     direction: Dir,

@@ -227,25 +227,26 @@ it("deactivates the chain when its source breaks, with observers queued by PP af
   ])
 })
 
-it("rejects a piston push that would move an isolated rail", () => {
+it("powers a pushed powered rail that lands beside a power source", () => {
   const at: Pos = [4, 65, 5]
-  const pos: Pos = [6, 65, 5]
-  const error = expectCode(
-    () =>
-      flip(
-        [
-          [at, LEVER],
-          [offset(at, "down"), STONE],
-          [[5, 65, 5], "minecraft:piston[extended=false,facing=east]"],
-          [pos, rail(false)],
-          [offset(pos, "down"), STONE],
-        ],
-        at,
-      ),
-    "E_UNSUPPORTED_MECHANISM",
+  const from: Pos = [6, 65, 5]
+  const to: Pos = [7, 65, 5]
+  const { core } = flip(
+    [
+      [at, LEVER],
+      [offset(at, "down"), STONE],
+      [[5, 65, 5], "minecraft:piston[extended=false,facing=east]"],
+      [from, rail(false)],
+      [offset(from, "down"), STONE],
+      [offset(to, "down"), STONE],
+      [offset(to, "south"), REDSTONE_BLOCK],
+    ],
+    at,
   )
-  expect(error.message).toBe("E_UNSUPPORTED_MECHANISM: rail moved by piston is v2")
-  expect(error.details.pos).toEqual(pos)
+  const landed = [core.entryFrame, ...core.frames]
+    .flatMap((frame) => frame.delta)
+    .filter((cell) => samePos(cell.pos, to))
+  expect(landed.at(-1)).toEqual({ pos: to, state: rail(true) })
 })
 
 it("breaks when a sticky piston pulls away its support", () => {

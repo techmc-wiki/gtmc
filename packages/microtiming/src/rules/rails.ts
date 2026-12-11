@@ -83,6 +83,14 @@ function railNeighborState(w: RuleWorld, pos: Pos, state: StateId): StateId {
   return state
 }
 
+/**
+ * `AbstractRailBlock#updateCurves` for the straight-only rails. The `RailPlacementHelper` shape
+ * and connection pass is not simulated: the rail keeps its shape and its neighbors keep theirs.
+ */
+function updateCurves(w: RuleWorld, pos: Pos, state: StateId, moved: boolean): void {
+  w.updateNeighborWithState(state, pos, w.states.typeOf(state), pos, moved)
+}
+
 const behavior: BlockBehavior = {
   getStateForNeighborUpdate: railNeighborState,
   checkCold(w, pos, state) {
@@ -106,6 +114,9 @@ const behavior: BlockBehavior = {
     const type = w.states.typeOf(state)
     w.updateNeighborsAlways(offset(pos, "down"), type, "rail_power_changed")
     if (shape.rise) w.updateNeighborsAlways(offset(pos, "up"), type, "rail_power_changed")
+  },
+  onBlockAdded(w, pos, state, oldState, moved) {
+    if (w.states.typeOf(state) !== w.states.typeOf(oldState)) updateCurves(w, pos, state, moved)
   },
   // `AbstractRailBlock#onStateReplaced` also runs on a same-block POWERED change.
   onStateReplaced(w, pos, state, _newState, moved) {
@@ -151,8 +162,10 @@ const detector: BlockBehavior = {
   checkCold(w, pos, state) {
     return hasSupport(w, pos, shapeOf(w, state)) ? null : "rail has no support"
   },
-  onBlockAdded(w, pos, state, oldState) {
-    if (w.states.typeOf(state) !== w.states.typeOf(oldState)) updateDetector(w, pos, state)
+  onBlockAdded(w, pos, state, oldState, moved) {
+    if (w.states.typeOf(state) === w.states.typeOf(oldState)) return
+    updateCurves(w, pos, state, moved)
+    updateDetector(w, pos, state)
   },
   neighborUpdate(w, pos, state, _sourceType, _sourcePos, notify) {
     if (!hasSupport(w, pos, shapeOf(w, state))) {

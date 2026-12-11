@@ -1,5 +1,4 @@
 import { dropStacks } from "../entity/drop"
-import { SimError } from "../errors"
 import type { Dir, Pos } from "../wire"
 import { offset, OPPOSITE, samePos } from "../world/geometry"
 import { JavaHashMap } from "../world/java"
@@ -243,10 +242,6 @@ function move(
   const remaining = new JavaHashMap<StateId>()
   const pushed = moved.map((p) => {
     const state = w.getState(p)
-    const { id } = states.typeOf(state)
-    if (id === "minecraft:powered_rail" || id === "minecraft:activator_rail") {
-      throw new SimError("E_UNSUPPORTED_MECHANISM", "rail moved by piston is v2", { pos: p })
-    }
     remaining.set(p, state)
     return state
   })

@@ -171,6 +171,8 @@ type Entry = EntryMeta &
         neighbor: Pos
         callSite: NcCallSite
         captured?: StateId
+        /** `StatefulEntry#notify`; `SimpleEntry` always passes `false`. */
+        notify: boolean
       }
     | {
         kind: "replace"
@@ -818,6 +820,16 @@ export class World implements RuleWorld {
     this.ncSingle(target, sourceType, sourcePos, "other")
   }
 
+  updateNeighborWithState(
+    state: StateId,
+    target: Pos,
+    sourceType: BlockType,
+    sourcePos: Pos,
+    notify: boolean,
+  ) {
+    this.ncSingle(target, sourceType, sourcePos, "other", state, notify)
+  }
+
   updateComparators(p: Pos, sourceType: BlockType) {
     for (const dir of HORIZONTAL) {
       let target = offset(p, dir)
@@ -842,6 +854,7 @@ export class World implements RuleWorld {
     neighbor: Pos,
     callSite: NcCallSite,
     captured?: StateId,
+    notify = false,
   ) {
     this.spend()
     const call = this.rec.emit(
@@ -863,7 +876,7 @@ export class World implements RuleWorld {
         targets: [target],
         ...(captured === undefined ? {} : { capturedTargetState: this.states.get(captured).name }),
       },
-      (meta) => ({ ...meta, kind: "single", callSite, target, source, neighbor, captured }),
+      (meta) => ({ ...meta, kind: "single", callSite, target, source, neighbor, captured, notify }),
     )
   }
 
@@ -1115,7 +1128,14 @@ export class World implements RuleWorld {
     this.rec.begin({ kind: "nc.respond.begin", ...fields, state: this.states.get(state).name }, at)
     this.states
       .typeOf(state)
-      .behavior.neighborUpdate?.(this, target, state, source, neighbor, false)
+      .behavior.neighborUpdate?.(
+        this,
+        target,
+        state,
+        source,
+        neighbor,
+        entry.kind === "single" && entry.notify,
+      )
     this.rec.end({ kind: "nc.respond.end", ...fields })
   }
 

@@ -3,6 +3,7 @@ import { gunzipSync } from "node:zlib"
 import { SimError } from "../errors"
 import type { Pos } from "../wire"
 import { isLongArray, type NbtCompound, nbtNumber, type NbtValue, readNbt } from "./nbt"
+import { downgradeToBaseline } from "./versions"
 
 export const LIMITS = {
   sidecarBytes: 128 * 1024,
@@ -13,7 +14,6 @@ export const LIMITS = {
   totalVolume: 1_048_576,
 } as const
 
-const DATA_VERSION_1_20_1 = 3465
 const LITEMATIC_VERSIONS = new Set([5, 6])
 
 export interface PaletteEntry {
@@ -88,22 +88,28 @@ function readBits(words: Int32Array, start: number, bits: number): number {
 }
 
 export function decodeLitematic(bytes: Uint8Array): Blueprint {
-  if (bytes.length > LIMITS.blueprintBytes) {
-    throw new SimError("E_IMPORT_INPUT_LIMIT", "blueprint file too large", {
-      completed: bytes.length,
-      limit: LIMITS.blueprintBytes,
-    })
-  }
-  let raw: Uint8Array
-  try {
-    raw = gunzipSync(bytes, { maxOutputLength: LIMITS.nbtBytes })
-  } catch (error) {
-    if (error instanceof RangeError) {
-      throw new SimError("E_IMPORT_INPUT_LIMIT", "decompressed NBT too large", {
-        limit: LIMITS.nbtBytes,
+  let raw: Uint8Array = bytes
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    if (bytes.length > LIMITS.blueprintBytes) {
+      throw new SimError("E_IMPORT_INPUT_LIMIT", "blueprint file too large", {
+        completed: bytes.length,
+        limit: LIMITS.blueprintBytes,
       })
     }
-    throw new SimError("E_IMPORT_FORMAT", "blueprint is not gzip data")
+    try {
+      raw = gunzipSync(bytes, { maxOutputLength: LIMITS.nbtBytes })
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new SimError("E_IMPORT_INPUT_LIMIT", "decompressed NBT too large", {
+          limit: LIMITS.nbtBytes,
+        })
+      }
+      throw new SimError("E_IMPORT_FORMAT", "blueprint is not gzip data")
+    }
+  } else if (bytes.length > LIMITS.nbtBytes) {
+    throw new SimError("E_IMPORT_INPUT_LIMIT", "decompressed NBT too large", {
+      limit: LIMITS.nbtBytes,
+    })
   }
   const root = readNbt(raw)
   const version = intField(root, "Version", "")
@@ -111,9 +117,6 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
     fmt(`unsupported litematic version ${version}`, ".Version")
   }
   const dataVersion = intField(root, "MinecraftDataVersion", "")
-  if (dataVersion !== DATA_VERSION_1_20_1) {
-    fmt(`MinecraftDataVersion ${dataVersion} is not 1.20.1`, ".MinecraftDataVersion")
-  }
   const regionsTag = compound(root, "Regions", "")
   if (regionsTag.size > LIMITS.regions) {
     throw new SimError("E_IMPORT_INPUT_LIMIT", "too many regions", {
@@ -144,7 +147,9 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
     }
     regions.push(region)
   }
-  return { regions }
+  const blueprint: Blueprint = { regions }
+  downgradeToBaseline(blueprint, dataVersion)
+  return blueprint
 }
 
 function readRegion(name: string, tag: NbtCompound, path: string): BlueprintRegion {

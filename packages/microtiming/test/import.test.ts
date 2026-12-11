@@ -4,10 +4,11 @@ import { describe, expect, it } from "vite-plus/test"
 
 import { SimError } from "../src/errors"
 import { coldWorld } from "../src/import/cold"
-import { decodeLitematic } from "../src/import/litematic"
+import { decodeLitematic, LIMITS } from "../src/import/litematic"
 import { parseSidecar, parseStrictJson } from "../src/import/sidecar"
-import { createRuleset, StateTable } from "../src/rules"
-import { json, litematic } from "./litematic"
+import { createRuleset, Ruleset, StateTable } from "../src/rules"
+import { expectCode } from "./helpers"
+import { type FixtureRegion, json, litematic } from "./litematic"
 
 function codeOf(fn: () => unknown): string {
   try {
@@ -24,16 +25,12 @@ const at = (x: number, y: number, z: number) => (x * 7 + y * 3 + z) % 5
 
 const tagHeader = (type: number, s: string) => Buffer.from([type, 0, s.length, ...Buffer.from(s)])
 
-function entityFixture(): Uint8Array {
+function entityFixture(dataVersion: number, fuseKey: string, stackId: string): Uint8Array {
   const bytes = gunzipSync(
-    litematic([
-      {
-        position: [11, 64, 12],
-        size: [-4, 1, 2],
-        palette: ["minecraft:air"],
-        block: () => 0,
-      },
-    ]),
+    litematic(
+      [{ position: [11, 64, 12], size: [-4, 1, 2], palette: ["minecraft:air"], block: () => 0 }],
+      { dataVersion },
+    ),
   )
   const string = (k: string, v: string) =>
     Buffer.concat([tagHeader(8, k), Buffer.from([0, v.length]), Buffer.from(v)])
@@ -52,7 +49,7 @@ function entityFixture(): Uint8Array {
     )
   const end = Buffer.from([0])
   const byte = (k: string, v: number) => Buffer.concat([tagHeader(1, k), Buffer.from([v])])
-  const stack = [string("id", "minecraft:spruce_log"), byte("Count", 3), end]
+  const stack = [string("id", stackId), byte("Count", 3), end]
   const hopper = Buffer.concat([
     string("id", "minecraft:hopper_minecart"),
     floats("Pos", [-2.5, 0.25, 0.5], 6),
@@ -84,13 +81,19 @@ function entityFixture(): Uint8Array {
     ...stack,
     end,
   ])
+  const tnt = Buffer.concat([
+    string("id", "minecraft:tnt"),
+    floats("Pos", [-0.5, 0.25, 0.5], 6),
+    Buffer.from([...tagHeader(2, fuseKey), 0, 37]),
+    end,
+  ])
   const outside = Buffer.concat([
     string("id", "minecraft:minecart"),
     floats("Pos", [-3.25, 0.25, 0.5], 6),
     end,
   ])
   // The fixture writer emits an empty Entities list just before the three closing compounds.
-  const entities = list("Entities", 10, [hopper, boat, item, passenger, outside])
+  const entities = list("Entities", 10, [hopper, boat, item, tnt, passenger, outside])
   return gzipSync(
     Buffer.concat([
       bytes.subarray(0, -3 - tagHeader(9, "Entities").length - 5),
@@ -100,56 +103,77 @@ function entityFixture(): Uint8Array {
   )
 }
 
+function load(bytes: Uint8Array, ruleset = createRuleset()) {
+  return coldWorld(
+    {
+      ruleset,
+      states: new StateTable(ruleset),
+      bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+      placementOffset: [0, 0, 0],
+    },
+    decodeLitematic(bytes),
+  )
+}
+
 describe("litematic decoding", () => {
-  it("imports a hopper cart, keeps the boat as an obstacle, and drops mobs and passengers", () => {
-    const ruleset = createRuleset()
-    const world = coldWorld(
-      {
-        ruleset,
-        states: new StateTable(ruleset),
-        bounds: { min: [9, 65, 15], max: [13, 67, 18] },
-        placementOffset: [1, 1, 3],
-      },
-      decodeLitematic(entityFixture()),
-    )
-    const stack = { id: "minecraft:spruce_log", count: 3, tag: null }
-    expect(world.record().entities).toMatchObject([
-      {
-        kind: "hopper_minecart",
-        idMod4: 1,
-        pos: [9.5, 65.25, 15.5],
-        vel: [0.125, 0, -0.125],
-        yaw: 90,
-        wobble: 0,
-        onGround: true,
-        fallDistance: 1,
-        enabled: false,
-        items: [null, null, stack, null, null],
-      },
-      {
-        kind: "obstacle",
-        id: "minecraft:boat",
-        box: [9.8125, 65, 14.8125, 11.1875, 65.5625, 16.1875],
-      },
-      {
-        kind: "item",
-        idMod4: 3,
-        pos: [11.5, 65.25, 15.5],
-        stack,
-        pickupDelay: 15,
-        health: 3,
-        ageMod40: 0,
-        infiniteAge: true,
-      },
-    ])
-    const frame = world.entry(null)
-    expect(frame.events).toEqual([])
-    expect(frame.core.entities).toEqual([
-      { key: 1, kind: "hopper_minecart", pos: [9.5, 65.25, 15.5] },
-      { key: 2, kind: "obstacle", pos: [10.5, 65, 15.5] },
-      { key: 3, kind: "item", pos: [11.5, 65.25, 15.5], item: stack },
-    ])
-  })
+  it.each([
+    { dataVersion: 3465, fuseKey: "Fuse", stackId: "minecraft:grass", fuse: 37 },
+    { dataVersion: 3682, fuseKey: "fuse", stackId: "minecraft:grass", fuse: 0 },
+    { dataVersion: 3700, fuseKey: "fuse", stackId: "minecraft:short_grass", fuse: 37 },
+  ])(
+    "imports entities from data version $dataVersion",
+    ({ dataVersion, fuseKey, stackId, fuse }) => {
+      const ruleset = createRuleset()
+      const world = coldWorld(
+        {
+          ruleset,
+          states: new StateTable(ruleset),
+          bounds: { min: [9, 65, 15], max: [13, 67, 18] },
+          placementOffset: [1, 1, 3],
+        },
+        decodeLitematic(entityFixture(dataVersion, fuseKey, stackId)),
+      )
+      const stack = { id: "minecraft:grass", count: 3, tag: null }
+      expect(world.record().entities).toMatchObject([
+        {
+          kind: "hopper_minecart",
+          idMod4: 1,
+          pos: [9.5, 65.25, 15.5],
+          vel: [0.125, 0, -0.125],
+          yaw: 90,
+          wobble: 0,
+          onGround: true,
+          fallDistance: 1,
+          enabled: false,
+          items: [null, null, stack, null, null],
+        },
+        {
+          kind: "obstacle",
+          id: "minecraft:boat",
+          box: [9.8125, 65, 14.8125, 11.1875, 65.5625, 16.1875],
+        },
+        {
+          kind: "item",
+          idMod4: 3,
+          pos: [11.5, 65.25, 15.5],
+          stack,
+          pickupDelay: 15,
+          health: 3,
+          ageMod40: 0,
+          infiniteAge: true,
+        },
+        { kind: "tnt", fuse },
+      ])
+      const frame = world.entry(null)
+      expect(frame.events).toEqual([])
+      expect(frame.core.entities).toEqual([
+        { key: 1, kind: "hopper_minecart", pos: [9.5, 65.25, 15.5] },
+        { key: 2, kind: "obstacle", pos: [10.5, 65, 15.5] },
+        { key: 3, kind: "item", pos: [11.5, 65.25, 15.5], item: stack },
+        { key: 4, kind: "tnt", pos: [11.5, 65.25, 15.5] },
+      ])
+    },
+  )
 
   it("unpacks indices that straddle long boundaries", () => {
     // 5 palette entries → 3 bits per index, so index 21 spans bits 63..65.
@@ -181,20 +205,119 @@ describe("litematic decoding", () => {
     expect(bp.regions[0]!.size).toEqual([3, 2, 4])
   })
 
-  it("rejects other game versions and overlapping regions", () => {
-    const region = {
-      position: [0, 0, 0] as [number, number, number],
-      size: [2, 2, 2] as [number, number, number],
-      palette: ["minecraft:air"],
-      block: () => 0,
-    }
-    expect(codeOf(() => decodeLitematic(litematic([region], { dataVersion: 3700 })))).toBe(
-      "E_IMPORT_FORMAT",
+  const region: FixtureRegion = {
+    position: [0, 0, 0],
+    size: [2, 2, 2],
+    palette: ["minecraft:stone"],
+    block: () => 0,
+  }
+
+  it.each([3465, 3578, 3698, 3700])("imports data version %i as gzip or raw NBT", (dataVersion) => {
+    const bytes = litematic([region], { dataVersion })
+    const world = load(bytes)
+    expect(world.states.get(world.getState([0, 0, 0])).name).toBe("minecraft:stone")
+    expect(load(gunzipSync(bytes)).record()).toEqual(world.record())
+  })
+
+  it("rejects raw NBT above the decompressed size limit", () => {
+    const bytes = new Uint8Array(LIMITS.nbtBytes + 1)
+    expect(expectCode(() => decodeLitematic(bytes), "E_IMPORT_INPUT_LIMIT")).toMatchObject({
+      message: "E_IMPORT_INPUT_LIMIT: decompressed NBT too large",
+      details: { limit: LIMITS.nbtBytes },
+    })
+  })
+
+  it.each([3464, 3701])("rejects data version %i at MinecraftDataVersion", (dataVersion) => {
+    expect(
+      expectCode(() => decodeLitematic(litematic([region], { dataVersion })), "E_IMPORT_FORMAT"),
+    ).toMatchObject({
+      message: `E_IMPORT_FORMAT: MinecraftDataVersion ${dataVersion} is not 1.20.1–1.20.4`,
+      details: { nbtPath: ".MinecraftDataVersion" },
+    })
+  })
+
+  it.each([
+    { dataVersion: 3691, id: "minecraft:short_grass" },
+    { dataVersion: 3692, id: "minecraft:grass" },
+  ])("resolves short grass as $id at data version $dataVersion", ({ dataVersion, id }) => {
+    const palette = ["minecraft:short_grass"]
+    const bytes = litematic([{ ...region, palette }], { dataVersion })
+    expect(expectCode(() => load(bytes), "E_UNSUPPORTED_MECHANISM")).toMatchObject({
+      message: `E_UNSUPPORTED_MECHANISM: unsupported block ${id}`,
+      details: { pos: [0, 0, 0], nbtPath: ".Regions.r0.BlockStatePalette[0]" },
+    })
+  })
+
+  it("strips powered=false from a head at data version 3571", () => {
+    const palette = ["minecraft:skeleton_skull[powered=false,rotation=0]"]
+    const bytes = litematic([{ ...region, palette }], { dataVersion: 3571 })
+    expect(decodeLitematic(bytes).regions[0]?.palette).toEqual([
+      { name: "minecraft:skeleton_skull", properties: { rotation: "0" } },
+    ])
+  })
+
+  it("rejects a powered property on a head before data version 3571", () => {
+    const palette = ["minecraft:skeleton_skull[powered=false,rotation=0]"]
+    const bytes = litematic([{ ...region, palette }], { dataVersion: 3570 })
+    // The default ruleset rejects skulls before inspecting their properties.
+    const ruleset = new Ruleset([{ id: "minecraft:skeleton_skull" }])
+    expect(expectCode(() => load(bytes, ruleset), "E_IMPORT_FORMAT")).toMatchObject({
+      message: "E_IMPORT_FORMAT: invalid property powered=false for minecraft:skeleton_skull",
+      details: { pos: [0, 0, 0], nbtPath: ".Regions.r0.BlockStatePalette[0]" },
+    })
+  })
+
+  it("rejects a powered head at data version 3571", () => {
+    const palette = ["minecraft:skeleton_skull[powered=true,rotation=0]"]
+    const bytes = litematic([{ ...region, palette }], { dataVersion: 3571 })
+    expect(expectCode(() => decodeLitematic(bytes), "E_UNSUPPORTED_MECHANISM")).toMatchObject({
+      message: "E_UNSUPPORTED_MECHANISM: powered heads are 1.20.2+ behaviour",
+      details: { nbtPath: ".Regions.r0.BlockStatePalette[0]" },
+    })
+  })
+
+  it("normalizes a chest stack without changing a lever's powered property", () => {
+    const lever = "minecraft:lever[face=floor,facing=north,powered=true]"
+    const world = load(
+      litematic(
+        [
+          {
+            ...region,
+            size: [2, 2, 1],
+            palette: [
+              "minecraft:stone",
+              "minecraft:chest[facing=north,type=single,waterlogged=false]",
+              lever,
+              "minecraft:air",
+            ],
+            block: (x, y) => x + 2 * y,
+            tileEntities: [
+              {
+                pos: [1, 0, 0],
+                data: { Items: [{ Slot: 0, id: "minecraft:short_grass", Count: 3 }] },
+              },
+            ],
+          },
+        ],
+        { dataVersion: 3692 },
+      ),
     )
+    expect(world.getInventory([1, 0, 0])?.[0]).toEqual({
+      id: "minecraft:grass",
+      count: 3,
+      tag: null,
+    })
+    expect(world.states.get(world.getState([0, 1, 0])).name).toBe(lever)
+  })
+
+  it("rejects overlapping regions", () => {
     expect(
       codeOf(() => decodeLitematic(litematic([region, { ...region, position: [1, 1, 1] }]))),
     ).toBe("E_IMPORT_FORMAT")
-    expect(codeOf(() => decodeLitematic(new Uint8Array([1, 2, 3])))).toBe("E_IMPORT_FORMAT")
+  })
+
+  it("reports malformed raw NBT", () => {
+    expect(() => decodeLitematic(new Uint8Array([1, 2, 3]))).toThrow("NBT root is not a compound")
   })
 })
 

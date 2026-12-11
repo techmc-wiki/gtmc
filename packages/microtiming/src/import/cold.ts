@@ -380,11 +380,12 @@ function resolve(
   entry: PaletteEntry,
   details: Record<string, unknown>,
 ): StateId {
+  const { properties } = entry
   const type = ctx.ruleset.type(entry.name)
   if (!type) {
     throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, details)
   }
-  for (const [key, value] of Object.entries(entry.properties)) {
+  for (const [key, value] of Object.entries(properties)) {
     if (!type.properties[key]?.includes(value)) {
       throw new SimError(
         "E_IMPORT_FORMAT",
@@ -393,7 +394,7 @@ function resolve(
       )
     }
   }
-  const missing = Object.keys(type.properties).filter((k) => !(k in entry.properties))
+  const missing = Object.keys(type.properties).filter((k) => !(k in properties))
   if (missing.length > 0) {
     throw new SimError(
       "E_INITIAL_STATE_INCOMPLETE",
@@ -401,7 +402,7 @@ function resolve(
       details,
     )
   }
-  const state = ctx.states.intern(type, entry.properties)
+  const state = ctx.states.intern(type, properties)
   const flags = ctx.states.get(state).material[MaterialField.flags]
   if (type.automatic && flags & NON_STATIC_FLAGS) {
     throw new SimError(

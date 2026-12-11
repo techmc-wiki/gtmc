@@ -105,6 +105,8 @@ export interface RuleWorld {
   readonly states: StateTable
   getState(pos: Pos): StateId
   isSideSolidFullSquare(pos: Pos, face: Dir, state?: StateId): boolean
+  /** `Block.isFaceFullSquare(state.getCollisionShape(...), face)`; the floor below the domain counts as a full top face. */
+  isCollisionFaceFullSquare(pos: Pos, face: Dir): boolean
   /** `AbstractBlockState#isSolid` (legacy `solid` flag) of the block at `pos`. */
   isSolid(pos: Pos): boolean
   sideCoversSmallSquare(pos: Pos, face: Dir): boolean

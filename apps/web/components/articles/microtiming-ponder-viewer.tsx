@@ -276,6 +276,7 @@ function SimulationSession({
   const filled = fullscreen?.active === true || expanded === true
   // The fullscreen trace is a real sidebar: collapsing it hides the column to a rail.
   const [traceOpen, setTraceOpen] = useState(true)
+  const [actionHintsHidden, setActionHintsHidden] = useState(false)
   const tracePanelRef = usePanelRef()
   useEffect(() => {
     if (!filled) return
@@ -317,7 +318,7 @@ function SimulationSession({
           hintFrom={s.hintFrom}
           hintLabels={s.hintLabels}
           tickBanner={tickBanner}
-          actionHint={s.actionHint}
+          actionHint={actionHintsHidden ? null : s.actionHint}
           onAction={s.beginAction}
           publication={s.publication}
         />
@@ -326,6 +327,11 @@ function SimulationSession({
           canvas={s.canvas}
           player={s.player}
           fullscreen={filled}
+          actionHints={
+            s.actionHint?.length
+              ? { hidden: actionHintsHidden, toggle: () => setActionHintsHidden((h) => !h) }
+              : null
+          }
         />
       </div>
     </div>

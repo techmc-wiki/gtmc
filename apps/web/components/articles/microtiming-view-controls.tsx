@@ -1,7 +1,7 @@
 "use client"
 
 import { IDENTITY_VIEW } from "@gtmc/ponder"
-import { RotateCcw } from "lucide-react"
+import { Eye, EyeOff, RotateCcw } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useReducer, useRef, useSyncExternalStore } from "react"
 import type { ReactNode, RefObject } from "react"
@@ -23,6 +23,7 @@ const TOUCH_HINT_CLASS =
 const HINT_NOTICE_CLASS =
   "border-tech-main/70 bg-surface-overlay text-tech-main shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-tech-main)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--color-tech-main)_50%,transparent)]"
 
+const VIEW_BUTTON_BOX = "border-tech-main/40 bg-surface-overlay/80 border backdrop-blur-md"
 type ViewHint = "wheel" | "swipe"
 
 /** Whether the camera owns the reader's input, and the hint the idle overlay shows. */
@@ -118,12 +119,15 @@ export function MicrotimingViewControls({
   canvas,
   player,
   fullscreen,
+  actionHints,
 }: {
   containerRef: RefObject<HTMLDivElement | null>
   canvas: HTMLCanvasElement | null
   player: PonderPlayer | null
   /** Fullscreen owns the screen, so wheel and touch go to the camera without a first click. */
   fullscreen: boolean
+  /** Visibility of the clickable-block boxes; `null` while the stage offers no action. */
+  actionHints: { hidden: boolean; toggle: () => void } | null
 }): ReactNode {
   const hints = useTranslations("LitematicaViewer")
   const t = useTranslations("ponderPlayback.controls")
@@ -253,7 +257,7 @@ export function MicrotimingViewControls({
   }, [engagement])
 
   if (!canvas || !player) return null
-  const showReset = snapshot !== null && snapshot.view !== IDENTITY_VIEW
+  const viewMoved = snapshot !== null && snapshot.view !== IDENTITY_VIEW
   const showWheelHint = !engaged && !isTouch && hint === "wheel"
   return (
     <>
@@ -264,16 +268,28 @@ export function MicrotimingViewControls({
           engaged && "border-tech-main/70",
         )}
       />
-      {showReset ? (
-        <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 border backdrop-blur-md">
+      <div className="absolute top-3 right-3 z-20 flex gap-2">
+        {actionHints ? (
+          <div className={VIEW_BUTTON_BOX}>
+            <IconButton
+              className="size-7"
+              label={t(actionHints.hidden ? "showActionHints" : "hideActionHints")}
+              aria-pressed={actionHints.hidden}
+              onClick={actionHints.toggle}>
+              {actionHints.hidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+            </IconButton>
+          </div>
+        ) : null}
+        <div className={VIEW_BUTTON_BOX}>
           <IconButton
             className="size-7"
             label={t("resetView")}
+            disabled={!viewMoved}
             onClick={() => player.setView(IDENTITY_VIEW)}>
             <RotateCcw aria-hidden />
           </IconButton>
         </div>
-      ) : null}
+      </div>
       {showWheelHint ? (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">

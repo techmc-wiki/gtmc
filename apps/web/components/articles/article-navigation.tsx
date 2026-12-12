@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowRight } from "lucide-react"
+import Link from "next/link"
 
 import { articleUrl } from "@/lib/articles/url"
 import { cn } from "@/lib/cn"
@@ -39,25 +40,25 @@ function ArticleNavigationLink({
   const ArrowIcon = isNext ? ArrowRight : ArrowLeft
 
   return (
-    <a
+    <Link
       href={`/${locale}${articleUrl(article.slug)}`}
       className={cn(
-        "group flex min-h-20 flex-col justify-center gap-2 px-6 py-5 transition-colors sm:px-8",
+        "group flex min-h-20 min-w-0 flex-col justify-center gap-2 px-6 py-5 transition-colors sm:px-8",
         "hover:bg-tech-main/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-tech-main focus:outline-none",
         isNext && "sm:items-end sm:text-right",
         className,
       )}>
-      <span className="text-tech-main flex items-center gap-2 text-xs">
+      <span className="text-tech-main flex flex-wrap items-center gap-2 text-xs">
         <span>{label}</span>
         {article.isCrossFolder && article.chapterTitle ? (
           <>
             <Separator orientation="vertical" className="h-3" />
-            <span>{article.chapterTitle}</span>
+            <span className="break-words">{article.chapterTitle}</span>
           </>
         ) : null}
       </span>
 
-      <span className={cn("flex items-center gap-2", isNext && "sm:flex-row-reverse")}>
+      <span className={cn("flex min-w-0 items-start gap-2", isNext && "sm:flex-row-reverse")}>
         <ArrowIcon
           aria-hidden="true"
           className={cn(
@@ -65,11 +66,11 @@ function ArticleNavigationLink({
             isNext ? "group-hover:translate-x-0.5" : "group-hover:-translate-x-0.5",
           )}
         />
-        <span className="text-tech-main-dark line-clamp-2 text-base font-medium">
+        <span className="text-tech-main-dark min-w-0 text-base font-medium break-words">
           {article.title}
         </span>
       </span>
-    </a>
+    </Link>
   )
 }
 
@@ -80,12 +81,12 @@ export function ArticleNavigation({
   prevLabel,
   next,
 }: ArticleNavigationProps) {
+  const navigationLabel = [prev && prevLabel, next && nextLabel].filter(Boolean).join(", ")
+
   // Negative margins cancel the article card's p-6/sm:p-8 so the rule and hover
   // rows reach its edges while the content keeps its alignment.
   return (
-    <nav
-      aria-label={`${prevLabel}, ${nextLabel}`}
-      className="border-tech-line -mx-6 mt-16 border-t sm:-mx-8">
+    <nav aria-label={navigationLabel} className="border-tech-line -mx-6 mt-16 border-t sm:-mx-8">
       <div
         className={cn(
           "grid grid-cols-1 sm:grid-cols-2",

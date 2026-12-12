@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, User } from "lucide-react"
 
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/shadcn/avatar"
 import { Card } from "@/components/ui/shadcn/card"
@@ -55,8 +55,8 @@ export function AuthorGrid({
                         className="object-cover"
                       />
                     ) : (
-                      <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
-                        {person.name[0]}
+                      <AvatarFallback className="text-muted-foreground bg-transparent">
+                        <User aria-hidden="true" className={isCompact ? "size-4" : "size-5"} />
                       </AvatarFallback>
                     )}
                   </Avatar>

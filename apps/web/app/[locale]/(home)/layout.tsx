@@ -1,8 +1,8 @@
-import { NuqsAdapter } from "nuqs/adapters/next/app"
 import type { ReactNode } from "react"
 
 import { MainSiteShell } from "@/components/layout/main-site-shell"
-export default async function PublicLayout({
+
+export default async function HomeLayout({
   children,
   params,
 }: {
@@ -11,8 +11,8 @@ export default async function PublicLayout({
 }) {
   const { locale } = await params
   return (
-    <MainSiteShell locale={locale}>
-      <NuqsAdapter>{children}</NuqsAdapter>
+    <MainSiteShell locale={locale} layout="full-bleed">
+      {children}
     </MainSiteShell>
   )
 }

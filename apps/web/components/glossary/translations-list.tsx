@@ -71,18 +71,10 @@ export function TranslationsList({ translations, activeLocale }: TranslationsLis
                   </span>
                   <span className="text-foreground truncate text-sm">{displayName}</span>
                 </span>
-                <svg
+                <ChevronRight
                   aria-hidden="true"
-                  viewBox="0 0 12 12"
-                  className="text-muted-foreground size-3 shrink-0 transition-transform duration-200 group-data-open:rotate-90">
-                  <path
-                    d="M4 2 L8 6 L4 10"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="square"
-                  />
-                </svg>
+                  className="text-muted-foreground size-3 shrink-0 transition-transform duration-200 group-data-open:rotate-90"
+                />
               </CollapsibleTrigger>
               <CollapsiblePanel className="border-border/15 bg-foreground/3 grid grid-cols-[2.25rem_1fr] gap-2 border-t px-3 py-3">
                 <span aria-hidden="true" />

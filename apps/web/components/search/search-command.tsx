@@ -401,7 +401,12 @@ function GlossarySearchResults({ search }: { search: SearchCommandState }) {
   return (
     <CommandGroup className="guide-line border-t">
       <div className="text-muted-foreground flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-medium">
-        <span className="bg-info inline-block size-1.5" />
+        <Square
+          aria-hidden="true"
+          fill="currentColor"
+          strokeWidth={0}
+          className="text-info size-1.5 shrink-0 stroke-0"
+        />
         {search.t("glossarySection")}
       </div>
       {search.glossaryResults.map((entry) => (

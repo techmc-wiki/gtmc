@@ -28,11 +28,11 @@ const TAP_SLOP_PX = 10
 const TAP_MAX_MS = 400
 const COARSE_POINTER_QUERY = "(pointer: coarse)"
 const TOUCH_HINT_CLASS =
-  "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-none border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300"
+  "border-border bg-overlay/80 text-muted-foreground rounded-none border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300"
 const HINT_NOTICE_CLASS =
-  "border-tech-main/70 bg-surface-overlay text-tech-main shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-tech-main)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--color-tech-main)_50%,transparent)]"
+  "border-border-strong bg-overlay text-muted-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--palette-ink-muted)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--palette-ink-muted)_50%,transparent)]"
 
-const VIEW_BUTTON_BOX = "border-tech-main/40 bg-surface-overlay/80 border backdrop-blur-md"
+const VIEW_BUTTON_BOX = "border-border-strong bg-overlay/80 border backdrop-blur-md"
 type ViewHint = "wheel" | "swipe"
 
 /** Whether the camera owns the reader's input, and the hint the idle overlay shows. */
@@ -93,7 +93,7 @@ function ViewTouchHint({
           className={cn(className, "pointer-events-auto cursor-pointer")}
           onClick={onRelease}>
           {labels.active}
-          <span className="text-tech-main/50"> · </span>
+          <span className="text-muted-foreground"> · </span>
           {labels.exit}
         </button>
       ) : (
@@ -143,11 +143,11 @@ function ViewPointerHint({
         "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 font-mono transition-opacity duration-300",
         active || free ? "opacity-90" : "opacity-60 group-hover/microtiming-view:opacity-90",
       )}>
-      <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-none border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
+      <div className="guide-line bg-overlay/80 text-muted-foreground flex items-center gap-4 rounded-none border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
         {keys.map((key, index) => (
           <Fragment key={key.label}>
             {index > 0 ? (
-              <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
+              <Separator orientation="vertical" className="bg-foreground/30 h-3 opacity-60" />
             ) : null}
             <HintKey {...key} />
           </Fragment>
@@ -244,7 +244,7 @@ function WheelHint({ visible }: { visible: boolean }): ReactNode {
   if (!visible) return null
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-      <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
+      <div className="bg-overlay/90 text-muted-foreground border-border-strong border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
         {hints("wheelHint")}
       </div>
     </div>
@@ -403,7 +403,7 @@ export function MicrotimingViewControls({
         aria-hidden
         className={cn(
           "pointer-events-none absolute inset-0 rounded-none border-2 border-transparent transition-colors",
-          engaged && "border-tech-main/70",
+          engaged && "border-border-strong",
         )}
       />
       <ViewToolbar

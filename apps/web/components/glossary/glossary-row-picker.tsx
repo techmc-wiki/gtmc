@@ -123,7 +123,7 @@ export function GlossaryRowPicker({
                   onSelect={handleAddNew}
                   className="border-border cursor-pointer border-t px-3.5 py-3">
                   <div className="text-foreground flex items-center gap-2 text-sm font-medium">
-                    <Plus className="text-tech-signal size-4" />
+                    <Plus className="text-info size-4" />
                     <span>Add &ldquo;{trimmedQuery}&rdquo; as new term</span>
                   </div>
                 </CommandItem>

@@ -50,23 +50,23 @@ export function DraftEditorHeader({
   const t = useTranslations("Editor")
 
   return (
-    <header className="border-tech-main/25 flex flex-col gap-4 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
+    <header className="border-border flex flex-col gap-4 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="min-w-0 flex-1 space-y-1">
-        <label htmlFor="draft-title" className="text-tech-main/60 text-xs font-medium">
+        <label htmlFor="draft-title" className="text-muted-foreground text-xs font-medium">
           {t("titleLabel")}
         </label>
         <Input
           id="draft-title"
           required
           placeholder={t("titlePlaceholder")}
-          className="hover:border-tech-main/30 focus:border-tech-main border-transparent bg-transparent px-0 py-1 font-sans text-xl font-semibold shadow-none sm:px-0 sm:py-1 sm:text-2xl"
+          className="hover:border-border focus:border-border-strong border-transparent bg-transparent px-0 py-1 font-sans text-xl font-semibold shadow-none sm:px-0 sm:py-1 sm:text-2xl"
           value={title}
           onChange={(event) => onTitleChange(event.target.value)}
           readOnly={isReadOnly}
           aria-busy={status.kind === "saving"}
         />
         <p
-          className="text-tech-main flex items-center gap-2 text-xs"
+          className="text-muted-foreground flex items-center gap-2 text-xs"
           aria-live="polite"
           role={status.kind === "error" ? "alert" : "status"}>
           {status.kind === "saving" ? (
@@ -117,7 +117,7 @@ export function DraftEditorHeader({
             {t("resumeSubmission")}
           </Button>
         ) : (
-          <span className="text-tech-main text-sm">{t("readOnlyDraft")}</span>
+          <span className="text-muted-foreground text-sm">{t("readOnlyDraft")}</span>
         )}
       </div>
     </header>

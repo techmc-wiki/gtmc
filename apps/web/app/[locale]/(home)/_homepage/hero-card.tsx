@@ -58,8 +58,8 @@ export function HeroCard() {
         className="t-tilt">
         <div
           ref={cardRef}
-          className="t-tilt-card border-tech-main-dark/80 bg-surface relative border shadow-[0_8px_24px_-6px_rgba(32,40,60,0.16)]">
-          <div className="bg-tech-signal text-tech-signal-ink relative flex items-center justify-between px-6 py-3 sm:px-10 sm:py-4">
+          className="t-tilt-card border-foreground/80 bg-card relative border shadow-[0_8px_24px_-6px_rgba(32,40,60,0.16)]">
+          <div className="bg-info text-info-foreground relative flex items-center justify-between px-6 py-3 sm:px-10 sm:py-4">
             <span className="font-mono text-[0.625rem] font-bold tracking-[0.25em] uppercase sm:text-xs">
               Open Access
             </span>
@@ -72,31 +72,31 @@ export function HeroCard() {
             <div className="t-stagger is-shown">
               <h1
                 aria-label="Graduate Texts in Minecraft"
-                className="text-tech-main-dark relative mb-6 flex flex-col items-start text-4xl tracking-tight sm:mb-8 sm:gap-1 sm:text-6xl lg:text-7xl">
+                className="text-foreground relative mb-6 flex flex-col items-start text-4xl tracking-tight sm:mb-8 sm:gap-1 sm:text-6xl lg:text-7xl">
                 <span aria-hidden="true" className="t-stagger-line t-stagger-line--1 display-title">
                   Graduate Texts
                 </span>
                 <span aria-hidden="true" className="t-stagger-line t-stagger-line--2">
-                  <span className="display-title text-tech-main flex flex-row items-baseline gap-3 sm:gap-5">
+                  <span className="display-title text-muted-foreground flex flex-row items-baseline gap-3 sm:gap-5">
                     in Minecraft
                     <span
                       aria-hidden="true"
-                      className="bg-tech-signal inline-block h-[0.7em] w-[0.45ch] animate-pulse self-center motion-reduce:animate-none"
+                      className="bg-info inline-block h-[0.7em] w-[0.45ch] animate-pulse self-center motion-reduce:animate-none"
                     />
                   </span>
                 </span>
               </h1>
 
-              <div className="t-stagger-line t-stagger-line--3 border-tech-signal flex max-w-xl flex-col gap-2 border-l-[3px] pl-3 sm:gap-4 sm:pl-5">
-                <span className="text-tech-main-dark/85 text-xs/relaxed sm:text-base/relaxed">
+              <div className="t-stagger-line t-stagger-line--3 border-info flex max-w-xl flex-col gap-2 border-l-[3px] pl-3 sm:gap-4 sm:pl-5">
+                <span className="text-foreground/85 text-xs/relaxed sm:text-base/relaxed">
                   {t("slogan")}
                 </span>
 
-                <div className="text-tech-main flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tracking-wider uppercase sm:text-sm">
+                <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tracking-wider uppercase sm:text-sm">
                   {BOOK_CATEGORIES.map((category, index) => (
                     <Fragment key={category}>
                       {index > 0 && (
-                        <Separator orientation="vertical" className="bg-tech-main/30 h-3" />
+                        <Separator orientation="vertical" className="bg-foreground/30 h-3" />
                       )}
                       <span>{category}</span>
                     </Fragment>

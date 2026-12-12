@@ -120,7 +120,7 @@ function GlossaryEditCardHeader({
                 size="icon-xs"
                 onClick={onRemove}
                 aria-label="Revert change"
-                className="text-muted-foreground hover:bg-surface-overlay hover:text-foreground">
+                className="text-muted-foreground hover:bg-overlay hover:text-foreground">
                 <RotateCcw className="size-3.5" />
               </Button>
               {onMarkDelete && (
@@ -554,7 +554,7 @@ function OtherLanguagesFields({
   disabled?: boolean
 }) {
   return (
-    <Collapsible className="border-border bg-surface-overlay/30 group border">
+    <Collapsible className="border-border bg-overlay/30 group border">
       <CollapsibleTrigger
         render={
           <button

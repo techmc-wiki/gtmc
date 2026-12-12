@@ -39,13 +39,13 @@ function ArticleBanner({ src, alt }: { src: string; alt: string }) {
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading")
 
   return (
-    <figure className="border-tech-main/40 bg-surface-overlay/60 mb-8 border">
+    <figure className="border-border-strong bg-overlay/60 mb-8 border">
       {status !== "error" && (
         <div
           className={`t-skel relative aspect-21/9 w-full overflow-hidden ${status === "loaded" ? "is-revealed" : ""}`}
           aria-busy={status === "loading"}>
           <div className="t-skel-skeleton is-pulsing pointer-events-none" aria-hidden="true">
-            <div className="bg-tech-accent/20 size-full" />
+            <div className="bg-accent/20 size-full" />
           </div>
           <MediaViewer
             title={alt}
@@ -54,7 +54,7 @@ function ArticleBanner({ src, alt }: { src: string; alt: string }) {
                 type="button"
                 disabled={status !== "loaded"}
                 aria-label={t("viewImage", { alt })}
-                className="t-skel-content focus-visible:outline-tech-signal size-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-2px] disabled:cursor-default">
+                className="t-skel-content focus-visible:outline-info size-full cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-2px] disabled:cursor-default">
                 <Image
                   src={src}
                   alt={alt}
@@ -81,7 +81,7 @@ function ArticleBanner({ src, alt }: { src: string; alt: string }) {
           </MediaViewer>
         </div>
       )}
-      <figcaption className="border-tech-main/30 text-tech-main/80 border-t px-3 py-2 text-sm">
+      <figcaption className="border-border text-muted-foreground border-t px-3 py-2 text-sm">
         {alt}
       </figcaption>
     </figure>
@@ -128,7 +128,7 @@ function ArticleLicenseNotice({
         href="https://creativecommons.org/licenses/by-nc-sa/4.0/"
         target="_blank"
         rel="noopener noreferrer"
-        className="decoration-tech-main/30 hover:text-tech-main-dark hover:decoration-tech-main-dark underline underline-offset-4 transition-colors">
+        className="decoration-foreground/30 hover:text-foreground hover:decoration-foreground underline underline-offset-4 transition-colors">
         CC BY-NC-SA 4.0
       </Link>
       <CopyButton
@@ -146,7 +146,7 @@ function ContributorLink({ handle, isPrimary }: { handle: string; isPrimary: boo
     <li>
       <Link
         href={`/authors/${encodeURIComponent(handle)}`}
-        className="group/contributor text-tech-main hover:text-tech-main-dark flex min-h-11 items-center gap-1.5 py-0.5 text-xs transition-colors sm:min-h-8">
+        className="group/contributor text-muted-foreground hover:text-foreground flex min-h-11 items-center gap-1.5 py-0.5 text-xs transition-colors sm:min-h-8">
         <Avatar className="guide-line size-5 shrink-0 border sm:size-6">
           <AvatarImage
             src={`https://github.com/${handle}.png`}
@@ -154,14 +154,14 @@ function ContributorLink({ handle, isPrimary }: { handle: string; isPrimary: boo
             loading="lazy"
             className="object-cover"
           />
-          <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xs font-bold tracking-widest uppercase">
+          <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xs font-bold tracking-widest uppercase">
             {handle[0]}
           </AvatarFallback>
         </Avatar>
         <span
           className={cn(
-            "underline decoration-tech-main/30 underline-offset-4 group-hover/contributor:decoration-tech-main-dark",
-            isPrimary && "font-medium text-tech-main-dark",
+            "underline decoration-foreground/30 underline-offset-4 group-hover/contributor:decoration-foreground",
+            isPrimary && "font-medium text-foreground",
           )}>
           {handle}
         </span>
@@ -201,8 +201,8 @@ export function ArticleMetadata({
 
   return (
     <header>
-      <div className="guide-line bg-surface-overlay/80 text-tech-main relative mb-5 border p-3 font-mono text-xs sm:mb-6">
-        <div className="text-tech-main/50 hidden flex-wrap items-center gap-x-3 gap-y-2 sm:flex">
+      <div className="guide-line bg-overlay/80 text-muted-foreground relative mb-5 border p-3 font-mono text-xs sm:mb-6">
+        <div className="text-muted-foreground hidden flex-wrap items-center gap-x-3 gap-y-2 sm:flex">
           {isRevising ? (
             <span className="border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-xs font-bold tracking-widest text-amber-700 uppercase select-none dark:text-amber-300">
               {t("underRevision")}
@@ -218,35 +218,35 @@ export function ArticleMetadata({
           {byline ? (
             <details className="group">
               <summary className="group/summary flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
-                <span className="text-tech-main/65 flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <span className="text-muted-foreground flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <span className="inline-flex items-center gap-1.5">
                     <Link
                       href={`/authors/${encodeURIComponent(byline.author)}`}
-                      className="text-tech-main decoration-tech-main/30 underline underline-offset-4">
+                      className="text-muted-foreground decoration-foreground/30 underline underline-offset-4">
                       {byline.author}
                     </Link>
                     {coAuthors.length > 0 && (
-                      <Badge variant="ghost" className="text-tech-main/50 px-0">
+                      <Badge variant="ghost" className="text-muted-foreground px-0">
                         +{coAuthors.length}
                       </Badge>
                     )}
                   </span>
-                  <span aria-hidden="true" className="bg-tech-main/35 h-3 w-px shrink-0" />
+                  <span aria-hidden="true" className="bg-foreground/35 h-3 w-px shrink-0" />
                   <span>
                     {t("wordCount")} {wordCount.toLocaleString()}
                   </span>
-                  <span aria-hidden="true" className="bg-tech-main/35 h-3 w-px shrink-0" />
+                  <span aria-hidden="true" className="bg-foreground/35 h-3 w-px shrink-0" />
                   <span>
                     {t("estReadTime")} {readingTime} {t("minuteUnit")}
                   </span>
-                  <span aria-hidden="true" className="bg-tech-main/35 h-3 w-px shrink-0" />
+                  <span aria-hidden="true" className="bg-foreground/35 h-3 w-px shrink-0" />
                   <span>
                     {t("lastEdited")} {lastEditedLabel}
                   </span>
                 </span>
                 <span
                   aria-hidden="true"
-                  className="text-tech-main group-hover/summary:bg-accent inline-flex size-9 shrink-0 items-center justify-center rounded-none transition-colors md:size-8">
+                  className="text-muted-foreground group-hover/summary:bg-accent inline-flex size-9 shrink-0 items-center justify-center rounded-none transition-colors md:size-8">
                   <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                 </span>
                 <span className="sr-only group-open:hidden">{t("expandMetadata")}</span>
@@ -255,7 +255,7 @@ export function ArticleMetadata({
 
               <div className="guide-line mt-3 border-t pt-3">
                 <dl className="grid grid-cols-1 gap-y-2.5 text-xs md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline md:gap-x-4 md:gap-y-2">
-                  <dt className="text-tech-main/55">{t("contributorsLabel")}</dt>
+                  <dt className="text-muted-foreground">{t("contributorsLabel")}</dt>
                   <dd>
                     <ul className="flex flex-wrap items-center gap-x-4">
                       {contributors.map((contributor, index) => (
@@ -268,23 +268,23 @@ export function ArticleMetadata({
                     </ul>
                   </dd>
 
-                  <dt className="text-tech-main/55">{t("created")}</dt>
-                  <dd className="text-tech-main">
+                  <dt className="text-muted-foreground">{t("created")}</dt>
+                  <dd className="text-muted-foreground">
                     <time dateTime={byline.createdAt}>
                       {formatAbsoluteTime(byline.createdAt, false)}
                     </time>
                   </dd>
 
-                  <dt className="text-tech-main/55">{t("lastEdited")}</dt>
-                  <dd className="text-tech-main">
+                  <dt className="text-muted-foreground">{t("lastEdited")}</dt>
+                  <dd className="text-muted-foreground">
                     <time dateTime={byline.lastModified}>
                       {formatAbsoluteTime(byline.lastModified, false)}
                     </time>
                   </dd>
 
-                  <dt className="text-tech-main/55">{t("urlLabel")}</dt>
+                  <dt className="text-muted-foreground">{t("urlLabel")}</dt>
                   <dd className="flex min-w-0 items-center gap-2">
-                    <code className="guide-line bg-tech-accent/10 min-w-0 flex-1 truncate border px-1.5 py-0.5">
+                    <code className="guide-line bg-accent/10 min-w-0 flex-1 truncate border px-1.5 py-0.5">
                       {canonicalUrl}
                     </code>
                     <CopyButton
@@ -295,7 +295,7 @@ export function ArticleMetadata({
                     />
                   </dd>
 
-                  <dt className="text-tech-main/55">{t("reuseLicenseTitle")}</dt>
+                  <dt className="text-muted-foreground">{t("reuseLicenseTitle")}</dt>
                   <dd>
                     <ArticleLicenseNotice
                       title={title}
@@ -309,15 +309,15 @@ export function ArticleMetadata({
             </details>
           ) : (
             <dl className="grid grid-cols-1 gap-y-2.5 text-xs md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline md:gap-x-4 md:gap-y-2">
-              <dt className="text-tech-main/55">{t("wordCount")}</dt>
-              <dd className="text-tech-main">{wordCount.toLocaleString()}</dd>
+              <dt className="text-muted-foreground">{t("wordCount")}</dt>
+              <dd className="text-muted-foreground">{wordCount.toLocaleString()}</dd>
 
-              <dt className="text-tech-main/55">{t("estReadTime")}</dt>
-              <dd className="text-tech-main">
+              <dt className="text-muted-foreground">{t("estReadTime")}</dt>
+              <dd className="text-muted-foreground">
                 {readingTime} {t("minuteUnit")}
               </dd>
 
-              <dt className="text-tech-main/55">{t("reuseLicenseTitle")}</dt>
+              <dt className="text-muted-foreground">{t("reuseLicenseTitle")}</dt>
               <dd>
                 <ArticleLicenseNotice
                   title={title}

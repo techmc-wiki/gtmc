@@ -87,7 +87,7 @@ function EditOperationCard({ operation }: OperationCardProps) {
   const fields = changedColumns(before, after)
 
   return (
-    <Card className="border-tech-line/40 sm:p-4">
+    <Card className="border-border/40 sm:p-4">
       <CardHeader className="p-0 pb-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-foreground text-sm font-semibold">
@@ -106,7 +106,7 @@ function EditOperationCard({ operation }: OperationCardProps) {
             {fields.map((field) => (
               <div
                 key={field}
-                className="bg-surface-overlay/50 border-border/50 rounded-none border p-2.5 text-xs">
+                className="bg-overlay/50 border-border/50 rounded-none border p-2.5 text-xs">
                 <div className="text-muted-foreground mb-1 text-[11px]">{field}</div>
                 <div className="text-foreground leading-relaxed break-words whitespace-pre-wrap">
                   {renderInlineDiff(before[field] || "", after[field] || "")}
@@ -125,7 +125,7 @@ function AddOperationCard({ operation }: OperationCardProps) {
   const fields = populatedColumns(after)
 
   return (
-    <Card className="border-tech-line/40 sm:p-4">
+    <Card className="border-border/40 sm:p-4">
       <CardHeader className="p-0 pb-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-foreground text-sm font-semibold">
@@ -142,7 +142,7 @@ function AddOperationCard({ operation }: OperationCardProps) {
             {fields.map((field) => (
               <div
                 key={field}
-                className="bg-surface-overlay/50 border-border/50 rounded-none border p-2 text-xs">
+                className="bg-overlay/50 border-border/50 rounded-none border p-2 text-xs">
                 <span className="text-muted-foreground block text-[10px]">{field}</span>
                 <span className="text-foreground mt-0.5 block break-words whitespace-pre-wrap">
                   {after[field]}
@@ -242,7 +242,7 @@ function OperationSummary({
   operationCount: number
 }) {
   return (
-    <div className="border-border bg-surface flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+    <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
       <div className="flex items-center gap-2">
         <span className="text-foreground font-mono text-xs font-medium">
           {operationCount} {operationCount === 1 ? "change" : "changes"}
@@ -312,7 +312,7 @@ function CommitAuthorToggle({
   if (!canToggle) return null
 
   return (
-    <div className="bg-surface-overlay/50 border-border border-b px-4 py-3 sm:px-6">
+    <div className="bg-overlay/50 border-border border-b px-4 py-3 sm:px-6">
       <label
         htmlFor="diff-preview-real-email-toggle"
         aria-label={toggleLabel}
@@ -324,7 +324,7 @@ function CommitAuthorToggle({
           onChange={(event) => onChange(event.target.checked)}
           disabled={isSubmitting}
           aria-label={toggleLabel}
-          className="accent-tech-signal mt-0.5 size-4 cursor-pointer"
+          className="accent-info mt-0.5 size-4 cursor-pointer"
         />
         <span className="flex flex-col gap-0.5">
           <span className="text-foreground font-medium">{toggleLabel}</span>
@@ -362,7 +362,7 @@ function SubmitActions({
   submitDisabled: boolean
 }) {
   return (
-    <div className="bg-surface flex flex-col-reverse gap-2 p-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
+    <div className="bg-card flex flex-col-reverse gap-2 p-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
       <IconButton
         type="button"
         variant="outline"

@@ -57,7 +57,7 @@ export function ThemeToggle({ className }: { className?: string }) {
             aria-label={toggleAriaLabel}
             title={toggleAriaLabel}
             className={cn(
-              "hover:bg-tech-main/10 hover:text-tech-main-dark hover:no-underline md:size-10",
+              "hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10",
               className,
             )}
           />
@@ -77,7 +77,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="border-tech-main/30 bg-surface-overlay/95 w-44 border p-1 shadow-lg backdrop-blur-sm">
+        className="border-border bg-overlay/95 w-44 border p-1 shadow-lg backdrop-blur-sm">
         <DropdownMenuRadioGroup
           value={effectiveMode}
           onValueChange={(value) => setTheme(value as Mode)}>
@@ -85,7 +85,7 @@ export function ThemeToggle({ className }: { className?: string }) {
             <DropdownMenuRadioItem
               key={option}
               value={option}
-              className="text-tech-main-dark focus:bg-tech-main/10 focus:text-tech-main-dark cursor-pointer gap-2 rounded-none py-1.5 pr-2 pl-8">
+              className="text-foreground focus:bg-foreground/10 focus:text-foreground cursor-pointer gap-2 rounded-none py-1.5 pr-2 pl-8">
               <ModeIcon mode={option} className="size-3.5 shrink-0" />
               <span className="flex-1">{t(MENU_LABEL_KEY[option])}</span>
             </DropdownMenuRadioItem>

@@ -466,7 +466,7 @@ const ScrollProgress = ({
         <m.div
           layout
           data-slot="scroll-progress-surface"
-          className="border-border bg-surface-overlay absolute bottom-0 left-1/2 -translate-x-1/2 overflow-hidden border shadow-sm"
+          className="border-border bg-overlay absolute bottom-0 left-1/2 -translate-x-1/2 overflow-hidden border shadow-sm"
           style={size ? { width: size.width, height: size.height } : undefined}
           transition={reduceMotion ? { duration: 0 } : SIZE_SPRING}>
           <AnimatePresence initial={false} mode="popLayout">

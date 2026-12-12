@@ -76,7 +76,7 @@ function MermaidDiagramView({
   return (
     <figure
       aria-label={t("mermaidDiagram")}
-      className="guide-line bg-surface-overlay/70 border-tech-main/35 my-6 overflow-hidden border p-3 sm:p-5">
+      className="guide-line bg-overlay/70 border-border my-6 overflow-hidden border p-3 sm:p-5">
       {!expanded && state === "ready" ? (
         <div className="mb-2 flex justify-end">
           <MediaViewer
@@ -98,12 +98,12 @@ function MermaidDiagramView({
         className="custom-bottom-scrollbar overflow-x-auto [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-none"
       />
       {state === "loading" ? (
-        <output className="text-tech-main/60 m-0 text-xs">{t("loadingMermaidDiagram")}</output>
+        <output className="text-muted-foreground m-0 text-xs">{t("loadingMermaidDiagram")}</output>
       ) : null}
       {state === "error" ? (
-        <div role="alert" className="text-tech-main-dark space-y-3">
+        <div role="alert" className="text-foreground space-y-3">
           <p className="m-0 text-sm">{t("mermaidRenderError")}</p>
-          <pre className="border-tech-main/20 bg-tech-main/5 overflow-x-auto border p-3 text-xs">
+          <pre className="border-border bg-foreground/5 overflow-x-auto border p-3 text-xs">
             <code>{source}</code>
           </pre>
         </div>

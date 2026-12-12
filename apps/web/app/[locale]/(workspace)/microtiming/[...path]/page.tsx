@@ -73,12 +73,12 @@ export default async function SimulationPage({ params }: SimulationPageProps) {
   return (
     <div className="flex min-h-[30rem] flex-[1_0_0px] flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h1 className="text-tech-main-dark truncate font-mono text-sm tracking-[0.08em] uppercase">
+        <h1 className="text-foreground truncate font-mono text-sm tracking-[0.08em] uppercase">
           {microtiming.title}
         </h1>
         <Link
           href={MICROTIMING_ROUTE}
-          className="border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex shrink-0 items-center border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none">
+          className="border-border text-muted-foreground hover:text-info focus-visible:text-info flex shrink-0 items-center border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none">
           {t("backToIndex")}
         </Link>
       </div>

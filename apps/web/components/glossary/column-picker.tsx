@@ -45,7 +45,7 @@ export function FieldPicker({ visibleColumns, onChange, className }: FieldPicker
         align="end"
         sideOffset={8}
         aria-label={t("fieldPickerLabel")}
-        className="border-tech-line/30 bg-surface-overlay/95 w-72 border p-0 backdrop-blur-md">
+        className="border-border/30 bg-overlay/95 w-72 border p-0 backdrop-blur-md">
         <div className="custom-vertical-scrollbar max-h-[60vh] overflow-y-auto p-3">
           <ul className="flex flex-col">
             {GLOSSARY_COLUMNS.map((column) => {
@@ -61,17 +61,17 @@ export function FieldPicker({ visibleColumns, onChange, className }: FieldPicker
                 <li key={column}>
                   <label
                     className={cn(
-                      "hover:bg-tech-main/5 flex cursor-pointer items-center gap-2.5 px-1.5 py-1.5 transition-colors",
-                      checked && "bg-tech-main/10",
+                      "hover:bg-foreground/5 flex cursor-pointer items-center gap-2.5 px-1.5 py-1.5 transition-colors",
+                      checked && "bg-foreground/10",
                     )}>
                     <input
                       type="checkbox"
                       checked={checked}
                       onChange={() => toggle(column)}
                       aria-label={label}
-                      className="accent-tech-main size-3.5 cursor-pointer"
+                      className="accent-foreground size-3.5 cursor-pointer"
                     />
-                    <span className="text-tech-main text-xs font-medium">{label}</span>
+                    <span className="text-muted-foreground text-xs font-medium">{label}</span>
                   </label>
                 </li>
               )

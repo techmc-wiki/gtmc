@@ -1,6 +1,6 @@
 import type { InteractionManifest, ManifestNode, Sha } from "@gtmc/microtiming/wire"
 
-/** `--color-tech-signal`; mermaid needs a concrete colour. */
+/** `--color-info`; mermaid needs a concrete colour. */
 const ACCENT = "#1d6a96"
 
 type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string

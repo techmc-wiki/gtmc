@@ -60,7 +60,7 @@ type GraphViewerProps = Omit<MicrotimingPonderViewerProps, "manifest"> & {
 
 /** The fullscreen toggle's chip, shared with the standalone-page link beside it. */
 const SHELL_ACTION_CLASS =
-  "border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none"
+  "border-border text-muted-foreground hover:text-info focus-visible:text-info flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none"
 
 const NO_SUBSCRIBE = () => () => {}
 const FULLSCREEN_SUPPORTED = (): boolean =>
@@ -223,7 +223,7 @@ function GpuNotice({
           "notice.noWebGpuInline",
           "WebGPU is unavailable; enter fullscreen to read the run log.",
         )
-  return <p className="text-tech-main/70 mt-2 text-xs">{message}</p>
+  return <p className="text-muted-foreground mt-2 text-xs">{message}</p>
 }
 
 /** The collapsed trace sidebar in fullscreen: a rail that restores the column. */
@@ -241,7 +241,7 @@ export function TraceRail({
       type="button"
       aria-label={expand}
       onClick={onOpen}
-      className="border-tech-line text-tech-main/65 hover:text-tech-signal focus-visible:text-tech-signal flex h-full w-full flex-col items-center gap-2 border-l py-2 font-mono text-xs tracking-[0.06em] uppercase outline-none">
+      className="border-border text-muted-foreground hover:text-info focus-visible:text-info flex h-full w-full flex-col items-center gap-2 border-l py-2 font-mono text-xs tracking-[0.06em] uppercase outline-none">
       <PanelRightOpen aria-hidden className="size-4" />
       <span className="[writing-mode:vertical-rl]">{title}</span>
     </button>
@@ -346,7 +346,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
   )
 
   const routePanel = (
-    <PlayerPanel title={s.label("panels.route", "Route")} className="border-tech-line border-t">
+    <PlayerPanel title={s.label("panels.route", "Route")} className="border-border border-t">
       <RouteBar
         graph={graph.source}
         nodeIds={graph.nodeIds}
@@ -366,7 +366,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
     <PlayerPanel
       title={s.label("panels.queue", "Queues")}
       defaultOpen
-      className="border-tech-line shrink-0 border-b">
+      className="border-border shrink-0 border-b">
       <MicrotimingQueuePanel
         queue={s.queue}
         manifest={s.publication?.manifest ?? null}
@@ -385,7 +385,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
       defaultOpen
       open={traceOpen}
       onOpenChange={setTraceOpen}
-      className="border-tech-line flex min-h-0 flex-1 flex-col"
+      className="border-border flex min-h-0 flex-1 flex-col"
       actions={
         <TraceControls
           filter={s.filter}
@@ -485,7 +485,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
       {s.problems.map((problem) => (
         <p
           key={problem}
-          className="border-tech-line text-tech-main/70 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+          className="border-border text-muted-foreground border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
           {problem}
         </p>
       ))}

@@ -39,7 +39,7 @@ export function HomepageClient() {
           } sm:w-72 sm:text-sm`}>
           {isAccessingDatabase ? (
             <>
-              <span className="bg-surface inline-block size-2 animate-pulse motion-reduce:animate-none" />
+              <span className="bg-card inline-block size-2 animate-pulse motion-reduce:animate-none" />
               {t("initializing")}
             </>
           ) : (
@@ -56,10 +56,10 @@ export function HomepageClient() {
       <a
         href="#contents"
         className="group absolute inset-x-0 bottom-4 flex flex-col items-center gap-1.5">
-        <span className="text-tech-main/60 group-hover:text-tech-main-dark font-mono text-[0.625rem] tracking-[0.25em] uppercase transition-colors">
+        <span className="text-muted-foreground group-hover:text-foreground font-mono text-[0.625rem] tracking-[0.25em] uppercase transition-colors">
           {t("scrollHint")}
         </span>
-        <span className="text-tech-main/60 group-hover:text-tech-main-dark animate-bounce text-xs transition-colors motion-reduce:animate-none">
+        <span className="text-muted-foreground group-hover:text-foreground animate-bounce text-xs transition-colors motion-reduce:animate-none">
           <ChevronDown aria-hidden="true" className="size-3.5" />
         </span>
       </a>
@@ -79,22 +79,22 @@ function ContinueReading() {
   return (
     <Link
       href={articleUrl(bookmark.slug)}
-      className="group border-tech-main/40 bg-surface-overlay/80 hover:border-tech-main-dark relative mt-6 flex w-full max-w-md items-center gap-3 border px-4 py-3 backdrop-blur-sm transition-colors">
-      <span className="bg-tech-signal absolute -top-px left-4 h-[3px] w-8" />
+      className="group border-border-strong bg-overlay/80 hover:border-foreground relative mt-6 flex w-full max-w-md items-center gap-3 border px-4 py-3 backdrop-blur-sm transition-colors">
+      <span className="bg-info absolute -top-px left-4 h-[3px] w-8" />
       <span className="flex min-w-0 grow flex-col gap-0.5">
-        <span className="text-tech-main/60 font-mono text-[0.5625rem] tracking-[0.2em] uppercase">
+        <span className="text-muted-foreground font-mono text-[0.5625rem] tracking-[0.2em] uppercase">
           {t("continueReading")}
         </span>
-        <span className="text-tech-main-dark truncate text-sm font-medium">{bookmark.title}</span>
+        <span className="text-foreground truncate text-sm font-medium">{bookmark.title}</span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <span className="bg-tech-main/15 relative h-1 w-16 overflow-hidden">
-          <span className="bg-tech-signal absolute inset-y-0 left-0" style={progressStyle} />
+        <span className="bg-foreground/15 relative h-1 w-16 overflow-hidden">
+          <span className="bg-info absolute inset-y-0 left-0" style={progressStyle} />
         </span>
-        <span className="text-tech-main/60 font-mono text-[0.625rem]">{pct}%</span>
+        <span className="text-muted-foreground font-mono text-[0.625rem]">{pct}%</span>
         <ArrowRight
           aria-hidden="true"
-          className="text-tech-main group-hover:text-tech-main-dark size-3.5 transition-colors"
+          className="text-muted-foreground group-hover:text-foreground size-3.5 transition-colors"
         />
       </span>
     </Link>

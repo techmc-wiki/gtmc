@@ -52,20 +52,20 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
       step={1}
       onValueChange={handleValueChange}
       className="h-6 flex-1">
-      <SliderTrack className="bg-tech-line h-1">
-        <SliderRange className="bg-tech-signal" />
+      <SliderTrack className="bg-border h-1">
+        <SliderRange className="bg-info" />
         {keyframes.map((keyframe, index) => (
           <span
             key={`${index}-${keyframe}`}
             aria-hidden
-            className="bg-tech-main absolute top-1/2 h-2.5 w-px -translate-y-1/2"
+            className="bg-muted absolute top-1/2 h-2.5 w-px -translate-y-1/2"
             style={{ left: `${(keyframe / max) * 100}%` }}
           />
         ))}
       </SliderTrack>
       <SliderThumb
         aria-label={label}
-        className="bg-tech-signal ring-tech-signal size-3 has-[:focus-visible]:ring-2"
+        className="bg-info ring-info size-3 has-[:focus-visible]:ring-2"
       />
     </Slider>
   )

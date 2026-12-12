@@ -88,13 +88,13 @@ export function DraftFileNavigator({
       <div className={cn("grid min-w-0", sidebarVisible && "lg:grid-cols-[13rem_minmax(0,1fr)]")}>
         <aside
           className={cn(
-            "bg-tech-bg/50 border-tech-main/15 hidden min-h-0 border-r",
+            "bg-background/50 border-border hidden min-h-0 border-r",
             sidebarVisible && "lg:flex lg:flex-col",
           )}>
           {fileList}
         </aside>
-        <div className="bg-surface min-w-0">
-          <div className="border-tech-main/15 flex min-h-12 items-center gap-1 border-b px-2">
+        <div className="bg-card min-w-0">
+          <div className="border-border flex min-h-12 items-center gap-1 border-b px-2">
             <IconButton
               label={sidebarVisible ? t("hideFiles") : t("showFiles")}
               className="hidden lg:flex"
@@ -116,7 +116,7 @@ export function DraftFileNavigator({
               </SheetTrigger>
               <SheetContent
                 side="left"
-                className="bg-surface-modal w-[85vw] p-0"
+                className="bg-popover w-[85vw] p-0"
                 aria-describedby={undefined}>
                 <SheetHeader className="p-0">
                   <SheetTitle className="sr-only">{t("filesLabel")}</SheetTitle>
@@ -126,7 +126,7 @@ export function DraftFileNavigator({
             </Sheet>
 
             <p
-              className="text-tech-main-dark min-w-0 flex-1 truncate text-sm"
+              className="text-foreground min-w-0 flex-1 truncate text-sm"
               title={activeFile.filePath}>
               {activeFile.filePath || t("targetFileUnset")}
             </p>

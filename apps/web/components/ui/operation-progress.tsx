@@ -147,7 +147,7 @@ function ProgressStatus({
         </p>
       </div>
 
-      <div className="border-border bg-surface-overlay mono-label shrink-0 border px-2 py-1 tabular-nums">
+      <div className="border-border bg-overlay mono-label shrink-0 border px-2 py-1 tabular-nums">
         {percent.toString().padStart(2, "0")}%
       </div>
     </div>
@@ -279,7 +279,7 @@ function ProgressDisplay({
   return (
     <output
       className={cn(
-        "border-border bg-surface-overlay/85 relative block overflow-hidden border backdrop-blur-sm",
+        "border-border bg-overlay/85 relative block overflow-hidden border backdrop-blur-sm",
         compact ? "p-3" : "p-4",
         state === "error" ? "border-destructive/30 bg-destructive/5" : "",
         className,

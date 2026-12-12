@@ -27,7 +27,7 @@ const COLUMN_LABEL_KEYS: Record<GlossaryColumn, string> = {
 }
 
 const headerCellBase =
-  "text-xs font-medium text-tech-main/60 border-tech-line/30 sticky top-0 z-10 border-b bg-tech-bg/95 px-3 py-2 text-left backdrop-blur-sm"
+  "text-xs font-medium text-muted-foreground border-border/30 sticky top-0 z-10 border-b bg-background/95 px-3 py-2 text-left backdrop-blur-sm"
 
 export function GlossaryTable({
   entries,
@@ -79,7 +79,7 @@ export function GlossaryTable({
     <div className={cn("flex flex-col gap-8", className)}>
       <div
         ref={tableScrollRef}
-        className="border-tech-line/30 custom-bottom-scrollbar relative hidden h-[min(70vh,48rem)] overflow-auto border md:block">
+        className="border-border/30 custom-bottom-scrollbar relative hidden h-[min(70vh,48rem)] overflow-auto border md:block">
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr>
@@ -109,16 +109,14 @@ export function GlossaryTable({
                   <tr
                     id={letterId}
                     aria-label={`letter ${group.letter}`}
-                    className="border-tech-line/30 bg-tech-bg/95 scroll-mt-10 border-b">
+                    className="border-border/30 bg-background/95 scroll-mt-10 border-b">
                     <td
                       aria-label={`letter ${group.letter}`}
                       colSpan={colCount}
                       className="px-3 py-2">
                       <div className="flex items-baseline gap-3">
-                        <h2 className="display-title text-tech-main-dark text-2xl">
-                          {group.letter}
-                        </h2>
-                        <span className="text-tech-main/40 text-xs tabular-nums">
+                        <h2 className="display-title text-foreground text-2xl">{group.letter}</h2>
+                        <span className="text-muted-foreground text-xs tabular-nums">
                           {group.items.length}
                         </span>
                       </div>
@@ -155,9 +153,9 @@ export function GlossaryTable({
               aria-label={isResultGroup ? "search results" : `letter ${group.letter}`}
               className="scroll-mt-4 [contain-intrinsic-size:auto_280px] [content-visibility:auto]">
               {!isResultGroup && (
-                <div className="border-tech-line/30 mb-2 flex items-baseline gap-3 border-b pb-1">
-                  <h2 className="display-title text-tech-main-dark text-2xl">{group.letter}</h2>
-                  <span className="text-tech-main/40 text-xs tabular-nums">
+                <div className="border-border/30 mb-2 flex items-baseline gap-3 border-b pb-1">
+                  <h2 className="display-title text-foreground text-2xl">{group.letter}</h2>
+                  <span className="text-muted-foreground text-xs tabular-nums">
                     {group.items.length}
                   </span>
                 </div>

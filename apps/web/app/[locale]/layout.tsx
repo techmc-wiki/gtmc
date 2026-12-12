@@ -169,7 +169,7 @@ export default async function RootLayout({
         <ThemeScript />
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd} />
       </head>
-      <body className="bg-tech-bg/50 h-dvh w-full overflow-hidden antialiased">
+      <body className="bg-background/50 h-dvh w-full overflow-hidden antialiased">
         <ClarityAnalytics />
         <Analytics />
         <SpeedInsights />

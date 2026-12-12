@@ -30,7 +30,7 @@ export function MediaViewer({
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="bg-surface fixed top-1/2 left-1/2 w-[min(96vw,90rem)] -translate-x-1/2 -translate-y-1/2 p-3 sm:p-5">
+        className="bg-card fixed top-1/2 left-1/2 w-[min(96vw,90rem)] -translate-x-1/2 -translate-y-1/2 p-3 sm:p-5">
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogClose
           render={

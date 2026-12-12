@@ -58,7 +58,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const tree = await getPublicChapterNav(normalizedLocale)
 
   return (
-    <div className="bg-tech-bg relative isolate flex flex-col overflow-hidden">
+    <div className="bg-background relative isolate flex flex-col overflow-hidden">
       <HomepageDotGrid />
       <section className="relative z-10 flex min-h-(--site-viewport) w-full">
         <HomepageClient />

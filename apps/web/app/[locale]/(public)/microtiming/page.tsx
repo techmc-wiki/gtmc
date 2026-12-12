@@ -51,13 +51,15 @@ export default async function MicrotimingPage({ params }: MicrotimingPageProps) 
     <div className="page-container-pb">
       <PageHeader title={t("pageTitle")} topMargin />
 
-      <p className="text-tech-main/75 max-w-2xl text-sm leading-relaxed">{t("pageDescription")}</p>
+      <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
+        {t("pageDescription")}
+      </p>
 
       {microtimings.length === 0 ? (
-        <p className="text-tech-main/60 font-mono text-sm">{t("empty")}</p>
+        <p className="text-muted-foreground font-mono text-sm">{t("empty")}</p>
       ) : (
         <>
-          <p className="text-tech-main/60 font-mono text-xs tracking-[0.08em] uppercase">
+          <p className="text-muted-foreground font-mono text-xs tracking-[0.08em] uppercase">
             {t("sceneCount", { count: microtimings.length })}
           </p>
           <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -65,14 +67,12 @@ export default async function MicrotimingPage({ params }: MicrotimingPageProps) 
               <li key={microtiming.repoPath} className="min-w-0">
                 <Link
                   href={microtiming.href}
-                  className="group border-tech-line bg-surface-overlay hover:border-tech-main focus-visible:border-tech-main flex h-full flex-col gap-3 border p-4 transition-colors outline-none">
-                  <span className="text-tech-main-dark text-base font-medium">
-                    {microtiming.title}
-                  </span>
-                  <span className="text-tech-main/50 truncate font-mono text-xs">
+                  className="group border-border bg-overlay hover:border-border-strong focus-visible:border-border-strong flex h-full flex-col gap-3 border p-4 transition-colors outline-none">
+                  <span className="text-foreground text-base font-medium">{microtiming.title}</span>
+                  <span className="text-muted-foreground truncate font-mono text-xs">
                     {microtiming.repoPath}
                   </span>
-                  <span className="text-tech-signal mt-auto flex items-center gap-1.5 font-mono text-xs tracking-[0.06em] uppercase">
+                  <span className="text-info mt-auto flex items-center gap-1.5 font-mono text-xs tracking-[0.06em] uppercase">
                     {t("open")}
                     <ArrowRight
                       aria-hidden

@@ -20,7 +20,7 @@ export function DownloadButton({
         <Button className="w-full sm:w-auto" disabled aria-disabled="true">
           {children}
         </Button>
-        <p className="text-tech-main/60 font-mono text-xs tracking-wide">{unavailableNote}</p>
+        <p className="text-muted-foreground font-mono text-xs tracking-wide">{unavailableNote}</p>
       </div>
     )
   }

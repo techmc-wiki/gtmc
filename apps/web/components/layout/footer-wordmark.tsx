@@ -32,7 +32,7 @@ export function FooterWordmark() {
   return (
     <>
       {/* Complete static fallback when WebGL is unavailable. */}
-      <p className="display-title text-tech-main/15 pointer-events-none absolute inset-0 flex translate-y-[7%] items-center justify-center text-center text-[31cqi] leading-[0.78] tracking-[-0.03em] whitespace-nowrap select-none">
+      <p className="display-title text-muted-foreground pointer-events-none absolute inset-0 flex translate-y-[7%] items-center justify-center text-center text-[31cqi] leading-[0.78] tracking-[-0.03em] whitespace-nowrap select-none">
         GTMC
       </p>
       <ParticleObject

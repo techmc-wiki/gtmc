@@ -128,7 +128,7 @@ export function LiveInlineLayout({
         {status}
       </div>
       {eventMode ? (
-        <div className="border-tech-line border-t">
+        <div className="border-border border-t">
           {hasEvent ? (
             <>
               {queuePanel}

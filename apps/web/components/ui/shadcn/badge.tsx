@@ -17,10 +17,10 @@ const badgeVariants = cva(
         ghost: "border-transparent bg-transparent text-foreground",
         link: "text-primary underline-offset-4 hover:underline",
         pending: "border-warning/40 bg-warning/10 text-warning [a&]:hover:bg-warning/20",
-        "in-progress": "border-tech-signal/40 bg-tech-signal/10 text-foreground",
+        "in-progress": "border-info/40 bg-info/10 text-foreground",
         success: "border-success/40 bg-success/10 text-success [a&]:hover:bg-success/20",
         neutral: "border-border-strong bg-accent/25 text-muted-foreground",
-        signal: "border-tech-signal/40 bg-tech-signal/10 text-foreground",
+        signal: "border-info/40 bg-info/10 text-foreground",
       },
     },
     defaultVariants: {

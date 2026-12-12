@@ -147,7 +147,7 @@ function HookSidebarRow({
 }: HookSidebarRowProps) {
   const depth = item.depth ?? 0
   const classNames = cn(
-    "flex min-h-10 items-center text-sm leading-snug transition-colors hover:text-foreground focus-visible:outline-tech-main focus-visible:outline-2 focus-visible:outline-offset-[-2px]",
+    "flex min-h-10 items-center text-sm leading-snug transition-colors hover:text-foreground focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px]",
     active ? "font-medium text-foreground" : "text-muted-foreground",
   )
   const style = { paddingLeft: `${rowPadding(depth)}px` }
@@ -254,7 +254,7 @@ export function HookSidebar({
           depth={hoverDepth}
           className="text-foreground/30"
         />
-        <Rail from={activeFrom} y={activeY} depth={activeDepth} className="text-tech-signal" />
+        <Rail from={activeFrom} y={activeY} depth={activeDepth} className="text-info" />
         {items.map((item, index) => (
           <HookSidebarRow
             key={item.id}

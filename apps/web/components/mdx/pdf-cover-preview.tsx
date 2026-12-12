@@ -28,13 +28,13 @@ export function PdfCoverPreview({ filename }: { filename: string }) {
           alt={t("coverAlt")}
           opened={opened}
           onOpenChange={setOpened}>
-          <div className="border-tech-main/40 bg-surface text-tech-main-dark flex h-full flex-col justify-between border p-6 text-left sm:p-10">
-            <p className="text-tech-main text-xs">{t("editionLabel")}</p>
+          <div className="border-border-strong bg-card text-foreground flex h-full flex-col justify-between border p-6 text-left sm:p-10">
+            <p className="text-muted-foreground text-xs">{t("editionLabel")}</p>
             <div>
               <p className="display-title text-2xl sm:text-3xl">{t("bookTitle")}</p>
-              <p className="text-tech-main mt-4 text-sm">{t("bookSubtitle")}</p>
+              <p className="text-muted-foreground mt-4 text-sm">{t("bookSubtitle")}</p>
             </div>
-            <div className="border-tech-line flex items-center justify-between gap-3 border-t pt-4 text-sm">
+            <div className="border-border flex items-center justify-between gap-3 border-t pt-4 text-sm">
               <span>{t("slogan")}</span>
             </div>
           </div>
@@ -47,7 +47,7 @@ export function PdfCoverPreview({ filename }: { filename: string }) {
           {t("downloadButton")}
         </Button>
       ) : (
-        <p className="text-tech-main/60 text-sm">{t("unavailableNote")}</p>
+        <p className="text-muted-foreground text-sm">{t("unavailableNote")}</p>
       )}
     </div>
   )

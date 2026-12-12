@@ -61,18 +61,18 @@ export async function MainSiteShell({
       <MobileNav navLinks={navLinks} includeDrafts={includeContributorLink} />
       {/* Controls read as one group; identity terminates the header so the
           account menu anchors to the container edge at every width. */}
-      <span aria-hidden="true" className="bg-tech-main/20 mx-1 h-6 w-px shrink-0" />
+      <span aria-hidden="true" className="bg-foreground/20 mx-1 h-6 w-px shrink-0" />
       <AuthIsland />
     </>
   )
 
   return (
     <AuthSessionProvider>
-      <div className="text-tech-main selection:bg-tech-main/20 selection:text-tech-main-dark relative pt-(--site-header-height) font-sans">
+      <div className="text-muted-foreground selection:bg-foreground/20 selection:text-foreground relative pt-(--site-header-height) font-sans">
         <SiteToaster />
         <a
           href="#main-content"
-          className="focus:bg-surface-overlay focus:border-tech-main focus:text-tech-main-dark sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:border focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:outline-none">
+          className="focus:bg-overlay focus:border-border-strong focus:text-foreground sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:border focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:outline-none">
           {tCommonA11y("skipToMainContent")}
         </a>
         <SiteHeader left={leftSlot} right={rightSlot} />

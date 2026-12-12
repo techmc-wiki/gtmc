@@ -157,7 +157,7 @@ export function LetterBar({ availableLetters, className }: LetterBarProps) {
     <nav
       aria-label={t("letterBarLabel")}
       className={cn(
-        "border-tech-line/30 bg-surface-overlay/85 sticky top-18 z-20 border-b backdrop-blur-sm md:top-22",
+        "border-border/30 bg-overlay/85 sticky top-18 z-20 border-b backdrop-blur-sm md:top-22",
         className,
       )}>
       <div className="relative">
@@ -180,12 +180,13 @@ export function LetterBar({ availableLetters, className }: LetterBarProps) {
                   className={cn(
                     "relative flex h-9 min-w-9 items-center justify-center px-2 font-mono text-xs tracking-[0.18em] transition-colors duration-200 select-none",
                     "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:transition-colors after:duration-200",
-                    "focus-visible:outline-tech-main focus-visible:outline-2 focus-visible:outline-offset-2",
-                    isActive && "after:bg-tech-main bg-tech-main/10 text-tech-main-dark font-bold",
+                    "focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2",
+                    isActive && "after:bg-muted bg-foreground/10 text-foreground font-bold",
                     !isActive &&
                       isAvailable &&
-                      "text-tech-main hover:bg-tech-main/5 cursor-pointer after:bg-transparent",
-                    !isAvailable && "text-tech-main cursor-default opacity-30 after:bg-transparent",
+                      "text-muted-foreground hover:bg-foreground/5 cursor-pointer after:bg-transparent",
+                    !isAvailable &&
+                      "text-muted-foreground cursor-default opacity-30 after:bg-transparent",
                   )}>
                   {letter}
                 </button>
@@ -196,21 +197,21 @@ export function LetterBar({ availableLetters, className }: LetterBarProps) {
         <div
           aria-hidden="true"
           className={cn(
-            "from-surface-overlay/90 via-surface-overlay/60 pointer-events-none absolute top-0 right-0 bottom-0 w-10 bg-gradient-to-l to-transparent transition-opacity duration-200",
+            "from-overlay/90 via-overlay/60 pointer-events-none absolute top-0 right-0 bottom-0 w-10 bg-gradient-to-l to-transparent transition-opacity duration-200",
             canScrollRight ? "opacity-100" : "opacity-0",
           )}
         />
         <div
           aria-hidden="true"
           className={cn(
-            "from-surface-overlay/80 pointer-events-none absolute top-0 bottom-0 left-0 w-8 bg-gradient-to-r to-transparent transition-opacity duration-200",
+            "from-overlay/80 pointer-events-none absolute top-0 bottom-0 left-0 w-8 bg-gradient-to-r to-transparent transition-opacity duration-200",
             canScrollLeft ? "opacity-100" : "opacity-0",
           )}
         />
         <span
           aria-hidden="true"
           className={cn(
-            "text-tech-main/60 pointer-events-none absolute top-1/2 right-2 z-10 flex size-6 -translate-y-1/2 items-center justify-center transition-opacity duration-200",
+            "text-muted-foreground pointer-events-none absolute top-1/2 right-2 z-10 flex size-6 -translate-y-1/2 items-center justify-center transition-opacity duration-200",
             canScrollRight ? "opacity-100" : "opacity-0",
           )}>
           <span className="size-2 rotate-45 border-t border-r border-current" />
@@ -218,7 +219,7 @@ export function LetterBar({ availableLetters, className }: LetterBarProps) {
         <span
           aria-hidden="true"
           className={cn(
-            "text-tech-main/50 pointer-events-none absolute top-1/2 left-2 z-10 flex size-6 -translate-y-1/2 items-center justify-center transition-opacity duration-200",
+            "text-muted-foreground pointer-events-none absolute top-1/2 left-2 z-10 flex size-6 -translate-y-1/2 items-center justify-center transition-opacity duration-200",
             canScrollLeft ? "opacity-100" : "opacity-0",
           )}>
           <span className="size-2 -rotate-[135deg] border-t border-r border-current" />

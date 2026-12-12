@@ -44,11 +44,11 @@ function ArticleNavigationLink({
       href={`/${locale}${articleUrl(article.slug)}`}
       className={cn(
         "group flex min-h-20 min-w-0 flex-col justify-center gap-2 px-6 py-5 transition-colors sm:px-8",
-        "hover:bg-tech-main/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-tech-main focus:outline-none",
+        "hover:bg-foreground/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground focus:outline-none",
         isNext && "sm:items-end sm:text-right",
         className,
       )}>
-      <span className="text-tech-main flex flex-wrap items-center gap-2 text-xs">
+      <span className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
         <span>{label}</span>
         {article.isCrossFolder && article.chapterTitle ? (
           <>
@@ -62,11 +62,11 @@ function ArticleNavigationLink({
         <ArrowIcon
           aria-hidden="true"
           className={cn(
-            "size-4 shrink-0 text-tech-main transition-transform",
+            "size-4 shrink-0 text-muted-foreground transition-transform",
             isNext ? "group-hover:translate-x-0.5" : "group-hover:-translate-x-0.5",
           )}
         />
-        <span className="text-tech-main-dark min-w-0 text-base font-medium break-words">
+        <span className="text-foreground min-w-0 text-base font-medium break-words">
           {article.title}
         </span>
       </span>
@@ -86,11 +86,11 @@ export function ArticleNavigation({
   // Negative margins cancel the article card's p-6/sm:p-8 so the rule and hover
   // rows reach its edges while the content keeps its alignment.
   return (
-    <nav aria-label={navigationLabel} className="border-tech-line -mx-6 mt-16 border-t sm:-mx-8">
+    <nav aria-label={navigationLabel} className="border-border -mx-6 mt-16 border-t sm:-mx-8">
       <div
         className={cn(
           "grid grid-cols-1 sm:grid-cols-2",
-          prev && next && "divide-y divide-tech-line sm:divide-x sm:divide-y-0",
+          prev && next && "divide-y divide-border sm:divide-x sm:divide-y-0",
         )}>
         {prev && (
           <ArticleNavigationLink

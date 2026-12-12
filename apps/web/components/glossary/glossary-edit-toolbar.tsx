@@ -38,7 +38,7 @@ export function GlossaryEditToolbar({
   )
 
   return (
-    <div className="border-border bg-surface flex flex-col gap-3 rounded-none border p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+    <div className="border-border bg-card flex flex-col gap-3 rounded-none border p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
       <div className="flex flex-1 items-center gap-3">
         <Input
           type="text"

@@ -109,7 +109,7 @@ export function ArticlesLayoutClient({ children, items }: ArticlesLayoutProps) {
               <Button
                 variant="outline"
                 size="icon"
-                className="bg-surface"
+                className="bg-card"
                 aria-label={tA11y("toggleArticleTree")}
               />
             }>

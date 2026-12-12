@@ -34,7 +34,7 @@ export function ChapterDisclosure({
         <Button
           variant="ghost"
           type="button"
-          className="t-acc-head text-tech-main/70 hover:text-tech-main-dark min-h-11 shrink-0 gap-1.5 px-1.5 text-xs"
+          className="t-acc-head text-muted-foreground hover:text-foreground min-h-11 shrink-0 gap-1.5 px-1.5 text-xs"
           aria-expanded={open}
           aria-controls={panelId}
           aria-label={open ? collapseLabel : expandLabel}

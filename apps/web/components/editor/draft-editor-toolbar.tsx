@@ -110,11 +110,11 @@ export function DraftEditorToolbar({
   ]
   return (
     <fieldset
-      className="border-tech-main/20 bg-surface flex w-full min-w-0 items-center gap-0.5 overflow-x-auto border-b px-2 py-1"
+      className="border-border bg-card flex w-full min-w-0 items-center gap-0.5 overflow-x-auto border-b px-2 py-1"
       aria-label={t("formattingTools")}>
       {tools.map(({ label, icon: Icon, action, disabled: toolDisabled }, index) => (
         <React.Fragment key={label}>
-          {index === 2 && <span aria-hidden className="bg-tech-main/20 mx-1 h-5 w-px" />}
+          {index === 2 && <span aria-hidden className="bg-foreground/20 mx-1 h-5 w-px" />}
           <IconButton
             label={label}
             disabled={toolDisabled}

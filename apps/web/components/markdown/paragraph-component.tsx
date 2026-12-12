@@ -1,6 +1,6 @@
 import type { MarkdownAstNode, MarkdownComponentProps } from "@/lib/markdown/component-types"
 
-const PARAGRAPH_CLASS = "text-tech-main-dark mb-4 font-sans text-base/relaxed"
+const PARAGRAPH_CLASS = "text-foreground mb-4 font-sans text-base/relaxed"
 
 function getMeaningfulChildren(children?: MarkdownAstNode[]): MarkdownAstNode[] {
   if (!children) return []

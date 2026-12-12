@@ -41,12 +41,12 @@ export function AuthorGrid({
           <Link
             key={handle}
             href={`/authors/${encodeURIComponent(handle)}`}
-            className="group/link focus-visible:outline-tech-main block focus-visible:outline-2 focus-visible:outline-offset-2">
+            className="group/link focus-visible:outline-foreground block focus-visible:outline-2 focus-visible:outline-offset-2">
             <Card
               className={cn("sm:p-4 transition-colors hover:border-ring", !isCompact && "h-full")}>
               <div className={isCompact ? "flex items-center gap-3" : "flex items-start gap-3"}>
                 <div className={`shrink-0 ${isCompact ? "size-9" : "size-12"}`}>
-                  <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
+                  <Avatar className="border-border-strong bg-foreground/10 ring-foreground/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
                     {person.profile ? (
                       <AvatarImage
                         src={person.profile}
@@ -55,26 +55,26 @@ export function AuthorGrid({
                         className="object-cover"
                       />
                     ) : (
-                      <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
+                      <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
                         {person.name[0]}
                       </AvatarFallback>
                     )}
                   </Avatar>
                 </div>
                 <div className={isCompact ? "min-w-0" : "min-w-0 flex-1"}>
-                  <p className="text-tech-main-dark truncate text-sm font-medium">{person.name}</p>
-                  <p className="text-tech-main/60 truncate font-mono text-xs">@{handle}</p>
+                  <p className="text-foreground truncate text-sm font-medium">{person.name}</p>
+                  <p className="text-muted-foreground truncate font-mono text-xs">@{handle}</p>
                   {!isCompact && (
                     <>
-                      <p className="text-tech-main mt-1 line-clamp-2 text-xs/relaxed">
+                      <p className="text-muted-foreground mt-1 line-clamp-2 text-xs/relaxed">
                         {person.description ?? fallbackBio}
                       </p>
                       {footer && (
-                        <div className="text-tech-main/50 mt-2 flex items-center justify-between gap-3 font-mono text-[0.625rem] tracking-[0.2em] uppercase">
+                        <div className="text-muted-foreground mt-2 flex items-center justify-between gap-3 font-mono text-[0.625rem] tracking-[0.2em] uppercase">
                           <span className="truncate">{footer}</span>
                           <ArrowRight
                             aria-hidden="true"
-                            className="text-tech-main/40 group-hover/link:text-tech-signal size-3 shrink-0 transition-colors"
+                            className="text-muted-foreground group-hover/link:text-info size-3 shrink-0 transition-colors"
                           />
                         </div>
                       )}
@@ -89,7 +89,7 @@ export function AuthorGrid({
       {isCompact && viewAllLabel && (
         <Link
           href="/authors"
-          className="text-tech-main hover:text-tech-main-dark inline-flex items-center gap-1 font-mono text-xs tracking-widest uppercase transition-colors">
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 font-mono text-xs tracking-widest uppercase transition-colors">
           {viewAllLabel}
           <ArrowRight aria-hidden="true" className="size-3.5" />
         </Link>

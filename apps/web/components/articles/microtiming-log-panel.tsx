@@ -53,7 +53,7 @@ export interface TraceControlsProps {
 }
 
 const TOGGLE_CLASS =
-  "border-tech-line text-tech-main aria-pressed:border-tech-signal aria-pressed:bg-tech-signal/10 aria-pressed:text-tech-signal border px-1.5 py-0.5 font-mono text-xs leading-4"
+  "border-border text-muted-foreground aria-pressed:border-info aria-pressed:bg-info/10 aria-pressed:text-info border px-1.5 py-0.5 font-mono text-xs leading-4"
 
 const KINDS = [
   ["tick", "tick"],
@@ -93,13 +93,13 @@ export function TraceControls({
               aria-label={hiddenKinds > 0 ? `${filterLabel} (${hiddenKinds})` : filterLabel}
               className={cn(
                 "hover:bg-accent relative grid size-6 place-items-center",
-                nonDefault && "text-tech-signal",
+                nonDefault && "text-info",
               )}
             />
           }>
           <Funnel aria-hidden className="size-4" />
           {nonDefault ? (
-            <span className="bg-tech-signal absolute top-1 right-1 size-1 rounded-full" />
+            <span className="bg-info absolute top-1 right-1 size-1 rounded-full" />
           ) : null}
         </PopoverTrigger>
         <PopoverContent align="end" container={portal} className="w-64 p-3">
@@ -122,12 +122,10 @@ function TraceFilter({ filter, onFilterChange, label }: FilterProps) {
   return (
     <>
       <div className="mb-2 flex items-baseline justify-between gap-2">
-        <span className="text-tech-main-dark text-sm font-semibold">
-          {label("filter", "filter")}
-        </span>
+        <span className="text-foreground text-sm font-semibold">{label("filter", "filter")}</span>
         <button
           type="button"
-          className="text-tech-main/60 hover:text-tech-signal font-mono text-xs"
+          className="text-muted-foreground hover:text-info font-mono text-xs"
           onClick={() => onFilterChange(DEFAULT_LOG_FILTER)}>
           {label("reset", "reset")}
         </button>
@@ -136,10 +134,10 @@ function TraceFilter({ filter, onFilterChange, label }: FilterProps) {
         {KINDS.map(([kind, fallback]) => (
           <label
             key={kind}
-            className="text-tech-main-dark flex cursor-pointer items-center gap-2 py-1 text-sm">
+            className="text-foreground flex cursor-pointer items-center gap-2 py-1 text-sm">
             <input
               type="checkbox"
-              className="accent-tech-signal size-3.5 shrink-0"
+              className="accent-info size-3.5 shrink-0"
               checked={filter.kinds[kind]}
               onChange={(event) => setKind(kind, event.target.checked)}
             />
@@ -199,7 +197,7 @@ export const MicrotimingLogPanel = memo(function MicrotimingLogPanel({
     <div className={cn("flex w-full min-w-0 flex-col", className ?? "h-[min(24rem,50vh)]")}>
       <div className="min-h-0 flex-1">
         {run === null || run.run === null ? (
-          <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">
+          <p className="text-muted-foreground px-2 py-3 font-mono text-xs">
             {run?.status === "loading"
               ? label("loading", "Loading events…")
               : label("idle", "Choose an action")}

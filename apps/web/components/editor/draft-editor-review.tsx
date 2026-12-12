@@ -55,9 +55,7 @@ export function DraftEditorReview({
       onValueChange={(value) => {
         if (value === "changes" || value === "guide") onSelectTab(value)
       }}>
-      <TabsList
-        className="border-tech-main/20 w-full gap-0 border-b p-3"
-        aria-label={t("reviewAria")}>
+      <TabsList className="border-border w-full gap-0 border-b p-3" aria-label={t("reviewAria")}>
         <TabsTrigger value="changes" className="min-h-11 flex-1">
           {t("reviewChanges")}
         </TabsTrigger>
@@ -83,7 +81,7 @@ export function DraftEditorReview({
             </div>
 
             {changeEntries.length === 0 ? (
-              <p className="guide-line bg-tech-main/5 text-tech-main/60 border p-4 text-sm">
+              <p className="guide-line bg-foreground/5 text-muted-foreground border p-4 text-sm">
                 {t("noChanges")}
               </p>
             ) : (
@@ -100,8 +98,8 @@ export function DraftEditorReview({
             )}
 
             {newFolderPaths.length > 0 ? (
-              <div className="guide-line bg-tech-main/5 border p-4">
-                <p className="text-tech-main/60 text-xs font-medium">{t("newFolders")}</p>
+              <div className="guide-line bg-foreground/5 border p-4">
+                <p className="text-muted-foreground text-xs font-medium">{t("newFolders")}</p>
                 <div className="mt-2 space-y-1 font-mono text-xs text-emerald-700">
                   {newFolderPaths.map((folderPath) => (
                     <p key={folderPath}>+ {folderPath}</p>
@@ -113,7 +111,7 @@ export function DraftEditorReview({
         ) : (
           <div className="p-4">
             {contributingGuides.length === 0 ? (
-              <p className="text-tech-main/60 text-sm">{t("noGuides")}</p>
+              <p className="text-muted-foreground text-sm">{t("noGuides")}</p>
             ) : (
               <>
                 <div className="mb-4 flex flex-wrap gap-2">
@@ -149,8 +147,8 @@ export function DraftEditorReview({
 function ReviewStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline gap-2">
-      <p className="text-tech-main/60 text-xs font-medium">{label}</p>
-      <p className="text-tech-main-dark text-sm font-semibold">{value}</p>
+      <p className="text-muted-foreground text-xs font-medium">{label}</p>
+      <p className="text-foreground text-sm font-semibold">{value}</p>
     </div>
   )
 }
@@ -166,7 +164,7 @@ function ChangePreviewCard({
 }) {
   const t = useTranslations("Editor")
   return (
-    <Collapsible defaultOpen className="border-tech-main/20 border">
+    <Collapsible defaultOpen className="border-border border">
       <CollapsibleTrigger
         render={
           <Button
@@ -174,14 +172,14 @@ function ChangePreviewCard({
             className="h-auto min-h-14 w-full justify-between gap-3 px-3 py-3 text-left font-sans tracking-normal normal-case"
           />
         }>
-        <p className="text-tech-main font-mono text-xs break-all">{filePath}</p>
+        <p className="text-muted-foreground font-mono text-xs break-all">{filePath}</p>
         <span
           className={`border px-2 py-1 font-mono text-xs ${
             changeType === "new"
               ? "border-emerald-500/30 text-emerald-700"
               : changeType === "modified"
                 ? "border-amber-500/30 text-amber-700"
-                : "guide-line text-tech-main/55"
+                : "guide-line text-muted-foreground"
           }`}>
           {changeType === "new"
             ? t("changeNew")
@@ -197,7 +195,7 @@ function ChangePreviewCard({
         {changeType === "error" ? (
           <p className="p-4 text-sm text-amber-800 dark:text-amber-300">{t("comparisonError")}</p>
         ) : changeType === "pending" ? (
-          <p className="text-tech-main p-4 text-sm">{t("comparisonPending")}</p>
+          <p className="text-muted-foreground p-4 text-sm">{t("comparisonPending")}</p>
         ) : (
           <div className="max-h-96 overflow-auto bg-slate-950/95 font-mono text-xs text-slate-100">
             {rows.map((row) => (

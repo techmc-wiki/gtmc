@@ -253,7 +253,7 @@ export function MicrotimingActionHints<A extends PickableAction>({
         aria-hidden
         className={`${OVERLAY_CLASS} ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}>
         {pins.map((pin) => (
-          <g key={pin.action.action} className="fill-tech-signal stroke-tech-signal">
+          <g key={pin.action.action} className="fill-info stroke-info">
             <polygon
               points={pin.hull.map((point) => point.join(",")).join(" ")}
               fillOpacity={pin.action === hovered ? 0.3 : 0.15}
@@ -270,7 +270,7 @@ export function MicrotimingActionHints<A extends PickableAction>({
             }}
             fill="none"
             strokeWidth={1.25}
-            className="stroke-tech-signal"
+            className="stroke-info"
           />
         ))}
       </svg>
@@ -282,7 +282,7 @@ export function MicrotimingActionHints<A extends PickableAction>({
           }}
           type="button"
           disabled={leaving}
-          className={`border-tech-signal bg-tech-bg/95 text-tech-signal hover:bg-tech-signal hover:text-tech-signal-ink focus-visible:bg-tech-signal focus-visible:text-tech-signal-ink pointer-events-auto absolute flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
+          className={`border-info bg-background/95 text-info hover:bg-info hover:text-info-foreground focus-visible:bg-info focus-visible:text-info-foreground pointer-events-auto absolute flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
           onClick={() => onAction(pin.action)}
           onPointerEnter={() => setHovered(pin.action)}
           onPointerLeave={() => setHovered(null)}

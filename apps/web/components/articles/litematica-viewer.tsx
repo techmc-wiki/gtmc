@@ -59,12 +59,12 @@ const TAP_MAX_MS = 400
 const COARSE_POINTER_QUERY = "(pointer: coarse)"
 /**
  * Hint bar when a gesture moved nothing: the border takes the colour the
- * viewer's own border turns when active (`data-[active]:border-tech-main/70`),
+ * viewer's own border turns when active (`data-[active]:border-border-strong`),
  * with a 1px halo and a soft outer bloom in the same colour. Text stays
- * `tech-main` at full strength.
+ * muted foreground at full strength.
  */
 const HINT_NOTICE_CLASS =
-  "border-tech-main/70 bg-surface-overlay text-tech-main shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-tech-main)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--color-tech-main)_50%,transparent)]"
+  "border-border-strong bg-overlay text-muted-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--palette-ink-muted)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--palette-ink-muted)_50%,transparent)]"
 
 type LoadState =
   | { status: "loading" }
@@ -694,8 +694,8 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
 
   if (load.status === "unsupported" || load.status === "device-lost") {
     return (
-      <figure className="border-tech-line my-8 w-full border px-4 py-6">
-        <p className="text-tech-main/70 text-sm">
+      <figure className="border-border my-8 w-full border px-4 py-6">
+        <p className="text-muted-foreground text-sm">
           {hints(load.status === "unsupported" ? "webgpuUnavailable" : "deviceLost")}
         </p>
       </figure>
@@ -707,7 +707,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
       ref={containerRef}
       data-active={active || undefined}
       data-fullscreen={fullscreen || undefined}
-      className="group guide-line bg-tech-bg data-[active]:border-tech-main/70 relative my-8 w-full rounded-none border-2 font-mono transition-colors data-[fullscreen]:my-0 data-[fullscreen]:rounded-none data-[fullscreen]:border-0">
+      className="group guide-line bg-background data-[active]:border-border-strong relative my-8 w-full rounded-none border-2 font-mono transition-colors data-[fullscreen]:my-0 data-[fullscreen]:rounded-none data-[fullscreen]:border-0">
       <div className="relative w-full group-data-[fullscreen]:h-full">
         <canvas
           ref={canvasRef}
@@ -728,7 +728,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
         />
 
         {box ? (
-          <span className="text-tech-main/70 pointer-events-none absolute top-3 left-3 font-mono text-xs tracking-wide uppercase">
+          <span className="text-muted-foreground pointer-events-none absolute top-3 left-3 font-mono text-xs tracking-wide uppercase">
             {box.maxX - box.minX + 1}×{layerCount}×{box.maxZ - box.minZ + 1}
           </span>
         ) : null}
@@ -767,7 +767,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
 
         {wheelHint ? (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 text-xs shadow-sm backdrop-blur-md">
+            <div className="bg-overlay/90 text-muted-foreground border-border-strong border px-3 py-1.5 text-xs shadow-sm backdrop-blur-md">
               {hints("wheelHint")}
             </div>
           </div>
@@ -801,7 +801,7 @@ function ViewerStatus({ load }: { load: VisibleLoadState }) {
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
       <div
         className={cn(
-          "border-tech-main/40 bg-surface-overlay/90 text-tech-main border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
+          "border-border-strong bg-overlay/90 text-muted-foreground border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
           load.status === "loading" && "animate-pulse",
         )}>
         {statusLabel(load)}
@@ -839,7 +839,7 @@ function ViewerActions({
 }: ViewerActionsProps) {
   const t = useTranslations("IconActions")
   return (
-    <div className="border-tech-main/40 bg-surface-overlay/80 absolute top-3 right-3 z-20 hidden items-center border backdrop-blur-md md:flex">
+    <div className="border-border-strong bg-overlay/80 absolute top-3 right-3 z-20 hidden items-center border backdrop-blur-md md:flex">
       <IconButton className="size-7" label={t("resetView")} onClick={onReset} disabled={!box}>
         <Focus aria-hidden />
       </IconButton>
@@ -853,7 +853,7 @@ function ViewerActions({
           disabled={flyEnabled}>
           <Layers aria-hidden />
           {filter ? (
-            <span className="bg-tech-main absolute top-1 right-1 size-1.5 rounded-full" />
+            <span className="bg-muted absolute top-1 right-1 size-1.5 rounded-full" />
           ) : null}
         </IconButton>
       ) : null}
@@ -907,7 +907,7 @@ function LayerPanel({
   const pending = filter?.y !== draftY && (filter !== null || draftY !== box.maxY)
 
   return (
-    <div className="border-tech-main/60 bg-surface-overlay/90 text-tech-main w-[240px] border p-3 shadow-sm backdrop-blur-md">
+    <div className="border-border-strong bg-overlay/90 text-muted-foreground w-[240px] border p-3 shadow-sm backdrop-blur-md">
       <div className="mb-3 flex items-center justify-between text-xs font-bold">
         <span>
           {filter ? `LAYER ${filter.y - box.minY + 1} / ${layerCount}` : `ALL ${layerCount} LAYERS`}
@@ -920,7 +920,7 @@ function LayerPanel({
         </IconButton>
       </div>
       {/* Tooltips never show under a finger, so touch gets the mode names spelled out. */}
-      <div className="border-tech-main/40 mb-3 flex border">
+      <div className="border-border-strong mb-3 flex border">
         <IconButton
           label={t("singleLayer")}
           aria-pressed={mode === "single"}
@@ -978,7 +978,7 @@ function ControlsHint({
   // Mouse and keyboard legends mean nothing under a finger; name the gestures instead.
   if (isTouch) {
     const boxed = cn(
-      "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-none border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
+      "border-border bg-overlay/80 text-muted-foreground rounded-none border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
       // Same box, same copy: only colour changes, and it fades both ways.
       notice && HINT_NOTICE_CLASS,
     )
@@ -991,7 +991,7 @@ function ControlsHint({
             className={cn(boxed, "pointer-events-auto cursor-pointer")}
             onClick={onExit}>
             {hints("touchActiveHint")}
-            <span className="text-tech-main/50"> · </span>
+            <span className="text-muted-foreground"> · </span>
             {hints("touchExitHint")}
           </button>
         ) : (
@@ -1007,7 +1007,7 @@ function ControlsHint({
         "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 transition-opacity duration-300",
         active || flyEnabled ? "opacity-90" : "opacity-60 group-hover:opacity-90",
       )}>
-      <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-none border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
+      <div className="guide-line bg-overlay/80 text-muted-foreground flex items-center gap-4 rounded-none border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
         {flyEnabled ? (
           locked ? (
             <>
@@ -1041,7 +1041,7 @@ function ControlsHint({
 }
 
 function ControlDivider() {
-  return <Separator orientation="vertical" className="bg-tech-main/30 h-3 opacity-60" />
+  return <Separator orientation="vertical" className="bg-foreground/30 h-3 opacity-60" />
 }
 
 function ControlKey({ instruction, label }: { instruction: string; label: string }) {

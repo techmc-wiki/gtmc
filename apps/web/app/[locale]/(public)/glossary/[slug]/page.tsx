@@ -92,15 +92,15 @@ export default async function GlossaryTermPage({ params }: GlossaryTermPageProps
         <Link
           href="/glossary"
           locale={locale as "en" | "zh"}
-          className="text-tech-main/70 hover:text-tech-main-dark font-mono text-xs tracking-widest uppercase transition-colors">
+          className="text-muted-foreground hover:text-foreground font-mono text-xs tracking-widest uppercase transition-colors">
           {t("pageTitle")}
         </Link>
       </nav>
 
-      <article className="border-tech-main/25 bg-surface-overlay/60 border p-6 sm:p-8">
+      <article className="border-border bg-overlay/60 border p-6 sm:p-8">
         <PageHeader title={content.value} />
         {entry.shortForm ? (
-          <p className="text-tech-main/60 mt-2 font-mono text-sm">{entry.shortForm}</p>
+          <p className="text-muted-foreground mt-2 font-mono text-sm">{entry.shortForm}</p>
         ) : null}
         {entry.isControversial ? (
           <p className="mt-4 inline-flex border border-yellow-500/40 bg-yellow-500/10 px-2 py-1 font-mono text-xs text-yellow-700">
@@ -108,25 +108,29 @@ export default async function GlossaryTermPage({ params }: GlossaryTermPageProps
           </p>
         ) : null}
 
-        <section className="border-tech-line/20 mt-8 border-t pt-6">
-          <h2 className="text-tech-main/60 mb-3 text-xs font-medium">{t("columnDescription")}</h2>
-          <p className="text-tech-main-dark text-base/7 wrap-break-word">
+        <section className="border-border/20 mt-8 border-t pt-6">
+          <h2 className="text-muted-foreground mb-3 text-xs font-medium">
+            {t("columnDescription")}
+          </h2>
+          <p className="text-foreground text-base/7 wrap-break-word">
             {content.description || entry.description}
           </p>
         </section>
 
         {entry.regex ? (
-          <section className="border-tech-line/20 mt-8 border-t pt-6">
-            <h2 className="text-tech-main/60 mb-3 text-xs font-medium">{t("detailRegexLabel")}</h2>
-            <code className="text-tech-main-dark bg-tech-main/4 border-tech-line/20 block border px-3 py-2 font-mono text-xs/5 wrap-break-word">
+          <section className="border-border/20 mt-8 border-t pt-6">
+            <h2 className="text-muted-foreground mb-3 text-xs font-medium">
+              {t("detailRegexLabel")}
+            </h2>
+            <code className="text-foreground bg-foreground/4 border-border/20 block border px-3 py-2 font-mono text-xs/5 wrap-break-word">
               {entry.regex}
             </code>
           </section>
         ) : null}
 
         {relatedTerms.length > 0 ? (
-          <section className="border-tech-line/20 mt-8 border-t pt-6">
-            <h2 className="text-tech-main/60 mb-3 text-xs font-medium">
+          <section className="border-border/20 mt-8 border-t pt-6">
+            <h2 className="text-muted-foreground mb-3 text-xs font-medium">
               {t("detailRelatedLabel")}
             </h2>
             <ul className="flex flex-wrap gap-2">
@@ -139,7 +143,7 @@ export default async function GlossaryTermPage({ params }: GlossaryTermPageProps
                     <Link
                       href={`/glossary/${encodeURIComponent(target.slug)}`}
                       locale={locale as "en" | "zh"}
-                      className="border-tech-line/40 text-tech-main/80 hover:text-tech-main hover:outline-tech-main/30 inline-flex border px-2 py-1 font-mono text-xs transition-[outline-color,color] hover:outline hover:outline-1">
+                      className="border-border/40 text-muted-foreground hover:text-muted-foreground hover:outline-foreground/30 inline-flex border px-2 py-1 font-mono text-xs transition-[outline-color,color] hover:outline hover:outline-1">
                       {related.kind === "synonym" ? t("relatedSynonymLabel") : t("relatedSeeLabel")}{" "}
                       {target.fullFormEn}
                     </Link>
@@ -151,22 +155,22 @@ export default async function GlossaryTermPage({ params }: GlossaryTermPageProps
         ) : null}
 
         {Object.keys(entry.translations).length > 0 ? (
-          <section className="border-tech-line/20 mt-8 border-t pt-6">
-            <h2 className="text-tech-main/60 mb-3 text-xs font-medium">
+          <section className="border-border/20 mt-8 border-t pt-6">
+            <h2 className="text-muted-foreground mb-3 text-xs font-medium">
               {t("detailTranslationsLabel")}
             </h2>
-            <dl className="border-tech-line/30 divide-tech-line/20 divide-y border">
+            <dl className="border-border/30 divide-border/20 divide-y border">
               {Object.entries(entry.translations).map(([translationLocale, translation]) => (
                 <div
                   key={translationLocale}
                   className="grid gap-2 px-3 py-3 sm:grid-cols-[5rem_1fr]">
-                  <dt className="text-tech-main/45 font-mono text-xs uppercase">
+                  <dt className="text-muted-foreground font-mono text-xs uppercase">
                     {translationLocale}
                   </dt>
-                  <dd className="text-tech-main-dark text-sm/relaxed">
+                  <dd className="text-foreground text-sm/relaxed">
                     <p lang={translationLocale}>{translation.value}</p>
                     {translation.description ? (
-                      <p lang={translationLocale} className="text-tech-main/70 mt-1">
+                      <p lang={translationLocale} className="text-muted-foreground mt-1">
                         {translation.description}
                       </p>
                     ) : null}

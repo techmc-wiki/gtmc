@@ -25,7 +25,7 @@ export function MicrotimingTickBanner({
     <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
       <span
         key={tick}
-        className="animate-tick-banner bg-surface-overlay/90 border-tech-signal/60 text-tech-main-dark border px-3 py-1 font-mono text-xs font-semibold tabular-nums shadow-sm backdrop-blur-sm">
+        className="animate-tick-banner bg-overlay/90 border-info/60 text-foreground border px-3 py-1 font-mono text-xs font-semibold tabular-nums shadow-sm backdrop-blur-sm">
         {text}
       </span>
     </div>,

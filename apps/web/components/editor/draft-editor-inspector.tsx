@@ -65,8 +65,8 @@ export function DraftEditorInspector({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="bg-surface-modal w-full gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <SheetHeader className="border-tech-main/20 border-b p-5 pr-12">
+      <SheetContent className="bg-popover w-full gap-0 overflow-hidden p-0 sm:max-w-3xl">
+        <SheetHeader className="border-border border-b p-5 pr-12">
           <SheetTitle>
             {activeTab === "changes" ? t("reviewAndSubmit") : t("writingGuide")}
           </SheetTitle>
@@ -88,7 +88,7 @@ export function DraftEditorInspector({
           {showsSubmission && <SubmissionLicenseNotice />}
         </div>
         {showsSubmission && (
-          <div className="border-tech-main/25 space-y-3 border-t p-5">
+          <div className="border-border space-y-3 border-t p-5">
             {submissionIssues.length > 0 && (
               <ul className="list-disc space-y-1 pl-4 text-sm text-amber-800 dark:text-amber-300">
                 {submissionIssues.map((issue) => (
@@ -96,7 +96,7 @@ export function DraftEditorInspector({
                 ))}
               </ul>
             )}
-            <p className="text-tech-main text-xs">{t("submitSavesChanges")}</p>
+            <p className="text-muted-foreground text-xs">{t("submitSavesChanges")}</p>
             <Button
               className="w-full"
               onClick={onSubmit}
@@ -116,7 +116,7 @@ function SyntaxHintsPanel() {
   const t = useTranslations("Editor")
 
   return (
-    <section className="border-tech-main/20 space-y-2 border-b p-5 text-sm leading-relaxed">
+    <section className="border-border space-y-2 border-b p-5 text-sm leading-relaxed">
       <h3 className="font-semibold">{t("syntaxHintsTitle")}</h3>
       <p>{t("syntaxHintsDescription")}</p>
       <p>{t("syntaxHintsShortcut")}</p>
@@ -130,7 +130,7 @@ function SubmissionLicenseNotice() {
   return (
     <section
       aria-label={t("submissionLicenseAria")}
-      className="border-tech-main/20 space-y-2 border-t p-5 text-sm leading-relaxed">
+      className="border-border space-y-2 border-t p-5 text-sm leading-relaxed">
       <h3 className="font-semibold">{t("submissionLicenseTitle")}</h3>
       <p>{t("submissionLicenseIntro")}</p>
       <p>

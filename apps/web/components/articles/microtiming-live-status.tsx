@@ -18,7 +18,7 @@ export function LiveStatus({ session, standaloneHref }: LiveStatusProps) {
   // Caught up with a frozen world: nothing will happen until the reader clicks.
   const waiting = running && session.waiting && tick >= newest
   return (
-    <div className="border-tech-line text-tech-main/70 flex flex-wrap items-center gap-2 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+    <div className="border-border text-muted-foreground flex flex-wrap items-center gap-2 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
       <span role={status.kind === "failed" ? "alert" : undefined}>
         {status.kind === "failed"
           ? t("live.failure", { tick: status.tick, code: status.code, message: status.message })
@@ -39,7 +39,7 @@ export function LiveStatus({ session, standaloneHref }: LiveStatusProps) {
         <span>{t("live.tps", { tps })}</span>
       ) : null}
       {standaloneHref ? (
-        <Link href={standaloneHref} className="hover:text-tech-signal ml-auto underline">
+        <Link href={standaloneHref} className="hover:text-info ml-auto underline">
           {t("controls.openPage")}
         </Link>
       ) : null}

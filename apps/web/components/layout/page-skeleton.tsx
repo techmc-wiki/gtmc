@@ -12,7 +12,7 @@ export function PageSkeleton({ label, children, framed = false }: PageSkeletonPr
       <div
         className={
           framed
-            ? "border-tech-main/40 relative min-h-screen w-full border bg-transparent p-6 pb-32 backdrop-blur-sm sm:p-8"
+            ? "border-border-strong relative min-h-screen w-full border bg-transparent p-6 pb-32 backdrop-blur-sm sm:p-8"
             : "page-container"
         }
         aria-busy="true"

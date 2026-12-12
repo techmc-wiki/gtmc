@@ -11,7 +11,7 @@ export function CodeComponent({
     const { "data-linked-code": _linkedCode, ...rest } = props
     return (
       <code
-        className="border-tech-main/30 bg-tech-main/10 text-tech-main group-hover/lc:border-tech-main group-hover/lc:bg-tech-main-dark group-hover/lc:text-tech-bg mx-1 border border-b-2 px-1 py-[0.05rem] font-mono text-[0.8em] not-italic transition-colors"
+        className="border-border bg-foreground/10 text-muted-foreground group-hover/lc:border-border-strong group-hover/lc:bg-foreground group-hover/lc:text-background mx-1 border border-b-2 px-1 py-[0.05rem] font-mono text-[0.8em] not-italic transition-colors"
         {...rest}>
         {children}
       </code>
@@ -34,7 +34,7 @@ export function CodeComponent({
   }
   return (
     <code
-      className="border-tech-main/30 bg-tech-main/10 text-tech-main mx-1 border px-1 py-[0.05rem] font-mono text-[0.8em] not-italic"
+      className="border-border bg-foreground/10 text-muted-foreground mx-1 border px-1 py-[0.05rem] font-mono text-[0.8em] not-italic"
       {...props}>
       {children}
     </code>

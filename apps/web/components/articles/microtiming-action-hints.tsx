@@ -3,7 +3,7 @@
 import type { Pos } from "@gtmc/microtiming/wire"
 import { type CameraView, computeCamera, type PonderScene } from "@gtmc/ponder"
 import { MousePointerClick } from "lucide-react"
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 import { layoutCallouts, type Rect } from "@/lib/microtiming/callout-layout"
@@ -150,15 +150,29 @@ export function MicrotimingActionHints<A extends PickableAction>({
   const spots = useRef<ReadonlyMap<string, string>>(new Map())
   /** Per label: elbow, leader end and label corner, relative to the anchor; shown and goal. */
   const shown = useRef(new Map<string, number[]>())
-  const goals = useRef(new Map<string, number[]>())
+  const lastFrame = useRef<number | null>(null)
   const drawn = useRef<readonly Pin<A>[]>([])
-  const easing = useRef(0)
   const [hovered, setHovered] = useState<A | null>(null)
   const pins = pinsOf(scene, width, height, view, actions, boundsMin)
 
   // Label sizes are only known after layout, so placements are set straight on the DOM.
   // The camera moves labels at once; a label changing spot eases over, so only the
   // offsets from its anchor animate.
+  const draw = useCallback(() => {
+    for (const [index, pin] of drawn.current.entries()) {
+      const o = shown.current.get(pin.action.action)
+      if (!o) continue
+      const [x, y] = pin.anchor
+      const element = labelRefs.current[index]
+      element?.style.setProperty("left", `${x + o[4]!}px`)
+      element?.style.setProperty("top", `${y + o[5]!}px`)
+      leaderRefs.current[index]?.setAttribute(
+        "d",
+        `M${x} ${y}L${x + o[0]!} ${y + o[1]!}L${x + o[2]!} ${y + o[3]!}`,
+      )
+    }
+  }, [])
+
   useLayoutEffect(() => {
     const callouts = pins.map((pin, index) => {
       const label = labelRefs.current[index]
@@ -189,39 +203,29 @@ export function MicrotimingActionHints<A extends PickableAction>({
         label.top - y,
       ])
     }
-    goals.current = nextGoals
     drawn.current = pins
     const snap = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     for (const key of shown.current.keys()) if (!nextGoals.has(key)) shown.current.delete(key)
+    let moving = false
     for (const [key, goal] of nextGoals) {
-      if (snap || !shown.current.has(key)) shown.current.set(key, [...goal])
-    }
-
-    const draw = () => {
-      for (const [index, pin] of drawn.current.entries()) {
-        const o = shown.current.get(pin.action.action)
-        if (!o) continue
-        const [x, y] = pin.anchor
-        const element = labelRefs.current[index]
-        element?.style.setProperty("left", `${x + o[4]!}px`)
-        element?.style.setProperty("top", `${y + o[5]!}px`)
-        leaderRefs.current[index]?.setAttribute(
-          "d",
-          `M${x} ${y}L${x + o[0]!} ${y + o[1]!}L${x + o[2]!} ${y + o[3]!}`,
-        )
-      }
+      const offset = shown.current.get(key)
+      if (snap || !offset) shown.current.set(key, [...goal])
+      else moving ||= goal.some((value, i) => value !== offset[i])
     }
     draw()
-    const settled = [...nextGoals].every(([key, goal]) =>
-      goal.every((target, i) => shown.current.get(key)![i] === target),
-    )
-    if (settled || easing.current !== 0) return
-    let last = performance.now()
+    if (!moving) {
+      lastFrame.current = null
+      return
+    }
+
+    let frameId: number
+    lastFrame.current ??= performance.now()
     const step = (now: number) => {
-      const k = 1 - Math.exp(-Math.min(now - last, 100) / EASE_MS)
-      last = now
-      let moving = false
-      for (const [key, goal] of goals.current) {
+      const elapsed = Math.max(0, Math.min(now - lastFrame.current!, 100))
+      const k = 1 - Math.exp(-elapsed / EASE_MS)
+      lastFrame.current = now
+      let settled = true
+      for (const [key, goal] of nextGoals) {
         const o = shown.current.get(key)
         if (!o) continue
         for (const [i, target] of goal.entries()) {
@@ -229,16 +233,17 @@ export function MicrotimingActionHints<A extends PickableAction>({
           if (Math.abs(gap) < SETTLE_PX) o[i] = target
           else {
             o[i]! += gap * k
-            moving = true
+            settled = false
           }
         }
       }
       draw()
-      easing.current = moving ? requestAnimationFrame(step) : 0
+      if (settled) lastFrame.current = null
+      else frameId = requestAnimationFrame(step)
     }
-    easing.current = requestAnimationFrame(step)
+    frameId = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frameId)
   })
-  useEffect(() => () => cancelAnimationFrame(easing.current), [])
 
   const host = canvas.parentElement
   if (!host) return null

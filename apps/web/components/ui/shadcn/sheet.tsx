@@ -26,7 +26,7 @@ function SheetOverlay({
   return (
     <SheetPrimitive.DialogBackdrop
       data-slot="sheet-overlay"
-      className={cn("t-overlay fixed inset-0 bg-tech-main-dark/25", className)}
+      className={cn("t-overlay fixed inset-0 bg-foreground/25", className)}
       {...props}
     />
   )
@@ -100,7 +100,7 @@ function SheetTitle({
   return (
     <SheetPrimitive.DialogTitle
       data-slot="sheet-title"
-      className={cn("text-base leading-none font-semibold text-foreground", className)}
+      className={cn("type-title", className)}
       {...props}
     />
   )
@@ -113,7 +113,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.DialogDescription
       data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("type-ui text-muted-foreground", className)}
       {...props}
     />
   )

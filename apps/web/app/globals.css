@@ -487,14 +487,14 @@ body {
 }
 
 @utility section-label {
-  @apply border-border text-muted-foreground mb-2 inline-block border-b pb-1 text-sm font-semibold tracking-wide;
+  @apply border-border text-muted-foreground type-ui mb-2 inline-block border-b pb-1 font-semibold tracking-wide;
 }
 
 @utility footer-link {
   @apply focus-visible:outline-ring hover:text-foreground relative inline-block w-fit no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2;
 
   &::after {
-    @apply bg-tech-main/40 pointer-events-none absolute bottom-[-2px] left-0 h-px w-full origin-left scale-x-0 transition-transform duration-300 ease-out;
+    @apply bg-border-strong pointer-events-none absolute bottom-[-2px] left-0 h-px w-full origin-left scale-x-0 transition-transform duration-300 ease-out;
     content: "";
   }
 
@@ -669,7 +669,7 @@ body {
 }
 
 @utility editor-panel {
-  @apply text-muted-foreground p-6 font-mono text-xs;
+  @apply text-muted-foreground mono-label p-6;
 }
 
 /* In the split editor, a panel whose tab content is inactive takes no space

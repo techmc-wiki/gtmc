@@ -6,15 +6,13 @@
   "exports": {
     ".": "./src/index.ts",
     "./articles/*": "./src/articles/*.ts",
-    "./markdown/*": "./src/markdown/*.ts",
-    "./katex.css": "./src/styles/katex.css"
+    "./markdown/*": "./src/markdown/*.ts"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast"
   },
   "dependencies": {
     "js-yaml": "^5.6.0",
-    "katex": "^0.16.47",
     "pangu": "^11.0.0",
     "rehype-katex": "^7.0.1",
     "rehype-raw": "^7.0.0",

@@ -1,8 +1,3 @@
-# To get started with Dependabot version updates, you'll need to specify which
-# package ecosystems to update and where the package manifests are located.
-# Please see the documentation for all configuration options:
-# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
-
 version: 2
 updates:
   - package-ecosystem: "npm"
@@ -12,9 +7,19 @@ updates:
       day: "monday"
       time: "20:00"
       timezone: "Asia/Shanghai"
+    versioning-strategy: "increase"
+    commit-message:
+      prefix: "chore(deps)"
     groups:
-      npm:
+      npm-minor-patch:
         patterns: ["*"]
+        update-types: ["minor", "patch"]
+    ignore:
+      # KaTeX supplies the stylesheet for the markup rehype-katex renders.
+      # 0.19 renamed the sizing classes while the renderer still emits 0.16
+      # markup, so every fraction rendered at body size.
+      - dependency-name: "katex"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -23,6 +28,8 @@ updates:
       day: "monday"
       time: "20:00"
       timezone: "Asia/Shanghai"
+    commit-message:
+      prefix: "chore(deps)"
     groups:
       actions:
         patterns: ["*"]

@@ -1,9 +1,9 @@
 // Adapted from Rare UI. Copyright (c) 2026 Swami Malode. See components/ui/shadcn/RARE-UI-LICENSE.
 "use client"
 
-import Link from "next/link"
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react"
 
+import { Link } from "@/i18n/navigation"
 import { cn } from "@/lib/cn"
 
 export type HookSidebarItem = {
@@ -168,6 +168,7 @@ function HookSidebarRow({
     <Link
       ref={rowRef}
       href={item.href}
+      prefetch={false}
       data-active={active || undefined}
       aria-current={active ? "page" : undefined}
       className={classNames}

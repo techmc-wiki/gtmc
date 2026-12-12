@@ -1,7 +1,7 @@
 "use client"
 
 import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
-import { useLocale, useTranslations } from "next-intl"
+import { useTranslations } from "next-intl"
 import * as React from "react"
 
 import { HookSidebar, type HookSidebarItem } from "@/components/articles/hook-sidebar"
@@ -19,57 +19,12 @@ import {
   SheetTrigger,
 } from "@/components/ui/shadcn/sheet"
 import { usePathname } from "@/i18n/navigation"
-import type { ChapterNavNode } from "@/lib/articles/chapter-nav-types"
-import { encodeSlug } from "@/lib/articles/slug-resolver"
 
 import { useOutline } from "./outline/use-outline"
 
 interface ArticlesLayoutProps {
   children: React.ReactNode
-  tree: ChapterNavNode[]
-}
-
-function useChapterTree(tree: ChapterNavNode[]) {
-  const [fetchedTree, setFetchedTree] = React.useState<ChapterNavNode[]>([])
-  const locale = useLocale()
-
-  React.useEffect(() => {
-    if (tree.length) return
-    const controller = new AbortController()
-
-    void fetch(`/api/articles/tree?locale=${locale}`, {
-      signal: controller.signal,
-    })
-      .then((response) => (response.ok ? response.json() : []))
-      .then((result: ChapterNavNode[]) => {
-        if (!controller.signal.aborted && Array.isArray(result)) setFetchedTree(result)
-      })
-      .catch(() => {})
-
-    return () => controller.abort()
-  }, [locale, tree])
-
-  return tree.length ? tree : fetchedTree
-}
-
-function getNavigationItems(tree: ChapterNavNode[], locale: string) {
-  const items: HookSidebarItem[] = []
-
-  const visit = (nodes: ChapterNavNode[], depth: number) => {
-    for (const node of nodes) {
-      if (node.isFolder) {
-        items.push({ id: node.id, label: node.title, depth })
-      } else {
-        const path = `/articles/${encodeSlug(node.slug)}`
-        items.push({ id: node.id, label: node.title, href: `/${locale}${path}`, depth })
-      }
-      visit(node.children, depth + 1)
-    }
-  }
-
-  visit(tree, 0)
-
-  return items
+  items: HookSidebarItem[]
 }
 
 function SiteNavigation({
@@ -119,12 +74,10 @@ function SiteNavigation({
   )
 }
 
-export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
+export function ArticlesLayoutClient({ children, items }: ArticlesLayoutProps) {
   const t = useTranslations("ChapterNav")
   const tA11y = useTranslations("CommonA11y")
-  const locale = useLocale()
   const pathname = usePathname()
-  const treeData = useChapterTree(tree)
   const contentRef = React.useRef<HTMLDivElement>(null)
   const outline = useOutline(contentRef, pathname)
   const [siteOpen, setSiteOpen] = React.useState(true)
@@ -139,7 +92,6 @@ export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
     return () => desktop.removeEventListener("change", closeOnDesktop)
   }, [])
 
-  const items = React.useMemo(() => getNavigationItems(treeData, locale), [treeData, locale])
   const currentPath =
     pathname === "/articles" || pathname === "/articles/" ? "/articles/preface" : pathname
   const activeIndex = items.findIndex(

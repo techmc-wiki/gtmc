@@ -1,25 +1,31 @@
 # Design System
-Tokens live in `app/globals.css`; palette is private; semantic utilities are the only public vocabulary.
+
+The system has two layers. The palette holds the only literal colours; it is private, lives in plain `:root` (with dark overrides on `[data-theme="dark"]`), and is deliberately not registered in `@theme`, so it generates no utilities and cannot be reached from JSX. Above it sit the semantic tokens — the entire public vocabulary — declared in `@theme inline`, each pointing at a palette entry. Every colour utility in the app comes from that second layer.
+
+Adding a colour means adding a palette entry and a semantic token. Reaching for a palette var, a raw hue, or a literal hex in a component breaks the contract; the [Forbidden](#forbidden) table lists the replacements.
 
 ## Palette
 
-| Variable | Light | Dark | Use |
+Primitives name a colour's job, not its lightness, because the light and dark values invert. They are never utility names: `--palette-ink` has no `text-palette-ink` class.
+
+| Variable | Light | Dark | Role |
 |---|---|---|---|
-| `--palette-canvas` | `#f5f4ef` | `#101826` | Page canvas |
+| `--palette-canvas` | `#f5f4ef` | `#101826` | Page canvas, text on solid fills |
 | `--palette-ink` | `#20283c` | `#e7ecf4` | Foreground ink |
 | `--palette-ink-muted` | `#4a5468` | `#9aa7bd` | Muted ink |
 | `--palette-fill` | `#c9cfdd` | `#2a3852` | Neutral fill |
 | `--palette-hairline` | `#d6d3c8` | `#243248` | Decorative hairline |
-| `--palette-hairline-strong` | `#8f8a79` | `#5a7291` | Control hairline |
-| `--palette-interactive` | `#1d6a96` | `#5fb0d4` | Interactive / info primitive |
-| `--palette-deep-dive` | `#823f5a` | `#d479a4` | Advanced primitive |
-| `--palette-success` | `#175a3c` | `#7fc9a0` | Success primitive |
-| `--palette-warning` | `#7a4f00` | `#e0b45c` | Warning primitive |
-| `--palette-danger` | `#a81a1a` | `#ef7a7a` | Destructive primitive |
-| `--palette-raised` | `#fcfbf8` | `#162031` | Raised (card) primitive |
-| `--palette-overlay` | `#fcfbf8` | `#1a2536` | Overlay primitive |
-| `--palette-field` | `#fffefb` | `#0c121d` | Field fill primitive |
-| Rule | — | — | Primitives are plain `:root` vars, not in `@theme`, so they generate no utilities and are not addressable from JSX. |
+| `--palette-hairline-strong` | `#8f8a79` | `#5a7291` | Control and focus hairline |
+| `--palette-interactive` | `#1d6a96` | `#5fb0d4` | Interactive hue; also info |
+| `--palette-deep-dive` | `#823f5a` | `#d479a4` | Advanced / deep-dive accent |
+| `--palette-success` | `#175a3c` | `#7fc9a0` | Success |
+| `--palette-warning` | `#7a4f00` | `#e0b45c` | Warning |
+| `--palette-danger` | `#a81a1a` | `#ef7a7a` | Destructive |
+| `--palette-raised` | `#fcfbf8` | `#162031` | Card surface |
+| `--palette-overlay` | `#fcfbf8` | `#1a2536` | Overlay, popover, toast surface |
+| `--palette-field` | `#fffefb` | `#0c121d` | Input and textarea fill |
+
+The `--color-ansi-*` family is the exception: 16 hues per theme for Shiki and terminal output, kept in plain `@theme` because code blocks name them directly. They are never UI chrome.
 
 ## Semantic tokens
 
@@ -30,11 +36,11 @@ Tokens live in `app/globals.css`; palette is private; semantic utilities are the
 | `--color-muted-foreground` | `text-muted-foreground` | `--palette-ink-muted` | Muted text |
 | `--color-card` | `bg-card` | `--palette-raised` | Card surface |
 | `--color-card-foreground` | `text-card-foreground` | `--palette-ink` | Text on card |
-| `--color-overlay` | `bg-overlay` | `--palette-overlay` | Overlay, panel and toast surface |
-| `--color-popover` | `bg-popover` | `--palette-overlay` | Popover, menu and select surface |
+| `--color-overlay` | `bg-overlay` | `--palette-overlay` | Overlay, panel, toast surface |
+| `--color-popover` | `bg-popover` | `--palette-overlay` | Popover, menu, select surface |
 | `--color-popover-foreground` | `text-popover-foreground` | `--palette-ink` | Text on popover |
-| `--color-field` | `bg-field` | `--palette-field` | Input and textarea fill; the fill (not a border) |
-| `--color-primary` | `bg-primary` | `--palette-ink` | Primary fill; `--primary` still maps to ink (remaining debt) |
+| `--color-field` | `bg-field` | `--palette-field` | Input and textarea fill |
+| `--color-primary` | `bg-primary` | `--palette-ink` | Primary fill |
 | `--color-primary-foreground` | `text-primary-foreground` | `--palette-canvas` | Text on primary |
 | `--color-secondary` | `bg-secondary` | `--palette-fill` | Secondary fill |
 | `--color-secondary-foreground` | `text-secondary-foreground` | `--palette-ink` | Text on secondary |
@@ -42,10 +48,10 @@ Tokens live in `app/globals.css`; palette is private; semantic utilities are the
 | `--color-accent` | `bg-accent` | `--palette-fill` | Hover and selected fill |
 | `--color-accent-foreground` | `text-accent-foreground` | `--palette-ink` | Text on accent |
 | `--color-border` | `border-border` | `--palette-hairline` | Decorative border |
-| `--color-border-strong` | `border-border-strong` | `--palette-hairline-strong` | Strong / focus border |
+| `--color-border-strong` | `border-border-strong` | `--palette-hairline-strong` | Focus border |
 | `--color-border-control` | `border-border-control` | `--palette-hairline-strong` | Control border at rest |
-| `--color-input` | `border-input` | `--palette-hairline` | shadcn border alias (border only, never a fill) |
-| `--color-ring` | `outline-ring` | `--palette-interactive` | Focus outline colour |
+| `--color-input` | `border-input` | `--palette-hairline` | shadcn border alias |
+| `--color-ring` | `outline-ring` | `--palette-interactive` | Focus outline |
 | `--color-info` | `bg-info` | `--palette-interactive` | Info fill |
 | `--color-info-foreground` | `text-info-foreground` | `--palette-canvas` | Text on info |
 | `--color-success` | `bg-success` | `--palette-success` | Success fill |
@@ -55,25 +61,18 @@ Tokens live in `app/globals.css`; palette is private; semantic utilities are the
 | `--color-destructive` | `bg-destructive` | `--palette-danger` | Destructive fill |
 | `--color-destructive-foreground` | `text-destructive-foreground` | `--palette-canvas` | Text on destructive |
 | `--color-advanced` | `text-advanced` | `--palette-deep-dive` | Advanced / deep-dive accent |
-| `--color-ansi-*` | — | 16 theme vars | Light and dark themes; Shiki and terminal only, never UI chrome |
+
+`--color-field` is a fill and never a border; `--color-input` is the reverse, kept only because shadcn primitives ask for `border-input`. `--color-primary` still resolves to ink rather than the interactive hue, so `bg-primary` is a dark block, not an action colour — that inversion is inherited debt from shadcn's vocabulary, and `--color-info` is where the interactive hue actually lives.
 
 ## Radius
 
-| Key | Value | Use |
-|---|---|---|
-| `--radius` | `0px` | Bare `rounded` key |
-| `--radius-xs` | `0px` | `rounded-xs` key |
-| `--radius-sm` | `0px` | `rounded-sm` key |
-| `--radius-md` | `0px` | `rounded-md` key |
-| `--radius-lg` | `0px` | `rounded-lg` key |
-| `--radius-xl` | `0px` | `rounded-xl` key |
-| `--radius-2xl` | `0px` | `rounded-2xl` key |
-| `--radius-3xl` | `0px` | `rounded-3xl` key |
-| `--radius-4xl` | `0px` | `rounded-4xl` key |
-| Declaration | Plain `@theme`, declared once | Utilities compile to `var(--radius-*)`; the zeroed keys neutralise third-party shadcn radii |
-| Utility | `rounded-none` only | Circles only for avatars and dots |
+Corners are square at every breakpoint and in every theme. All nine keys — `--radius`, `--radius-xs` through `--radius-4xl` — are `0px`, declared once in plain `@theme`. The scale exists rather than being omitted because third-party shadcn primitives still emit `rounded-md` and friends; zeroing the keys makes those classes inert without patching vendored markup. Utilities compile to `var(--radius-*)`, so one declaration governs every radius class, and no component redeclares a radius.
+
+New code writes `rounded-none`. Circles are limited to avatars and status dots (`rounded-full`); panels, controls, and badges never round.
 
 ## Type
+
+Six utilities carry every size, family, leading, and tracking decision. The rule is absolute: no ad-hoc `font-*` + `text-*` size pairing outside these definitions.
 
 | Utility | Definition | Consumers |
 |---|---|---|
@@ -84,62 +83,65 @@ Tokens live in `app/globals.css`; palette is private; semantic utilities are the
 | `type-ui` | `font-sans text-sm` | `Button`, `CardDescription`, `TabsTrigger`, menu and select items, dialog and sheet descriptions |
 | `mono-label` | `font-mono text-xs` | `Badge`, `Kbd`, `InputGroupText`, `SelectLabel`, `DropdownMenuShortcut`, `TooltipContent`, `Toaster`, `OperationProgress`, apparatus labels |
 
+`mono-label` is also the apparatus register: uppercase belongs to it and nowhere else. Every other string is sentence case.
+
 ## Geometry
 
-| Rule | Value |
+Touch targets are `min-h-11` (44px) or `size-11` for icon controls. `Button` sizes `default` and `lg` relax this below `sm` with `sm:min-h-0`, and only there — density is never an argument for a smaller target elsewhere. `Badge` and menu items are the compact exception, at `px-2 py-0.5` and `px-2 py-1.5`.
+
+| Context | Padding |
 |---|---|
-| Touch target (height) | `min-h-11` below `sm` |
-| Touch target (square) | `size-11` (`Button` size `icon`, `IconButton`) |
-| Button relaxation | `sm:min-h-0` on `Button` sizes `default` and `lg` only |
-| Compact padding | `px-2 py-0.5` (`Badge`), `px-2 py-1.5` (menu and select items) |
-| Control padding | `px-3 py-2.5 sm:px-4 sm:py-3` (`Input`, `Textarea`) |
-| Button padding | `default`: `px-4 py-2.5 sm:px-6 sm:py-3`; `lg`: `px-6 py-3 sm:px-8 sm:py-4`; `sm`: `px-3 py-1 sm:px-4 sm:py-2` |
-| Card padding | `p-4 sm:p-6` |
-| Page padding | `site-frame`: `px-4 sm:px-6 lg:px-8`; `site-main`: `p-4 sm:p-6 lg:px-12 lg:py-8` |
-| Panel padding | `panel` bare; `SectionFrame`: `p-6 sm:p-8` |
-| Case | `uppercase` only in apparatus (`mono-label` contexts); all other text sentence case |
+| Control (`Input`, `Textarea`) | `px-3 py-2.5 sm:px-4 sm:py-3` |
+| `Button` `default` | `px-4 py-2.5 sm:px-6 sm:py-3` |
+| `Button` `lg` | `px-6 py-3 sm:px-8 sm:py-4` |
+| `Button` `sm` | `px-3 py-1 sm:px-4 sm:py-2` |
+| Card | `p-4 sm:p-6` |
+| Panel | `panel` bare; `SectionFrame` adds `p-6 sm:p-8` |
+| Page | `site-frame`: `px-4 sm:px-6 lg:px-8`; `site-main`: `p-4 sm:p-6 lg:px-12 lg:py-8` |
 
 ## Borders
 
-| Role | Reference | Use |
-|---|---|---|
-| Decorative | `border-border` | Default borders, dividers, rules |
-| Control | `border-border-control` | Controls at rest (`Input`, `Textarea`, `InputGroup`, `SelectTrigger`, `Checkbox`) |
-| Focus | `border-border-strong` | Focused control border |
-| Base layer | Bare `border` resolves to `--palette-hairline` | No per-component border colour needed for a bare `border` |
+Borders carry three roles and nothing else. Decorative rules use `border-border`; any control at rest uses `border-border-control`, which is the same palette entry as the focus hairline precisely because a resting control has to clear 3:1 against its fill (WCAG 1.4.11) while a divider does not. Focus moves the border to `border-border-strong`. A bare `border` utility already resolves to the decorative hairline through the base layer, so components never set a border colour just to get the default.
 
 ## Surfaces
 
-| Level | Reference | Class | Use |
-|---|---|---|---|
-| 1 — page | Background token | `bg-background` | Page ground |
-| 2 — card | Card token | `bg-card`, `text-card-foreground` | Cards |
-| 3 — overlay | Overlay token | `bg-overlay` (`panel`, `Toaster`, `OperationProgress`) | Panels, toasts |
-| 3 — popover | Popover token | `bg-popover`, `text-popover-foreground` | Popovers, menus, select content |
-| Elevation rule | Two tiers above page | — | Light values coincide; dark separates card from overlay/popover; a component uses its own level or the one directly above |
+The page ground is `bg-background`. Above it there are two tiers, not three: `bg-card` for cards, and `bg-overlay` / `bg-popover` for panels, toasts, menus, and dialogs. In light mode the raised values coincide with the page; in dark they separate by a few shades, which is why the tiers exist at all. A component uses its own level or the one directly above it and never stacks a third.
+
+| Level | Class | Use |
+|---|---|---|
+| Page | `bg-background` | Page ground |
+| Card | `bg-card`, `text-card-foreground` | Cards |
+| Overlay | `bg-overlay`, `text-foreground` | Panels (`panel`), `Toaster`, `OperationProgress` |
+| Popover | `bg-popover`, `text-popover-foreground` | Popovers, menus, select content |
 
 ## Status
+
+Five roles, each with a text, surface, and border recipe. `pending` is always `warning`; an in-progress or "signal" chip takes `text-foreground` on the info surface rather than info-coloured text, because on a 10% tint the coloured text loses contrast.
 
 | Role | Text | Surface | Border |
 |---|---|---|---|
 | Destructive | `text-destructive` | `bg-destructive/10` | `border-destructive/40` |
 | Success | `text-success` | `bg-success/10` | `border-success/40` |
-| Warning (`pending` is always warning) | `text-warning` | `bg-warning/10` | `border-warning/40` |
-| Info (`in-progress`, `signal`) | `text-foreground` | `bg-info/10` | `border-info/40` |
+| Warning / pending | `text-warning` | `bg-warning/10` | `border-warning/40` |
+| Info / in-progress | `text-foreground` | `bg-info/10` | `border-info/40` |
 | Neutral | `text-muted-foreground` | `bg-accent/25` | `border-border-strong` |
 | Advanced | `text-advanced` | `bg-accent/25` | `border-border-strong` |
 
+Alpha belongs to the semantic layer and only there: `bg-info/10`, `border-info/40`, `bg-overlay/85` are legal because the base colour is a token, so the result stays reviewable in two themes. Alpha on text is never legal; `text-foreground/60` is a contrast bug waiting to happen, so use `text-muted-foreground`.
+
 ## Focus
 
-| Case | Utilities | Status |
-|---|---|---|
-| Required recipe | `focus-ring`: `outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring` | Required on every focusable primitive |
-| Inputs | `outline-none` + `transition-colors` + `focus:border-border-strong`; `InputGroup`: `has-[input:focus-visible,textarea:focus-visible]:border-border-strong` | Allowed border-transition focus |
-| Ring-based recipes (`ring-*`, `ring-[3px]`, `focus-visible:ring-*` with alpha) | — | Banned |
-| Legacy main-token outline recipe (`outline-<legacy main>`) | — | Banned |
-| Bare `outline-none` with no visible replacement | — | Banned |
+Every focusable primitive carries `focus-ring`, which is a single outline recipe:
+
+```css
+outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
+```
+
+Text inputs and textareas are the one allowed alternative: they keep `outline-none` with `transition-colors` and move the border to `border-border-strong` on focus (`InputGroup` does it on the group via `has-[input:focus-visible,textarea:focus-visible]`). Everything else is banned: `ring-*` recipes including `ring-[3px]` with alpha, the legacy main-token outline, and `outline-none` with no visible replacement.
 
 ## Component contract
+
+Primitives compose the recipes below; call sites add layout classes only.
 
 | Primitive | Base utilities | Notes |
 |---|---|---|
@@ -188,9 +190,8 @@ Tokens live in `app/globals.css`; palette is private; semantic utilities are the
 | `bg-white` (and `text-white`, `bg-black`, `text-black`) | `bg-field`, `bg-card`, `bg-background`, `text-foreground`, `text-primary-foreground` |
 | `var(--palette-*)` in JSX or CSS classes | Semantic utilities (palette is private) |
 | Alpha on text (`text-<role>/<alpha>`) | `text-foreground` or `text-muted-foreground` |
-| Alpha on borders or fills | Semantic tokens only, for borders and fills (e.g. `bg-info/10`, `border-info/40`, `bg-overlay/85`); no alpha on text |
-| Sub-12px text (`text-[10px]`, `text-[11px]`) | `mono-label` (12px) or `type-ui` (14px) |
 | Radii (`rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-xl`, `rounded-[4px]`, `rounded-full` on controls) | `rounded-none` (circles: avatars and dots only) |
+| Sub-12px text (`text-[10px]`, `text-[11px]`) | `mono-label` (12px) or `type-ui` (14px) |
 | `prose-*` | `article-prose` plus markdown components |
 | Separator glyphs (`·`, `\|`) between meta items | Flex/grid `gap` with separate elements; borders where a rule is needed |
 | Motion libraries (`framer-motion`, `motion`, GSAP) | CSS recipes per Motion |
@@ -198,6 +199,8 @@ Tokens live in `app/globals.css`; palette is private; semantic utilities are the
 | `uppercase` outside apparatus | Sentence case with `type-*` / `mono-label` |
 
 ## Motion
+
+Motion is CSS only: no libraries, no JS orchestration, and every recipe honours `prefers-reduced-motion`.
 
 | File | Recipes |
 |---|---|

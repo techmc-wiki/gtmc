@@ -1,17 +1,13 @@
 "use client"
 
 import { useTranslations } from "next-intl"
-import { Fragment, useCallback, useRef } from "react"
+import { useCallback, useRef } from "react"
 
 import { QqIcon } from "@/components/ui/icons"
 import { Button } from "@/components/ui/shadcn/button"
-import { Separator } from "@/components/ui/shadcn/separator"
 
 // Four degrees keeps the edge tilt perceptible without making the card feel loose.
 const TILT_MAX_DEG = 4
-
-/** Keep sentence case in the DOM; CSS uppercases it without spelling it out for screen readers. */
-const BOOK_CATEGORIES = ["Tutorials", "Explanations", "Code analysis"] as const
 
 export function HeroCard() {
   const t = useTranslations("Homepage")
@@ -91,17 +87,6 @@ export function HeroCard() {
                 <span className="text-foreground/85 text-xs/relaxed sm:text-base/relaxed">
                   {t("slogan")}
                 </span>
-
-                <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tracking-wider uppercase sm:text-sm">
-                  {BOOK_CATEGORIES.map((category, index) => (
-                    <Fragment key={category}>
-                      {index > 0 && (
-                        <Separator orientation="vertical" className="bg-foreground/30 h-3" />
-                      )}
-                      <span>{category}</span>
-                    </Fragment>
-                  ))}
-                </div>
               </div>
             </div>
             <Button

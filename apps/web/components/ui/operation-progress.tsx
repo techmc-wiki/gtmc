@@ -1,5 +1,6 @@
 "use client"
 
+import { Check, LoaderCircle, X } from "lucide-react"
 import * as React from "react"
 
 import { cn } from "@/lib/cn"
@@ -207,10 +208,20 @@ function ProgressStage({
       <div className="flex items-center gap-2">
         <span
           className={cn(
-            "block size-2.5 shrink-0 border transition-colors duration-300",
+            "size-4 grid shrink-0 place-items-center border transition-colors duration-300",
             getStageMarkerClassName(status),
-          )}
-        />
+          )}>
+          {isCompleted ? (
+            <Check aria-hidden="true" className="size-3" />
+          ) : isErrored ? (
+            <X aria-hidden="true" className="size-3" />
+          ) : isCurrent ? (
+            <LoaderCircle
+              aria-hidden="true"
+              className="size-3 animate-spin motion-reduce:animate-none"
+            />
+          ) : null}
+        </span>
         <span className={cn("truncate ", getStageLabelClassName(status))}>{stage.label}</span>
       </div>
     </li>

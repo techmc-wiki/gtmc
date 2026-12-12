@@ -1,3 +1,5 @@
+import { Diamond } from "lucide-react"
+
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
 
 export function UnorderedListComponent({ node: _node, ...props }: MarkdownComponentProps) {
@@ -58,9 +60,7 @@ export function HrComponent() {
   return (
     <div className="my-10 flex items-center justify-center gap-3" aria-hidden="true">
       <span className="bg-foreground/25 h-px w-16" />
-      <span className="text-muted-foreground rotate-45">
-        <span className="border-border-strong block size-1.5 border" />
-      </span>
+      <Diamond aria-hidden="true" className="text-border-strong size-2" />
       <span className="bg-foreground/25 h-px w-16" />
     </div>
   )

@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, ListFilter } from "lucide-react"
+import { Check, ChevronDown, ListFilter } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -47,12 +47,13 @@ function CategoryRow({ label, count, active, name, onToggle }: CategoryRowProps)
       <span
         aria-hidden="true"
         className={cn(
-          "size-2.5 shrink-0 border transition-colors",
+          "flex size-3.5 shrink-0 items-center justify-center border transition-colors",
           active
             ? "border-border-strong bg-muted"
             : "border-border-strong group-hover:border-border-strong bg-transparent",
-        )}
-      />
+        )}>
+        {active && <Check aria-hidden="true" className="size-2.5" />}
+      </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <Badge variant="neutral" className="shrink-0 tabular-nums">
         {count}

@@ -1,5 +1,6 @@
 "use client"
 
+import { ChevronLeft, ChevronRight } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -214,7 +215,7 @@ export function LetterBar({ availableLetters, className }: LetterBarProps) {
             "text-muted-foreground pointer-events-none absolute top-1/2 right-2 z-10 flex size-6 -translate-y-1/2 items-center justify-center transition-opacity duration-200",
             canScrollRight ? "opacity-100" : "opacity-0",
           )}>
-          <span className="size-2 rotate-45 border-t border-r border-current" />
+          <ChevronRight aria-hidden="true" className="size-4" />
         </span>
         <span
           aria-hidden="true"
@@ -222,7 +223,7 @@ export function LetterBar({ availableLetters, className }: LetterBarProps) {
             "text-muted-foreground pointer-events-none absolute top-1/2 left-2 z-10 flex size-6 -translate-y-1/2 items-center justify-center transition-opacity duration-200",
             canScrollLeft ? "opacity-100" : "opacity-0",
           )}>
-          <span className="size-2 -rotate-[135deg] border-t border-r border-current" />
+          <ChevronLeft aria-hidden="true" className="size-4" />
         </span>
       </div>
     </nav>

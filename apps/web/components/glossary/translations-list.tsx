@@ -1,5 +1,6 @@
 "use client"
 
+import { ChevronRight } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 

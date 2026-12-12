@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowRight, ChevronDown } from "lucide-react"
+import { ArrowRight, ChevronDown, LoaderCircle } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState, useCallback, useMemo } from "react"
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, LoaderCircle, Lock } from "lucide-react"
 import { signIn } from "next-auth/react"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
@@ -39,18 +39,7 @@ export default function LoginPage() {
           <div className="border-border-strong bg-overlay/60 t-stagger is-shown relative overflow-hidden border p-6 text-center shadow-sm backdrop-blur-md md:p-10">
             <div className="mb-8 flex flex-col items-center">
               <div className="border-border-strong bg-foreground/5 mb-4 flex size-12 items-center justify-center border">
-                <svg
-                  aria-hidden="true"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  className="text-foreground">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                </svg>
+                <Lock aria-hidden="true" className="text-foreground size-6" />
               </div>
               <h1 className="display-title text-foreground t-stagger-line relative text-3xl tracking-tight">
                 {t("heading")}

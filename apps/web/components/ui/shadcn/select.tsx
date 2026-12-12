@@ -35,7 +35,7 @@ function SelectTrigger({
       )}
       {...props}>
       {children}
-      <ChevronDownIcon className="size-4 opacity-50" />
+      <ChevronDownIcon className="size-4 opacity-50" aria-hidden="true" />
     </SelectPrimitive.SelectTrigger>
   )
 }
@@ -112,7 +112,7 @@ function SelectItem({
       <SelectPrimitive.SelectItemIndicator
         data-slot="select-item-indicator"
         className="absolute right-2 flex size-3.5 items-center justify-center">
-        <CheckIcon className="size-4" />
+        <CheckIcon className="size-3.5" aria-hidden="true" />
       </SelectPrimitive.SelectItemIndicator>
     </SelectPrimitive.SelectItem>
   )

@@ -83,7 +83,7 @@ function DropdownMenuCheckboxItem({
       {...props}>
       <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
         <MenuPrimitive.MenuItemIndicator>
-          <CheckIcon className="size-4" />
+          <CheckIcon className="size-3.5" aria-hidden="true" />
         </MenuPrimitive.MenuItemIndicator>
       </span>
       {children}
@@ -114,7 +114,7 @@ function DropdownMenuRadioItem({
       {...props}>
       <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
         <MenuPrimitive.MenuItemIndicator>
-          <CircleIcon className="size-2 fill-current" />
+          <CircleIcon className="size-2.5 fill-current" aria-hidden="true" />
         </MenuPrimitive.MenuItemIndicator>
       </span>
       {children}

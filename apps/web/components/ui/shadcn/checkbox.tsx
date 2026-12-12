@@ -20,9 +20,9 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
         className="grid place-content-center text-current transition-none">
         {(state) =>
           state.indeterminate ? (
-            <MinusIcon className="size-3.5" />
+            <MinusIcon className="size-3.5" aria-hidden="true" />
           ) : (
-            <CheckIcon className="size-3.5" />
+            <CheckIcon className="size-3.5" aria-hidden="true" />
           )
         }
       </CheckboxIndicator>

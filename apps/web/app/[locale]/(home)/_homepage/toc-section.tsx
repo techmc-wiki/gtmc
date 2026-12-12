@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react"
 import { getTranslations } from "next-intl/server"
 
 import { AdvancedMarker } from "@/components/articles/advanced-marker"
@@ -49,12 +48,19 @@ function formatSectionNumber(chapter: ChapterNavNode, sectionIndex: number): str
   return `${chapterPart}.${sectionIndex}`
 }
 
-function ChapterRegistrationTick() {
+const chapterTitleClass =
+  "type-title text-foreground decoration-info flex grow items-center self-stretch py-2.5 underline-offset-4 hover:underline"
+
+function ChapterHead({ chapter }: { chapter: ChapterNavNode }) {
   return (
-    <span
-      aria-hidden="true"
-      className="bg-foreground/20 lg:group-hover/chapter-entry:bg-info lg:group-focus-within/chapter-entry:bg-info absolute top-4 -left-14 hidden h-px w-13 origin-right scale-x-[0.38] transition-[scale,background-color,opacity] duration-300 motion-reduce:transition-none lg:block lg:group-focus-within/chapter-entry:scale-x-100 lg:group-hover/chapter-entry:scale-x-100"
-    />
+    <>
+      <span className="mono-label text-muted-foreground w-8 shrink-0 tabular-nums">
+        {formatChapterNumber(chapter) ?? ""}
+      </span>
+      <Link href={articleUrl(chapter.slug)} className={chapterTitleClass}>
+        {chapter.title}
+      </Link>
+    </>
   )
 }
 
@@ -62,55 +68,34 @@ function ChapterBlock({
   chapter,
   sectionCountLabel,
   expandLabel,
-  collapseLabel,
 }: {
   chapter: ChapterNavNode
   sectionCountLabel: string
   expandLabel: string
-  collapseLabel: string
 }) {
   const sections = chapterSections(chapter)
-  const chapterNumber = formatChapterNumber(chapter)
-
-  const head = (
-    <>
-      <span className="display-title text-muted-foreground group-hover/chapter-entry:text-info group-focus-within/chapter-entry:text-info min-w-6 text-2xl transition-colors duration-300 motion-reduce:transition-none sm:min-w-7.5 sm:text-3xl">
-        {chapterNumber}
-      </span>
-      <Link
-        href={articleUrl(chapter.slug)}
-        className="display-title text-foreground decoration-info grow text-xl underline-offset-4 transition-colors hover:underline sm:text-2xl">
-        {chapter.title}
-      </Link>
-    </>
-  )
 
   if (sections.length === 0) {
     return (
-      <li className="group/chapter-entry relative">
-        <ChapterRegistrationTick />
-        <div className="group/chapter flex items-baseline gap-4 sm:gap-6">{head}</div>
+      <li className="border-border flex items-center gap-3 border-b last:border-b-0">
+        <ChapterHead chapter={chapter} />
       </li>
     )
   }
 
   const panel = (
-    <ol className="border-border mt-3 ml-2 flex flex-col border-l pl-6 sm:ml-3 sm:pl-9">
+    <ol className="border-border mt-1 mb-2 ml-11 flex flex-col gap-0.5 border-l pl-3">
       {sections.map((section, index) => (
         <li key={section.id}>
           <Link
             href={articleUrl(section.slug)}
-            className="group/section text-muted-foreground hover:text-foreground flex items-baseline gap-3 py-1.5 transition-colors">
-            <span className="text-muted-foreground min-w-6 shrink-0 font-mono text-xs">
+            className="type-ui text-muted-foreground hover:text-foreground flex items-baseline gap-2 py-1 transition-colors">
+            <span className="mono-label text-muted-foreground w-8 shrink-0 tabular-nums">
               {formatSectionNumber(chapter, index + 1)}
             </span>
-            <span className="text-sm sm:text-base">
+            <span className="min-w-0">
               {section.title}
-              {section.isAdvanced && <AdvancedMarker className="-mb-0.5 ml-1.5 align-middle" />}
-            </span>
-            <span className="border-border mb-1 grow self-end border-b border-dotted" />
-            <span className="text-muted-foreground group-hover/section:text-foreground shrink-0 transition-colors">
-              <ArrowRight aria-hidden="true" className="size-3" />
+              {section.isAdvanced && <AdvancedMarker className="ml-1.5 align-middle" />}
             </span>
           </Link>
         </li>
@@ -119,14 +104,12 @@ function ChapterBlock({
   )
 
   return (
-    <li className="group/chapter-entry relative">
-      <ChapterRegistrationTick />
+    <li className="border-border border-b last:border-b-0">
       <ChapterDisclosure
-        head={head}
+        head={<ChapterHead chapter={chapter} />}
         panel={panel}
         sectionCountLabel={sectionCountLabel}
         expandLabel={expandLabel}
-        collapseLabel={collapseLabel}
       />
     </li>
   )
@@ -152,30 +135,17 @@ export async function TocSection({ tree, locale }: TocSectionProps) {
     <section
       id="contents"
       aria-label={t("tocTitle")}
-      className="relative z-10 mx-auto w-full max-w-3xl scroll-mt-16 px-4 pt-20 pb-16 sm:px-6 sm:pt-28 sm:pb-24">
-      <div className="border-border-strong bg-card/80 border p-6 shadow-sm backdrop-blur-sm sm:p-10 lg:p-12">
-        <header className="mb-10 sm:mb-14">
-          <div className="flex items-end justify-between gap-4">
-            <h2 className="display-title text-foreground text-4xl sm:text-5xl">{t("tocTitle")}</h2>
-          </div>
-          <div className="bg-foreground mt-4 h-0.5 w-full" />
-          <div className="bg-info mt-1 h-1 w-16" />
-        </header>
+      className="relative z-10 mx-auto w-full max-w-3xl scroll-mt-16 px-4 pt-16 pb-16 sm:px-6 sm:pt-24 sm:pb-24">
+      <div className="bg-card border p-4 sm:p-6 lg:p-8">
+        <h2 className="type-section text-foreground mb-2">{t("tocTitle")}</h2>
 
-        <ol className="flex flex-col gap-10 sm:gap-12">
+        <ol className="flex flex-col">
           {preface && (
-            <li className="group/chapter-entry relative">
-              <ChapterRegistrationTick />
-              <div className="flex items-baseline gap-4 sm:gap-6">
-                <span className="display-title text-muted-foreground group-hover/chapter-entry:text-info group-focus-within/chapter-entry:text-info text-2xl transition-colors duration-300 motion-reduce:transition-none sm:text-3xl">
-                  00
-                </span>
-                <Link
-                  href={articleUrl(preface.slug)}
-                  className="display-title text-foreground decoration-info grow text-xl underline-offset-4 transition-colors hover:underline sm:text-2xl">
-                  {preface.title}
-                </Link>
-              </div>
+            <li className="border-border flex items-center gap-3 border-b">
+              <span className="mono-label text-muted-foreground w-8 shrink-0 tabular-nums">00</span>
+              <Link href={articleUrl(preface.slug)} className={chapterTitleClass}>
+                {preface.title}
+              </Link>
             </li>
           )}
 
@@ -183,74 +153,29 @@ export async function TocSection({ tree, locale }: TocSectionProps) {
             <ChapterBlock
               key={chapter.id}
               chapter={chapter}
-              sectionCountLabel={t("sectionCount", {
-                count: chapterSections(chapter).length,
-              })}
+              sectionCountLabel={t("sectionCount", { count: chapterSections(chapter).length })}
               expandLabel={t("expandSections", { title: chapter.title })}
-              collapseLabel={t("collapseSections", { title: chapter.title })}
             />
           ))}
-
-          {appendices.length > 0 && (
-            <li aria-label={t("appendixHeading")}>
-              <div className="border-border mb-8 flex items-center gap-3 border-t pt-8">
-                <span className="bg-info h-2.5 w-2.5" />
-                <span className="display-title text-foreground text-xl">
-                  {t("appendixHeading")}
-                </span>
-              </div>
-              <ol className="flex flex-col gap-10 sm:gap-12">
-                {appendices.map((chapter) => (
-                  <ChapterBlock
-                    key={chapter.id}
-                    chapter={chapter}
-                    sectionCountLabel={t("sectionCount", {
-                      count: chapterSections(chapter).length,
-                    })}
-                    expandLabel={t("expandSections", { title: chapter.title })}
-                    collapseLabel={t("collapseSections", {
-                      title: chapter.title,
-                    })}
-                  />
-                ))}
-              </ol>
-            </li>
-          )}
         </ol>
 
-        <nav
-          aria-label={t("backMatterKicker")}
-          className="border-border mt-16 border-t pt-10 sm:mt-20">
-          <p className="text-muted-foreground mb-6 font-mono text-[0.625rem] font-bold tracking-[0.25em] uppercase">
-            {t("backMatterKicker")}
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <Link
-              href="/glossary"
-              className="group border-border-strong hover:border-foreground hover:bg-foreground hover:text-background flex flex-col gap-2 border p-5 transition-colors">
-              <span className="display-title text-lg">{t("glossaryCardTitle")}</span>
-              <span className="text-muted-foreground group-hover:text-background/80 text-xs/relaxed transition-colors">
-                {t("glossaryCardDesc")}
-              </span>
-            </Link>
-            <Link
-              href="/pdf"
-              className="group border-border-strong hover:border-foreground hover:bg-foreground hover:text-background flex flex-col gap-2 border p-5 transition-colors">
-              <span className="display-title text-lg">{t("pdfCardTitle")}</span>
-              <span className="text-muted-foreground group-hover:text-background/80 text-xs/relaxed transition-colors">
-                {t("pdfCardDesc")}
-              </span>
-            </Link>
-            <Link
-              href="/draft"
-              className="group border-border-strong hover:border-foreground hover:bg-foreground hover:text-background flex flex-col gap-2 border p-5 transition-colors">
-              <span className="display-title text-lg">{t("contributeCardTitle")}</span>
-              <span className="text-muted-foreground group-hover:text-background/80 text-xs/relaxed transition-colors">
-                {t("contributeCardDesc")}
-              </span>
-            </Link>
+        {appendices.length > 0 && (
+          <div className="border-border mt-6 border-t pt-4">
+            <p className="mono-label text-muted-foreground tracking-wide uppercase">
+              {t("appendixHeading")}
+            </p>
+            <ol className="mt-1 flex flex-col">
+              {appendices.map((chapter) => (
+                <ChapterBlock
+                  key={chapter.id}
+                  chapter={chapter}
+                  sectionCountLabel={t("sectionCount", { count: chapterSections(chapter).length })}
+                  expandLabel={t("expandSections", { title: chapter.title })}
+                />
+              ))}
+            </ol>
           </div>
-        </nav>
+        )}
       </div>
     </section>
   )

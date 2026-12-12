@@ -1,64 +1,54 @@
 "use client"
 
-import { useId, useState, type ReactNode } from "react"
+import { ChevronDown } from "lucide-react"
+import type { ReactNode } from "react"
 
 import { Button } from "@/components/ui/shadcn/button"
+import {
+  Collapsible,
+  CollapsiblePanel,
+  CollapsibleTrigger,
+} from "@/components/ui/shadcn/collapsible"
 
 interface ChapterDisclosureProps {
   head: ReactNode
   panel: ReactNode
   sectionCountLabel: string
   expandLabel: string
-  collapseLabel: string
 }
 
 /**
- * Keeps server-rendered chapter content mounted while closed; `inert` and
- * `aria-hidden` prevent interaction and screen-reader exposure, while CSS owns
- * the height and chevron transitions.
+ * Chapter row with a shadcn `Collapsible` panel. The panel stays mounted so
+ * every section link is server-rendered and crawlable while closed.
  */
 export function ChapterDisclosure({
   head,
   panel,
   sectionCountLabel,
   expandLabel,
-  collapseLabel,
 }: ChapterDisclosureProps) {
-  const [open, setOpen] = useState(false)
-  const panelId = useId()
-
   return (
-    <div className="t-acc" data-open={open ? "true" : "false"}>
-      <div className="group/chapter flex items-baseline gap-4 sm:gap-6">
+    <Collapsible>
+      <div className="flex items-center gap-3">
         {head}
-        <Button
-          variant="ghost"
-          type="button"
-          className="t-acc-head text-muted-foreground hover:text-foreground min-h-11 shrink-0 gap-1.5 px-1.5 text-xs"
-          aria-expanded={open}
-          aria-controls={panelId}
-          aria-label={open ? collapseLabel : expandLabel}
-          onClick={() => setOpen((value) => !value)}>
-          <span aria-hidden="true">{sectionCountLabel}</span>
-          <span className="t-acc-chevron" aria-hidden="true">
-            <svg
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="size-4">
-              <path d="M4 6L8 10L12 6" />
-            </svg>
+        <CollapsibleTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={expandLabel}
+              className="text-muted-foreground min-h-11 shrink-0 gap-1.5 px-2 sm:min-h-0 [&>svg]:transition-transform [&[aria-expanded=true]>svg]:rotate-180"
+            />
+          }>
+          <span aria-hidden="true" className="mono-label tabular-nums">
+            {sectionCountLabel}
           </span>
-        </Button>
+          <ChevronDown aria-hidden="true" className="size-3.5" />
+        </CollapsibleTrigger>
       </div>
-      <div className="t-acc-panel" id={panelId}>
-        <div className="t-acc-panel-inner" inert={!open} aria-hidden={!open}>
-          {panel}
-        </div>
-      </div>
-    </div>
+      <CollapsiblePanel keepMounted className="t-collapse">
+        {panel}
+      </CollapsiblePanel>
+    </Collapsible>
   )
 }

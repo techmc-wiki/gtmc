@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, Eye } from "lucide-react"
+import { ChevronDown, Columns3 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -36,7 +36,7 @@ export function FieldPicker({ visibleColumns, onChange, className }: FieldPicker
         render={
           <Button type="button" variant="outline" size="sm" className={cn("min-h-11", className)} />
         }>
-        <Eye aria-hidden="true" />
+        <Columns3 aria-hidden="true" />
         <span>{t("fieldPickerLabel")}</span>
         <ChevronDown aria-hidden="true" />
       </PopoverTrigger>

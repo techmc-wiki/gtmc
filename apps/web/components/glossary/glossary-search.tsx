@@ -49,7 +49,7 @@ export function GlossarySearch({ query, onQueryChange, className = "" }: Glossar
     <search className={className}>
       <InputGroup className="min-w-0 flex-1">
         <InputGroupAddon align="inline-start">
-          <SearchIcon className="text-muted-foreground size-3.5" />
+          <SearchIcon className="text-muted-foreground size-4" aria-hidden="true" />
         </InputGroupAddon>
         <InputGroupInput
           ref={inputRef}

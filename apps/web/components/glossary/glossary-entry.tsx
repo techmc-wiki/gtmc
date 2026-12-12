@@ -1,6 +1,6 @@
 "use client"
 
-import { Asterisk } from "lucide-react"
+import { TriangleAlert } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { cn } from "@/lib/cn"
@@ -20,7 +20,7 @@ const termTriggerClass =
 function ControversialMark({ label }: { label: string }) {
   return (
     <span title={label} className="text-muted-foreground ml-1 select-none">
-      <Asterisk aria-hidden="true" className="size-3" />
+      <TriangleAlert aria-hidden="true" className="size-3.5 align-[-2px]" />
       <span className="sr-only">{label}</span>
     </span>
   )

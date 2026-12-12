@@ -24,7 +24,7 @@ export default async function NewDraftPage({
   const t = await getTranslations({ locale, namespace: "Drafts" })
 
   return (
-    <main className="mx-auto max-w-xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-xl space-y-6 p-4 md:p-8">
       <header className="border-tech-main/40 border-b pb-4">
         <h1 className="display-title text-tech-main-dark text-3xl">{t("newArticleDraftTitle")}</h1>
         <p className="text-tech-main/70 mt-2 text-sm/relaxed">{t("newArticleDraftDescription")}</p>
@@ -32,7 +32,7 @@ export default async function NewDraftPage({
       <Suspense fallback={<NewDraftFormFallback />}>
         <NewDraftForm locale={locale} searchParams={searchParams} />
       </Suspense>
-    </main>
+    </div>
   )
 }
 

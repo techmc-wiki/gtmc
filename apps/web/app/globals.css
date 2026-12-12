@@ -792,23 +792,9 @@ code[class^="language-"] {
   .code-block-pre code {
     @apply block;
   }
-
-  [data-sidebar-wrapper] [data-sidebar-toggle] {
-    opacity: 0;
-  }
-
-  [data-sidebar-wrapper]:hover [data-sidebar-toggle],
-  [data-sidebar-wrapper]:focus-within [data-sidebar-toggle],
-  [data-sidebar-wrapper][data-sidebar-hidden] [data-sidebar-toggle] {
-    opacity: 1;
-  }
 }
 
 @media (hover: none) {
-  [data-sidebar-wrapper] [data-sidebar-toggle] {
-    opacity: 1;
-  }
-
   /* Heading copy-links are hover-revealed on pointer devices; on hoverless
    * devices they would otherwise sit invisible in the gutter. Rest at low
    * opacity so they stay discoverable without shouting next to the text. */

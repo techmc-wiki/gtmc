@@ -258,7 +258,7 @@ export function TraceRows({
                 {line.kind === "tick" ? null : (
                   <span
                     aria-hidden="true"
-                    className="text-muted-foreground shrink-0 font-mono whitespace-pre">
+                    className="text-muted-foreground/25 shrink-0 font-mono whitespace-pre">
                     {line.lead}
                   </span>
                 )}

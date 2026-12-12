@@ -40,7 +40,7 @@ export function CrossRefChips({ related, onOpenDetail, className }: CrossRefChip
               {display}
             </button>
             {!isLast && (
-              <span aria-hidden="true" className="text-muted-foreground">
+              <span aria-hidden="true" className="text-muted-foreground/30">
                 ,
               </span>
             )}

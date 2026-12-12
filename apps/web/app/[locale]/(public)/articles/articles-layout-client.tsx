@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/shadcn/sheet"
 import { usePathname } from "@/i18n/navigation"
 
+import { ArticleOutlineProvider, useArticleOutlineEntries } from "./outline/outline-context"
 import { useOutline } from "./outline/use-outline"
 
 interface ArticlesLayoutProps {
@@ -75,11 +76,19 @@ function SiteNavigation({
 }
 
 export function ArticlesLayoutClient({ children, items }: ArticlesLayoutProps) {
+  return (
+    <ArticleOutlineProvider>
+      <ArticlesLayoutShell items={items}>{children}</ArticlesLayoutShell>
+    </ArticleOutlineProvider>
+  )
+}
+
+function ArticlesLayoutShell({ children, items }: ArticlesLayoutProps) {
   const t = useTranslations("ChapterNav")
   const tA11y = useTranslations("CommonA11y")
   const pathname = usePathname()
   const contentRef = React.useRef<HTMLDivElement>(null)
-  const outline = useOutline(contentRef, pathname)
+  const outline = useOutline(contentRef, useArticleOutlineEntries())
   const [siteOpen, setSiteOpen] = React.useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 

@@ -176,7 +176,7 @@ function HiddenComponent({ className, children, node: _node, ...props }: Markdow
   return (
     <span
       className={[
-        "guide-line bg-tech-main/8 text-tech-main/80 hover:border-tech-main/35 hover:bg-surface-overlay/85 hover:text-tech-main-dark inline-block rounded-xs border px-1.5 py-px filter-[blur(0.18rem)] transition-[filter,text-shadow,color,background-color,border-color] duration-200 [text-shadow:0_0_0.35rem_rgb(var(--color-tech-main)/0.45)] hover:filter-none hover:text-shadow-none",
+        "guide-line bg-tech-main/8 text-tech-main/80 hover:border-tech-main/35 hover:bg-surface-overlay/85 hover:text-tech-main-dark inline-block rounded-none border px-1.5 py-px filter-[blur(0.18rem)] transition-[filter,text-shadow,color,background-color,border-color] duration-200 [text-shadow:0_0_0.35rem_rgb(var(--color-tech-main)/0.45)] hover:filter-none hover:text-shadow-none",
         className,
       ]
         .filter(Boolean)

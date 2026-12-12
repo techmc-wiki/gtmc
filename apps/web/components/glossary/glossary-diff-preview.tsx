@@ -48,7 +48,7 @@ function renderInlineDiff(oldText: string, newText: string): React.ReactNode {
       return (
         <ins
           key={key}
-          className="rounded-xs bg-green-500/15 px-1 py-0.5 font-medium text-green-700 no-underline dark:text-green-400">
+          className="rounded-none bg-green-500/15 px-1 py-0.5 font-medium text-green-700 no-underline dark:text-green-400">
           {part.value}
         </ins>
       )
@@ -57,7 +57,7 @@ function renderInlineDiff(oldText: string, newText: string): React.ReactNode {
       return (
         <del
           key={key}
-          className="rounded-xs bg-red-500/15 px-1 py-0.5 text-red-700 line-through opacity-80 dark:text-red-400">
+          className="rounded-none bg-red-500/15 px-1 py-0.5 text-red-700 line-through opacity-80 dark:text-red-400">
           {part.value}
         </del>
       )

@@ -62,6 +62,8 @@ interface SidecarBase {
   gamerules: GameRules
   /** Work items allowed per frame (`SimContext.frameWorkLimit`). */
   frameWorkLimit: number
+  /** `SimContext.lightLevel`. */
+  lightLevel: number
   actions: Map<string, ActionDecl>
   /** In declaration order, which is their order in the entity tick list. */
   bots: Map<string, BotDecl>
@@ -250,6 +252,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     "rules",
     "gamerules",
     "frameWorkLimit",
+    "lightLevel",
     ...(mode === "graph" ? ["nodes", "explore", "randomSamples"] : ["seed", "defaultRoot"]),
   ])
   const carpet: Record<(typeof CARPET_RULES)[number], boolean> = {
@@ -295,6 +298,8 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     root.frameWorkLimit === undefined
       ? FRAME_WORK_LIMIT
       : intIn(root.frameWorkLimit, "/frameWorkLimit", 1, 1_048_576)
+  const lightLevel =
+    root.lightLevel === undefined ? 15 : intIn(root.lightLevel, "/lightLevel", 0, 15)
   const offset: Pos =
     root.placementOffset === undefined
       ? [0, 0, 0]
@@ -384,6 +389,7 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     carpet,
     gamerules,
     frameWorkLimit,
+    lightLevel,
     actions,
     bots,
     source: root,

@@ -2,7 +2,7 @@ import dynamic from "next/dynamic"
 import type { ComponentType } from "react"
 
 // oxlint-disable-next-line import/no-unassigned-import
-import "@/styles/katex.css"
+import "@gtmc/ssg/katex.css"
 
 interface LazyMarkdownPreviewProps {
   content: string

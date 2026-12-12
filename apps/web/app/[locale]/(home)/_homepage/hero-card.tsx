@@ -55,14 +55,9 @@ export function HeroCard() {
         <div
           ref={cardRef}
           className="t-tilt-card border-foreground/80 bg-card relative border shadow-[0_8px_24px_-6px_rgba(32,40,60,0.16)]">
-          <div className="bg-info text-info-foreground relative flex items-center justify-between px-6 py-3 sm:px-10 sm:py-4">
-            <span className="font-mono text-[0.625rem] font-bold tracking-[0.25em] uppercase sm:text-xs">
-              Open Access
-            </span>
-            <span className="hidden font-mono text-[0.625rem] font-bold sm:block sm:text-xs">
-              {process.env.NEXT_PUBLIC_APP_VERSION}
-            </span>
-          </div>
+          <span className="bg-info text-info-foreground relative hidden items-center justify-end px-6 py-3 font-mono font-bold sm:flex sm:px-10 sm:py-4 sm:text-xs">
+            {process.env.NEXT_PUBLIC_APP_VERSION}
+          </span>
 
           <div className="relative p-6 sm:p-10 md:p-12">
             <div className="t-stagger is-shown">

@@ -20,7 +20,7 @@ import {
 } from "@/components/articles/article-metadata"
 import { ArticleNavigation } from "@/components/articles/article-navigation"
 import { BookmarkRecorder } from "@/components/articles/bookmark-recorder"
-import { RunningHead, ChapterEndMark } from "@/components/articles/chapter-chrome"
+import { RunningHead } from "@/components/articles/chapter-chrome"
 import { CodeSourceSummary } from "@/components/articles/code-source-summary"
 import { MarkdownRenderer } from "@/components/markdown/markdown-renderer"
 import {
@@ -558,7 +558,6 @@ function ArticlePageContent({
           microtimingIndex={getMicrotimingIndex()}
         />
       </article>
-      <ChapterEndMark />
       {(navigation.prev || navigation.next) && (
         <ArticleNavigation
           locale={locale}

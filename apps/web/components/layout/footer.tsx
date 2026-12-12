@@ -3,7 +3,6 @@ import { ArrowRight } from "lucide-react"
 import { getLocale, getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"
 
-import { ChapterEndMark } from "@/components/articles/chapter-chrome"
 import { FooterWordmarkLazy } from "@/components/layout/footer-wordmark-lazy"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
 import { Logo } from "@/components/layout/logo"
@@ -189,8 +188,6 @@ export default async function Footer() {
             </FooterSection>
           ))}
         </div>
-
-        <ChapterEndMark />
 
         <div className="flex flex-col gap-6 pt-10 pb-12 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl space-y-2">

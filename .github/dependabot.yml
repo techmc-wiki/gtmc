@@ -14,6 +14,12 @@ updates:
       npm-minor-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # KaTeX supplies the stylesheet for the markup rehype-katex renders.
+      # 0.19 renamed the sizing classes while the renderer still emits 0.16
+      # markup, so every fraction rendered at body size.
+      - dependency-name: "katex"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

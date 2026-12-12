@@ -476,6 +476,9 @@ importers:
       js-yaml:
         specifier: ^5.6.0
         version: 5.6.0
+      katex:
+        specifier: ^0.16.47
+        version: 0.16.47
       pangu:
         specifier: ^11.0.0
         version: 11.0.0

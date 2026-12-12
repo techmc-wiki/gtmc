@@ -230,7 +230,7 @@ export default function ProximitySidebar({
                 "--dash-scale": Math.max(0.25, 1 - section.level * 0.2),
               } as CSSProperties
             }
-            className="focus-visible:outline-ring pointer-events-auto relative z-10 ml-auto flex h-6 w-12 items-center justify-end pr-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+            className="focus-visible:outline-ring pointer-events-auto relative z-10 ml-auto flex h-6 w-12 items-center justify-end pr-1 after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
             onClick={(event) => {
               event.preventDefault()
               section.element.scrollIntoView({

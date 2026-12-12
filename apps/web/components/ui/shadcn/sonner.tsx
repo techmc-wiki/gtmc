@@ -14,7 +14,12 @@ const TOASTER_ICONS = {
   info: <InfoIcon className="size-4" aria-hidden="true" />,
   warning: <TriangleAlertIcon className="size-4" aria-hidden="true" />,
   error: <OctagonXIcon className="size-4" aria-hidden="true" />,
-  loading: <LoaderCircleIcon className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />,
+  loading: (
+    <LoaderCircleIcon
+      className="size-4 animate-spin motion-reduce:animate-none"
+      aria-hidden="true"
+    />
+  ),
 }
 
 const TOASTER_OPTIONS: ToasterProps["toastOptions"] = {

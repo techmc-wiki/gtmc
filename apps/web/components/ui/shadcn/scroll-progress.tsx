@@ -246,13 +246,13 @@ function ProgressPill({
       }}
       transition={LAYER_FADE}>
       <span className="shrink-0">
-        <svg viewBox="0 0 24 24" className="h-5 w-5 -rotate-90" aria-hidden>
+        <svg viewBox="0 0 24 24" className="size-5 -rotate-90" aria-hidden>
           <circle
             cx="12"
             cy="12"
             r="10"
             fill="none"
-            strokeWidth="2.5"
+            strokeWidth={2}
             className="stroke-foreground/15"
           />
           <m.circle
@@ -260,7 +260,7 @@ function ProgressPill({
             cy="12"
             r="10"
             fill="none"
-            strokeWidth="2.5"
+            strokeWidth={2}
             strokeLinecap="round"
             className="stroke-foreground"
             style={{ pathLength: progress }}
@@ -325,7 +325,7 @@ function SectionList({
               )}
               <m.span
                 className={cn(
-                  "relative h-1.5 w-1.5 shrink-0 rounded-full",
+                  "relative h-1.5 w-1.5 shrink-0 rounded-none",
                   isActive ? "bg-foreground" : "bg-foreground/30",
                 )}
                 initial={reduceMotion ? undefined : { opacity: 0, y: 4, filter: "blur(3px)" }}
@@ -335,6 +335,7 @@ function SectionList({
                   ease: EASE_IN_OUT,
                   delay: reduceMotion ? 0 : 0.04 + i * 0.03,
                 }}
+                aria-hidden="true"
               />
               <m.span
                 className="relative min-w-0 truncate whitespace-nowrap"

@@ -95,7 +95,7 @@ function ChapterBlock({
             </span>
             <span className="min-w-0">
               {section.title}
-              {section.isAdvanced && <AdvancedMarker className="ml-1.5 align-middle" />}
+              {section.isAdvanced && <AdvancedMarker className="ml-1.5" />}
             </span>
           </Link>
         </li>

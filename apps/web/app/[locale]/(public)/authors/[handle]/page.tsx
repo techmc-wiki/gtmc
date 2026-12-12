@@ -1,5 +1,5 @@
 import { type ArticleLocale } from "@gtmc/ssg/articles/types"
-import { ArrowLeft, ArrowRight, GlobeIcon, User } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpRight, GlobeIcon, User } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { notFound, permanentRedirect } from "next/navigation"
@@ -264,7 +264,7 @@ function AuthorSocialLinks({
         )}
         {customLinks.map((link) => (
           <SocialLink key={link.url} href={link.url} label={link.label}>
-            <GlobeIcon className="size-3.5" />
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
           </SocialLink>
         ))}
       </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { GlobeIcon, User } from "lucide-react"
+import { AtSign, GlobeIcon, User } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState, useEffect, useRef, useId, type ReactNode } from "react"
 import useSWR from "swr"
@@ -90,7 +90,7 @@ function PeopleMentionTrigger({
 }) {
   const triggerContent = (
     <>
-      <span className="text-muted-foreground group-hover:text-white/60">@</span>
+      <AtSign aria-hidden="true" className="size-3 shrink-0" />
       {children}
     </>
   )
@@ -206,7 +206,7 @@ function PersonSocialLinks({
             target="_blank"
             rel="noopener noreferrer"
             className="text-muted-foreground inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
-            <GlobeIcon />
+            <GlobeIcon aria-hidden="true" className="size-3" />
             {labels.website}
           </a>
         )}
@@ -217,7 +217,7 @@ function PersonSocialLinks({
             target="_blank"
             rel="noopener noreferrer"
             className="text-muted-foreground inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
-            <GlobeIcon />
+            <GlobeIcon aria-hidden="true" className="size-3" />
             {link.label}
           </a>
         ))}

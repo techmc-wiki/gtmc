@@ -1,6 +1,6 @@
 "use client"
 
-import { GlobeIcon, CheckIcon } from "lucide-react"
+import { LanguagesIcon } from "lucide-react"
 import { useLocale, useTranslations } from "next-intl"
 import { useCallback } from "react"
 
@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/shadcn/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/shadcn/dropdown-menu"
 import { useRouter, usePathname } from "@/i18n/navigation"
@@ -52,22 +53,25 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
             )}
           />
         }>
-        <GlobeIcon className="size-4" />
+        <LanguagesIcon className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
 
       <DropdownMenuContent
         align="end"
         sideOffset={8}
         className="border-border bg-overlay/95 w-40 border p-1 shadow-lg backdrop-blur-sm">
-        {LOCALES.map((item) => (
-          <DropdownMenuItem
-            key={item.value}
-            onSelect={() => switchLocale(item.value)}
-            className="text-foreground focus:bg-foreground/10 focus:text-foreground cursor-pointer gap-2 rounded-none">
-            <span className="flex-1">{item.label}</span>
-            {locale === item.value && <CheckIcon className="text-info size-3.5 shrink-0" />}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuRadioGroup
+          value={locale}
+          onValueChange={(value) => switchLocale(value as Locale)}>
+          {LOCALES.map((item) => (
+            <DropdownMenuRadioItem
+              key={item.value}
+              value={item.value}
+              className="text-foreground focus:bg-foreground/10 focus:text-foreground cursor-pointer gap-2 rounded-none">
+              <span className="flex-1">{item.label}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

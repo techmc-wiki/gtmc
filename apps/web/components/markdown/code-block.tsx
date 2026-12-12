@@ -201,7 +201,7 @@ function CodeBlockHeader({
               label={copyLinkLabel}
               copiedLabel={copiedLabel}
               failedLabel={copyFailedLabel}
-              icon={<LinkIcon className="size-3.5" />}
+              icon={<LinkIcon className="size-4" />}
             />
           )}
           <IconButton

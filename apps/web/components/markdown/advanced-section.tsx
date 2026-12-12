@@ -1,4 +1,4 @@
-import { ArrowDown } from "lucide-react"
+import { ArrowDownToLine } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useId, type ReactNode } from "react"
 
@@ -33,7 +33,7 @@ function AdvancedSection({ children, headingId }: { children: ReactNode; heading
           className="text-muted-foreground -my-2 min-h-11 shrink-0 sm:min-h-0"
           render={<a href={`#${encodeURIComponent(endId)}`} aria-label={t("skipSection")} />}>
           {t("skipSection")}
-          <ArrowDown aria-hidden="true" />
+          <ArrowDownToLine aria-hidden="true" className="size-3.5" />
         </Button>
       </div>
       <div className="advanced-section-body min-w-0">{children}</div>

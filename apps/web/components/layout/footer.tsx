@@ -1,5 +1,5 @@
 import { type ArticleLocale } from "@gtmc/ssg/articles/types"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, ArrowUpRight } from "lucide-react"
 import { getLocale, getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"
 
@@ -38,8 +38,9 @@ function FooterLink({ href, label, external }: FooterLinkItem) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className="footer-link text-muted-foreground text-sm">
+        className="footer-link text-muted-foreground inline-flex items-center gap-1 text-sm">
         {label}
+        <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
       </a>
     )
   }
@@ -157,9 +158,9 @@ export default async function Footer() {
             <p className="mt-4">
               <Link
                 href={articleUrl("preface")}
-                className="footer-link text-foreground inline-flex items-center gap-1 text-sm font-medium">
+                className="footer-link text-foreground inline-flex items-center gap-1.5 text-sm font-medium">
                 {t("linkPreface")}
-                <ArrowRight aria-hidden="true" className="size-4" />
+                <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
               </Link>
             </p>
           </div>
@@ -196,8 +197,9 @@ export default async function Footer() {
                 href="https://rareui.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="footer-link">
+                className="footer-link inline-flex items-center gap-1">
                 {t("rareUiCredit")}
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
               </a>
             </p>
           </div>

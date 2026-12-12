@@ -25,7 +25,7 @@ export function IconButton({
             variant="ghost"
             size="icon"
             aria-label={label}
-            className={cn("hover:bg-accent hover:no-underline aria-pressed:bg-accent", className)}
+            className={cn("hover:no-underline aria-pressed:bg-accent", className)}
             {...props}
           />
         }>

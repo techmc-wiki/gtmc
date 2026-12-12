@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, MoreHorizontal } from "lucide-react"
+import { ArrowRight, ArrowUpRight, Trash2 } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { Suspense } from "react"
@@ -141,7 +141,7 @@ function DraftRecord({
           <Collapsible className="w-full text-left sm:w-auto sm:text-right">
             <CollapsibleTrigger
               render={<IconButton label={moreActionsLabelForDraft} title={moreActionsLabel} />}>
-              <MoreHorizontal aria-hidden />
+              <Trash2 aria-hidden="true" />
             </CollapsibleTrigger>
             <CollapsiblePanel className="border-border mt-1 space-y-2 border-t pt-3 sm:w-52">
               <p className="text-muted-foreground text-xs leading-relaxed">{deleteWarning}</p>

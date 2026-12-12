@@ -15,7 +15,7 @@ function StateLabels({ labels }: { labels: string[] }) {
   }
   return (
     <details>
-      <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+      <summary className="cursor-pointer rounded-none focus-visible:outline-2 focus-visible:outline-offset-2">
         {pattern && (
           <span>
             {pattern.prefix}…{pattern.suffix}{" "}
@@ -77,7 +77,7 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
     if (value.length > 4) {
       return (
         <details>
-          <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+          <summary className="cursor-pointer rounded-none focus-visible:outline-2 focus-visible:outline-offset-2">
             {t("valueCount", { count: value.length })}
           </summary>
           <ValueList items={value} dense={dense} />
@@ -110,7 +110,7 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
         <div className="space-y-1">
           <StateEntries entries={entries.slice(0, 3)} dense={dense} />
           <details>
-            <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+            <summary className="cursor-pointer rounded-none focus-visible:outline-2 focus-visible:outline-offset-2">
               {t("moreStates", { count: entries.length - 3 })}
             </summary>
             <StateEntries entries={entries.slice(3)} dense={dense} />
@@ -123,7 +123,7 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
   if (typeof value === "string" && value.length > 220) {
     return (
       <details>
-        <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+        <summary className="cursor-pointer rounded-none focus-visible:outline-2 focus-visible:outline-offset-2">
           {value.slice(0, 120)}…
         </summary>
         <span className="whitespace-pre-line">{value}</span>

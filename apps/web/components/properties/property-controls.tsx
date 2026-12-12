@@ -507,7 +507,7 @@ function EnumValueField({
           {options.map((option) => (
             <label
               key={option.value}
-              className="hover:bg-accent flex min-h-11 cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm">
+              className="hover:bg-accent flex min-h-11 cursor-pointer items-center gap-2 rounded-none px-2 py-1.5 text-sm">
               <Checkbox
                 checked={selected.has(option.value)}
                 onCheckedChange={(checked) =>

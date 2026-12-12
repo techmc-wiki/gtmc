@@ -15,49 +15,44 @@ Tokens live in `app/globals.css`; primitives consume them; tables are normative.
 | `--color-tech-advanced` | `#823f5a` | `#d479a4` | Advanced / deep-dive accent |
 | `--color-tech-signal` | `#1d6a96` | `#5fb0d4` | Ring, active signal |
 | `--color-tech-signal-ink` | `#f5f4ef` | `#0e1521` | Text on solid signal fill |
+| `--color-tech-success` | `#175a3c` | `#7fc9a0` | Success source |
+| `--color-tech-warning` | `#7a4f00` | `#e0b45c` | Warning source |
+| `--color-tech-danger` | `#a81a1a` | `#ef7a7a` | Destructive source |
 | `--color-surface` | `#fcfbf8` | `#162031` | Card surface |
 | `--color-surface-overlay` | `#fcfbf8` | `#1a2536` | Overlay / panel surface |
 | `--color-surface-input` | `#fffefb` | `#0c121d` | Input surface |
 | `--color-surface-modal` | `#fcfbf8` | `#18222f` | Modal / popover surface |
-| `--color-tech-success` | `#175a3c` | `#7fc9a0` | Success source |
-| `--success` | `var(--color-tech-success)` | `var(--color-tech-success)` | Success |
-| `--success-foreground` | `var(--color-tech-bg)` | `var(--color-tech-bg)` | Text on success |
-| `--color-tech-warning` | `#7a4f00` | `#e0b45c` | Warning source |
-| `--warning` | `var(--color-tech-warning)` | `var(--color-tech-warning)` | Warning / pending |
-| `--warning-foreground` | `var(--color-tech-bg)` | `var(--color-tech-bg)` | Text on warning |
-| `--destructive` | `#a81a1a` | `#ef7a7a` | Destructive |
-| `--destructive-foreground` | `var(--color-tech-bg)` | `var(--color-tech-bg)` | Text on destructive |
-| `--border-strong` | `var(--color-tech-line-strong)` | `var(--color-tech-line-strong)` | Strong border |
+| `--color-ansi-*` (16 vars) | `ANSI palette` | `ANSI palette` | Shiki and terminal output only; outside the semantic layer; never UI chrome |
 | `--radius`, `--radius-xs`, `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl`, `--radius-2xl`, `--radius-3xl`, `--radius-4xl` | `0px` | `0px` | Square corners |
 
 ## Semantic aliases
 
-| CSS var | Tailwind class | Maps to |
+| Alias | Tailwind class | Alias of |
 |---|---|---|
-| `--background` | `bg-background` | `var(--color-tech-bg)` |
-| `--foreground` | `text-foreground` | `var(--color-tech-main-dark)` |
-| `--card` | `bg-card` | `var(--color-surface)` |
-| `--card-foreground` | `text-card-foreground` | `var(--color-tech-main-dark)` |
-| `--popover` | `bg-popover` | `var(--color-surface-modal)` |
-| `--popover-foreground` | `text-popover-foreground` | `var(--color-tech-main-dark)` |
-| `--primary` | `bg-primary` | `var(--color-tech-main-dark)` |
-| `--primary-foreground` | `text-primary-foreground` | `var(--color-tech-bg)` |
-| `--secondary` | `bg-secondary` | `var(--color-tech-accent)` |
-| `--secondary-foreground` | `text-secondary-foreground` | `var(--color-tech-main-dark)` |
-| `--muted` | `bg-muted` | `var(--color-tech-accent)` |
-| `--muted-foreground` | `text-muted-foreground` | `var(--color-tech-main)` |
-| `--accent` | `bg-accent` | `var(--color-tech-accent)` |
-| `--accent-foreground` | `text-accent-foreground` | `var(--color-tech-main-dark)` |
-| `--border` | `border-border` | `var(--color-tech-line)` |
-| `--border-strong` | `border-border-strong` | `var(--color-tech-line-strong)` |
-| `--input` | `border-input` | `var(--color-tech-line)` |
-| `--ring` | `ring-ring`, `outline-ring` | `var(--color-tech-signal)` |
-| `--success` | `bg-success`, `text-success` | `var(--color-tech-success)` |
-| `--success-foreground` | `text-success-foreground` | `var(--color-tech-bg)` |
-| `--warning` | `bg-warning`, `text-warning` | `var(--color-tech-warning)` |
-| `--warning-foreground` | `text-warning-foreground` | `var(--color-tech-bg)` |
-| `--destructive` | `bg-destructive`, `text-destructive` | Light `#a81a1a`; dark `#ef7a7a` |
-| `--destructive-foreground` | `text-destructive-foreground` | `var(--color-tech-bg)` |
+| `--background` | `bg-background` | `--color-tech-bg` |
+| `--foreground` | `text-foreground` | `--color-tech-main-dark` |
+| `--card` | `bg-card` | `--color-surface` |
+| `--card-foreground` | `text-card-foreground` | `--color-tech-main-dark` |
+| `--popover` | `bg-popover` | `--color-surface-modal` |
+| `--popover-foreground` | `text-popover-foreground` | `--color-tech-main-dark` |
+| `--primary` | `bg-primary` | `--color-tech-main-dark` |
+| `--primary-foreground` | `text-primary-foreground` | `--color-tech-bg` |
+| `--secondary` | `bg-secondary` | `--color-tech-accent` |
+| `--secondary-foreground` | `text-secondary-foreground` | `--color-tech-main-dark` |
+| `--muted` | `bg-muted` | `--color-tech-accent` |
+| `--muted-foreground` | `text-muted-foreground` | `--color-tech-main` |
+| `--accent` | `bg-accent` | `--color-tech-accent` |
+| `--accent-foreground` | `text-accent-foreground` | `--color-tech-main-dark` |
+| `--border` | `border-border` | `--color-tech-line` |
+| `--border-strong` | `border-border-strong` | `--color-tech-line-strong` |
+| `--input` | `border-input` | `--color-tech-line` |
+| `--ring` | `ring-ring`, `outline-ring` | `--color-tech-signal` |
+| `--success` | `bg-success`, `text-success` | `--color-tech-success` |
+| `--success-foreground` | `text-success-foreground` | `--color-tech-bg` |
+| `--warning` | `bg-warning`, `text-warning` | `--color-tech-warning` |
+| `--warning-foreground` | `text-warning-foreground` | `--color-tech-bg` |
+| `--destructive` | `bg-destructive`, `text-destructive` | `--color-tech-danger` |
+| `--destructive-foreground` | `text-destructive-foreground` | `--color-tech-bg` |
 
 ## Type styles
 
@@ -78,24 +73,40 @@ Rule: corners are square at every breakpoint and in every theme; circles are lim
 
 | Rule | Value |
 |---|---|
-| Radius tokens | `--radius-*`: `0px` |
+| Radius tokens | See `## Tokens` |
 | Radius utilities | `rounded-none` only |
-| Touch targets | `min-h-11` / `size-11` (`44px`); `sm:min-h-0` only where density requires |
+| Touch targets | `min-h-11` / `size-11` (44px) below `sm`; `sm:min-h-0` on `Button` sizes `default` and `lg`, whose padding already exceeds 36px |
 | Compact padding | `px-2 py-0.5`, `px-2 py-1` |
 | Control padding | `px-3 py-2.5 sm:px-4 sm:py-3`; `Button` default `px-4 py-2.5 sm:px-6 sm:py-3` |
 | Large control padding | `px-6 py-3 sm:px-8 sm:py-4` |
 | Card padding | `p-4 sm:p-6` |
 | Page padding | `px-4 sm:px-6 lg:px-8`; `site-main` `p-4 sm:p-6 lg:px-12 lg:py-8` |
 | Circles | `rounded-full` only for `Avatar`, avatar status dots, and scroll indicator dots; never for panels or controls |
+| Radius scale is `0px` | Neutralises inherited shadcn radii from third-party primitives |
+| `--radius` | Tailwind base radius key for bare `rounded` |
+| `--radius-xs...4xl` | Scale keys for `rounded-*` |
+| `@theme inline` radius block | Required: it overrides Tailwind's default 0.25rem+ scale with the `0px` variables; do not delete |
 
 ## Borders
 
 | Token | Class | Use |
 |---|---|---|
-| Base layer | `* { border-color: var(--border) }` | Every bare `border` utility resolves to the line token; no per-component border color needed |
-| `--border` (`var(--color-tech-line)`) | `border-border` | Default borders, dividers, inputs at rest |
-| `--border-strong` (`var(--color-tech-line-strong)`) | `border-border-strong` | Emphasised borders, focused input border |
-| `--foreground` (`var(--color-tech-main-dark)`) | `border-foreground` | Maximum-contrast rules and frames |
+| Base layer | `border` | Every bare `border` utility resolves to `--border`; no per-component border color needed |
+| `--border` | `border-border` | Default borders, dividers, inputs at rest |
+| `--border-strong` | `border-border-strong` | Emphasised borders, focused input border |
+| `--foreground` | `border-foreground` | Maximum-contrast rules and frames |
+
+
+## Surfaces
+
+Rule: light values coincide by design; dark separates levels by elevation; a component may use only its own level or the one directly above.
+
+| Level | Token | Class | Legal use |
+|---|---|---|---|
+| Page | `--color-tech-bg` | `bg-background` | Page background |
+| Card | `--color-surface` | `bg-card` / `bg-surface` | Cards |
+| Overlay | `--color-surface-overlay` | `panel`, `bg-surface-overlay` | Panels, overlays, toasts |
+| Modal | `--color-surface-modal` | `bg-popover`, `bg-surface-modal` | Dialogs, popovers, menus |
 
 ## Status
 
@@ -132,9 +143,9 @@ Rule: primitives compose the utilities below; callers add layout classes only.
 |---|---|---|
 | `Button` | `inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-none border type-ui font-medium focus-ring transition-colors min-h-11 sm:min-h-0` | Variants `default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; semantic tokens only |
 | `IconButton` | `Button variant="ghost" size="icon"` (`size-11`) + `hover:bg-accent aria-pressed:bg-accent` | Renders inside `Tooltip`; the label supplies both `aria-label` and the tooltip |
-| `Badge` | `inline-flex items-center justify-center gap-1 overflow-hidden rounded-none border px-2 py-0.5 mono-label whitespace-nowrap focus-ring` | Variants per `## Status` |
+| `Badge` | `inline-flex items-center justify-center gap-1 overflow-hidden rounded-none border px-2 py-0.5 mono-label whitespace-nowrap transition-colors` | Variants per `## Status` |
 | `Card` | `rounded-none border bg-card p-4 text-card-foreground sm:p-6` | `CardTitle`: `type-title`; `CardDescription`: `type-ui text-muted-foreground`; subparts carry no horizontal padding |
-| `Input` | `type-body w-full min-w-0 rounded-none border border-border bg-surface-input px-3 py-2.5 text-foreground outline-none transition-colors focus:border-border-strong placeholder:text-muted-foreground min-h-[44px] sm:px-4 sm:py-3` | `aria-invalid:border-destructive` |
+| `Input` | `type-body w-full min-w-0 rounded-none border border-border bg-surface-input px-3 py-2.5 text-foreground outline-none transition-colors focus:border-border-strong placeholder:text-muted-foreground min-h-11 sm:px-4 sm:py-3` | `aria-invalid:border-destructive` |
 | `Textarea` | same as `Input` with `min-h-[88px] resize-y` | `aria-invalid:border-destructive` |
 | `InputGroup` | `inline-flex w-full min-w-0 items-center rounded-none border border-border bg-surface-input min-h-11 has-[input:focus-visible,textarea:focus-visible]:border-border-strong` | `InputGroupText`: `mono-label text-muted-foreground` |
 | `Kbd` | `mono-label inline-flex h-5 min-w-5 shrink-0 items-center justify-center gap-1 overflow-hidden rounded-none border border-border px-1 leading-none text-muted-foreground whitespace-nowrap select-none` | `KbdGroup`: `inline-flex items-center gap-1 whitespace-nowrap` |
@@ -175,7 +186,8 @@ Rule: `uppercase` only inside `mono-label` apparatus; all other text is sentence
 |---|---|
 | Raw palette: `red-*`, `green-*`, `blue-*`, `yellow-*`, `white`, `black`, `slate-*`, `gray-*`, `zinc-*` | `destructive` / `success` / `warning` / semantic tokens |
 | `bg-white`, `text-white`, `bg-black`, `text-black` | `bg-surface-input`, `bg-surface`, `bg-card`, `text-foreground`, `text-primary-foreground` |
-| Alpha text: `text-tech-main/<alpha>`, `text-*/<alpha>` | `text-muted-foreground` or `text-foreground` |
+| Alpha on text: `text-tech-main/<alpha>`, `text-<role>/<alpha>` | `text-muted-foreground` or `text-foreground` |
+| Alpha on borders and fills | Permitted only for decorative tints; structural borders use `border-border` / `border-border-strong`; panel tints use `bg-accent/25` or `panel` |
 | Sub-12px text: `text-[10px]`, `text-[11px]` | `mono-label` (`12px`) or `type-ui` (`14px`) |
 | `rounded-lg`, `rounded-md`, `rounded-sm`, `rounded-xs`, `rounded-full`, `rounded-[4px]` | `rounded-none` (circles: avatars and dots only) |
 | `prose-*` | `article-prose` + `components/markdown/` |

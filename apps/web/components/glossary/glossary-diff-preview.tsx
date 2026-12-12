@@ -1,7 +1,7 @@
 "use client"
 
 import { diffWords } from "diff"
-import { AlertCircle, CheckCircle2, ExternalLink, GitPullRequest, Loader2, X } from "lucide-react"
+import { CircleAlert, CircleCheck, GitPullRequest, LoaderCircle, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -48,7 +48,7 @@ function renderInlineDiff(oldText: string, newText: string): React.ReactNode {
       return (
         <ins
           key={key}
-          className="rounded-xs bg-green-500/15 px-1 py-0.5 font-medium text-green-700 no-underline dark:text-green-400">
+          className="rounded-none bg-green-500/15 px-1 py-0.5 font-medium text-green-700 no-underline dark:text-green-400">
           {part.value}
         </ins>
       )
@@ -57,7 +57,7 @@ function renderInlineDiff(oldText: string, newText: string): React.ReactNode {
       return (
         <del
           key={key}
-          className="rounded-xs bg-red-500/15 px-1 py-0.5 text-red-700 line-through opacity-80 dark:text-red-400">
+          className="rounded-none bg-red-500/15 px-1 py-0.5 text-red-700 line-through opacity-80 dark:text-red-400">
           {part.value}
         </del>
       )
@@ -87,7 +87,7 @@ function EditOperationCard({ operation }: OperationCardProps) {
   const fields = changedColumns(before, after)
 
   return (
-    <Card className="border-tech-line/40 sm:p-4">
+    <Card className="border-border/40 sm:p-4">
       <CardHeader className="p-0 pb-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-foreground text-sm font-semibold">
@@ -106,7 +106,7 @@ function EditOperationCard({ operation }: OperationCardProps) {
             {fields.map((field) => (
               <div
                 key={field}
-                className="bg-surface-overlay/50 border-border/50 rounded-none border p-2.5 text-xs">
+                className="bg-overlay/50 border-border/50 rounded-none border p-2.5 text-xs">
                 <div className="text-muted-foreground mb-1 text-[11px]">{field}</div>
                 <div className="text-foreground leading-relaxed break-words whitespace-pre-wrap">
                   {renderInlineDiff(before[field] || "", after[field] || "")}
@@ -125,7 +125,7 @@ function AddOperationCard({ operation }: OperationCardProps) {
   const fields = populatedColumns(after)
 
   return (
-    <Card className="border-tech-line/40 sm:p-4">
+    <Card className="border-border/40 sm:p-4">
       <CardHeader className="p-0 pb-3">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-foreground text-sm font-semibold">
@@ -142,7 +142,7 @@ function AddOperationCard({ operation }: OperationCardProps) {
             {fields.map((field) => (
               <div
                 key={field}
-                className="bg-surface-overlay/50 border-border/50 rounded-none border p-2 text-xs">
+                className="bg-overlay/50 border-border/50 rounded-none border p-2 text-xs">
                 <span className="text-muted-foreground block text-[10px]">{field}</span>
                 <span className="text-foreground mt-0.5 block break-words whitespace-pre-wrap">
                   {after[field]}
@@ -207,7 +207,7 @@ function SubmissionSuccess({
     <div className={cn("flex flex-col p-6 sm:p-8", className)}>
       <div className="flex flex-col items-center justify-center gap-4 text-center">
         <div className="flex size-12 items-center justify-center rounded-full bg-green-500/15 text-green-600">
-          <CheckCircle2 className="size-6" />
+          <CircleCheck className="size-6" aria-hidden="true" />
         </div>
         <div className="space-y-1.5">
           <h3 className="text-foreground text-lg font-semibold">
@@ -223,7 +223,7 @@ function SubmissionSuccess({
             target="_blank"
             rel="noopener noreferrer"
             className="border-border hover:bg-accent inline-flex items-center gap-1.5 border px-4 py-2 text-xs font-bold transition-colors">
-            View on GitHub <ExternalLink className="size-3.5" />
+            View on GitHub <GitPullRequest className="size-3.5" aria-hidden="true" />
           </a>
           <Button type="button" variant="default" size="sm" onClick={onReturn}>
             Return to drafts
@@ -242,7 +242,7 @@ function OperationSummary({
   operationCount: number
 }) {
   return (
-    <div className="border-border bg-surface flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
+    <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
       <div className="flex items-center gap-2">
         <span className="text-foreground font-mono text-xs font-medium">
           {operationCount} {operationCount === 1 ? "change" : "changes"}
@@ -312,7 +312,7 @@ function CommitAuthorToggle({
   if (!canToggle) return null
 
   return (
-    <div className="bg-surface-overlay/50 border-border border-b px-4 py-3 sm:px-6">
+    <div className="bg-overlay/50 border-border border-b px-4 py-3 sm:px-6">
       <label
         htmlFor="diff-preview-real-email-toggle"
         aria-label={toggleLabel}
@@ -324,7 +324,7 @@ function CommitAuthorToggle({
           onChange={(event) => onChange(event.target.checked)}
           disabled={isSubmitting}
           aria-label={toggleLabel}
-          className="accent-tech-signal mt-0.5 size-4 cursor-pointer"
+          className="accent-info mt-0.5 size-4 cursor-pointer"
         />
         <span className="flex flex-col gap-0.5">
           <span className="text-foreground font-medium">{toggleLabel}</span>
@@ -344,7 +344,7 @@ function DiffValidationMessage({ message }: { message?: string }) {
 
   return (
     <div className="flex items-center gap-2 border-b border-red-500/20 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 sm:px-6 dark:text-red-400">
-      <AlertCircle className="size-4 shrink-0" />
+      <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
       <span className="leading-snug">{message}</span>
     </div>
   )
@@ -362,14 +362,14 @@ function SubmitActions({
   submitDisabled: boolean
 }) {
   return (
-    <div className="bg-surface flex flex-col-reverse gap-2 p-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
+    <div className="bg-card flex flex-col-reverse gap-2 p-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
       <IconButton
         type="button"
         variant="outline"
         onClick={onClose}
         disabled={isSubmitting}
         label="Cancel">
-        <X aria-hidden />
+        <X aria-hidden="true" />
       </IconButton>
       <Button
         type="button"
@@ -379,12 +379,12 @@ function SubmitActions({
         disabled={submitDisabled}>
         {isSubmitting ? (
           <>
-            <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
             Submitting Pull Request…
           </>
         ) : (
           <>
-            <GitPullRequest className="mr-1.5 size-3.5" />
+            <GitPullRequest className="size-3.5" aria-hidden="true" />
             Submit Pull Request
           </>
         )}

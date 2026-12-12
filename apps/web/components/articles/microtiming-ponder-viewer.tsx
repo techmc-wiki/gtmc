@@ -21,7 +21,6 @@ import {
   usePanelRef,
 } from "@/components/ui/shadcn/resizable"
 import { Link } from "@/i18n/navigation"
-import { cn } from "@/lib/cn"
 import type { NodeAction } from "@/lib/microtiming/graph"
 import { type GraphView, graphViewOf } from "@/lib/microtiming/graph-view"
 import type { Hint, HintLabels } from "@/lib/microtiming/hints"
@@ -31,6 +30,7 @@ import type { PonderPlayer } from "@/lib/ponder/render/player"
 import { useTheme } from "@/lib/theme"
 
 import { MicrotimingActionHints, useLeavingActions } from "./microtiming-action-hints"
+import { chromeOf } from "./microtiming-chrome"
 import { MicrotimingEventHints } from "./microtiming-event-hints"
 import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
 import { PlayerPanel } from "./microtiming-panel"
@@ -60,7 +60,7 @@ type GraphViewerProps = Omit<MicrotimingPonderViewerProps, "manifest"> & {
 
 /** The fullscreen toggle's chip, shared with the standalone-page link beside it. */
 const SHELL_ACTION_CLASS =
-  "border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none"
+  "border-border text-muted-foreground hover:text-info focus-visible:text-info flex items-center gap-1.5 border px-2.5 py-1 font-mono text-xs tracking-[0.06em] uppercase transition-colors outline-none"
 
 const NO_SUBSCRIBE = () => () => {}
 const FULLSCREEN_SUPPORTED = (): boolean =>
@@ -223,20 +223,7 @@ function GpuNotice({
           "notice.noWebGpuInline",
           "WebGPU is unavailable; enter fullscreen to read the run log.",
         )
-  return <p className="text-tech-main/70 mt-2 text-xs">{message}</p>
-}
-
-/** Class names of the player chrome; the accordion panels add their own borders. */
-export function chromeOf(filled: boolean) {
-  return {
-    shell: cn("@container w-full", filled ? "bg-tech-bg flex h-full flex-col" : "my-8"),
-    card: cn(
-      "border-tech-line bg-surface-overlay flex w-full flex-col border",
-      filled && "min-h-0 flex-1 overflow-hidden",
-    ),
-    stage: cn("@container min-w-0", filled && "flex h-full min-h-0 flex-col"),
-    overlay: cn("relative", filled && "min-h-0 flex-1"),
-  }
+  return <p className="text-muted-foreground mt-2 text-xs">{message}</p>
 }
 
 /** The collapsed trace sidebar in fullscreen: a rail that restores the column. */
@@ -254,7 +241,7 @@ export function TraceRail({
       type="button"
       aria-label={expand}
       onClick={onOpen}
-      className="border-tech-line text-tech-main/65 hover:text-tech-signal focus-visible:text-tech-signal flex h-full w-full flex-col items-center gap-2 border-l py-2 font-mono text-xs tracking-[0.06em] uppercase outline-none">
+      className="border-border text-muted-foreground hover:text-info focus-visible:text-info flex h-full w-full flex-col items-center gap-2 border-l py-2 font-mono text-xs tracking-[0.06em] uppercase outline-none">
       <PanelRightOpen aria-hidden className="size-4" />
       <span className="[writing-mode:vertical-rl]">{title}</span>
     </button>
@@ -359,7 +346,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
   )
 
   const routePanel = (
-    <PlayerPanel title={s.label("panels.route", "Route")} className="border-tech-line border-t">
+    <PlayerPanel title={s.label("panels.route", "Route")} className="border-border border-t">
       <RouteBar
         graph={graph.source}
         nodeIds={graph.nodeIds}
@@ -379,7 +366,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
     <PlayerPanel
       title={s.label("panels.queue", "Queues")}
       defaultOpen
-      className="border-tech-line shrink-0 border-b">
+      className="border-border shrink-0 border-b">
       <MicrotimingQueuePanel
         queue={s.queue}
         manifest={s.publication?.manifest ?? null}
@@ -398,7 +385,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
       defaultOpen
       open={traceOpen}
       onOpenChange={setTraceOpen}
-      className="border-tech-line flex min-h-0 flex-1 flex-col"
+      className="border-border flex min-h-0 flex-1 flex-col"
       actions={
         <TraceControls
           filter={s.filter}
@@ -498,7 +485,7 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
       {s.problems.map((problem) => (
         <p
           key={problem}
-          className="border-tech-line text-tech-main/70 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+          className="border-border text-muted-foreground border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
           {problem}
         </p>
       ))}

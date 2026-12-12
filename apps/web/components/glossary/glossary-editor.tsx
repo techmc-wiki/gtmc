@@ -1,6 +1,6 @@
 "use client"
 
-import { ExternalLink, GitPullRequest, Plus } from "lucide-react"
+import { GitPullRequest, Plus } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -227,8 +227,8 @@ function GlossaryEditorContent({
             href={githubPrUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-tech-signal inline-flex items-center gap-1 font-mono text-xs font-bold tracking-wider uppercase hover:underline">
-            View PR <ExternalLink className="size-3.5" />
+            className="text-info inline-flex items-center gap-1 font-mono text-xs font-bold tracking-wider uppercase hover:underline">
+            View PR <GitPullRequest className="size-3.5 shrink-0" aria-hidden="true" />
           </a>
         </div>
       )}
@@ -257,12 +257,12 @@ function GlossaryEditorContent({
             onClick={handleAddNewTerm}
             className="shrink-0"
             label={t("editorAddTermButton")}>
-            <Plus aria-hidden />
+            <Plus aria-hidden="true" />
           </IconButton>
         </div>
       )}
       {operations.length === 0 ? (
-        <div className="border-border bg-surface/30 rounded-none border border-dashed p-8 text-center">
+        <div className="border-border bg-card/30 rounded-none border border-dashed p-8 text-center">
           <p className="text-muted-foreground text-sm">
             Search existing terms above to propose changes, or click &ldquo;Add term&rdquo; to
             create a new glossary entry. Changes are saved automatically.
@@ -309,10 +309,10 @@ function GlossaryEditorContent({
           }}>
           <DialogContent
             showCloseButton={!isSubmitting}
-            className="bg-surface border-border top-1/2 left-1/2 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden p-0">
+            className="bg-card border-border top-1/2 left-1/2 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden p-0">
             <DialogHeader className="border-border border-b p-4 sm:p-5">
               <DialogTitle className="text-foreground flex items-center gap-2 text-base font-semibold">
-                <GitPullRequest className="text-tech-signal size-4" />
+                <GitPullRequest className="text-info size-4" aria-hidden="true" />
                 {submitState === "success" ? "Pull Request Submitted" : t("editorPreviewDiff")}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground text-xs">

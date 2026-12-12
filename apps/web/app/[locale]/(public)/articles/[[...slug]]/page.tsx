@@ -5,8 +5,9 @@ import { resolveArticleAssetPath } from "@gtmc/ssg/articles/article-asset-path"
 // eslint-disable-next-line import/no-unassigned-import
 import "katex/dist/katex.min.css"
 import { type ArticleLocale } from "@gtmc/ssg/articles/types"
+import { articleOutlineFromMarkdown } from "@gtmc/ssg/markdown/article-outline"
 import { getCachedRehypeShiki } from "@gtmc/ssg/markdown/syntax/rehype-shiki"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Languages, TriangleAlert } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { notFound, permanentRedirect } from "next/navigation"
@@ -14,14 +15,10 @@ import { Suspense, type ReactNode } from "react"
 
 import { ArticleHeadingActions } from "@/components/articles/article-heading-actions"
 import { ArticleHighlight } from "@/components/articles/article-highlight"
-import {
-  ArticleMetadataFull,
-  ArticleMetadataAnonymous,
-} from "@/components/articles/article-metadata"
+import { ArticleMetadata } from "@/components/articles/article-metadata"
 import { ArticleNavigation } from "@/components/articles/article-navigation"
 import { BookmarkRecorder } from "@/components/articles/bookmark-recorder"
-import { RunningHead, ChapterEndMark } from "@/components/articles/chapter-chrome"
-import { CodeSourceSummary } from "@/components/articles/code-source-summary"
+import { RunningHead } from "@/components/articles/chapter-chrome"
 import { MarkdownRenderer } from "@/components/markdown/markdown-renderer"
 import {
   resolveArticleLocale,
@@ -58,6 +55,8 @@ import {
 import { getMicrotimingIndex } from "@/lib/microtiming/microtiming-index.server"
 import { serializeJsonLd } from "@/lib/seo/json-ld"
 import { getSiteUrl } from "@/lib/site-url"
+
+import { ArticleOutlineSource } from "../outline/outline-context"
 
 const EMPTY_STRING_ARRAY: string[] = []
 
@@ -212,10 +211,6 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
 async function loadArticlePage(params: ArticlePageProps["params"]) {
   const { locale: rawLocale, slug } = await params
   const locale = resolveArticleLocale(rawLocale)
-  const [t, tArticleMeta] = await Promise.all([
-    getTranslations({ locale, namespace: "Article" }),
-    getTranslations({ locale, namespace: "ArticleMeta" }),
-  ])
 
   const slugPath = decodeSlugPath(slug ?? []) || "preface"
   const resolvedRequest = await resolveArticleRequest(slugPath, locale)
@@ -260,6 +255,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
   const runningHeadChapters = getNavigationBreadcrumbs(tree, currentSlug)
   const isStructuralAppendix = runningHeadOwner?.isAppendix ?? false
   const embeddedArticleContent = embedTitleInMarkdown(renderedContent, articleTitle)
+  const outline = await articleOutlineFromMarkdown(embeddedArticleContent)
 
   const editPath = normalizeDraftTargetPath(target.filePath)
 
@@ -312,7 +308,6 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
   const bannerAssetUrl = bannerPath ? getArticleAssetUrl(articleAssetUrls, bannerPath) : null
   const bannerUrl = bannerAssetUrl ? toAbsoluteAssetUrl(bannerAssetUrl, siteUrl) : null
   const bannerAlt = (data.banner as { alt?: string } | undefined)?.alt || articleTitle
-
   const bannerPreloadHref = bannerAssetUrl
 
   const { breadcrumbJsonLd, techArticleJsonLd } = buildArticleStructuredData({
@@ -333,195 +328,92 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     description,
   })
 
-  const flattenedArticles = flattenArticleTree(tree)
-  const navigation = await getArticleNavigation(currentSlug, flattenedArticles, locale)
-  const stage: ArticlePageStage = {
-    advanced: isAdvanced,
-    revising: isRevising,
-  }
-  const headerVariant: ArticlePageHeaderVariant =
-    author && createdAt && lastModified
-      ? {
-          kind: "attributed",
-          authorName: profileHandles[0] ?? author,
-          coAuthors: profileHandles.slice(1),
-        }
-      : { kind: "anonymous" }
+  const navigation = await getArticleNavigation(currentSlug, flattenArticleTree(tree), locale)
 
   return {
-    contentProps: {
-      articleTitle,
-      bannerPreloadHref,
-      articleAssetUrls,
-      breadcrumbJsonLd,
-      contentLocale,
-      codeReferences,
-      currentSlug,
-      editPath,
-      effectiveSlug,
-      embeddedArticleContent,
-      isTranslationStale,
-      locale,
-      navigation,
-      runningHeadChapterIndex: runningHeadOwner?.index,
-      runningHeadChapters,
-      runningHeadIsAppendix: isStructuralAppendix,
-      runningHeadIsPreface: Boolean(target.isPreface && !runningHeadOwner),
-      shikiPlugin,
-      t,
-      tArticleMeta,
-      targetFilePath: target.filePath,
-      techArticleJsonLd,
-      translationStatus,
-    },
-    headerProps: {
-      articleTitle,
-      bannerAlt,
-      bannerPath: bannerAssetUrl,
-      canonicalUrl,
-      createdAt,
-      filePath: target.filePath,
-      lastModified,
-      readingTime,
-      stage,
-      variant: headerVariant,
-      wordCount,
-    },
+    articleAssetUrls,
+    articleTitle,
+    // Attribution keeps the frontmatter byline order; anonymous pages have no
+    // byline even when only co-authors are listed.
+    author: author ? (profileHandles[0] ?? author) : undefined,
+    bannerAlt,
+    bannerPath: bannerAssetUrl,
+    bannerPreloadHref,
+    breadcrumbJsonLd,
+    canonicalUrl,
+    coAuthors: author ? profileHandles.slice(1) : EMPTY_STRING_ARRAY,
+    codeReferences,
+    contentLocale,
+    createdAt,
+    currentSlug,
+    editPath,
+    effectiveSlug,
+    embeddedArticleContent,
+    filePath: target.filePath,
+    isAdvanced,
+    isRevising,
+    isTranslationStale,
+    lastModified,
+    locale,
+    navigation,
+    outline,
+    readingTime,
+    runningHeadChapterIndex: runningHeadOwner?.index,
+    runningHeadChapters,
+    runningHeadIsAppendix: isStructuralAppendix,
+    runningHeadIsPreface: Boolean(target.isPreface && !runningHeadOwner),
+    shikiPlugin,
+    techArticleJsonLd,
+    translationStatus,
+    wordCount,
   }
 }
 
 export default async function ArticlePage({ params }: ArticlePageProps) {
-  const { contentProps, headerProps } = await loadArticlePage(params)
+  const {
+    articleAssetUrls,
+    articleTitle,
+    author,
+    bannerAlt,
+    bannerPath,
+    bannerPreloadHref,
+    breadcrumbJsonLd,
+    canonicalUrl,
+    coAuthors,
+    codeReferences,
+    contentLocale,
+    createdAt,
+    currentSlug,
+    editPath,
+    effectiveSlug,
+    embeddedArticleContent,
+    filePath,
+    isAdvanced,
+    isRevising,
+    isTranslationStale,
+    lastModified,
+    locale,
+    navigation,
+    outline,
+    readingTime,
+    runningHeadChapterIndex,
+    runningHeadChapters,
+    runningHeadIsAppendix,
+    runningHeadIsPreface,
+    shikiPlugin,
+    techArticleJsonLd,
+    translationStatus,
+    wordCount,
+  } = await loadArticlePage(params)
+  const tArticleMeta = await getTranslations({ locale, namespace: "ArticleMeta" })
 
-  return <ArticlePageContent {...contentProps} header={<ArticlePageHeader {...headerProps} />} />
-}
-
-type ArticlePageStage = { advanced: boolean; revising: boolean }
-
-type ArticlePageHeaderVariant =
-  | { kind: "anonymous" }
-  | { kind: "attributed"; authorName: string; coAuthors: string[] }
-
-interface ArticlePageHeaderProps {
-  articleTitle: string
-  bannerAlt: string
-  bannerPath: string | null
-  canonicalUrl: string
-  createdAt: string | undefined
-  filePath: string
-  lastModified: string | undefined
-  readingTime: number
-  stage: ArticlePageStage
-  variant: ArticlePageHeaderVariant
-  wordCount: number
-}
-
-function ArticlePageHeader({
-  articleTitle,
-  bannerAlt,
-  bannerPath,
-  canonicalUrl,
-  createdAt,
-  filePath,
-  lastModified,
-  readingTime,
-  stage,
-  variant,
-  wordCount,
-}: ArticlePageHeaderProps) {
-  return variant.kind === "attributed" && createdAt && lastModified ? (
-    <ArticleMetadataFull
-      title={articleTitle}
-      author={variant.authorName}
-      coAuthors={variant.coAuthors}
-      createdAt={createdAt}
-      lastModified={lastModified}
-      canonicalUrl={canonicalUrl}
-      filePath={filePath}
-      wordCount={wordCount}
-      readingTime={readingTime}
-      isAdvanced={stage.advanced}
-      isRevising={stage.revising}
-      bannerPath={bannerPath}
-      bannerAlt={bannerAlt}
-    />
-  ) : (
-    <ArticleMetadataAnonymous
-      title={articleTitle}
-      canonicalUrl={canonicalUrl}
-      attributionDate={lastModified || createdAt}
-      filePath={filePath}
-      wordCount={wordCount}
-      readingTime={readingTime}
-      isAdvanced={stage.advanced}
-      isRevising={stage.revising}
-      bannerPath={bannerPath}
-      bannerAlt={bannerAlt}
-    />
-  )
-}
-
-interface ArticlePageContentProps {
-  articleTitle: string
-  articleAssetUrls?: Record<string, string>
-  bannerPreloadHref: string | null
-  breadcrumbJsonLd: object
-  contentLocale: ArticleLocale
-  codeReferences: NonNullable<Awaited<ReturnType<typeof getArticleContentBySlug>>>["codeReferences"]
-  currentSlug: string
-  editPath: string
-  effectiveSlug: string
-  embeddedArticleContent: string
-  header: ReactNode
-  isTranslationStale: boolean
-  locale: ArticleLocale
-  navigation: Awaited<ReturnType<typeof getArticleNavigation>>
-  runningHeadChapterIndex: number | undefined
-  runningHeadChapters: Awaited<ReturnType<typeof getNavigationBreadcrumbs>>
-  runningHeadIsAppendix: boolean
-  runningHeadIsPreface: boolean
-  shikiPlugin: Awaited<ReturnType<typeof getCachedRehypeShiki>>
-  t: Awaited<ReturnType<typeof getTranslations>>
-  tArticleMeta: Awaited<ReturnType<typeof getTranslations>>
-  targetFilePath: string
-  techArticleJsonLd: object
-  translationStatus: NonNullable<
-    Awaited<ReturnType<typeof getArticleContentBySlug>>
-  >["translationStatus"]
-}
-
-function ArticlePageContent({
-  articleTitle,
-  articleAssetUrls,
-  bannerPreloadHref,
-  breadcrumbJsonLd,
-  contentLocale,
-  codeReferences,
-  currentSlug,
-  editPath,
-  effectiveSlug,
-  embeddedArticleContent,
-  header,
-  isTranslationStale,
-  locale,
-  navigation,
-  runningHeadChapterIndex,
-  runningHeadChapters,
-  runningHeadIsAppendix,
-  runningHeadIsPreface,
-  shikiPlugin,
-  t,
-  tArticleMeta,
-  targetFilePath,
-  techArticleJsonLd,
-  translationStatus,
-}: ArticlePageContentProps) {
   return (
-    <div className="border-tech-line bg-surface relative min-h-screen min-w-0 border p-6 sm:p-8">
+    <div className="border-border bg-card relative min-h-screen min-w-0 border p-6 sm:p-8">
       {bannerPreloadHref ? (
         <link rel="preload" as="image" href={bannerPreloadHref} fetchPriority="high" />
       ) : null}
       <BookmarkRecorder slug={currentSlug} title={articleTitle} />
+      <ArticleOutlineSource entries={outline} />
       {runningHeadChapters.length > 0 && (
         <RunningHead
           chapters={runningHeadChapters}
@@ -531,19 +423,26 @@ function ArticlePageContent({
           isPreface={runningHeadIsPreface}
         />
       )}
-      {header}
-      <CodeSourceSummary
-        label={tArticleMeta("codeBasis")}
-        mixedLabel={tArticleMeta("mixedVersions")}
-        referenceLabel={tArticleMeta("codeReferences", { count: codeReferences.length })}
-        references={codeReferences}
+      <ArticleMetadata
+        title={articleTitle}
+        canonicalUrl={canonicalUrl}
+        filePath={filePath}
+        wordCount={wordCount}
+        readingTime={readingTime}
+        author={author}
+        coAuthors={coAuthors}
+        createdAt={createdAt}
+        lastModified={lastModified}
+        isAdvanced={isAdvanced}
+        isRevising={isRevising}
+        bannerPath={bannerPath}
+        bannerAlt={bannerAlt}
       />
       <TranslationNotices
+        locale={locale}
         contentLocale={contentLocale}
         effectiveSlug={effectiveSlug}
         isTranslationStale={isTranslationStale}
-        locale={locale}
-        t={t}
         translationStatus={translationStatus}
       />
       <article lang={contentLocale} className="article-prose min-w-0" data-article-content>
@@ -552,13 +451,12 @@ function ArticlePageContent({
           codeReferences={codeReferences}
           locale={locale}
           assetUrls={articleAssetUrls}
-          rawPath={targetFilePath}
+          rawPath={filePath}
           shikiPlugin={shikiPlugin}
           headingAction={<ArticleHeadingActions editPath={editPath} />}
           microtimingIndex={getMicrotimingIndex()}
         />
       </article>
-      <ChapterEndMark />
       {(navigation.prev || navigation.next) && (
         <ArticleNavigation
           locale={locale}
@@ -583,51 +481,89 @@ function ArticlePageContent({
   )
 }
 
-function TranslationNotices({
+type ArticleTranslationStatus = NonNullable<
+  Awaited<ReturnType<typeof getArticleContentBySlug>>
+>["translationStatus"]
+
+const NOTICE_BOX_CLASS =
+  "mt-4 border border-amber-500/40 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-100"
+const NOTICE_TITLE_CLASS =
+  "inline-flex items-center font-mono text-xs tracking-[0.2em] text-amber-700 uppercase dark:text-amber-300"
+const NOTICE_BODY_CLASS = "mt-2 text-sm/relaxed"
+const NOTICE_LINK_CLASS =
+  "underline decoration-amber-700/50 underline-offset-4 transition-colors hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 dark:hover:text-amber-300 dark:focus-visible:outline-amber-300"
+
+function TranslationNotice({
+  icon,
+  testId,
+  titleId,
+  titleTestId,
+  title,
+  children,
+}: {
+  icon: ReactNode
+  testId: string
+  titleId: string
+  titleTestId?: string
+  title: string
+  children: ReactNode
+}) {
+  return (
+    <aside data-testid={testId} aria-labelledby={titleId} className={NOTICE_BOX_CLASS}>
+      <p id={titleId} data-testid={titleTestId} className={NOTICE_TITLE_CLASS}>
+        {icon}
+        {title}
+      </p>
+      <div className={NOTICE_BODY_CLASS}>{children}</div>
+    </aside>
+  )
+}
+
+async function TranslationNotices({
+  locale,
   contentLocale,
   effectiveSlug,
   isTranslationStale,
-  locale,
-  t,
   translationStatus,
-}: Pick<
-  ArticlePageContentProps,
-  "contentLocale" | "effectiveSlug" | "isTranslationStale" | "locale" | "t" | "translationStatus"
->) {
+}: {
+  locale: ArticleLocale
+  contentLocale: ArticleLocale
+  effectiveSlug: string
+  isTranslationStale: boolean
+  translationStatus: ArticleTranslationStatus
+}) {
   const isTranslationPending = contentLocale !== locale
+  if (!isTranslationPending && !(isTranslationStale && translationStatus)) {
+    return null
+  }
+
+  const t = await getTranslations({ locale, namespace: "Article" })
+
   return (
-    <>
+    <div className="mb-6">
       {isTranslationPending ? (
-        <aside
-          data-testid="translation-pending-notice"
-          aria-labelledby="translation-pending-label"
-          className="mt-4 border border-amber-500/40 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-100">
-          <p
-            id="translation-pending-label"
-            data-testid="translation-pending-badge"
-            className="font-mono text-xs tracking-[0.2em] text-amber-700 uppercase dark:text-amber-300">
-            {t("translationPending")}
-          </p>
-          <p className="mt-2 text-sm/relaxed">{t("translationFallbackBody")}</p>
+        <TranslationNotice
+          icon={<Languages aria-hidden="true" className="mr-1.5 size-3.5" />}
+          testId="translation-pending-notice"
+          titleId="translation-pending-label"
+          titleTestId="translation-pending-badge"
+          title={t("translationPending")}>
+          <p>{t("translationFallbackBody")}</p>
           <a
             href={`/${contentLocale}/articles/${encodeSlug(effectiveSlug)}`}
-            className="mt-3 inline-flex min-h-11 items-center font-mono text-xs tracking-wider text-amber-900 underline decoration-amber-700/50 underline-offset-4 transition-colors hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 dark:text-amber-100 dark:hover:text-amber-300 dark:focus-visible:outline-amber-300">
+            className={`${NOTICE_LINK_CLASS} mt-3 inline-flex min-h-11 items-center gap-1.5 font-mono text-xs tracking-wider text-amber-900 dark:text-amber-100`}>
             {t("translationFallbackCta")}
-            <ArrowRight aria-hidden="true" className="ml-1 size-3.5" />
+            <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
           </a>
-        </aside>
+        </TranslationNotice>
       ) : null}
       {isTranslationStale && translationStatus ? (
-        <aside
-          data-testid="translation-stale-badge"
-          aria-labelledby="translation-outdated-label"
-          className="mt-4 border border-amber-500/40 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-100">
-          <p
-            id="translation-outdated-label"
-            className="font-mono text-xs tracking-[0.2em] text-amber-700 uppercase dark:text-amber-300">
-            {t("translationOutdatedLabel")}
-          </p>
-          <p className="mt-2 text-sm/relaxed">
+        <TranslationNotice
+          icon={<TriangleAlert aria-hidden="true" className="mr-1.5 size-3.5" />}
+          testId="translation-stale-badge"
+          titleId="translation-outdated-label"
+          title={t("translationOutdatedLabel")}>
+          <p>
             {t("translationOutdatedPrefix")}{" "}
             <a
               href={translationStatus.latestOriginalCommitUrl}
@@ -636,7 +572,7 @@ function TranslationNotices({
               aria-label={t("translationLatestCommitAria", {
                 sha: translationStatus.latestOriginalRevision.slice(0, 7),
               })}
-              className="font-mono underline decoration-amber-700/50 underline-offset-4 transition-colors hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 dark:hover:text-amber-300 dark:focus-visible:outline-amber-300">
+              className={`${NOTICE_LINK_CLASS} font-mono`}>
               {translationStatus.latestOriginalRevision.slice(0, 7)}
             </a>
             {". "}
@@ -645,9 +581,9 @@ function TranslationNotices({
               dayLag: translationStatus.dayLag,
             })}
           </p>
-        </aside>
+        </TranslationNotice>
       ) : null}
-    </>
+    </div>
   )
 }
 

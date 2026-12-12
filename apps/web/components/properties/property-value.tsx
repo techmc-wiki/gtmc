@@ -1,5 +1,6 @@
 "use client"
 
+import { ChevronRight } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { booleanBranches, summarizeEntries, summarizeLabels } from "@/lib/properties/summarize"
@@ -14,8 +15,12 @@ function StateLabels({ labels }: { labels: string[] }) {
     return <span className="whitespace-pre-line">{labels.join(", ")}</span>
   }
   return (
-    <details>
-      <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+    <details className="group">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight
+          aria-hidden="true"
+          className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+        />
         {pattern && (
           <span>
             {pattern.prefix}…{pattern.suffix}{" "}
@@ -76,8 +81,12 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
   if (Array.isArray(value)) {
     if (value.length > 4) {
       return (
-        <details>
-          <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+        <details className="group">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+            <ChevronRight
+              aria-hidden="true"
+              className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+            />
             {t("valueCount", { count: value.length })}
           </summary>
           <ValueList items={value} dense={dense} />
@@ -109,8 +118,12 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
       return (
         <div className="space-y-1">
           <StateEntries entries={entries.slice(0, 3)} dense={dense} />
-          <details>
-            <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+          <details className="group">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+              <ChevronRight
+                aria-hidden="true"
+                className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+              />
               {t("moreStates", { count: entries.length - 3 })}
             </summary>
             <StateEntries entries={entries.slice(3)} dense={dense} />
@@ -122,8 +135,12 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
   }
   if (typeof value === "string" && value.length > 220) {
     return (
-      <details>
-        <summary className="cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2">
+      <details className="group">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+          <ChevronRight
+            aria-hidden="true"
+            className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
+          />
           {value.slice(0, 120)}…
         </summary>
         <span className="whitespace-pre-line">{value}</span>

@@ -1,3 +1,4 @@
+import { Bug, Info, Lightbulb, OctagonAlert, TriangleAlert, type LucideIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
@@ -44,6 +45,14 @@ const CALLOUT_STYLES = {
 
 type CalloutType = keyof typeof CALLOUT_STYLES
 
+const CALLOUT_ICONS: Record<CalloutType, LucideIcon> = {
+  warning: TriangleAlert,
+  tip: Lightbulb,
+  important: Info,
+  crash: OctagonAlert,
+  corruption: Bug,
+}
+
 const CALLOUT_TYPES_WITH_DEFAULT = ["crash", "corruption"] as const satisfies readonly CalloutType[]
 
 function isCalloutType(type: string): type is CalloutType {
@@ -64,6 +73,7 @@ export function CalloutAside({
 
   const type = String(dataCallout)
   const styles = isCalloutType(type) ? CALLOUT_STYLES[type] : CALLOUT_STYLES.important
+  const Icon = isCalloutType(type) ? CALLOUT_ICONS[type] : CALLOUT_ICONS.important
   const labelKey = `${type}_label` as Parameters<typeof t>[0]
   const isEmpty = dataCalloutEmpty === "true"
   const hasDefault = CALLOUT_TYPES_WITH_DEFAULT.some((defaultType) => defaultType === type)
@@ -71,7 +81,8 @@ export function CalloutAside({
   return (
     <aside className={`my-6 border-l-2 px-6 py-4 ${styles.border} ${styles.bg}`} {...rest}>
       <div
-        className={`mb-1.5 font-mono text-xs font-bold tracking-widest uppercase ${styles.title}`}>
+        className={`mb-1.5 inline-flex items-center gap-1.5 font-mono text-xs font-bold tracking-widest uppercase ${styles.title}`}>
+        <Icon aria-hidden="true" className="size-3.5" />
         {t(labelKey)}
       </div>
       <div

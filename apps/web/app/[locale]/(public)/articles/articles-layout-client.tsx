@@ -1,7 +1,7 @@
 "use client"
 
-import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
-import { useLocale, useTranslations } from "next-intl"
+import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react"
+import { useTranslations } from "next-intl"
 import * as React from "react"
 
 import { HookSidebar, type HookSidebarItem } from "@/components/articles/hook-sidebar"
@@ -19,57 +19,13 @@ import {
   SheetTrigger,
 } from "@/components/ui/shadcn/sheet"
 import { usePathname } from "@/i18n/navigation"
-import type { ChapterNavNode } from "@/lib/articles/chapter-nav-types"
-import { encodeSlug } from "@/lib/articles/slug-resolver"
 
+import { ArticleOutlineProvider, useArticleOutlineEntries } from "./outline/outline-context"
 import { useOutline } from "./outline/use-outline"
 
 interface ArticlesLayoutProps {
   children: React.ReactNode
-  tree: ChapterNavNode[]
-}
-
-function useChapterTree(tree: ChapterNavNode[]) {
-  const [fetchedTree, setFetchedTree] = React.useState<ChapterNavNode[]>([])
-  const locale = useLocale()
-
-  React.useEffect(() => {
-    if (tree.length) return
-    const controller = new AbortController()
-
-    void fetch(`/api/articles/tree?locale=${locale}`, {
-      signal: controller.signal,
-    })
-      .then((response) => (response.ok ? response.json() : []))
-      .then((result: ChapterNavNode[]) => {
-        if (!controller.signal.aborted && Array.isArray(result)) setFetchedTree(result)
-      })
-      .catch(() => {})
-
-    return () => controller.abort()
-  }, [locale, tree])
-
-  return tree.length ? tree : fetchedTree
-}
-
-function getNavigationItems(tree: ChapterNavNode[], locale: string) {
-  const items: HookSidebarItem[] = []
-
-  const visit = (nodes: ChapterNavNode[], depth: number) => {
-    for (const node of nodes) {
-      if (node.isFolder) {
-        items.push({ id: node.id, label: node.title, depth })
-      } else {
-        const path = `/articles/${encodeSlug(node.slug)}`
-        items.push({ id: node.id, label: node.title, href: `/${locale}${path}`, depth })
-      }
-      visit(node.children, depth + 1)
-    }
-  }
-
-  visit(tree, 0)
-
-  return items
+  items: HookSidebarItem[]
 }
 
 function SiteNavigation({
@@ -119,14 +75,20 @@ function SiteNavigation({
   )
 }
 
-export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
+export function ArticlesLayoutClient({ children, items }: ArticlesLayoutProps) {
+  return (
+    <ArticleOutlineProvider>
+      <ArticlesLayoutShell items={items}>{children}</ArticlesLayoutShell>
+    </ArticleOutlineProvider>
+  )
+}
+
+function ArticlesLayoutShell({ children, items }: ArticlesLayoutProps) {
   const t = useTranslations("ChapterNav")
   const tA11y = useTranslations("CommonA11y")
-  const locale = useLocale()
   const pathname = usePathname()
-  const treeData = useChapterTree(tree)
   const contentRef = React.useRef<HTMLDivElement>(null)
-  const outline = useOutline(contentRef, pathname)
+  const outline = useOutline(contentRef, useArticleOutlineEntries())
   const [siteOpen, setSiteOpen] = React.useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
 
@@ -139,7 +101,6 @@ export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
     return () => desktop.removeEventListener("change", closeOnDesktop)
   }, [])
 
-  const items = React.useMemo(() => getNavigationItems(treeData, locale), [treeData, locale])
   const currentPath =
     pathname === "/articles" || pathname === "/articles/" ? "/articles/preface" : pathname
   const activeIndex = items.findIndex(
@@ -157,7 +118,7 @@ export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
               <Button
                 variant="outline"
                 size="icon"
-                className="bg-surface"
+                className="bg-card"
                 aria-label={tA11y("toggleArticleTree")}
               />
             }>
@@ -187,7 +148,7 @@ export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
       <div className="relative mx-auto flex w-full min-w-0 flex-1 gap-4 lg:max-w-7xl">
         <aside
           className={`t-resize relative hidden shrink-0 lg:block ${siteOpen ? "w-64" : "w-8"}`}>
-          <div className="sticky top-24 flex h-[calc(100dvh-7rem)] min-h-0">
+          <div className="reader-rail">
             <div
               id="article-chapters"
               inert={!siteOpen}
@@ -203,8 +164,8 @@ export function ArticlesLayoutClient({ children, tree }: ArticlesLayoutProps) {
               aria-expanded={siteOpen}
               onClick={() => setSiteOpen((open) => !open)}>
               <span className="t-icon-swap" data-state={siteOpen ? "a" : "b"}>
-                <PanelLeftClose className="t-icon" data-icon="a" aria-hidden />
-                <PanelLeftOpen className="t-icon" data-icon="b" aria-hidden />
+                <ChevronLeft className="t-icon" data-icon="a" aria-hidden />
+                <ChevronRight className="t-icon" data-icon="b" aria-hidden />
               </span>
             </IconButton>
           </div>

@@ -214,7 +214,7 @@ function EditorPreviewFrame({
 }: EditorPreviewFrameProps) {
   if (isEmpty) {
     return (
-      <p className="text-tech-main/60 p-6 text-sm sm:p-8">
+      <p className="text-muted-foreground p-6 text-sm sm:p-8">
         {emptyState || "Nothing to preview yet."}
       </p>
     )
@@ -222,7 +222,7 @@ function EditorPreviewFrame({
 
   return (
     <div
-      className={`selection:bg-tech-main/20 selection:text-tech-main-dark w-full max-w-none overflow-hidden p-6 wrap-break-word sm:p-8 ${className}`}>
+      className={`selection:bg-foreground/20 selection:text-foreground w-full max-w-none overflow-hidden p-6 wrap-break-word sm:p-8 ${className}`}>
       {children}
     </div>
   )
@@ -275,7 +275,7 @@ function DraftEditorSurface({
   }
 
   return (
-    <div className="border-tech-main/25 bg-surface w-full min-w-0 border">
+    <div className="border-border bg-card w-full min-w-0 border">
       <DraftEditorHeader
         canResume={state.draftStatus === "PENDING"}
         onOpenGuide={() => openInspector("guide")}
@@ -306,7 +306,7 @@ function DraftEditorSurface({
         title={state.title}
       />
       {state.githubPrUrl ? (
-        <div className="guide-line bg-tech-main/5 text-tech-main flex items-center justify-between gap-3 border px-4 py-3 font-mono text-xs">
+        <div className="guide-line bg-foreground/5 text-muted-foreground flex items-center justify-between gap-3 border px-4 py-3 font-mono text-xs">
           <span>{t("prStreamActive")}</span>
           <a
             href={state.githubPrUrl}
@@ -421,7 +421,7 @@ function DraftEditorSurface({
                 </ResizablePanel>
                 <ResizableHandle
                   withHandle
-                  className={cn("bg-tech-main/20 hidden w-px", mode === "split" && "md:flex")}
+                  className={cn("bg-foreground/20 hidden w-px", mode === "split" && "md:flex")}
                 />
                 <ResizablePanel
                   id="preview"
@@ -430,7 +430,7 @@ function DraftEditorSurface({
                   className="h-full min-w-0">
                   <section
                     aria-label={t("previewTab")}
-                    className="bg-tech-bg/30 h-full overflow-y-auto">
+                    className="bg-background/30 h-full overflow-y-auto">
                     <EditorPreviewFrame
                       isEmpty={!state.activeFileContent.trim()}
                       emptyState={t("previewEmpty")}
@@ -444,7 +444,7 @@ function DraftEditorSurface({
                 </ResizablePanel>
               </ResizablePanelGroup>
             </TabsContent>
-            <div className="border-tech-main/20 text-tech-main flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-xs">
+            <div className="border-border text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2 text-xs">
               <span>
                 {t("characterCount", {
                   count: [...state.activeFileContent].length,

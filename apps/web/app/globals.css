@@ -10,6 +10,14 @@
 /* MDX page content (content/**) must be scanned for utility classes. */
 @source "../content/**/*.mdx";
 
+@layer base {
+  /* Lucide's 2px stroke reads heavier than the site's hairline borders at
+     UI sizes; one weight keeps glyphs optically aligned across sizes. */
+  .lucide {
+    stroke-width: 1.5;
+  }
+}
+
 :root {
   color-scheme: light;
   --font-sans:
@@ -20,62 +28,20 @@
     "Microsoft YaHei Mono", monospace;
   --font-serif:
     var(--font-stix-two-text), var(--font-noto-serif-sc, "Songti SC"), "STSong", Georgia, serif;
-  --color-tech-bg: #f5f4ef;
-  --color-tech-main: #4a5468;
-  --color-tech-main-dark: #20283c;
-  --color-tech-accent: #c9cfdd;
-  --color-tech-line: #d6d3c8;
-  --color-tech-advanced: #823f5a;
-  --color-tech-signal: #1d6a96;
-  --color-tech-signal-ink: #f5f4ef;
-  --color-surface: #fcfbf8;
-  --color-surface-overlay: #fcfbf8;
-  --color-surface-input: #fffefb;
-  --color-surface-modal: #fcfbf8;
-  --color-ansi-black: #334155;
-  --color-ansi-red: #b91c1c;
-  --color-ansi-green: #047857;
-  --color-ansi-yellow: #a16207;
-  --color-ansi-blue: #2563eb;
-  --color-ansi-magenta: #a21caf;
-  --color-ansi-cyan: #0f766e;
-  --color-ansi-white: #64748b;
-  --color-ansi-bright-black: #0f172a;
-  --color-ansi-bright-red: #dc2626;
-  --color-ansi-bright-green: #059669;
-  --color-ansi-bright-yellow: #ca8a04;
-  --color-ansi-bright-blue: #1d4ed8;
-  --color-ansi-bright-magenta: #c026d3;
-  --color-ansi-bright-cyan: #0891b2;
-  --color-ansi-bright-white: #475569;
-  /* shadcn token aliases → GTMC design tokens */
-  --radius: 0px; /* square corners: the blueprint aesthetic */
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
-  --radius-4xl: 0px;
-  --background: var(--color-tech-bg);
-  --foreground: var(--color-tech-main-dark);
-  --card: var(--color-surface);
-  --card-foreground: var(--color-tech-main-dark);
-  --popover: var(--color-surface-modal);
-  --popover-foreground: var(--color-tech-main-dark);
-  --primary: var(--color-tech-main-dark);
-  --primary-foreground: var(--color-tech-bg);
-  --secondary: var(--color-tech-accent);
-  --secondary-foreground: var(--color-tech-main-dark);
-  --muted: var(--color-tech-accent);
-  --muted-foreground: var(--color-tech-main);
-  --accent: var(--color-tech-accent);
-  --accent-foreground: var(--color-tech-main-dark);
-  --destructive: #b91c1c;
-  --destructive-foreground: var(--color-tech-bg);
-  --border: var(--color-tech-line);
-  --input: var(--color-tech-line);
-  --ring: var(--color-tech-signal);
+  --palette-canvas: #f5f4ef;
+  --palette-ink: #20283c;
+  --palette-ink-muted: #4a5468;
+  --palette-fill: #c9cfdd;
+  --palette-hairline: #d6d3c8;
+  --palette-hairline-strong: #8f8a79;
+  --palette-interactive: #1d6a96;
+  --palette-deep-dive: #823f5a;
+  --palette-success: #175a3c;
+  --palette-warning: #7a4f00;
+  --palette-danger: #a81a1a;
+  --palette-raised: #fcfbf8;
+  --palette-overlay: #fcfbf8;
+  --palette-field: #fffefb;
 }
 
 html {
@@ -91,18 +57,15 @@ html {
     "Microsoft YaHei Mono", monospace;
   --font-serif:
     var(--font-stix-two-text), var(--font-noto-serif-sc, "Songti SC"), "STSong", Georgia, serif;
-  --color-tech-bg: #f5f4ef;
-  --color-tech-main: #4a5468;
-  --color-tech-main-dark: #20283c;
-  --color-tech-accent: #c9cfdd;
-  --color-tech-line: #d6d3c8;
-  --color-tech-advanced: #823f5a;
-  --color-tech-signal: #1d6a96;
-  --color-tech-signal-ink: #f5f4ef;
-  --color-surface: #fcfbf8;
-  --color-surface-overlay: #fcfbf8;
-  --color-surface-input: #fffefb;
-  --color-surface-modal: #fcfbf8;
+  --radius: 0px;
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 
   --color-ansi-black: #334155;
   --color-ansi-red: #b91c1c;
@@ -124,13 +87,13 @@ html {
   --animate-target-blink: target-blink 1.2s ease-out forwards;
   @keyframes target-blink {
     0% {
-      background-color: var(--color-tech-signal);
-      color: var(--color-tech-signal-ink);
+      background-color: var(--palette-interactive);
+      color: var(--palette-canvas);
       padding-left: 0.5rem;
     }
     20% {
-      background-color: var(--color-tech-signal);
-      color: var(--color-tech-signal-ink);
+      background-color: var(--palette-interactive);
+      color: var(--palette-canvas);
       padding-left: 0.5rem;
     }
     100% {
@@ -142,7 +105,7 @@ html {
   --animate-tick-flash: tick-flash 0.9s ease-out;
   @keyframes tick-flash {
     0% {
-      background-color: color-mix(in oklab, var(--color-tech-signal) 35%, transparent);
+      background-color: color-mix(in oklab, var(--palette-interactive) 35%, transparent);
     }
     100% {
       background-color: transparent;
@@ -172,7 +135,7 @@ html {
     0% {
       opacity: 0;
       transform: translateY(-6px);
-      background-color: color-mix(in oklab, var(--color-tech-signal) 22%, transparent);
+      background-color: color-mix(in oklab, var(--palette-interactive) 22%, transparent);
     }
     40% {
       opacity: 1;
@@ -235,80 +198,56 @@ html {
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
-  --radius-sm: var(--radius-sm);
-  --radius-md: var(--radius-md);
-  --radius-lg: var(--radius-lg);
-  --radius-xl: var(--radius-xl);
-  --radius-2xl: var(--radius-2xl);
-  --radius-3xl: var(--radius-3xl);
-  --radius-4xl: var(--radius-4xl);
+  --color-background: var(--palette-canvas);
+  --color-foreground: var(--palette-ink);
+  --color-muted-foreground: var(--palette-ink-muted);
+  --color-card: var(--palette-raised);
+  --color-card-foreground: var(--palette-ink);
+  --color-overlay: var(--palette-overlay);
+  --color-popover: var(--palette-overlay);
+  --color-popover-foreground: var(--palette-ink);
+  --color-field: var(--palette-field);
+  --color-primary: var(--palette-ink);
+  --color-primary-foreground: var(--palette-canvas);
+  --color-secondary: var(--palette-fill);
+  --color-secondary-foreground: var(--palette-ink);
+  --color-muted: var(--palette-fill);
+  --color-accent: var(--palette-fill);
+  --color-accent-foreground: var(--palette-ink);
+  --color-border: var(--palette-hairline);
+  --color-border-strong: var(--palette-hairline-strong);
+  --color-border-control: var(--palette-hairline-strong);
+  --color-input: var(--palette-hairline);
+  --color-ring: var(--palette-interactive);
+  --color-info: var(--palette-interactive);
+  --color-info-foreground: var(--palette-canvas);
+  --color-success: var(--palette-success);
+  --color-success-foreground: var(--palette-canvas);
+  --color-warning: var(--palette-warning);
+  --color-warning-foreground: var(--palette-canvas);
+  --color-destructive: var(--palette-danger);
+  --color-destructive-foreground: var(--palette-canvas);
+  --color-advanced: var(--palette-deep-dive);
 }
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-tech-bg: #101826;
-  --color-tech-main: #9aa7bd;
-  --color-tech-main-dark: #e7ecf4;
-  --color-tech-accent: #2a3852;
-  --color-tech-line: #243248;
-  --color-tech-advanced: #d479a4;
-  --color-tech-signal: #5fb0d4;
-  --color-tech-signal-ink: #0e1521;
-  --color-surface: #162031;
-  --color-surface-overlay: #1a2536;
-  --color-surface-input: #0c121d;
-  --color-surface-modal: #18222f;
-
-  /* shadcn token aliases → GTMC design tokens (dark values via tech-* overrides) */
-  --radius: 0px;
-  --radius-sm: 0px;
-  --radius-md: 0px;
-  --radius-lg: 0px;
-  --radius-xl: 0px;
-  --radius-2xl: 0px;
-  --radius-3xl: 0px;
-  --radius-4xl: 0px;
-  --background: var(--color-tech-bg);
-  --foreground: var(--color-tech-main-dark);
-  --card: var(--color-surface);
-  --card-foreground: var(--color-tech-main-dark);
-  --popover: var(--color-surface-modal);
-  --popover-foreground: var(--color-tech-main-dark);
-  --primary: var(--color-tech-main-dark);
-  --primary-foreground: var(--color-tech-bg);
-  --secondary: var(--color-tech-accent);
-  --secondary-foreground: var(--color-tech-main-dark);
-  --muted: var(--color-tech-accent);
-  --muted-foreground: var(--color-tech-main);
-  --accent: var(--color-tech-accent);
-  --accent-foreground: var(--color-tech-main-dark);
-  --destructive: #dc2626;
-  --destructive-foreground: var(--color-tech-bg);
-  --border: var(--color-tech-line);
-  --input: var(--color-tech-line);
-  --ring: var(--color-tech-signal);
-
+  --palette-canvas: #101826;
+  --palette-ink: #e7ecf4;
+  --palette-ink-muted: #9aa7bd;
+  --palette-fill: #2a3852;
+  --palette-hairline: #243248;
+  --palette-hairline-strong: #5a7291;
+  --palette-interactive: #5fb0d4;
+  --palette-deep-dive: #d479a4;
+  --palette-success: #7fc9a0;
+  --palette-warning: #e0b45c;
+  --palette-danger: #ef7a7a;
+  --palette-raised: #162031;
+  --palette-overlay: #1a2536;
+  --palette-field: #0c121d;
   --color-ansi-black: #073642;
   --color-ansi-red: #dc322f;
   --color-ansi-green: #859900;
@@ -334,7 +273,7 @@ html {
 [data-theme="dark"] .katex,
 [data-theme="dark"] .katex-display,
 [data-theme="dark"] .katex-html {
-  color: var(--color-tech-main-dark);
+  color: var(--palette-ink);
 }
 
 [data-theme="dark"] .katex .mord,
@@ -359,7 +298,7 @@ html {
 }
 
 [data-theme="dark"] .katex-display > .katex > .katex-html > .tag {
-  color: var(--color-tech-main);
+  color: var(--palette-ink-muted);
 }
 
 /* `\colorbox`, `\fcolorbox`, and `\enclose` emit light-page backgrounds. */
@@ -381,10 +320,10 @@ html {
 }
 
 body {
-  background-color: var(--background);
-  background-image: radial-gradient(var(--color-tech-line) 1px, transparent 1px);
+  background-color: var(--palette-canvas);
+  background-image: radial-gradient(var(--palette-hairline) 1px, transparent 1px);
   background-size: clamp(20px, 5vw, 40px) clamp(20px, 5vw, 40px);
-  color: var(--foreground);
+  color: var(--palette-ink);
   font-family: var(--font-sans), sans-serif;
   font-feature-settings:
     "liga" 1,
@@ -405,6 +344,14 @@ body {
 }
 
 @layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--palette-hairline);
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
     @apply cursor-pointer;
@@ -422,7 +369,7 @@ body {
    */
   html {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--color-tech-main) 38%, transparent) transparent;
+    scrollbar-color: color-mix(in oklab, var(--palette-ink-muted) 38%, transparent) transparent;
   }
 
   *::-webkit-scrollbar {
@@ -435,14 +382,14 @@ body {
   }
 
   *::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--color-tech-main) 32%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink-muted) 32%, transparent);
     border: 2px solid transparent;
     background-clip: padding-box;
     border-radius: 0;
   }
 
   *::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in oklab, var(--color-tech-main-dark) 60%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink) 60%, transparent);
     background-clip: padding-box;
   }
 
@@ -452,14 +399,14 @@ body {
 }
 
 @utility section-label {
-  @apply border-tech-main/30 text-tech-main mb-2 inline-block border-b pb-1 text-sm font-semibold tracking-wide;
+  @apply border-border text-muted-foreground type-ui mb-2 inline-block border-b pb-1 font-semibold tracking-wide;
 }
 
 @utility footer-link {
-  @apply focus-visible:outline-tech-main hover:text-tech-main-dark relative inline-block w-fit no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2;
+  @apply focus-visible:outline-ring hover:text-foreground relative inline-block w-fit no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2;
 
   &::after {
-    @apply bg-tech-main/40 pointer-events-none absolute bottom-[-2px] left-0 h-px w-full origin-left scale-x-0 transition-transform duration-300 ease-out;
+    @apply bg-border-strong pointer-events-none absolute bottom-[-2px] left-0 h-px w-full origin-left scale-x-0 transition-transform duration-300 ease-out;
     content: "";
   }
 
@@ -482,8 +429,42 @@ body {
   font-weight: 600;
 }
 
+@utility panel {
+  @apply border-border bg-overlay/85 relative border backdrop-blur-sm;
+}
+
+@utility type-display {
+  @apply font-serif text-3xl font-semibold md:text-5xl;
+  letter-spacing: -0.015em;
+}
+
+@utility type-section {
+  @apply font-serif text-xl font-semibold md:text-2xl;
+  letter-spacing: -0.015em;
+}
+
+@utility type-title {
+  @apply font-sans text-base leading-none font-semibold;
+}
+
+@utility type-body {
+  @apply font-sans text-base leading-relaxed;
+}
+
+@utility type-ui {
+  @apply font-sans text-sm;
+}
+
+@utility mono-label {
+  @apply font-mono text-xs;
+}
+
+@utility focus-ring {
+  @apply focus-visible:outline-ring outline-none focus-visible:outline-2 focus-visible:outline-offset-2;
+}
+
 @utility guide-line {
-  @apply border-tech-main/20;
+  @apply border-border;
 }
 
 /* Note: ::-webkit-scrollbar is WebKit-only (Chrome, Safari, Edge).
@@ -499,13 +480,13 @@ body {
   }
 
   &::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--color-tech-main) 30%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink-muted) 30%, transparent);
     border-radius: 0;
     opacity: 0.5;
   }
 
   &::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in oklab, var(--color-tech-main-dark) 70%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink) 70%, transparent);
   }
 }
 
@@ -519,17 +500,17 @@ body {
   }
 
   &::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--color-tech-main) 30%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink-muted) 30%, transparent);
     border-radius: 0;
     opacity: 0.5;
   }
 
   &::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in oklab, var(--color-tech-main-dark) 70%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink) 70%, transparent);
   }
 
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--color-tech-main) 40%, transparent) transparent;
+  scrollbar-color: color-mix(in oklab, var(--palette-ink-muted) 40%, transparent) transparent;
 }
 
 @utility custom-left-scrollbar {
@@ -545,17 +526,50 @@ body {
 
   &::-webkit-scrollbar-track {
     background: transparent;
-    border-right: 1px dashed color-mix(in oklab, var(--color-tech-main) 20%, transparent);
+    border-right: 1px dashed color-mix(in oklab, var(--palette-ink-muted) 20%, transparent);
   }
 
   &::-webkit-scrollbar-thumb {
-    background-color: color-mix(in oklab, var(--color-tech-main) 40%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink-muted) 40%, transparent);
     border-radius: 0;
   }
 
   &::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(in oklab, var(--color-tech-main) 80%, transparent);
+    background-color: color-mix(in oklab, var(--palette-ink-muted) 80%, transparent);
   }
+}
+
+@utility site-scroll-root {
+  --site-header-height: --spacing(16);
+  --site-viewport: calc(100dvh - var(--site-header-height));
+  scroll-padding-top: var(--site-header-height);
+
+  @variant md {
+    --site-header-height: --spacing(20);
+  }
+}
+
+@utility site-frame {
+  @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+}
+
+@utility site-main {
+  @apply relative flex min-w-0 flex-col overflow-x-clip;
+  min-height: var(--site-viewport);
+
+  &:not([data-layout="full-bleed"]) {
+    @apply p-4 sm:p-6 lg:px-12 lg:py-8;
+  }
+
+  &[data-layout="workspace"] {
+    padding-top: --spacing(2);
+  }
+}
+
+@utility reader-rail {
+  @apply sticky flex min-h-0;
+  top: calc(var(--site-header-height) + --spacing(4));
+  height: calc(var(--site-viewport) - --spacing(8));
 }
 
 @utility page-container {
@@ -563,11 +577,11 @@ body {
 }
 
 @utility page-container-pb {
-  @apply mx-auto w-full max-w-6xl space-y-8 pb-12;
+  @apply page-container pb-12;
 }
 
 @utility editor-panel {
-  @apply text-tech-main/40 p-6 font-mono text-xs;
+  @apply text-muted-foreground mono-label p-6;
 }
 
 /* In the split editor, a panel whose tab content is inactive takes no space
@@ -579,7 +593,7 @@ body {
 }
 
 @utility section-divider {
-  @apply bg-tech-main/30 my-2 h-px w-full;
+  @apply bg-border my-2 h-px w-full;
 }
 
 /* Shiki dual-theme: light colors are inline, dark colors stored in
@@ -608,7 +622,7 @@ code .line {
   -webkit-appearance: none;
   appearance: none;
   height: 2px;
-  background: color-mix(in oklab, var(--color-tech-main) 28%, transparent);
+  background: color-mix(in oklab, var(--palette-ink-muted) 28%, transparent);
   outline-offset: 4px;
 }
 
@@ -616,7 +630,7 @@ code .line {
   -webkit-appearance: none;
   width: 8px;
   height: 16px;
-  background: var(--color-tech-main);
+  background: var(--palette-ink-muted);
   cursor: ew-resize;
   border-radius: 0;
 }
@@ -624,7 +638,7 @@ code .line {
 [data-litematica-layer-slider]::-moz-range-thumb {
   width: 8px;
   height: 16px;
-  background: var(--color-tech-main);
+  background: var(--palette-ink-muted);
   cursor: ew-resize;
   border-radius: 0;
   border: none;
@@ -637,8 +651,8 @@ code .line {
     background: linear-gradient(
       to bottom,
       transparent 15px,
-      color-mix(in oklab, var(--color-tech-main) 28%, transparent) 15px,
-      color-mix(in oklab, var(--color-tech-main) 28%, transparent) 17px,
+      color-mix(in oklab, var(--palette-ink-muted) 28%, transparent) 15px,
+      color-mix(in oklab, var(--palette-ink-muted) 28%, transparent) 17px,
       transparent 17px
     );
   }
@@ -675,8 +689,8 @@ code .line {
   width: var(--line-num-width, 2.75rem);
   text-align: right;
   padding-right: 0.5rem;
-  border-right: 1px solid color-mix(in srgb, var(--color-tech-main) 20%, transparent);
-  color: var(--color-tech-main);
+  border-right: 1px solid color-mix(in srgb, var(--palette-ink-muted) 20%, transparent);
+  color: var(--palette-ink-muted);
   opacity: 0.4;
   user-select: none;
   pointer-events: none;
@@ -715,30 +729,11 @@ code[class^="language-"] {
     margin-bottom: 0;
   }
 
-  .article-prose h1,
-  .article-prose h2,
-  .article-prose h3 {
+  .article-prose :is(h1, h2, h3) {
     text-wrap: balance;
   }
 
-  .article-prose h1 + p,
-  .article-prose h1 + ul,
-  .article-prose h1 + ol,
-  .article-prose h1 + blockquote,
-  .article-prose h1 + aside,
-  .article-prose h1 + div,
-  .article-prose h2 + p,
-  .article-prose h2 + ul,
-  .article-prose h2 + ol,
-  .article-prose h2 + blockquote,
-  .article-prose h2 + aside,
-  .article-prose h2 + div,
-  .article-prose h3 + p,
-  .article-prose h3 + ul,
-  .article-prose h3 + ol,
-  .article-prose h3 + blockquote,
-  .article-prose h3 + aside,
-  .article-prose h3 + div {
+  .article-prose :is(h1, h2, h3) + :is(p, ul, ol, blockquote, aside, div) {
     margin-top: 0;
   }
 
@@ -778,23 +773,9 @@ code[class^="language-"] {
   .code-block-pre code {
     @apply block;
   }
-
-  [data-sidebar-wrapper] [data-sidebar-toggle] {
-    opacity: 0;
-  }
-
-  [data-sidebar-wrapper]:hover [data-sidebar-toggle],
-  [data-sidebar-wrapper]:focus-within [data-sidebar-toggle],
-  [data-sidebar-wrapper][data-sidebar-hidden] [data-sidebar-toggle] {
-    opacity: 1;
-  }
 }
 
 @media (hover: none) {
-  [data-sidebar-wrapper] [data-sidebar-toggle] {
-    opacity: 1;
-  }
-
   /* Heading copy-links are hover-revealed on pointer devices; on hoverless
    * devices they would otherwise sit invisible in the gutter. Rest at low
    * opacity so they stay discoverable without shouting next to the text. */

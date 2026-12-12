@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowDown, ArrowUp, CornerDownLeft, Search as SearchIcon, X } from "lucide-react"
+import { ArrowDown, ArrowUp, CornerDownLeft, Search as SearchIcon, Square, X } from "lucide-react"
 import { useTranslations, useLocale } from "next-intl"
 import * as React from "react"
 import { useState, useEffect, useRef, useCallback, useMemo } from "react"
@@ -166,7 +166,7 @@ function useSearchCommand() {
         position += part.length
 
         return i % 2 === 1 ? (
-          <mark key={`${part}-${start}`} className="bg-tech-main/20 text-tech-main-dark px-0.5">
+          <mark key={`${part}-${start}`} className="bg-foreground/20 text-foreground px-0.5">
             {part}
           </mark>
         ) : (
@@ -271,7 +271,7 @@ function SearchCommandDialog({
         showCloseButton={false}
         className="bg-popover top-[10vh] left-1/2 w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 sm:top-[15vh]">
         <header className="guide-line flex items-center justify-between border-b px-4 py-3">
-          <div className="text-tech-main-dark flex items-center gap-2 text-sm font-semibold">
+          <div className="text-foreground flex items-center gap-2 text-sm font-semibold">
             {search.t("modalTitle")}
           </div>
           <IconButton
@@ -360,8 +360,8 @@ function SearchLoadingSkeleton() {
       <div className="space-y-3">
         {[1, 2, 3].map((index) => (
           <div key={index} className="space-y-1.5">
-            <div className="bg-tech-main/10 h-4 w-3/5 animate-pulse motion-reduce:animate-none" />
-            <div className="bg-tech-main/5 h-3 w-2/5 animate-pulse motion-reduce:animate-none" />
+            <div className="bg-foreground/10 h-4 w-3/5 animate-pulse motion-reduce:animate-none" />
+            <div className="bg-foreground/5 h-3 w-2/5 animate-pulse motion-reduce:animate-none" />
           </div>
         ))}
       </div>
@@ -381,12 +381,12 @@ function ArticleSearchResults({ search }: { search: SearchCommandState }) {
           aria-label={search.t("selectResult", { title: result.title })}>
           <div className="min-w-0 flex-1">
             <div className="flex items-start justify-between gap-3">
-              <div className="text-tech-main-dark text-sm font-medium">
+              <div className="text-foreground text-sm font-medium">
                 {search.highlightMatch(result.title)}
               </div>
             </div>
             {result.snippet ? (
-              <div className="text-tech-main/70 mt-1.5 line-clamp-2 text-xs/relaxed">
+              <div className="text-muted-foreground mt-1.5 line-clamp-2 text-xs/relaxed">
                 {search.highlightMatch(result.snippet)}
               </div>
             ) : null}
@@ -400,8 +400,13 @@ function ArticleSearchResults({ search }: { search: SearchCommandState }) {
 function GlossarySearchResults({ search }: { search: SearchCommandState }) {
   return (
     <CommandGroup className="guide-line border-t">
-      <div className="text-tech-main/50 flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-medium">
-        <span className="bg-tech-signal inline-block size-1.5" />
+      <div className="text-muted-foreground flex items-center gap-2 px-4 pt-3 pb-1 text-xs font-medium">
+        <Square
+          aria-hidden="true"
+          fill="currentColor"
+          strokeWidth={0}
+          className="text-info size-1.5 shrink-0 stroke-0"
+        />
         {search.t("glossarySection")}
       </div>
       {search.glossaryResults.map((entry) => (
@@ -413,15 +418,15 @@ function GlossarySearchResults({ search }: { search: SearchCommandState }) {
           aria-label={search.t("selectResult", {
             title: entry.fullFormEn,
           })}>
-          <span className="text-tech-main-dark text-sm font-medium">
+          <span className="text-foreground text-sm font-medium">
             {search.highlightMatch(entry.fullFormEn)}
           </span>
           {entry.shortForm ? (
-            <span className="text-tech-main/60 font-mono text-xs">
+            <span className="text-muted-foreground font-mono text-xs">
               {search.highlightMatch(entry.shortForm)}
             </span>
           ) : null}
-          <span className="text-tech-main/40 ml-auto font-mono text-[0.5625rem] tracking-wider">
+          <span className="text-muted-foreground ml-auto font-mono text-[0.5625rem] tracking-wider">
             {entry.categories.join("; ")}
           </span>
         </CommandItem>
@@ -433,8 +438,8 @@ function GlossarySearchResults({ search }: { search: SearchCommandState }) {
 function SearchMessage({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="px-4 py-8 text-center">
-      <div className="text-tech-main/60 text-sm">{title}</div>
-      {hint ? <div className="text-tech-main/40 mt-1 text-xs">{hint}</div> : null}
+      <div className="text-muted-foreground text-sm">{title}</div>
+      {hint ? <div className="text-muted-foreground mt-1 text-xs">{hint}</div> : null}
     </div>
   )
 }

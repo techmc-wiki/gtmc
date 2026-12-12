@@ -52,9 +52,9 @@ export function DraftFileList({
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-1 p-2">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-tech-main-dark text-sm font-semibold">{t("filesLabel")}</h2>
+          <h2 className="text-foreground text-sm font-semibold">{t("filesLabel")}</h2>
           <div className="flex items-center gap-1">
-            <span className="text-tech-main text-xs">{files.length}</span>{" "}
+            <span className="text-muted-foreground text-xs">{files.length}</span>{" "}
             <IconButton label={fileT("addButton")} disabled={isReadOnly} onClick={onRequestAddFile}>
               <PlusIcon aria-hidden className="size-4" />
             </IconButton>
@@ -65,7 +65,7 @@ export function DraftFileList({
           placeholder={t("searchFiles")}
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          className="hover:border-tech-main/20 focus:border-tech-main min-h-11 border-transparent bg-transparent px-2 font-sans text-sm shadow-none"
+          className="hover:border-border focus:border-border-strong min-h-11 border-transparent bg-transparent px-2 font-sans text-sm shadow-none"
         />
       </div>
       <nav aria-label={t("filesAria")} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -78,12 +78,12 @@ export function DraftFileList({
             title={file.filePath || label}
             className={cn(
               "mb-0.5 h-auto min-h-11 w-full justify-start gap-2 border-0 border-l-2 px-2 py-1.5 text-left font-sans tracking-normal normal-case",
-              isActive ? "border-tech-signal bg-tech-main/5" : "border-transparent",
+              isActive ? "border-info bg-foreground/5" : "border-transparent",
             )}>
             <FileTextIcon aria-hidden className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{label}</span>
-              <span className="text-tech-main/70 block truncate text-[11px] font-normal">
+              <span className="text-muted-foreground block truncate text-[11px] font-normal">
                 {file.filePath.split("/").slice(0, -1).join("/")}
               </span>
             </span>
@@ -95,7 +95,7 @@ export function DraftFileList({
           </Button>
         ))}
         {visibleFiles.length === 0 && (
-          <p className="text-tech-main p-3 text-sm">{t("noMatchingFiles")}</p>
+          <p className="text-muted-foreground p-3 text-sm">{t("noMatchingFiles")}</p>
         )}
       </nav>
     </div>

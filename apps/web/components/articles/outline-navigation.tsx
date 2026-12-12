@@ -38,7 +38,7 @@ export function ArticleOutlineNavigation({
   }
 
   return (
-    <div className="sticky top-24 flex h-[calc(100dvh-7rem)] min-h-0 flex-col">
+    <div className="reader-rail flex-col">
       {outline.length > 0 && (
         <ProximitySidebar
           sections={outline}

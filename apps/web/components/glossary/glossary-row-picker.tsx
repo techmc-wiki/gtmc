@@ -70,7 +70,7 @@ export function GlossaryRowPicker({
       <Popover open={isOpen} onOpenChange={setIsOpen}>
         <PopoverTrigger render={<InputGroup className="w-full" />}>
           <InputGroupAddon align="inline-start">
-            <Search className="text-muted-foreground size-4" />
+            <Search aria-hidden="true" className="text-muted-foreground size-4" />
           </InputGroupAddon>
           <InputGroupInput
             type="text"
@@ -123,7 +123,7 @@ export function GlossaryRowPicker({
                   onSelect={handleAddNew}
                   className="border-border cursor-pointer border-t px-3.5 py-3">
                   <div className="text-foreground flex items-center gap-2 text-sm font-medium">
-                    <Plus className="text-tech-signal size-4" />
+                    <Plus aria-hidden="true" className="text-info size-4" />
                     <span>Add &ldquo;{trimmedQuery}&rdquo; as new term</span>
                   </div>
                 </CommandItem>

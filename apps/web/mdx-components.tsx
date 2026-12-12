@@ -7,21 +7,23 @@ import { SectionTitle } from "@/components/ui/headings"
 
 const components: MDXComponents = {
   h1: ({ children }) => (
-    <h1 className="display-title text-tech-main-dark mb-4 text-3xl tracking-tight text-balance md:text-5xl">
-      {children}
-    </h1>
+    <h1 className="type-display text-foreground mb-4 text-balance">{children}</h1>
   ),
   h2: ({ children }) => <SectionTitle className="mt-10">{children}</SectionTitle>,
-  p: ({ children }) => <p className="text-tech-main mb-4 max-w-3xl text-sm/relaxed">{children}</p>,
+  p: ({ children }) => (
+    <p className="text-muted-foreground type-ui mb-4 max-w-3xl leading-relaxed">{children}</p>
+  ),
   a: ({ href, children }) => (
     <a
       href={href}
-      className="text-tech-main hover:text-tech-main-dark decoration-tech-main/40 hover:decoration-tech-main-dark underline underline-offset-4 transition-colors">
+      className="text-muted-foreground hover:text-foreground decoration-border-strong hover:decoration-foreground underline underline-offset-4 transition-colors">
       {children}
     </a>
   ),
   ul: ({ children }) => (
-    <ul className="text-tech-main mb-4 max-w-3xl space-y-2 text-sm/relaxed">{children}</ul>
+    <ul className="text-muted-foreground type-ui mb-4 max-w-3xl space-y-2 leading-relaxed">
+      {children}
+    </ul>
   ),
   StatGrid,
   StatCard,

@@ -38,14 +38,14 @@ function GlossaryTableSkeleton() {
       <div
         aria-busy="true"
         aria-label="Loading glossary entries"
-        className="border-tech-line/30 relative hidden h-[min(70vh,48rem)] overflow-hidden border md:block">
+        className="border-border/30 relative hidden h-[min(70vh,48rem)] overflow-hidden border md:block">
         <table className="w-full table-fixed border-collapse">
           <thead>
             <tr>
               {["term", "shortForm", "description"].map((col) => (
                 <th
                   key={col}
-                  className="text-tech-main/50 border-tech-line/30 bg-tech-bg/95 sticky top-0 z-10 border-b px-3 py-2 text-left text-xs font-medium backdrop-blur-sm">
+                  className="text-muted-foreground border-border/30 bg-background/95 sticky top-0 z-10 border-b px-3 py-2 text-left text-xs font-medium backdrop-blur-sm">
                   <SegmentedBar opacity="low" className="h-3 w-16" />
                 </th>
               ))}
@@ -53,7 +53,7 @@ function GlossaryTableSkeleton() {
           </thead>
           <tbody>
             {Array.from({ length: SKELETON_ROWS }, (_, i) => (
-              <tr key={i} className="border-tech-line/30 border-b">
+              <tr key={i} className="border-border/30 border-b">
                 <td className="px-3 py-3">
                   <SegmentedBar opacity={i % 3 === 0 ? "high" : "medium"} className="h-4 w-32" />
                 </td>
@@ -74,7 +74,7 @@ function GlossaryTableSkeleton() {
         aria-label="Loading glossary entries"
         className="relative space-y-3 md:hidden">
         {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="border-tech-line/30 space-y-2 border p-3">
+          <div key={i} className="border-border/30 space-y-2 border p-3">
             <SegmentedBar opacity={i % 2 === 0 ? "high" : "medium"} className="h-4 w-36" />
             <SegmentedBar opacity="low" className="h-3 w-20" />
             <SegmentedBar opacity="medium" className="h-3 w-full" />
@@ -210,7 +210,7 @@ export function GlossaryBrowser({
   return (
     <div className={cn("flex flex-col gap-6", className)}>
       <section aria-label={t("controlsLabel")} className="relative z-30">
-        <div className="border-tech-main/30 bg-surface-overlay/60 relative flex flex-col gap-4 border p-3 backdrop-blur-sm sm:p-4">
+        <div className="border-border bg-overlay/60 relative flex flex-col gap-4 border p-3 backdrop-blur-sm sm:p-4">
           <div className="flex flex-wrap items-center gap-2">
             <GlossarySearch query={query} onQueryChange={setQuery} className="min-w-56 flex-1" />
             <CategoryFacet
@@ -218,10 +218,7 @@ export function GlossaryBrowser({
               selected={selectedCategories}
               onChange={setSelectedCategories}
             />
-            <Separator
-              orientation="vertical"
-              className="bg-tech-line/40 mx-1 hidden h-6 sm:block"
-            />
+            <Separator orientation="vertical" className="bg-border/40 mx-1 hidden h-6 sm:block" />
             <FieldPicker visibleColumns={visibleColumns} onChange={handleVisibleColumnsChange} />
             <Button
               size="sm"
@@ -235,7 +232,7 @@ export function GlossaryBrowser({
           <output
             aria-live="polite"
             aria-atomic="true"
-            className="text-tech-main/60 block text-xs tabular-nums">
+            className="text-muted-foreground block text-xs tabular-nums">
             {t("searchResultSummary", { resultCount, totalCount })}
           </output>
 
@@ -287,10 +284,8 @@ export function GlossaryBrowser({
       {entriesLoading ? (
         <GlossaryTableSkeleton />
       ) : entriesError !== null && entries.length === 0 ? (
-        <div
-          role="alert"
-          className="border-tech-line/30 flex flex-col items-start gap-3 border p-4">
-          <p className="text-tech-main/80 text-sm">{t("loadError")}</p>
+        <div role="alert" className="border-border/30 flex flex-col items-start gap-3 border p-4">
+          <p className="text-muted-foreground text-sm">{t("loadError")}</p>
           <Button
             type="button"
             variant="outline"

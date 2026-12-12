@@ -1,7 +1,6 @@
 import { ArrowRight } from "lucide-react"
 import { getTranslations } from "next-intl/server"
 
-import { HideFooter } from "@/components/layout/footer-context"
 import { Button } from "@/components/ui/shadcn/button"
 import { Link } from "@/i18n/navigation"
 type StatusPageKind = "unauthorized" | "forbidden" | "not-found"
@@ -33,19 +32,18 @@ export async function StatusPage({ kind }: StatusPageProps) {
   const returnHome = t("returnHome")
 
   return (
-    <div className="text-tech-main selection:bg-tech-main/20 selection:text-tech-main-dark relative flex h-screen w-full">
-      <HideFooter />
+    <div className="text-muted-foreground selection:bg-foreground/20 selection:text-foreground relative flex min-h-dvh w-full">
       <main className="relative z-10 mx-auto flex w-full max-w-2xl flex-col items-center justify-center px-4 md:px-0">
         <div className="relative mb-8 w-full">
-          <div className="border-tech-main/40 bg-surface-overlay/60 relative overflow-hidden border p-8 text-center shadow-sm backdrop-blur-md sm:p-12 md:p-16">
+          <div className="border-border-strong bg-overlay/60 relative overflow-hidden border p-8 text-center shadow-sm backdrop-blur-md sm:p-12 md:p-16">
             <div className="t-stagger is-shown status-entrance mb-8 flex flex-col items-center">
-              <h1 className="t-stagger-line t-stagger-line--1 display-title text-tech-main-dark text-7xl tracking-tight sm:text-8xl md:text-9xl">
+              <h1 className="t-stagger-line t-stagger-line--1 display-title text-foreground text-7xl tracking-tight sm:text-8xl md:text-9xl">
                 {config.code}
               </h1>
-              <h2 className="t-stagger-line t-stagger-line--2 display-title text-tech-main-dark mt-4 text-xl tracking-tight sm:text-2xl">
+              <h2 className="t-stagger-line t-stagger-line--2 display-title text-foreground mt-4 text-xl tracking-tight sm:text-2xl">
                 {title}
               </h2>
-              <p className="t-stagger-line t-stagger-line--3 text-tech-main-dark/80 mx-auto mt-8 mb-10 max-w-md text-center text-base">
+              <p className="t-stagger-line t-stagger-line--3 text-foreground/80 mx-auto mt-8 mb-10 max-w-md text-center text-base">
                 {description}
               </p>
             </div>

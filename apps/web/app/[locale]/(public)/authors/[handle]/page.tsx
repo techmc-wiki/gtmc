@@ -1,5 +1,5 @@
 import { type ArticleLocale } from "@gtmc/ssg/articles/types"
-import { ArrowLeft, ArrowRight, GlobeIcon } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpRight, GlobeIcon, User } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { notFound, permanentRedirect } from "next/navigation"
@@ -200,7 +200,7 @@ type AuthorPageData = Awaited<ReturnType<typeof loadAuthorPage>>
 function AuthorAvatar({ person }: Pick<AuthorPageData, "person">) {
   return (
     <div className="size-24 shrink-0 md:size-32">
-      <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
+      <Avatar className="border-border-strong bg-foreground/10 ring-foreground/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
         {person.profile ? (
           <AvatarImage
             src={person.profile}
@@ -209,8 +209,8 @@ function AuthorAvatar({ person }: Pick<AuthorPageData, "person">) {
             className="object-cover"
           />
         ) : (
-          <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
-            {person.name[0]}
+          <AvatarFallback className="text-muted-foreground bg-transparent">
+            <User aria-hidden="true" className="size-10 md:size-12" />
           </AvatarFallback>
         )}
       </Avatar>
@@ -240,7 +240,7 @@ function AuthorSocialLinks({
 
   return (
     <div className="mt-4">
-      <p className="text-tech-main/50 mb-2 text-xs font-medium">{t("socialLinksLabel")}</p>
+      <p className="text-muted-foreground mb-2 text-xs font-medium">{t("socialLinksLabel")}</p>
       <div className="flex flex-wrap gap-3">
         {githubUrl && (
           <SocialLink href={githubUrl} label={t("githubProfile")}>
@@ -264,7 +264,7 @@ function AuthorSocialLinks({
         )}
         {customLinks.map((link) => (
           <SocialLink key={link.url} href={link.url} label={link.label}>
-            <GlobeIcon className="size-3.5" />
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
           </SocialLink>
         ))}
       </div>
@@ -301,7 +301,7 @@ function AuthorContributionSummary({
     : null
 
   return (
-    <div className="text-tech-main/50 mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs font-medium">
+    <div className="text-muted-foreground mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs font-medium">
       {maintainer && repositoryStats ? (
         <>
           <span>
@@ -335,22 +335,22 @@ function AuthorProfileCard({ data }: { data: AuthorPageData }) {
   const { handle, maintainer, person, personDescription, t } = data
 
   return (
-    <div className="bg-surface-overlay/60 border-tech-main/20 border p-6 sm:p-8">
+    <div className="bg-overlay/60 border-border border p-6 sm:p-8">
       <div className="flex flex-col items-center gap-6 sm:flex-row sm:items-start">
         <AuthorAvatar person={person} />
         <div className="min-w-0 flex-1 text-center sm:text-left">
           <div className="flex flex-wrap items-center justify-center gap-3 sm:justify-start">
-            <h1 className="display-title text-tech-main-dark text-2xl tracking-tight md:text-3xl">
+            <h1 className="display-title text-foreground text-2xl tracking-tight md:text-3xl">
               {person.name}
             </h1>
             {maintainer ? (
-              <Badge className="border-tech-main/40 bg-tech-main/5 text-tech-main">
+              <Badge className="border-border-strong bg-foreground/5 text-muted-foreground">
                 {t("maintainerLabel")}
               </Badge>
             ) : null}
           </div>
-          <p className="text-tech-main/60 mt-1 font-mono text-sm">@{handle}</p>
-          <p className="text-tech-main mt-3 max-w-2xl text-sm/relaxed">
+          <p className="text-muted-foreground mt-1 font-mono text-sm">@{handle}</p>
+          <p className="text-muted-foreground mt-3 max-w-2xl text-sm/relaxed">
             {personDescription ?? t("fallbackBio")}
           </p>
           <AuthorSocialLinks {...data} />
@@ -372,7 +372,7 @@ function RepositoryActivity({
   return (
     <section className="mt-10">
       <SectionTitle>{t("repositoryActivityTitle")}</SectionTitle>
-      <p className="text-tech-main mb-6 max-w-3xl text-sm/relaxed">
+      <p className="text-muted-foreground mb-6 max-w-3xl text-sm/relaxed">
         {t("repositoryActivityDescription")}
       </p>
       {repositoryStats ? (
@@ -404,7 +404,7 @@ function AuthorArticles({
   return (
     <section className="mt-10">
       <SectionTitle>{t("articlesSectionTitle")}</SectionTitle>
-      <p className="text-tech-main/60 mb-6 font-mono text-xs tracking-widest uppercase">
+      <p className="text-muted-foreground mb-6 font-mono text-xs tracking-widest uppercase">
         {t("articlesSortLabel")}
       </p>
       {articles.length > 0 ? (
@@ -420,7 +420,7 @@ function AuthorArticles({
           ))}
         </div>
       ) : (
-        <p className="text-tech-main/60 font-mono text-xs tracking-widest uppercase">
+        <p className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
           {t("noArticles")}
         </p>
       )}
@@ -438,11 +438,11 @@ function AuthorPageContent({ data }: { data: AuthorPageData }) {
         <p className="flex items-center gap-2 font-mono text-xs tracking-widest uppercase">
           <Link
             href="/authors"
-            className="text-tech-main/70 hover:text-tech-main-dark transition-colors">
+            className="text-muted-foreground hover:text-foreground transition-colors">
             {t("breadcrumbAuthors")}
           </Link>
-          <Separator orientation="vertical" className="bg-tech-main/25 h-3" />
-          <span className="text-tech-main">{handle.toUpperCase()}</span>
+          <Separator orientation="vertical" className="bg-foreground/25 h-3" />
+          <span className="text-muted-foreground">{handle.toUpperCase()}</span>
         </p>
       </nav>
       <AuthorProfileCard data={data} />
@@ -451,7 +451,7 @@ function AuthorPageContent({ data }: { data: AuthorPageData }) {
       <nav aria-label={t("backToListAria")} className="mt-10">
         <Link
           href="/authors"
-          className="text-tech-main/70 hover:text-tech-main-dark inline-flex items-center gap-1.5 font-mono text-xs tracking-widest uppercase transition-colors">
+          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 font-mono text-xs tracking-widest uppercase transition-colors">
           <ArrowLeft aria-hidden="true" className="size-3.5" />
           {t("backToList")}
         </Link>
@@ -482,8 +482,8 @@ function RepositoryStat({
   const formatter = numberFormatters[locale] ?? numberFormatters.en
   return (
     <Card className="sm:p-4">
-      <p className="text-tech-main/60 text-xs font-medium">{label}</p>
-      <p className="text-tech-main-dark mt-2 text-2xl font-semibold tabular-nums">
+      <p className="text-muted-foreground text-xs font-medium">{label}</p>
+      <p className="text-foreground mt-2 text-2xl font-semibold tabular-nums">
         {formatter.format(value)}
       </p>
     </Card>
@@ -504,7 +504,7 @@ function SocialLink({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-tech-main hover:text-tech-main-dark inline-flex items-center gap-1.5 text-xs font-medium transition-colors">
+      className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs font-medium transition-colors">
       {children}
       {label}
     </a>
@@ -532,31 +532,31 @@ function ArticleRow({
   return (
     <Link
       href={`/articles/${article.slug}`}
-      className="group/article focus-visible:outline-tech-main block focus-visible:outline-2 focus-visible:outline-offset-2">
+      className="group/article focus-visible:outline-foreground block focus-visible:outline-2 focus-visible:outline-offset-2">
       <Card className="hover:border-ring transition-colors sm:p-4">
         <div className="flex items-center gap-3">
-          <span className="text-tech-main/40 w-8 shrink-0 text-right font-mono text-xs">
+          <span className="text-muted-foreground w-8 shrink-0 text-right font-mono text-xs">
             {String(rowIndex).padStart(2, "0")}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-tech-main-dark truncate text-sm font-medium">
+            <p className="text-foreground truncate text-sm font-medium">
               {article.title}
               {article.isAdvanced && <AdvancedMarker className="ml-1.5" />}
             </p>
-            <p className="text-tech-main/50 mt-0.5 truncate font-mono text-xs tracking-wider uppercase">
+            <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs tracking-wider uppercase">
               {metaParts.join(", ")}
               {article.author ? `, ${article.author}` : ""}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {isCoAuthored && (
-              <span className="border-tech-main/30 text-tech-main/60 border px-1.5 py-0.5 font-mono text-xs tracking-wider uppercase">
+              <span className="border-border text-muted-foreground border px-1.5 py-0.5 font-mono text-xs tracking-wider uppercase">
                 {coauthoredLabel}
               </span>
             )}
             <ArrowRight
               aria-hidden="true"
-              className="text-tech-main/40 group-hover/article:text-tech-signal size-3.5 shrink-0 transition-colors"
+              className="text-muted-foreground group-hover/article:text-info size-3.5 shrink-0 transition-colors"
             />
           </div>
         </div>

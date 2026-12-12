@@ -1,4 +1,4 @@
-import { ArrowDown } from "lucide-react"
+import { ArrowDownToLine } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useId, type ReactNode } from "react"
 
@@ -20,20 +20,20 @@ function AdvancedSection({ children, headingId }: { children: ReactNode; heading
       data-advanced-section="true"
       aria-labelledby={headingId}
       aria-label={headingId ? undefined : t("sectionLabel")}
-      className="advanced-section border-tech-advanced/40 my-10 min-w-0 border-l-2 py-1 pl-4 sm:pl-6">
+      className="advanced-section border-advanced/40 my-10 min-w-0 border-l-2 py-1 pl-4 sm:pl-6">
       <div className="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="text-tech-main flex flex-wrap items-center gap-x-1.5 text-xs font-medium">
+        <span className="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs font-medium">
           <AdvancedMarker decorative className="mr-0.5" />
-          <span className="text-tech-advanced">{t("label")}</span>
+          <span className="text-advanced">{t("label")}</span>
           <span>{t("optional")}</span>
         </span>
         <Button
           variant="ghost"
           size="xs"
-          className="text-tech-main -my-2 min-h-11 shrink-0 sm:min-h-0"
+          className="text-muted-foreground -my-2 min-h-11 shrink-0 sm:min-h-0"
           render={<a href={`#${encodeURIComponent(endId)}`} aria-label={t("skipSection")} />}>
           {t("skipSection")}
-          <ArrowDown aria-hidden="true" />
+          <ArrowDownToLine aria-hidden="true" className="size-3.5" />
         </Button>
       </div>
       <div className="advanced-section-body min-w-0">{children}</div>

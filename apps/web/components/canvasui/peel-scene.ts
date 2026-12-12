@@ -51,8 +51,32 @@ type SheetUniforms = {
   uSpan: number
 }
 
-// Two triangles matching the plane winding the peel geometry has always used.
-const QUAD = new Float32Array([0, 0, 1, 0, 0, 1, 0, 1, 1, 1, 1, 0])
+// The peel displaces vertices along the curl, so the sheet needs interior
+// samples: a two-triangle quad turns the fold into one straight cut. The winding
+// is shared by every cell so back-facing cells are never dropped on a culled
+// pipeline.
+const SHEET_SEGMENTS = 48
+const SHEET_VERTICES = new Float32Array((SHEET_SEGMENTS + 1) ** 2 * 2)
+const SHEET_INDICES = new Uint32Array(SHEET_SEGMENTS ** 2 * 6)
+{
+  let vertex = 0
+  for (let row = 0; row <= SHEET_SEGMENTS; row += 1) {
+    for (let column = 0; column <= SHEET_SEGMENTS; column += 1) {
+      SHEET_VERTICES[vertex] = column / SHEET_SEGMENTS
+      SHEET_VERTICES[vertex + 1] = row / SHEET_SEGMENTS
+      vertex += 2
+    }
+  }
+  let index = 0
+  for (let row = 0; row < SHEET_SEGMENTS; row += 1) {
+    for (let column = 0; column < SHEET_SEGMENTS; column += 1) {
+      const corner = row * (SHEET_SEGMENTS + 1) + column
+      const nextRow = corner + SHEET_SEGMENTS + 1
+      SHEET_INDICES.set([corner, corner + 1, nextRow + 1, corner, nextRow + 1, nextRow], index)
+      index += 6
+    }
+  }
+}
 
 /**
  * Builds the peel scene around an already-rendered root/canvas/image triplet,
@@ -222,8 +246,8 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
         uSpan: 0,
       })
       quadGeometry = geometry(activeGpu, {
-        buffers: [{ data: QUAD, attributes: { grid: "float32x2" }, stride: 8 }],
-        vertexCount: 6,
+        buffers: [{ data: SHEET_VERTICES, attributes: { grid: "float32x2" }, stride: 8 }],
+        indices: SHEET_INDICES,
       })
       contentSampler = sampler(activeGpu, { magFilter: "linear", minFilter: "linear" })
       return true

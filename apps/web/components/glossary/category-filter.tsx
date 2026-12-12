@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, ListFilter } from "lucide-react"
+import { Check, ChevronDown, ListFilter } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -47,12 +47,13 @@ function CategoryRow({ label, count, active, name, onToggle }: CategoryRowProps)
       <span
         aria-hidden="true"
         className={cn(
-          "size-2.5 shrink-0 border transition-colors",
+          "flex size-3.5 shrink-0 items-center justify-center border transition-colors",
           active
-            ? "border-tech-main bg-tech-main"
-            : "border-tech-main/50 group-hover:border-tech-main bg-transparent",
-        )}
-      />
+            ? "border-border-strong bg-muted"
+            : "border-border-strong group-hover:border-border-strong bg-transparent",
+        )}>
+        {active && <Check aria-hidden="true" className="size-2.5" />}
+      </span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <Badge variant="neutral" className="shrink-0 tabular-nums">
         {count}
@@ -95,7 +96,7 @@ export function CategoryFacet({ categories, selected, onChange, className }: Cat
         align="start"
         sideOffset={8}
         aria-label={t("categoryFacetLabel")}
-        className="border-tech-line/30 bg-surface-overlay/95 w-72 border p-0 backdrop-blur-md">
+        className="border-border/30 bg-overlay/95 w-72 border p-0 backdrop-blur-md">
         <div className="custom-vertical-scrollbar max-h-[60vh] overflow-y-auto p-3">
           <div className="flex flex-col gap-2">
             {categories.map((category) => (

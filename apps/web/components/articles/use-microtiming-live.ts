@@ -1,18 +1,14 @@
 "use client"
 
 import type { LiveProjection, LiveTick, PageMessage, WorkerMessage } from "@gtmc/microtiming/live"
-import {
-  type Change,
-  type DoorHalf,
-  LIVE_LEAD,
-  type LiveManifest,
-  objectPath,
-} from "@gtmc/microtiming/wire"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type Change, type DoorHalf, LIVE_LEAD, type LiveManifest } from "@gtmc/microtiming/wire"
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import { type LiveStage, liveStage, liveStageSource } from "@/lib/ponder/live-stage"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
+import type { PonderSceneSource } from "@/lib/ponder/render/source"
 
+import { loadLiveWorkerObjects } from "./microtiming-live-loader"
 import type { MicrotimingParticleHandle } from "./microtiming-particle-overlay"
 import type { PlaybackSpeed } from "./use-microtiming-session"
 
@@ -73,18 +69,32 @@ const initialClock = (): LiveClock => ({
   buffer: new Map(),
 })
 
-async function objectBytes(
-  root: string,
-  path: string,
-  signal: AbortSignal,
-): Promise<Uint8Array<ArrayBuffer>> {
-  const response = await fetch(`${root}/${path}`, { signal })
-  if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`)
-  return new Uint8Array(await response.arrayBuffer())
+type LiveView = Omit<LiveClock, "buffer"> & { target: number | null }
+
+export interface LiveSession extends LiveView {
+  ready: Ready | null
+  event: EventTick | null
+  source: PonderSceneSource | null
+  stage: RefObject<LiveStage | null>
+  player: PonderPlayer | null
+  canvas: HTMLCanvasElement | null
+  speed: PlaybackSpeed
+  tps: number | null
+  particles: RefObject<MicrotimingParticleHandle | null>
+  handlePlayer: (player: PonderPlayer | null) => void
+  handleCanvas: (canvas: HTMLCanvasElement | null) => void
+  setSpeed: (speed: PlaybackSpeed) => void
+  switchMode: () => void
+  seek: (tick: number, landing?: Landing) => void
+  togglePlaying: () => void
+  click: (actionId: string, half?: DoorHalf) => void
+  reset: () => void
+  finishEvent: (projection: LiveProjection) => void
 }
 
-export function useMicrotimingLive(root: string, manifest: LiveManifest) {
-  const clock = useRef(initialClock())
+export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSession {
+  const clockRef = useRef<LiveClock | null>(null)
+  const clock = useCallback(() => (clockRef.current ??= initialClock()), [])
   const worker = useRef<Worker | null>(null)
   const stage = useRef<LiveStage | null>(null)
   const playerRef = useRef<PonderPlayer | null>(null)
@@ -96,14 +106,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   useEffect(() => player?.setSpeed(speed), [player, speed])
   const [tps, setTps] = useState<number | null>(null)
   const [event, setEvent] = useState<EventTick | null>(null)
-  const [view, setView] = useState<
-    Pick<
-      LiveClock,
-      "status" | "playing" | "mode" | "tick" | "oldest" | "newest" | "waiting" | "history"
-    > & {
-      target: number | null
-    }
-  >(() => ({
+  const [view, setView] = useState<LiveView>(() => ({
     status: { kind: "opening" },
     playing: true,
     mode: "tick",
@@ -132,11 +135,11 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   )
 
   const publish = useCallback(() => {
-    const { status, playing, mode, tick, oldest, newest, waiting, history } = clock.current
+    const { status, playing, mode, tick, oldest, newest, waiting, history } = clock()
     const request = pending.current
     const target = request && "tick" in request ? request.tick : null
     setView({ status, playing, mode, tick, oldest, newest, waiting, history, target })
-  }, [])
+  }, [clock])
 
   const send = useCallback((message: PageMessage) => {
     worker.current?.postMessage(message)
@@ -159,19 +162,20 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
 
   const fail = useCallback(
     (error: Omit<Failure, "kind">) => {
-      clock.current.status = { kind: "failed", ...error }
-      clock.current.playing = false
+      const state = clock()
+      state.status = { kind: "failed", ...error }
+      state.playing = false
       pending.current = null
       replayFrom.current = null
       playerRef.current?.pause()
       publish()
     },
-    [publish],
+    [clock, publish],
   )
 
   const showEvent = useCallback(
     (detail: EventTick) => {
-      const state = clock.current
+      const state = clock()
       state.tick = detail.projection.tick
       pending.current = null
       for (const buffered of state.buffer.keys()) {
@@ -180,12 +184,12 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       setEvent(detail)
       publish()
     },
-    [publish],
+    [clock, publish],
   )
 
   const seekTo = useCallback(
     (tick: number, continuing = false, landing?: Landing) => {
-      const state = clock.current
+      const state = clock()
       replayFrom.current = null
       playerRef.current?.pause()
       eventFinished.current = false
@@ -206,11 +210,11 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       setEvent(null)
       publish()
     },
-    [publish, send, showEvent],
+    [clock, publish, send, showEvent],
   )
 
   const advanceEvent = useCallback(() => {
-    const state = clock.current
+    const state = clock()
     if (
       state.status.kind !== "running" ||
       state.mode !== "event" ||
@@ -221,7 +225,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       return
     }
     if (state.tick < state.newest) seekTo(Math.max(state.tick + 1, state.oldest + 1), true)
-  }, [seekTo])
+  }, [clock, seekTo])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -231,9 +235,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
     })
     worker.current = host
     const onError = (error: ErrorEvent) =>
-      fail({ code: "WORKER", message: error.message, tick: clock.current.tick })
+      fail({ code: "WORKER", message: error.message, tick: clock().tick })
     const onMessage = ({ data }: MessageEvent<WorkerMessage>) => {
-      const state = clock.current
+      const state = clock()
       const request = pending.current
       if (
         request?.kind === "rewind" &&
@@ -347,11 +351,8 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
     }
     host.addEventListener("message", onMessage)
     host.addEventListener("error", onError)
-    void Promise.all([
-      objectBytes(root, objectPath({ kind: "blueprint", ...manifest.blueprint }), signal),
-      objectBytes(root, objectPath({ kind: "sidecar", ...manifest.sidecar }), signal),
-    ])
-      .then(([blueprint, sidecar]) => {
+    void loadLiveWorkerObjects(root, manifest, signal)
+      .then(({ blueprint, sidecar }) => {
         if (!signal.aborted) {
           host.postMessage({ type: "open", blueprint, sidecar } satisfies PageMessage, [
             blueprint.buffer,
@@ -375,12 +376,12 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       host.terminate()
       worker.current = null
     }
-  }, [advanceEvent, fail, load, manifest, played, publish, root, seekTo, send, showEvent])
+  }, [advanceEvent, clock, fail, load, manifest, played, publish, root, seekTo, send, showEvent])
 
   useEffect(() => {
     if (!player || view.status.kind !== "running" || !view.playing || view.mode !== "tick") return
     const timer = setInterval(() => {
-      const state = clock.current
+      const state = clock()
       const target = stage.current
       if (!target || pending.current) return
       const item = consumeTick(state)
@@ -409,7 +410,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       publish()
     }, 50 / speed)
     return () => clearInterval(timer)
-  }, [played, player, publish, send, speed, view.mode, view.playing, view.status.kind])
+  }, [clock, played, player, publish, send, speed, view.mode, view.playing, view.status.kind])
 
   const handlePlayer = useCallback(
     (next: PonderPlayer | null) => {
@@ -422,7 +423,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   )
 
   const switchMode = () => {
-    const state = clock.current
+    const state = clock()
     if (state.status.kind !== "running" || pending.current?.kind === "rewind") return
     state.mode = state.mode === "tick" ? "event" : "tick"
     send({ type: "detail", on: state.mode === "event" })
@@ -432,14 +433,14 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
 
   const seek = (tick: number, landing?: Landing) => {
     if (pending.current?.kind === "rewind") return
-    const state = clock.current
+    const state = clock()
     state.playing = false
     state.history = tick < state.newest - LIVE_LEAD
     seekTo(Math.max(state.oldest, Math.min(state.newest, tick)), false, landing)
   }
 
   const togglePlaying = () => {
-    const state = clock.current
+    const state = clock()
     state.playing = !state.playing
     if (!state.playing) playerRef.current?.pause()
     else advanceEvent()
@@ -448,7 +449,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
 
   const click = useCallback(
     (actionId: string, half?: DoorHalf) => {
-      const state = clock.current
+      const state = clock()
       if (state.status.kind !== "running" || pending.current) return
       const messages = clickAtCursor(state, actionId, half)
       const first = messages[0]
@@ -460,7 +461,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       }
       send(first)
     },
-    [publish, send],
+    [clock, publish, send],
   )
 
   const reset = () => {
@@ -468,8 +469,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
     pending.current = { kind: "reset" }
     replayFrom.current = null
     eventFinished.current = false
-    clock.current.buffer.clear()
-    clock.current.status = { kind: "opening" }
+    const state = clock()
+    state.buffer.clear()
+    state.status = { kind: "opening" }
     playerRef.current?.pause()
     setEvent(null)
     send({ type: "reset" })
@@ -479,7 +481,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
   const finishEvent = useCallback(
     (projection: LiveProjection) => {
       const { tick, core } = projection
-      const state = clock.current
+      const state = clock()
       if (
         state.mode !== "event" ||
         state.tick !== tick ||
@@ -495,7 +497,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest) {
       played(tick)
       advanceEvent()
     },
-    [advanceEvent, played],
+    [advanceEvent, clock, played],
   )
 
   return {

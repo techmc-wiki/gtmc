@@ -1,6 +1,6 @@
 "use client"
 
-import { Asterisk } from "lucide-react"
+import { TriangleAlert } from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { cn } from "@/lib/cn"
@@ -15,12 +15,12 @@ interface GlossaryEntryViewProps {
   isReady?: boolean
 }
 const termTriggerClass =
-  "text-tech-main-dark hover:text-tech-main focus-visible:outline-tech-main cursor-pointer text-left font-mono font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+  "text-foreground hover:text-muted-foreground focus-visible:outline-foreground cursor-pointer text-left font-mono font-medium underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
 
 function ControversialMark({ label }: { label: string }) {
   return (
-    <span title={label} className="text-tech-main/40 ml-1 select-none">
-      <Asterisk aria-hidden="true" className="size-3" />
+    <span title={label} className="text-muted-foreground ml-1 select-none">
+      <TriangleAlert aria-hidden="true" className="size-3.5 align-[-2px]" />
       <span className="sr-only">{label}</span>
     </span>
   )
@@ -44,7 +44,7 @@ export function GlossaryCard({
   return (
     <article
       className={cn(
-        "border-tech-line/30 hover:border-tech-line/60 bg-surface-overlay/40 flex flex-col gap-2 border p-3 ease-out motion-reduce:transition-none",
+        "border-border/30 hover:border-border/60 bg-overlay/40 flex flex-col gap-2 border p-3 ease-out motion-reduce:transition-none",
         isReady
           ? "transition-[padding,gap,border-color,background-color] duration-300"
           : "transition-[border-color,background-color] duration-150",
@@ -63,12 +63,14 @@ export function GlossaryCard({
           {entry.isControversial && <ControversialMark label={t("controversialBadge")} />}
         </a>
         {showShortForm && entry.shortForm && (
-          <span className="text-tech-main/60 shrink-0 font-mono text-xs">{entry.shortForm}</span>
+          <span className="text-muted-foreground shrink-0 font-mono text-xs">
+            {entry.shortForm}
+          </span>
         )}
       </header>
 
       {showDescription && primaryContent.description && (
-        <p className="text-tech-main/80 line-clamp-2 text-sm">{primaryContent.description}</p>
+        <p className="text-muted-foreground line-clamp-2 text-sm">{primaryContent.description}</p>
       )}
     </article>
   )
@@ -88,18 +90,18 @@ export function GlossaryTableRow({
   const cellClass = cn(cellBase, isReady && "transition-[padding] duration-300 ease-out")
 
   return (
-    <tr className="border-tech-line/10 hover:bg-tech-accent/5 border-b transition-colors duration-150">
+    <tr className="border-border/10 hover:bg-accent/5 border-b transition-colors duration-150">
       {visibleColumns.map((column) => {
         if (column === "shortForm") {
           return (
-            <td key={column} className={cn(cellClass, "text-tech-main/70 font-mono text-xs")}>
+            <td key={column} className={cn(cellClass, "text-muted-foreground font-mono text-xs")}>
               {entry.shortForm || ""}
             </td>
           )
         }
         if (column === "description") {
           return (
-            <td key={column} className={cn(cellClass, "text-tech-main/80 max-w-[36rem]")}>
+            <td key={column} className={cn(cellClass, "text-muted-foreground max-w-[36rem]")}>
               <span className="line-clamp-2">{primaryContent.description}</span>
             </td>
           )

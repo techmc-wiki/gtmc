@@ -5,13 +5,14 @@ import * as React from "react"
 import { cn } from "@/lib/cn"
 
 const buttonVariants = cva(
-  "inline-flex font-sans shrink-0 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors rounded-none outline-none focus-visible:outline-tech-main focus-visible:outline-2 focus-visible:outline-offset-2 border disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex type-ui shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors rounded-none focus-ring border disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-tech-main-dark border-tech-main-dark text-tech-bg hover:bg-tech-signal hover:border-tech-signal hover:text-tech-signal-ink",
-        destructive: "bg-red-500 border-red-500 text-white hover:bg-red-700",
+          "bg-foreground border-foreground text-background hover:bg-info hover:border-info hover:text-info-foreground",
+        destructive:
+          "bg-destructive border-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
           "bg-background border-input text-foreground hover:bg-accent hover:text-accent-foreground",
         secondary:
@@ -21,10 +22,10 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "px-4 py-2.5 sm:px-6 sm:py-3 min-h-11 sm:min-h-auto",
+        default: "px-4 py-2.5 sm:px-6 sm:py-3 min-h-11 sm:min-h-0",
         xs: "gap-1 px-2 py-1",
         sm: "px-3 py-1 sm:px-4 sm:py-2",
-        lg: "px-6 py-3 sm:px-8 sm:py-4 min-h-11 sm:min-h-auto",
+        lg: "px-6 py-3 sm:px-8 sm:py-4 min-h-11 sm:min-h-0",
         icon: "size-11",
         "icon-xs": "size-6",
         "icon-sm": "size-8",

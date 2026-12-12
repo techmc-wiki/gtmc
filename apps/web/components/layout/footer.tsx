@@ -1,9 +1,8 @@
 import { type ArticleLocale } from "@gtmc/ssg/articles/types"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, ArrowUpRight } from "lucide-react"
 import { getLocale, getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"
 
-import { ChapterEndMark } from "@/components/articles/chapter-chrome"
 import { FooterWordmarkLazy } from "@/components/layout/footer-wordmark-lazy"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
 import { Logo } from "@/components/layout/logo"
@@ -39,13 +38,14 @@ function FooterLink({ href, label, external }: FooterLinkItem) {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        className="footer-link text-tech-main text-sm">
+        className="footer-link text-muted-foreground inline-flex items-center gap-1 text-sm">
         {label}
+        <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
       </a>
     )
   }
   return (
-    <Link href={href} className="footer-link text-tech-main text-sm">
+    <Link href={href} className="footer-link text-muted-foreground text-sm">
       {label}
     </Link>
   )
@@ -69,11 +69,9 @@ const revisedDateFormatters: Record<string, Intl.DateTimeFormat> = {
 
 function RecordRow({ term, value }: RecordRowProps) {
   return (
-    <div className="border-tech-main/10 flex items-baseline justify-between gap-4 border-b py-2">
-      <dt className="text-tech-main/50 text-xs tracking-[0.12em] uppercase">{term}</dt>
-      <dd className="text-tech-main-dark font-mono text-sm wrap-break-word tabular-nums">
-        {value}
-      </dd>
+    <div className="border-border flex items-baseline justify-between gap-4 border-b py-2">
+      <dt className="text-muted-foreground text-xs tracking-[0.12em] uppercase">{term}</dt>
+      <dd className="text-foreground font-mono text-sm wrap-break-word tabular-nums">{value}</dd>
     </div>
   )
 }
@@ -148,21 +146,21 @@ export default async function Footer() {
   return (
     <footer
       aria-label="Site information"
-      className="border-tech-main-dark bg-tech-bg relative mt-auto w-full border-t-2 before:pointer-events-none before:absolute before:inset-0 before:z-[-1] before:bg-[radial-gradient(var(--color-tech-line)_1px,transparent_1px)] before:bg-[length:24px_24px] before:opacity-[0.04]">
-      <div className="relative mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+      className="border-foreground bg-background relative mt-auto w-full border-t-2 before:pointer-events-none before:absolute before:inset-0 before:z-[-1] before:bg-[radial-gradient(var(--palette-hairline)_1px,transparent_1px)] before:bg-[length:24px_24px] before:opacity-[0.04]">
+      <div className="site-frame relative">
         <div className="grid gap-10 py-8 md:grid-cols-12 md:gap-8">
           <div className="md:col-span-7">
             <Logo size="lg" />
-            <p className="display-title text-tech-main-dark mt-6 text-2xl md:text-4xl">
+            <p className="display-title text-foreground mt-6 text-2xl md:text-4xl">
               Graduate Texts in Minecraft
             </p>
-            <p className="text-tech-main mt-3 max-w-md text-sm/relaxed">{t("slogan")}</p>
+            <p className="text-muted-foreground mt-3 max-w-md text-sm/relaxed">{t("slogan")}</p>
             <p className="mt-4">
               <Link
                 href={articleUrl("preface")}
-                className="footer-link text-tech-main-dark inline-flex items-center gap-1 text-sm font-medium">
+                className="footer-link text-foreground inline-flex items-center gap-1.5 text-sm font-medium">
                 {t("linkPreface")}
-                <ArrowRight aria-hidden="true" className="size-4" />
+                <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
               </Link>
             </p>
           </div>
@@ -176,7 +174,7 @@ export default async function Footer() {
           </div>
         </div>
 
-        <Separator className="bg-tech-main/15" />
+        <Separator className="bg-foreground/15" />
 
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 py-12 sm:grid-cols-3">
           {sections.map((section) => (
@@ -190,26 +188,27 @@ export default async function Footer() {
           ))}
         </div>
 
-        <ChapterEndMark />
-
         <div className="flex flex-col gap-6 pt-10 pb-12 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl space-y-2">
-            <p className="text-tech-main/70 text-xs/relaxed">{t("disclaimer")}</p>
-            <p className="text-tech-main/55 text-xs/relaxed">{t("attribution")}</p>
-            <p className="text-tech-main/55 text-xs/relaxed">
+            <p className="text-muted-foreground text-xs/relaxed">{t("disclaimer")}</p>
+            <p className="text-muted-foreground text-xs/relaxed">{t("attribution")}</p>
+            <p className="text-muted-foreground text-xs/relaxed">
               <a
                 href="https://rareui.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="footer-link">
+                className="footer-link inline-flex items-center gap-1">
                 {t("rareUiCredit")}
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
               </a>
             </p>
           </div>
           <div className="flex flex-col items-start gap-3 md:items-end">
-            <p className="text-tech-main/70 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
               <span>{t("copyright", { start: startYear, year: currentYear })}</span>
-              {buildSha ? <span className="text-tech-main/40 font-mono">{buildSha}</span> : null}
+              {buildSha ? (
+                <span className="text-muted-foreground font-mono">{buildSha}</span>
+              ) : null}
             </p>
             <Suspense fallback={null}>
               <LanguageSwitcher />

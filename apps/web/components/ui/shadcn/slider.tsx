@@ -70,7 +70,7 @@ function SliderThumb({ className, ...props }: React.ComponentProps<typeof Slider
     <SliderThumbPrimitive
       data-slot="slider-thumb"
       className={cn(
-        "relative block shrink-0 outline-none has-[:focus-visible]:ring-2 disabled:pointer-events-none",
+        "relative block shrink-0 outline-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring disabled:pointer-events-none",
         className,
       )}
       {...props}

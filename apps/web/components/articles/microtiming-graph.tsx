@@ -421,7 +421,7 @@ export function MicrotimingGraph({
         ref={hostRef}
         className="origin-top-left [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-none"
       />
-      <div className="border-tech-line bg-surface-overlay/80 absolute right-2 bottom-2 flex items-center border backdrop-blur-sm">
+      <div className="border-border bg-overlay/80 absolute right-2 bottom-2 flex items-center border backdrop-blur-sm">
         <IconButton
           className="size-7"
           label={label("controls.zoomOut", "Zoom out")}

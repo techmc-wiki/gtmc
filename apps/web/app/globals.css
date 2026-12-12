@@ -10,6 +10,14 @@
 /* MDX page content (content/**) must be scanned for utility classes. */
 @source "../content/**/*.mdx";
 
+@layer base {
+  /* Lucide's 2px stroke reads heavier than the site's hairline borders at
+     UI sizes; one weight keeps glyphs optically aligned across sizes. */
+  .lucide {
+    stroke-width: 1.5;
+  }
+}
+
 :root {
   color-scheme: light;
   --font-sans:

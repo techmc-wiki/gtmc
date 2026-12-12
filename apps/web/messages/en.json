@@ -48,8 +48,6 @@
   },
   "ArticleMeta": {
     "collapseMetadata": "Collapse metadata",
-    "codeBasis": "Code basis",
-    "codeReferences": "{count, plural, one {# reference} other {# references}}",
     "copiedButton": "Copied!",
     "copyButton": "Copy",
     "copyCode": "Copy code",
@@ -65,7 +63,6 @@
     "expandMetadata": "Expand metadata",
     "lastEdited": "Last edited:",
     "minuteUnit": "min",
-    "mixedVersions": "Mixed versions",
     "next": "Next",
     "pathLabel": "Path:",
     "prev": "Prev",

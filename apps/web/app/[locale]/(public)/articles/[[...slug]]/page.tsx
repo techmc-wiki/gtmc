@@ -18,7 +18,6 @@ import { ArticleMetadata } from "@/components/articles/article-metadata"
 import { ArticleNavigation } from "@/components/articles/article-navigation"
 import { BookmarkRecorder } from "@/components/articles/bookmark-recorder"
 import { RunningHead } from "@/components/articles/chapter-chrome"
-import { CodeSourceSummary } from "@/components/articles/code-source-summary"
 import { MarkdownRenderer } from "@/components/markdown/markdown-renderer"
 import {
   resolveArticleLocale,
@@ -431,12 +430,6 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         isRevising={isRevising}
         bannerPath={bannerPath}
         bannerAlt={bannerAlt}
-      />
-      <CodeSourceSummary
-        label={tArticleMeta("codeBasis")}
-        mixedLabel={tArticleMeta("mixedVersions")}
-        referenceLabel={tArticleMeta("codeReferences", { count: codeReferences.length })}
-        references={codeReferences}
       />
       <TranslationNotices
         locale={locale}

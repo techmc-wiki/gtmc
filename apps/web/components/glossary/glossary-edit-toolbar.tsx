@@ -1,6 +1,6 @@
 "use client"
 
-import { GitPullRequest, Trash2 } from "lucide-react"
+import { GitPullRequest, Undo2 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -59,7 +59,7 @@ export function GlossaryEditToolbar({
             variant="outline"
             onClick={onDiscard}
             label={t("editorToolbarDiscard")}>
-            <Trash2 aria-hidden />
+            <Undo2 aria-hidden="true" />
           </IconButton>
         )}
         <Button
@@ -68,7 +68,7 @@ export function GlossaryEditToolbar({
           size="sm"
           onClick={onSubmit}
           disabled={!canSubmit || isReadOnly}>
-          <GitPullRequest className="size-3.5" />
+          <GitPullRequest className="size-3.5" aria-hidden="true" />
           {t("editorToolbarSubmit")}
         </Button>
       </div>

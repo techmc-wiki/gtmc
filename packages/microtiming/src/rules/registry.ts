@@ -165,6 +165,8 @@ export interface RuleWorld {
   readonly carpet: CarpetRules
   /** Vanilla game rules declared by the interaction file; defaults are vanilla. */
   readonly gamerules: GameRules
+  /** `World#getLightLevel(pos)` (sky light after ambient darkness, max with block light), the same at every position. */
+  readonly lightLevel: number
   /** `BlockEntity#markDirty`: `updateComparators` with the cell's current block; air does nothing. */
   markDirty(pos: Pos): void
   getHopperTimer(pos: Pos): HopperTimer

@@ -3,27 +3,38 @@
 import { ChevronDown } from "lucide-react"
 import { useTranslations } from "next-intl"
 import Image from "next/image"
-import { useCallback, useId, useMemo, useState, type ReactNode } from "react"
+import { useState } from "react"
 
 import { AdvancedMarker } from "@/components/articles/advanced-marker"
 import { MediaViewer } from "@/components/markdown/media-viewer"
 import { CopyButton } from "@/components/ui/copy-button"
-import { IconButton } from "@/components/ui/icon-button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/shadcn/avatar"
 import { Badge } from "@/components/ui/shadcn/badge"
-import { Separator } from "@/components/ui/shadcn/separator"
 import { useMounted } from "@/hooks/use-mounted"
 import { Link } from "@/i18n/navigation"
 import { getArticleAssetPublicUrl } from "@/lib/articles/url"
 import { cn } from "@/lib/cn"
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format-time"
 
-interface ArticleBannerProps {
-  src: string
-  alt: string
+interface ArticleMetadataProps {
+  title: string
+  canonicalUrl: string
+  filePath: string
+  wordCount: number
+  readingTime: number
+  author?: string
+  coAuthors?: string[]
+  createdAt?: string
+  lastModified?: string
+  isAdvanced?: boolean
+  isRevising?: boolean
+  bannerPath?: string | null
+  bannerAlt?: string
 }
 
-function ArticleBanner({ src, alt }: ArticleBannerProps) {
+const EMPTY_AUTHORS: string[] = []
+
+function ArticleBanner({ src, alt }: { src: string; alt: string }) {
   const t = useTranslations("CommonA11y")
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading")
 
@@ -77,21 +88,17 @@ function ArticleBanner({ src, alt }: ArticleBannerProps) {
   )
 }
 
-interface ArticleLicenseNoticeProps {
-  title: string
-  canonicalUrl: string
-  attributionDate?: string
-  authors?: string[]
-}
-
-const DEFAULT_AUTHORS: string[] = []
-
 function ArticleLicenseNotice({
   title,
   canonicalUrl,
   attributionDate,
-  authors = DEFAULT_AUTHORS,
-}: ArticleLicenseNoticeProps) {
+  authors = EMPTY_AUTHORS,
+}: {
+  title: string
+  canonicalUrl: string
+  attributionDate?: string
+  authors?: string[]
+}) {
   const t = useTranslations("ArticleMeta")
   const orderedAuthors = [...new Set(authors)]
   const sortedAuthors = [...orderedAuthors].toSorted((left, right) =>
@@ -134,133 +141,7 @@ function ArticleLicenseNotice({
   )
 }
 
-interface ArticleMetadataLayoutProps {
-  title: string
-  filePath: string
-  isAdvanced?: boolean
-  isRevising?: boolean
-  bannerPath?: string | null
-  bannerAlt?: string
-  pathLabel?: string
-  children: ReactNode
-}
-
-function ArticleMetadataLayout({
-  title,
-  filePath,
-  isAdvanced,
-  isRevising,
-  bannerPath,
-  bannerAlt,
-  pathLabel = "PATH:",
-  children,
-}: ArticleMetadataLayoutProps) {
-  const t = useTranslations("ArticleMeta")
-
-  return (
-    <header>
-      <div className="guide-line bg-surface-overlay/80 text-tech-main relative mb-5 border p-3 font-mono text-xs sm:mb-6 sm:p-3">
-        <div className="text-tech-main/50 hidden flex-wrap items-center gap-x-3 gap-y-2 sm:flex">
-          {isRevising ? (
-            <span className="border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-xs font-bold tracking-widest text-amber-700 uppercase select-none dark:text-amber-300">
-              {t("underRevision")}
-            </span>
-          ) : null}
-          <span className="inline-flex min-w-0 items-center gap-3">
-            {pathLabel} {filePath}
-          </span>
-          {isAdvanced && <AdvancedMarker className="-ml-1" />}
-        </div>
-
-        <div className="flex flex-col gap-3 sm:mt-2 sm:gap-4">{children}</div>
-      </div>
-
-      {bannerPath && (
-        <ArticleBanner src={getArticleAssetPublicUrl(bannerPath)} alt={bannerAlt || title} />
-      )}
-    </header>
-  )
-}
-
-interface ArticleMetadataAnonymousProps {
-  title: string
-  canonicalUrl: string
-  attributionDate?: string
-  filePath: string
-  wordCount: number
-  readingTime: number
-  isAdvanced?: boolean
-  isRevising?: boolean
-  bannerPath?: string | null
-  bannerAlt?: string
-}
-
-export function ArticleMetadataAnonymous({
-  title,
-  canonicalUrl,
-  attributionDate,
-  filePath,
-  wordCount,
-  readingTime,
-  isAdvanced,
-  isRevising,
-  bannerPath,
-  bannerAlt,
-}: ArticleMetadataAnonymousProps) {
-  const t = useTranslations("ArticleMeta")
-
-  return (
-    <ArticleMetadataLayout
-      title={title}
-      filePath={filePath}
-      isAdvanced={isAdvanced}
-      isRevising={isRevising}
-      bannerPath={bannerPath}
-      bannerAlt={bannerAlt}
-      pathLabel={t("pathLabel")}>
-      <dl className="grid grid-cols-1 gap-y-2.5 text-xs md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline md:gap-x-4 md:gap-y-2">
-        <dt className="text-tech-main/55">{t("wordCount")}</dt>
-        <dd className="text-tech-main">{wordCount.toLocaleString()}</dd>
-
-        <dt className="text-tech-main/55">{t("estReadTime")}</dt>
-        <dd className="text-tech-main">
-          {readingTime} {t("minuteUnit")}
-        </dd>
-
-        <dt className="text-tech-main/55">{t("reuseLicenseTitle")}</dt>
-        <dd>
-          <ArticleLicenseNotice
-            title={title}
-            canonicalUrl={canonicalUrl}
-            attributionDate={attributionDate}
-          />
-        </dd>
-      </dl>
-    </ArticleMetadataLayout>
-  )
-}
-
-interface ArticleMetadataFullProps {
-  title: string
-  author: string
-  coAuthors?: string[]
-  createdAt: string
-  lastModified: string
-  canonicalUrl: string
-  filePath: string
-  wordCount: number
-  readingTime: number
-  isAdvanced?: boolean
-  isRevising?: boolean
-  bannerPath?: string | null
-  bannerAlt?: string
-}
-
-function getAvatarUrl(username: string) {
-  return `https://github.com/${username}.png`
-}
-
-function ContributorChip({ handle, isPrimary }: { handle: string; isPrimary: boolean }) {
+function ContributorLink({ handle, isPrimary }: { handle: string; isPrimary: boolean }) {
   return (
     <li>
       <Link
@@ -268,7 +149,7 @@ function ContributorChip({ handle, isPrimary }: { handle: string; isPrimary: boo
         className="group/contributor text-tech-main hover:text-tech-main-dark flex min-h-11 items-center gap-1.5 py-0.5 text-xs transition-colors sm:min-h-8">
         <Avatar className="guide-line size-5 shrink-0 border sm:size-6">
           <AvatarImage
-            src={getAvatarUrl(handle)}
+            src={`https://github.com/${handle}.png`}
             alt={handle}
             loading="lazy"
             className="object-cover"
@@ -289,155 +170,169 @@ function ContributorChip({ handle, isPrimary }: { handle: string; isPrimary: boo
   )
 }
 
-const DEFAULT_CO_AUTHORS: string[] = []
-
-export function ArticleMetadataFull({
+export function ArticleMetadata({
   title,
-  author,
-  coAuthors = DEFAULT_CO_AUTHORS,
-  createdAt,
-  lastModified,
   canonicalUrl,
   filePath,
   wordCount,
   readingTime,
+  author,
+  coAuthors = EMPTY_AUTHORS,
+  createdAt,
+  lastModified,
   isAdvanced,
   isRevising,
   bannerPath,
   bannerAlt,
-}: ArticleMetadataFullProps) {
+}: ArticleMetadataProps) {
   const t = useTranslations("ArticleMeta")
-  const [isCollapsed, setIsCollapsed] = useState(true)
-  const detailsId = useId()
   // Prerender-safe timestamp: absolute date in server HTML ("now" would make
   // the segment dynamic under cacheComponents), upgraded to relative on mount.
   const isMounted = useMounted()
-  const lastEditedLabel = isMounted
-    ? formatRelativeTime(lastModified)
-    : formatAbsoluteTime(lastModified, false)
-  // Preserve byline order while removing handles repeated across author sources.
-  const allContributors = useMemo(() => [...new Set([author, ...coAuthors])], [author, coAuthors])
-
-  const toggleCollapsed = useCallback(() => {
-    setIsCollapsed((current) => !current)
-  }, [])
-
-  const collapseButton = useMemo(
-    () => (
-      <IconButton
-        type="button"
-        className="md:size-8"
-        onClick={toggleCollapsed}
-        aria-expanded={!isCollapsed}
-        aria-controls={detailsId}
-        aria-label={isCollapsed ? t("expandMetadata") : t("collapseMetadata")}
-        label={isCollapsed ? t("expandMetadata") : t("collapseMetadata")}>
-        <span className="t-acc-chevron" aria-hidden="true">
-          <ChevronDown className="size-4" />
-        </span>
-      </IconButton>
-    ),
-    [toggleCollapsed, isCollapsed, detailsId, t],
-  )
+  const lastEditedLabel = lastModified
+    ? isMounted
+      ? formatRelativeTime(lastModified)
+      : formatAbsoluteTime(lastModified, false)
+    : null
+  // Attribution requires a named author and both dates, matching the frontmatter
+  // contract; otherwise the page stays anonymous even when co-authors exist.
+  const byline = author && createdAt && lastModified ? { author, createdAt, lastModified } : null
+  const contributors = author ? [...new Set([author, ...coAuthors])] : EMPTY_AUTHORS
 
   return (
-    <ArticleMetadataLayout
-      title={title}
-      filePath={filePath}
-      isAdvanced={isAdvanced}
-      isRevising={isRevising}
-      bannerPath={bannerPath}
-      bannerAlt={bannerAlt}
-      pathLabel={t("pathLabel")}>
-      <div className="t-acc flex flex-col" data-open={!isCollapsed}>
-        <div className="flex items-center gap-3">
-          <div className="text-tech-main/65 flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-            <span className="inline-flex items-center gap-1.5">
-              <Link
-                href={`/authors/${encodeURIComponent(author)}`}
-                className="text-tech-main decoration-tech-main/30 underline underline-offset-4">
-                {author}
-              </Link>
-              {coAuthors.length > 0 && (
-                <Badge variant="ghost" className="text-tech-main/50 px-0">
-                  +{coAuthors.length}
-                </Badge>
-              )}
+    <header>
+      <div className="guide-line bg-surface-overlay/80 text-tech-main relative mb-5 border p-3 font-mono text-xs sm:mb-6">
+        <div className="text-tech-main/50 hidden flex-wrap items-center gap-x-3 gap-y-2 sm:flex">
+          {isRevising ? (
+            <span className="border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-xs font-bold tracking-widest text-amber-700 uppercase select-none dark:text-amber-300">
+              {t("underRevision")}
             </span>
-            <Separator orientation="vertical" className="bg-tech-main/35 h-3" />
-            <span>
-              {t("wordCount")} {wordCount.toLocaleString()}
-            </span>
-            <Separator orientation="vertical" className="bg-tech-main/35 h-3" />
-            <span>
-              {t("estReadTime")} {readingTime} {t("minuteUnit")}
-            </span>
-            <Separator orientation="vertical" className="bg-tech-main/35 h-3" />
-            <span>
-              {t("lastEdited")} {lastEditedLabel}
-            </span>
-          </div>
-          {collapseButton}
+          ) : null}
+          <span className="inline-flex min-w-0 items-center gap-3">
+            {t("pathLabel")} <span className="break-all">{filePath}</span>
+          </span>
+          {isAdvanced && <AdvancedMarker className="-ml-1" />}
         </div>
 
-        <div
-          id={detailsId}
-          aria-hidden={isCollapsed}
-          inert={isCollapsed ? true : undefined}
-          className="t-acc-panel">
-          <div className="t-acc-panel-inner min-h-0">
-            <div className="guide-line mt-3 border-t pt-3">
-              <dl className="grid grid-cols-1 gap-y-2.5 text-xs md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline md:gap-x-4 md:gap-y-2">
-                <dt className="text-tech-main/55">{t("contributorsLabel")}</dt>
-                <dd>
-                  <ul className="flex flex-wrap items-center gap-x-4">
-                    {allContributors.map((contributor, index) => (
-                      <ContributorChip
-                        key={contributor}
-                        handle={contributor}
-                        isPrimary={index === 0}
-                      />
-                    ))}
-                  </ul>
-                </dd>
+        <div className="flex flex-col gap-3 sm:mt-2 sm:gap-4">
+          {byline ? (
+            <details className="group">
+              <summary className="group/summary flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
+                <span className="text-tech-main/65 flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Link
+                      href={`/authors/${encodeURIComponent(byline.author)}`}
+                      className="text-tech-main decoration-tech-main/30 underline underline-offset-4">
+                      {byline.author}
+                    </Link>
+                    {coAuthors.length > 0 && (
+                      <Badge variant="ghost" className="text-tech-main/50 px-0">
+                        +{coAuthors.length}
+                      </Badge>
+                    )}
+                  </span>
+                  <span aria-hidden="true" className="bg-tech-main/35 h-3 w-px shrink-0" />
+                  <span>
+                    {t("wordCount")} {wordCount.toLocaleString()}
+                  </span>
+                  <span aria-hidden="true" className="bg-tech-main/35 h-3 w-px shrink-0" />
+                  <span>
+                    {t("estReadTime")} {readingTime} {t("minuteUnit")}
+                  </span>
+                  <span aria-hidden="true" className="bg-tech-main/35 h-3 w-px shrink-0" />
+                  <span>
+                    {t("lastEdited")} {lastEditedLabel}
+                  </span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="text-tech-main group-hover/summary:bg-accent inline-flex size-9 shrink-0 items-center justify-center rounded-md transition-colors md:size-8">
+                  <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
+                </span>
+                <span className="sr-only group-open:hidden">{t("expandMetadata")}</span>
+                <span className="sr-only hidden group-open:inline">{t("collapseMetadata")}</span>
+              </summary>
 
-                <dt className="text-tech-main/55">{t("created")}</dt>
-                <dd className="text-tech-main">
-                  <time dateTime={createdAt}>{formatAbsoluteTime(createdAt, false)}</time>
-                </dd>
+              <div className="guide-line mt-3 border-t pt-3">
+                <dl className="grid grid-cols-1 gap-y-2.5 text-xs md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline md:gap-x-4 md:gap-y-2">
+                  <dt className="text-tech-main/55">{t("contributorsLabel")}</dt>
+                  <dd>
+                    <ul className="flex flex-wrap items-center gap-x-4">
+                      {contributors.map((contributor, index) => (
+                        <ContributorLink
+                          key={contributor}
+                          handle={contributor}
+                          isPrimary={index === 0}
+                        />
+                      ))}
+                    </ul>
+                  </dd>
 
-                <dt className="text-tech-main/55">{t("lastEdited")}</dt>
-                <dd className="text-tech-main">
-                  <time dateTime={lastModified}>{formatAbsoluteTime(lastModified, false)}</time>
-                </dd>
+                  <dt className="text-tech-main/55">{t("created")}</dt>
+                  <dd className="text-tech-main">
+                    <time dateTime={byline.createdAt}>
+                      {formatAbsoluteTime(byline.createdAt, false)}
+                    </time>
+                  </dd>
 
-                <dt className="text-tech-main/55">{t("urlLabel")}</dt>
-                <dd className="flex min-w-0 items-center gap-2">
-                  <code className="guide-line bg-tech-accent/10 min-w-0 flex-1 truncate border px-1.5 py-0.5">
-                    {canonicalUrl}
-                  </code>
-                  <CopyButton
-                    getValue={() => canonicalUrl}
-                    label={t("copyButton")}
-                    copiedLabel={t("copiedButton")}
-                    failedLabel={t("copyFailed")}
-                  />
-                </dd>
+                  <dt className="text-tech-main/55">{t("lastEdited")}</dt>
+                  <dd className="text-tech-main">
+                    <time dateTime={byline.lastModified}>
+                      {formatAbsoluteTime(byline.lastModified, false)}
+                    </time>
+                  </dd>
 
-                <dt className="text-tech-main/55">{t("reuseLicenseTitle")}</dt>
-                <dd>
-                  <ArticleLicenseNotice
-                    title={title}
-                    canonicalUrl={canonicalUrl}
-                    attributionDate={lastModified || createdAt}
-                    authors={allContributors}
-                  />
-                </dd>
-              </dl>
-            </div>
-          </div>
+                  <dt className="text-tech-main/55">{t("urlLabel")}</dt>
+                  <dd className="flex min-w-0 items-center gap-2">
+                    <code className="guide-line bg-tech-accent/10 min-w-0 flex-1 truncate border px-1.5 py-0.5">
+                      {canonicalUrl}
+                    </code>
+                    <CopyButton
+                      getValue={() => canonicalUrl}
+                      label={t("copyButton")}
+                      copiedLabel={t("copiedButton")}
+                      failedLabel={t("copyFailed")}
+                    />
+                  </dd>
+
+                  <dt className="text-tech-main/55">{t("reuseLicenseTitle")}</dt>
+                  <dd>
+                    <ArticleLicenseNotice
+                      title={title}
+                      canonicalUrl={canonicalUrl}
+                      attributionDate={lastModified || createdAt}
+                      authors={contributors}
+                    />
+                  </dd>
+                </dl>
+              </div>
+            </details>
+          ) : (
+            <dl className="grid grid-cols-1 gap-y-2.5 text-xs md:grid-cols-[auto_minmax(0,1fr)] md:items-baseline md:gap-x-4 md:gap-y-2">
+              <dt className="text-tech-main/55">{t("wordCount")}</dt>
+              <dd className="text-tech-main">{wordCount.toLocaleString()}</dd>
+
+              <dt className="text-tech-main/55">{t("estReadTime")}</dt>
+              <dd className="text-tech-main">
+                {readingTime} {t("minuteUnit")}
+              </dd>
+
+              <dt className="text-tech-main/55">{t("reuseLicenseTitle")}</dt>
+              <dd>
+                <ArticleLicenseNotice
+                  title={title}
+                  canonicalUrl={canonicalUrl}
+                  attributionDate={lastModified || createdAt}
+                />
+              </dd>
+            </dl>
+          )}
         </div>
       </div>
-    </ArticleMetadataLayout>
+
+      {bannerPath ? (
+        <ArticleBanner src={getArticleAssetPublicUrl(bannerPath)} alt={bannerAlt || title} />
+      ) : null}
+    </header>
   )
 }

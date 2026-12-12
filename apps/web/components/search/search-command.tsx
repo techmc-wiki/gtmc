@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowDown, ArrowUp, CornerDownLeft, Search as SearchIcon, X } from "lucide-react"
+import { ArrowDown, ArrowUp, CornerDownLeft, Search as SearchIcon, Square, X } from "lucide-react"
 import { useTranslations, useLocale } from "next-intl"
 import * as React from "react"
 import { useState, useEffect, useRef, useCallback, useMemo } from "react"

@@ -153,6 +153,8 @@ Set them under `"rules"` / `"gamerules"` only when the lesson needs them; all de
   grow only by bone meal, leaves never decay).
 - `frameWorkLimit` (top level, default `32768`) — raise it when a large machine fails with
   `E_TICK_WORK_LIMIT`; the error's `tick` and `phase` show where.
+- `lightLevel` (top level, `0`–`15`, default `15`) — one light level for the whole schematic;
+  below `9` saplings grow only by bone meal.
 
 Outside `bounds` the world is constant air: blocks pushed out and water flowing out disappear.
 Extend `bounds` past the schematic only when the lesson needs what happens out there.

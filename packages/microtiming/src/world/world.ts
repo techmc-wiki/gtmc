@@ -99,6 +99,8 @@ export interface SimContext {
   readonly gamerules?: GameRules
   /** Work items allowed per frame; absent means `FRAME_WORK_LIMIT`. */
   readonly frameWorkLimit?: number
+  /** `RuleWorld.lightLevel`; absent means 15. */
+  readonly lightLevel?: number
   /** Resolved `Sidecar.bots` in declaration order; absent means none. */
   readonly bots?: readonly BotSpec[]
 }
@@ -269,6 +271,7 @@ export class World implements RuleWorld {
   readonly states: StateTable
   readonly carpet: CarpetRules
   readonly gamerules: GameRules
+  readonly lightLevel: number
   private readonly min: Pos
   private readonly size: Pos
   private readonly grid: Uint32Array
@@ -326,6 +329,7 @@ export class World implements RuleWorld {
     this.states = ctx.states
     this.carpet = ctx.carpet ?? VANILLA_CARPET
     this.gamerules = ctx.gamerules ?? DEFAULT_GAME_RULES
+    this.lightLevel = ctx.lightLevel ?? 15
     this.workLimit = ctx.frameWorkLimit ?? FRAME_WORK_LIMIT
     this.min = ctx.bounds.min
     this.size = ctx.bounds.max.map((c, a) => c - this.min[a]! + 1) as Pos

@@ -139,6 +139,20 @@ it.each([
   expect(cold && "on" in cold ? cold.randomTicks?.waitGt : null).toBe(waitGt)
 })
 
+it.each([
+  [{}, true],
+  [{ lightLevel: 9 }, true],
+  [{ lightLevel: 8 }, false],
+])("lets a sapling grow on a random tick with %j", (settings, grows) => {
+  const sapling: [Pos, string][] = [
+    [leaf, "minecraft:oak_sapling[stage=0]"],
+    [[8, 64, 5], "minecraft:dirt"],
+  ]
+  const pub = compileWith([...buttonCells, ...sapling], { ...explore, ...settings })
+  const cold = pub.manifest.nodes[pub.manifest.defaultRootNodeId]
+  expect(cold && "on" in cold && cold.randomTicks !== undefined).toBe(grows)
+})
+
 it("merges same-target outcomes with the same core even when draw events differ", () => {
   const ruleset = new Ruleset([
     {

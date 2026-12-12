@@ -28,7 +28,7 @@ const TAP_SLOP_PX = 10
 const TAP_MAX_MS = 400
 const COARSE_POINTER_QUERY = "(pointer: coarse)"
 const TOUCH_HINT_CLASS =
-  "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300"
+  "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-none border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300"
 const HINT_NOTICE_CLASS =
   "border-tech-main/70 bg-surface-overlay text-tech-main shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-tech-main)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--color-tech-main)_50%,transparent)]"
 
@@ -143,7 +143,7 @@ function ViewPointerHint({
         "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 font-mono transition-opacity duration-300",
         active || free ? "opacity-90" : "opacity-60 group-hover/microtiming-view:opacity-90",
       )}>
-      <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-sm border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
+      <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-none border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
         {keys.map((key, index) => (
           <Fragment key={key.label}>
             {index > 0 ? (
@@ -402,7 +402,7 @@ export function MicrotimingViewControls({
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute inset-0 rounded-sm border-2 border-transparent transition-colors",
+          "pointer-events-none absolute inset-0 rounded-none border-2 border-transparent transition-colors",
           engaged && "border-tech-main/70",
         )}
       />

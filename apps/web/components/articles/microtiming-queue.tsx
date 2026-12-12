@@ -122,7 +122,7 @@ function RefChip({ target, context }: { target: QueueRef; context: RowContext })
         context.onHover([])
       }}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-sm border px-1 font-mono text-[0.6875rem] leading-4 font-semibold tabular-nums transition-shadow",
+        "inline-flex shrink-0 items-center rounded-none border px-1 font-mono text-[0.6875rem] leading-4 font-semibold tabular-nums transition-shadow",
         context.linked === key && "ring-tech-signal ring-2",
       )}
       style={{
@@ -201,7 +201,7 @@ function AddRow({ add, last, context }: { add: QueueAdd; last: boolean; context:
         onClick={() => context.onSelectStep(add.step)}
         style={flashColor(add.queue)}
         className={cn(
-          "ml-4 flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm px-1 py-0.5 text-left text-xs",
+          "ml-4 flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-none px-1 py-0.5 text-left text-xs",
           context.queue.selectable && "hover:bg-tech-accent/25 cursor-pointer",
           flash && "animate-queue-flash",
         )}>

@@ -13,7 +13,7 @@ const LitematicaViewer = dynamic(() => import("@/components/articles/litematica-
 function LitematicaViewerFallback() {
   return (
     <div
-      className="border-tech-line bg-surface-overlay/70 text-tech-muted flex items-center justify-center rounded-sm border text-sm tracking-[0.18em] uppercase"
+      className="border-tech-line bg-surface-overlay/70 text-muted-foreground flex items-center justify-center rounded-none border text-sm tracking-[0.18em] uppercase"
       style={litematicaFallbackStyle}>
       LOADING_SCHEMATIC_
     </div>

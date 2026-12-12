@@ -16,7 +16,7 @@ function ViewerPlaceholder({ expanded = false }: { expanded?: boolean }): JSX.El
   return (
     <div
       className={cn(
-        "border-tech-line bg-surface-overlay/70 text-tech-main/70 flex items-center justify-center rounded-sm border text-sm tracking-[0.18em] uppercase",
+        "border-tech-line bg-surface-overlay/70 text-tech-main/70 flex items-center justify-center rounded-none border text-sm tracking-[0.18em] uppercase",
         expanded ? "h-full w-full" : "aspect-video w-full",
       )}>
       LOADING_PONDER_

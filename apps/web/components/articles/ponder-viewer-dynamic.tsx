@@ -11,7 +11,7 @@ const PonderViewer = dynamic(() => import("@/components/articles/ponder-viewer")
 
 function PonderViewerFallback() {
   return (
-    <div className="border-tech-line bg-surface-overlay/70 text-tech-main/70 flex aspect-video items-center justify-center rounded-sm border text-sm tracking-[0.18em] uppercase">
+    <div className="border-tech-line bg-surface-overlay/70 text-tech-main/70 flex aspect-video items-center justify-center rounded-none border text-sm tracking-[0.18em] uppercase">
       LOADING_PONDER_
     </div>
   )

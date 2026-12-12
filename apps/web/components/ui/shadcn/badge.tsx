@@ -5,7 +5,7 @@ import * as React from "react"
 import { cn } from "@/lib/cn"
 
 const badgeVariants = cva(
-  "inline-flex mono-label w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-none border px-2 py-0.5 whitespace-nowrap transition-[color,box-shadow] focus-ring [&>svg]:pointer-events-none [&>svg]:size-3",
+  "inline-flex mono-label w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-none border px-2 py-0.5 whitespace-nowrap transition-colors [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {

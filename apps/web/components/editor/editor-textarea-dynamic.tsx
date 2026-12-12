@@ -9,6 +9,6 @@ export const EditorTextareaDynamic: ComponentType<EditorProps> = dynamic<EditorP
   () => import("@/components/editor/editor-textarea").then((mod) => mod.EditorTextarea),
   {
     ssr: false,
-    loading: () => <div className="bg-muted h-64 w-full animate-pulse rounded-md" />,
+    loading: () => <div className="bg-muted h-64 w-full animate-pulse rounded-none" />,
   },
 )

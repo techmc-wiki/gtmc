@@ -707,7 +707,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
       ref={containerRef}
       data-active={active || undefined}
       data-fullscreen={fullscreen || undefined}
-      className="group guide-line bg-tech-bg data-[active]:border-tech-main/70 relative my-8 w-full rounded-sm border-2 font-mono transition-colors data-[fullscreen]:my-0 data-[fullscreen]:rounded-none data-[fullscreen]:border-0">
+      className="group guide-line bg-tech-bg data-[active]:border-tech-main/70 relative my-8 w-full rounded-none border-2 font-mono transition-colors data-[fullscreen]:my-0 data-[fullscreen]:rounded-none data-[fullscreen]:border-0">
       <div className="relative w-full group-data-[fullscreen]:h-full">
         <canvas
           ref={canvasRef}
@@ -978,7 +978,7 @@ function ControlsHint({
   // Mouse and keyboard legends mean nothing under a finger; name the gestures instead.
   if (isTouch) {
     const boxed = cn(
-      "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-sm border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
+      "border-tech-main/20 bg-surface-overlay/80 text-tech-main/80 rounded-none border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
       // Same box, same copy: only colour changes, and it fades both ways.
       notice && HINT_NOTICE_CLASS,
     )
@@ -1007,7 +1007,7 @@ function ControlsHint({
         "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 transition-opacity duration-300",
         active || flyEnabled ? "opacity-90" : "opacity-60 group-hover:opacity-90",
       )}>
-      <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-sm border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
+      <div className="guide-line bg-surface-overlay/80 text-tech-main/80 flex items-center gap-4 rounded-none border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
         {flyEnabled ? (
           locked ? (
             <>

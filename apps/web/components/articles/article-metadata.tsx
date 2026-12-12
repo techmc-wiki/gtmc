@@ -246,7 +246,7 @@ export function ArticleMetadata({
                 </span>
                 <span
                   aria-hidden="true"
-                  className="text-tech-main group-hover/summary:bg-accent inline-flex size-9 shrink-0 items-center justify-center rounded-md transition-colors md:size-8">
+                  className="text-tech-main group-hover/summary:bg-accent inline-flex size-9 shrink-0 items-center justify-center rounded-none transition-colors md:size-8">
                   <ChevronDown className="size-4 transition-transform group-open:rotate-180" />
                 </span>
                 <span className="sr-only group-open:hidden">{t("expandMetadata")}</span>

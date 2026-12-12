@@ -23,7 +23,7 @@ function TooltipContent({
       data-slot="tooltip-content"
       sideOffset={sideOffset}
       className={cn(
-        "t-tooltip bg-tech-main-dark text-tech-bg max-w-64 px-2.5 py-1.5 text-xs leading-relaxed shadow-sm",
+        "t-tooltip bg-foreground text-background max-w-64 px-2.5 py-1.5 mono-label leading-relaxed shadow-sm",
         className,
       )}
       {...props}

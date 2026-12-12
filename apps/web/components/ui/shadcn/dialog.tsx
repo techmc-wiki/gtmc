@@ -26,7 +26,7 @@ function DialogOverlay({
   return (
     <DialogPrimitive.DialogBackdrop
       data-slot="dialog-overlay"
-      className={cn("t-overlay fixed inset-0 bg-tech-main-dark/25", className)}
+      className={cn("t-overlay fixed inset-0 bg-foreground/25", className)}
       {...props}
     />
   )
@@ -108,7 +108,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.DialogTitle
       data-slot="dialog-title"
-      className={cn("text-base leading-none font-semibold", className)}
+      className={cn("type-title", className)}
       {...props}
     />
   )
@@ -121,7 +121,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.DialogDescription
       data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("type-ui text-muted-foreground", className)}
       {...props}
     />
   )

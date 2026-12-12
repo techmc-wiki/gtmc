@@ -98,11 +98,11 @@ function getStageMarkerClassName({
   isErrored: boolean
 }) {
   if (isErrored) return "border-destructive bg-destructive"
-  if (isCompleted) return "border-tech-main bg-tech-main"
+  if (isCompleted) return "border-foreground bg-foreground"
   if (isCurrent) {
-    return "border-tech-main/70 bg-tech-main/50 animate-pulse motion-reduce:animate-none"
+    return "border-foreground/70 bg-foreground/50 animate-pulse motion-reduce:animate-none"
   }
-  return "border-tech-main/25 bg-transparent"
+  return "border-border-strong bg-transparent"
 }
 
 function getStageLabelClassName({

@@ -313,7 +313,7 @@ function SectionList({
               data-active={isActive || undefined}
               onClick={() => onSelect(s.id)}
               className={cn(
-                "relative flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left text-sm font-medium leading-none transition-colors",
+                "relative flex min-h-11 w-full items-center gap-3 px-3 py-2 text-left type-ui font-medium leading-none transition-colors",
                 isActive ? "text-foreground" : "text-foreground/55 hover:text-foreground/80",
               )}>
               {isActive && (
@@ -377,7 +377,7 @@ function SizeProbe({
         <span className="h-5 w-5" />
         <span
           ref={labelRef}
-          className="max-w-[min(42vw,14rem)] truncate text-sm leading-none font-medium whitespace-nowrap">
+          className="type-ui max-w-[min(42vw,14rem)] truncate leading-none font-medium whitespace-nowrap">
           {label}
         </span>
       </div>
@@ -387,7 +387,7 @@ function SizeProbe({
         {sections.map((s) => (
           <div
             key={s.id}
-            className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm leading-none font-medium">
+            className="type-ui flex min-h-11 items-center gap-3 px-3 py-2 leading-none font-medium">
             <span className="h-1.5 w-1.5" />
             <span className="truncate whitespace-nowrap">{s.label}</span>
           </div>
@@ -493,7 +493,7 @@ const ScrollProgress = ({
                       <m.span
                         key={label}
                         data-slot="scroll-progress-label"
-                        className="text-foreground absolute inset-y-0 left-0 flex max-w-[min(42vw,14rem)] items-center truncate text-sm leading-none font-medium whitespace-nowrap"
+                        className="text-foreground type-ui absolute inset-y-0 left-0 flex max-w-[min(42vw,14rem)] items-center truncate leading-none font-medium whitespace-nowrap"
                         initial={
                           reduceMotion ? { opacity: 0 } : { opacity: 0, filter: "blur(1.5px)" }
                         }

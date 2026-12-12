@@ -39,7 +39,7 @@ function AvatarFallback({
   return (
     <AvatarFallbackPrimitive
       data-slot="avatar-fallback"
-      className={cn("flex size-full items-center justify-center rounded-none text-sm", className)}
+      className={cn("flex size-full items-center justify-center rounded-none type-ui", className)}
       {...props}
     />
   )
@@ -69,7 +69,7 @@ function AvatarGroupCount({ className, ...props }: React.ComponentProps<"div">) 
   return (
     <div
       data-slot="avatar-group-count"
-      className={cn("size-6 rounded-full text-xs", className)}
+      className={cn("size-6 rounded-full mono-label", className)}
       {...props}
     />
   )

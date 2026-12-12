@@ -511,18 +511,10 @@ function PonderHeader({
           </span>
           {count > 1 ? (
             <div className="flex items-center">
-              <IconButton
-                className="size-7"
-                label={t("previousScene")}
-                onClick={onPrevious}
-                disabled={index <= 0}>
+              <IconButton label={t("previousScene")} onClick={onPrevious} disabled={index <= 0}>
                 <ChevronLeft aria-hidden />
               </IconButton>
-              <IconButton
-                className="size-7"
-                label={t("nextScene")}
-                onClick={onNext}
-                disabled={index >= count - 1}>
+              <IconButton label={t("nextScene")} onClick={onNext} disabled={index >= count - 1}>
                 <ChevronRight aria-hidden />
               </IconButton>
             </div>
@@ -553,14 +545,14 @@ function PonderControls({
   const totalTime = snapshot?.totalTime ?? 0
 
   const playLabel = finished ? t("replay") : playing ? t("pause") : t("play")
-  const PlayIcon = finished ? RotateCcw : playing ? Pause : Play
+  const PlayIcon = finished ? Play : playing ? Pause : Play
 
   return (
     <div className="border-border flex items-center gap-2 border-t px-3 py-2">
-      <IconButton className="size-7" label={playLabel} onClick={onPlayPause}>
+      <IconButton label={playLabel} onClick={onPlayPause}>
         <PlayIcon aria-hidden />
       </IconButton>
-      <IconButton className="size-7" label={t("replay")} onClick={onReplay}>
+      <IconButton label={t("replay")} onClick={onReplay}>
         <RotateCcw aria-hidden />
       </IconButton>
       <PonderTimeline

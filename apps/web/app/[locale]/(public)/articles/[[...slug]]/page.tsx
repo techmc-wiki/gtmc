@@ -5,6 +5,7 @@ import { resolveArticleAssetPath } from "@gtmc/preprocess/articles/article-asset
 // eslint-disable-next-line import/no-unassigned-import
 import "katex/dist/katex.min.css"
 import { ARTICLE_LOCALES, type ArticleLocale } from "@gtmc/preprocess/articles/types"
+import { articleOutlineFromMarkdown } from "@gtmc/preprocess/markdown/article-outline"
 import { getCachedRehypeShiki } from "@gtmc/preprocess/markdown/syntax/rehype-shiki"
 import { ArrowRight } from "lucide-react"
 import type { Metadata } from "next"
@@ -54,6 +55,8 @@ import {
 import { getMicrotimingIndex } from "@/lib/microtiming/microtiming-index.server"
 import { serializeJsonLd } from "@/lib/seo/json-ld"
 import { getSiteUrl } from "@/lib/site-url"
+
+import { ArticleOutlineSource } from "../outline/outline-context"
 
 const EMPTY_STRING_ARRAY: string[] = []
 
@@ -249,6 +252,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
   const runningHeadChapters = getNavigationBreadcrumbs(tree, currentSlug)
   const isStructuralAppendix = runningHeadOwner?.isAppendix ?? false
   const embeddedArticleContent = embedTitleInMarkdown(renderedContent, articleTitle)
+  const outline = await articleOutlineFromMarkdown(embeddedArticleContent)
 
   const editPath = normalizeDraftTargetPath(target.filePath)
 
@@ -352,6 +356,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     lastModified,
     locale,
     navigation,
+    outline,
     readingTime,
     runningHeadChapterIndex: runningHeadOwner?.index,
     runningHeadChapters,
@@ -389,6 +394,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     lastModified,
     locale,
     navigation,
+    outline,
     readingTime,
     runningHeadChapterIndex,
     runningHeadChapters,
@@ -407,6 +413,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         <link rel="preload" as="image" href={bannerPreloadHref} fetchPriority="high" />
       ) : null}
       <BookmarkRecorder slug={currentSlug} title={articleTitle} />
+      <ArticleOutlineSource entries={outline} />
       {runningHeadChapters.length > 0 && (
         <RunningHead
           chapters={runningHeadChapters}

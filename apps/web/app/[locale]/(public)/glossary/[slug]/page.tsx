@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server"
 import { notFound } from "next/navigation"
 
 import { PageHeader } from "@/components/ui/headings"
+import { Badge } from "@/components/ui/shadcn/badge"
 import { Link } from "@/i18n/navigation"
 import { getPrimaryGlossaryContent } from "@/lib/glossary/localized-index"
 import { loadGlossaryManifest } from "@/lib/glossary/manifest"
@@ -103,9 +104,9 @@ export default async function GlossaryTermPage({ params }: GlossaryTermPageProps
           <p className="text-muted-foreground mt-2 font-mono text-sm">{entry.shortForm}</p>
         ) : null}
         {entry.isControversial ? (
-          <p className="mt-4 inline-flex border border-yellow-500/40 bg-yellow-500/10 px-2 py-1 font-mono text-xs text-yellow-700">
+          <Badge variant="pending" className="mt-4">
             {t("controversialBadge")}
-          </p>
+          </Badge>
         ) : null}
 
         <section className="border-border/20 mt-8 border-t pt-6">

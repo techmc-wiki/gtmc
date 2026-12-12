@@ -323,14 +323,14 @@
 
 /* Keep the recipe's measured indicator; use the site's square controls. */
 .t-tabs--density {
-  --tabs-text-muted: var(--color-tech-main);
-  --tabs-text-active: var(--color-tech-main-dark);
-  --tabs-bar-bg: color-mix(in srgb, var(--color-tech-accent) 30%, transparent);
-  --tabs-pill-bg: var(--color-surface);
+  --tabs-text-muted: var(--palette-ink-muted);
+  --tabs-text-active: var(--palette-ink);
+  --tabs-bar-bg: color-mix(in srgb, var(--palette-fill) 30%, transparent);
+  --tabs-pill-bg: var(--palette-raised);
   height: 2.75rem;
   padding: 0;
   gap: 0;
-  border: 1px solid var(--color-tech-line);
+  border: 1px solid var(--palette-hairline);
   border-radius: 0;
   box-sizing: border-box;
 }
@@ -347,7 +347,7 @@
   color: var(--tabs-text-active);
 }
 .t-tabs--density .t-tab:has(input:focus-visible) {
-  outline: 2px solid var(--color-tech-signal);
+  outline: 2px solid var(--palette-interactive);
   outline-offset: -2px;
 }
 .t-tabs--density .t-tabs-pill {
@@ -400,7 +400,7 @@
   transition: transform var(--tabs-dur) var(--tabs-ease);
 }
 .reader-proximity [aria-current] .reader-proximity-dash {
-  background: var(--color-tech-signal);
+  background: var(--palette-interactive);
   height: 2px;
 }
 .reader-outline-blur {
@@ -439,7 +439,7 @@
 }
 .reader-outline-label {
   --outline-indent: 0rem;
-  color: var(--foreground);
+  color: var(--palette-ink);
   width: var(--outline-label-width, auto);
   padding-inline: calc(0.75rem + var(--outline-indent)) 0.75rem;
   text-align: left;
@@ -452,31 +452,31 @@
 }
 /* Depth reads through weight and color, so four levels stay distinct. */
 .reader-proximity [data-level="1"] .reader-outline-label {
-  color: var(--foreground);
+  color: var(--palette-ink);
   font-weight: 700;
 }
 .reader-proximity [data-level="2"] .reader-outline-label {
   --outline-indent: 0.75rem;
-  color: var(--muted-foreground);
+  color: var(--palette-ink-muted);
   font-weight: 600;
 }
 .reader-proximity [data-level="3"] .reader-outline-label {
   --outline-indent: 1.5rem;
-  color: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
+  color: color-mix(in oklab, var(--palette-ink-muted) 62%, transparent);
 }
 .reader-proximity [data-level="4"] .reader-outline-label {
   --outline-indent: 2.25rem;
-  color: color-mix(in oklab, var(--muted-foreground) 52%, transparent);
+  color: color-mix(in oklab, var(--palette-ink-muted) 52%, transparent);
 }
 /* Advanced sections keep the theme accent reserved for deep dives. */
 .reader-proximity [data-advanced="true"] .reader-outline-label {
-  color: var(--color-tech-advanced);
+  color: var(--palette-deep-dive);
 }
 .reader-proximity [data-advanced="true"][data-level="3"] .reader-outline-label {
-  color: color-mix(in oklab, var(--color-tech-advanced) 78%, transparent);
+  color: color-mix(in oklab, var(--palette-deep-dive) 78%, transparent);
 }
 .reader-proximity [data-advanced="true"][data-level="4"] .reader-outline-label {
-  color: color-mix(in oklab, var(--color-tech-advanced) 62%, transparent);
+  color: color-mix(in oklab, var(--palette-deep-dive) 62%, transparent);
 }
 /* Approaching the rail shows every title, not just the current row's. */
 .reader-proximity[data-expanded="true"] .reader-outline-label,

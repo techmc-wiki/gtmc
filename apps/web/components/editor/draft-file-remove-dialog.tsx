@@ -30,7 +30,7 @@ export function DraftFileRemoveDialog({
 
   return (
     <Dialog open={file !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="border-tech-main/40 bg-surface-modal top-1/2 left-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 p-6">
+      <DialogContent className="border-border-strong bg-popover top-1/2 left-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 p-6">
         <DialogHeader>
           <DialogTitle>{fileT("removeFile")}</DialogTitle>
           <DialogDescription>

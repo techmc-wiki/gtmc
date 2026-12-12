@@ -31,7 +31,7 @@ export function DraftFileRenameDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-surface-modal top-1/2 left-1/2 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-5 p-6">
+      <DialogContent className="bg-popover top-1/2 left-1/2 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-5 p-6">
         <DialogHeader>
           <DialogTitle>{t("renameFile")}</DialogTitle>
           <DialogDescription>{t("renameFileHint")}</DialogDescription>

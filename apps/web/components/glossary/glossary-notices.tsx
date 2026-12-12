@@ -26,7 +26,7 @@ export function ComplexChangesNotice({
         href={repoUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-foreground hover:text-tech-signal inline-flex items-center gap-0.5 font-medium underline decoration-dotted underline-offset-4">
+        className="text-foreground hover:text-info inline-flex items-center gap-0.5 font-medium underline decoration-dotted underline-offset-4">
         {chunks}
         <ExternalLink className="ml-0.5 size-3" />
       </a>
@@ -37,10 +37,10 @@ export function ComplexChangesNotice({
   return (
     <div
       className={cn(
-        "flex items-start gap-3 rounded-none border border-border/60 bg-surface/50 p-3.5 text-xs text-muted-foreground leading-relaxed",
+        "flex items-start gap-3 rounded-none border border-border/60 bg-card/50 p-3.5 text-xs text-muted-foreground leading-relaxed",
         className,
       )}>
-      <Info className="text-tech-signal mt-0.5 size-4 shrink-0" />
+      <Info className="text-info mt-0.5 size-4 shrink-0" />
       <div>
         {t.rich("editorComplexChangesBody", {
           repoLink: repoLinkTag,
@@ -90,7 +90,7 @@ export function AttributionWarning({
     <Card className={cn("sm:p-4 border-border", className)}>
       <CardHeader className="p-0 pb-2">
         <CardTitle className="text-foreground flex items-center gap-1.5 text-xs font-semibold">
-          <UserCheck className="text-tech-signal size-3.5" />
+          <UserCheck className="text-info size-3.5" />
           {t("editorAttributionLabel")}
         </CardTitle>
       </CardHeader>
@@ -113,7 +113,7 @@ export function AttributionWarning({
               type="checkbox"
               checked={useRealEmail}
               onChange={(e) => onUseRealEmailChange(e.target.checked)}
-              className="accent-tech-signal size-3.5 cursor-pointer"
+              className="accent-info size-3.5 cursor-pointer"
             />
             <span>{t("editorRealEmailToggleLabel")}</span>
           </label>

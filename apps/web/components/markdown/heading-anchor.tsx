@@ -38,7 +38,7 @@ export function HeadingAnchor({ id }: HeadingAnchorProps) {
       onClick={handleClick}
       className={cn(
         "absolute -left-6 top-[0.5lh] size-5 -translate-y-1/2 sm:-left-8 sm:size-6",
-        "text-tech-main/50 hover:text-tech-main-dark group-hover:opacity-100 focus-visible:opacity-100 flex items-center justify-center border-none bg-transparent p-0 opacity-0 transition-opacity focus-visible:outline-tech-main focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-none",
+        "text-muted-foreground hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 flex items-center justify-center border-none bg-transparent p-0 opacity-0 transition-opacity focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-none",
         isFailed && "text-destructive",
       )}>
       <span className="t-icon-swap" data-state={isCopied ? "b" : "a"} aria-hidden="true">

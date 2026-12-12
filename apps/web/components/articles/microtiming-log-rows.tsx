@@ -22,7 +22,7 @@ export function KindDot({ color, title }: { color: string; title?: string }): Re
     <span
       aria-hidden={title === undefined}
       title={title}
-      className="ring-tech-bg/80 size-2 shrink-0 rounded-full ring-1"
+      className="ring-background/80 size-2 shrink-0 rounded-full ring-1"
       style={{ backgroundColor: color }}
     />
   )
@@ -54,11 +54,11 @@ const LineContent = memo(function LineContent({
     const entry = line.entry.trim()
     return (
       <>
-        <span className="text-tech-main-dark font-sans text-xs font-semibold tabular-nums">
+        <span className="text-foreground font-sans text-xs font-semibold tabular-nums">
           {tickLabel} {line.tick}
         </span>
         {entry ? (
-          <span className="text-tech-main/75 flex items-center gap-1 font-sans text-xs">
+          <span className="text-muted-foreground flex items-center gap-1 font-sans text-xs">
             <MousePointerClick aria-hidden className="size-3.5" />
             {entry}
           </span>
@@ -71,21 +71,21 @@ const LineContent = memo(function LineContent({
   const { node } = line
   return (
     <>
-      {line.label === null ? null : <span className="text-tech-main/55">{line.label}</span>}
+      {line.label === null ? null : <span className="text-muted-foreground">{line.label}</span>}
       <span
         className={cn(
           closing
-            ? "text-tech-main/50"
+            ? "text-muted-foreground"
             : node.failure
               ? "text-ansi-red font-medium"
               : node.effective
-                ? "text-tech-main-dark"
-                : "text-tech-main/55",
+                ? "text-foreground"
+                : "text-muted-foreground",
         )}>
         {closing ? line.body.replace(/^\*+\s*/, "").replace(/\s*\*+$/, "") : line.body}
       </span>
       {node.effective ? null : (
-        <span className="text-tech-main/45 font-sans text-xs">{ineffectiveLabel}</span>
+        <span className="text-muted-foreground font-sans text-xs">{ineffectiveLabel}</span>
       )}
     </>
   )
@@ -200,7 +200,7 @@ export const TraceRows = memo(function TraceRows({
       className={cn("relative overflow-auto overscroll-contain", className)}
       onMouseLeave={() => sendHover([])}>
       {lines.length === 0 ? (
-        <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">{t("empty")}</p>
+        <p className="text-muted-foreground px-2 py-3 font-mono text-xs">{t("empty")}</p>
       ) : (
         <div className="relative" style={{ height: lines.length * ROW_HEIGHT }}>
           {mounted.map((entry, offset) => {
@@ -220,7 +220,7 @@ export const TraceRows = memo(function TraceRows({
                 {line.kind !== "node" ? null : kind ? (
                   <KindDot color={LOG_KIND_COLORS[kind]} title={t(`kinds.${kind}`)} />
                 ) : (
-                  <KindDot color="var(--color-tech-accent)" />
+                  <KindDot color="var(--palette-fill)" />
                 )}
                 <LineContent
                   line={line}
@@ -233,12 +233,12 @@ export const TraceRows = memo(function TraceRows({
               <div
                 key={index}
                 className={cn(
-                  "text-tech-main absolute left-0 flex w-max min-w-full items-center gap-1.5 pr-2 font-mono text-xs whitespace-pre",
-                  isTick && "bg-tech-main/[0.05] border-tech-line/60 border-t",
+                  "text-muted-foreground absolute left-0 flex w-max min-w-full items-center gap-1.5 pr-2 font-mono text-xs whitespace-pre",
+                  isTick && "bg-foreground/[0.05] border-border/60 border-t",
                   node?.failure && "bg-ansi-red/[0.07]",
                   index === current
-                    ? "bg-tech-signal/10 shadow-[inset_3px_0_0_var(--color-tech-signal)]"
-                    : "hover:bg-tech-line/30",
+                    ? "bg-info/10 shadow-[inset_3px_0_0_var(--palette-interactive)]"
+                    : "hover:bg-border/30",
                   step !== null && step > stepIndex && "opacity-40",
                 )}
                 style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT, paddingLeft: 8 }}
@@ -247,17 +247,14 @@ export const TraceRows = memo(function TraceRows({
                 {line.kind === "tick" ? null : (
                   <span
                     aria-hidden="true"
-                    className="text-tech-main/25 shrink-0 font-mono whitespace-pre">
+                    className="text-muted-foreground shrink-0 font-mono whitespace-pre">
                     {line.lead}
                   </span>
                 )}
                 {line.kind === "closing" ? (
                   <>
                     <span aria-hidden="true" className="w-4 shrink-0" />
-                    <span
-                      aria-hidden="true"
-                      className="border-tech-line/80 w-3 shrink-0 border-t"
-                    />
+                    <span aria-hidden="true" className="border-border/80 w-3 shrink-0 border-t" />
                   </>
                 ) : null}
                 {selectable ? (
@@ -274,7 +271,7 @@ export const TraceRows = memo(function TraceRows({
                 {originIndex === undefined ? null : (
                   <button
                     type="button"
-                    className="text-tech-signal hover:bg-tech-signal/10 shrink-0 rounded-[3px] px-1"
+                    className="text-info hover:bg-info/10 shrink-0 rounded-[3px] px-1"
                     aria-label={t("jumpToParent")}
                     onClick={() => scrollToLine(originIndex)}>
                     ↩

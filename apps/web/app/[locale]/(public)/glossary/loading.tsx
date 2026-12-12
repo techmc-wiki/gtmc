@@ -6,7 +6,7 @@ const ALPHABET_NAV_KEYS = Array.from({ length: 14 }, (_, i) => `alpha-nav-${i}`)
 export default function GlossaryLoading() {
   return (
     <PageSkeleton label="Loading glossary" framed>
-      <SectionFrame className="guide-line bg-surface-overlay/80 relative mb-8 flex flex-col gap-4 border p-4 backdrop-blur-sm sm:p-6">
+      <SectionFrame className="guide-line bg-overlay/80 relative mb-8 flex flex-col gap-4 border p-4 backdrop-blur-sm sm:p-6">
         <SectionRail label="Loading glossary" className="mb-2" />
         <SegmentedBar opacity="medium" className="h-3 w-1/3" />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
@@ -22,13 +22,13 @@ export default function GlossaryLoading() {
           <SegmentedBar opacity="low" className="h-7 w-20" />
         </div>
       </SectionFrame>
-      <div className="border-tech-line/30 bg-surface-overlay/60 relative mb-6 overflow-hidden border">
+      <div className="border-border/30 bg-overlay/60 relative mb-6 overflow-hidden border">
         <div className="flex">
           {ALPHABET_NAV_KEYS.map((key, i) => (
             <SegmentedBar
               key={key}
               opacity={i % 3 === 0 ? "high" : "low"}
-              className="border-tech-line/20 h-9 flex-1 border-r"
+              className="border-border/20 h-9 flex-1 border-r"
             />
           ))}
         </div>

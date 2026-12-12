@@ -15,7 +15,7 @@ export function AdvancedMarker({
   className?: string
 }) {
   const t = useTranslations("AdvancedReading")
-  const classes = cn("text-tech-advanced inline-flex shrink-0 items-center align-middle", className)
+  const classes = cn("text-advanced inline-flex shrink-0 items-center align-middle", className)
 
   if (decorative) {
     return (

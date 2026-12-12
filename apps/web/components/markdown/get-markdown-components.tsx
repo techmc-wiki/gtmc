@@ -101,7 +101,7 @@ export function getMarkdownComponents(
     ul: UnorderedListComponent,
     ol: OrderedListComponent,
     li: ({ node: _node, ...props }: MarkdownComponentProps) => (
-      <li className="text-tech-main-dark relative" {...props} />
+      <li className="text-foreground relative" {...props} />
     ),
     blockquote: BlockquoteComponent,
     aside: CalloutAside,
@@ -166,7 +166,7 @@ export function getMarkdownComponents(
 function SimulationFailureNote({ error }: { error: string }) {
   const t = useTranslations("LitematicaViewer")
   return (
-    <p className="text-tech-main/70 mb-2 text-xs">
+    <p className="text-muted-foreground mb-2 text-xs">
       {t("simulationFailed")} <code>{error}</code>
     </p>
   )
@@ -176,7 +176,7 @@ function HiddenComponent({ className, children, node: _node, ...props }: Markdow
   return (
     <span
       className={[
-        "guide-line bg-tech-main/8 text-tech-main/80 hover:border-tech-main/35 hover:bg-surface-overlay/85 hover:text-tech-main-dark inline-block rounded-none border px-1.5 py-px filter-[blur(0.18rem)] transition-[filter,text-shadow,color,background-color,border-color] duration-200 [text-shadow:0_0_0.35rem_rgb(var(--color-tech-main)/0.45)] hover:filter-none hover:text-shadow-none",
+        "guide-line bg-foreground/8 text-muted-foreground hover:border-border hover:bg-overlay/85 hover:text-foreground inline-block rounded-none border px-1.5 py-px filter-[blur(0.18rem)] transition-[filter,text-shadow,color,background-color,border-color] duration-200 [text-shadow:0_0_0.35rem_rgb(var(--palette-ink-muted)/0.45)] hover:filter-none hover:text-shadow-none",
         className,
       ]
         .filter(Boolean)

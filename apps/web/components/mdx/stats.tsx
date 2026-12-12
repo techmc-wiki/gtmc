@@ -5,8 +5,8 @@ import { Card } from "@/components/ui/shadcn/card"
 export function StatCard({ label, value }: { label: string; value: string }) {
   return (
     <Card className="sm:p-4">
-      <p className="text-tech-main/60 mb-1 text-[0.625rem]">{label}</p>
-      <p className="text-tech-main-dark text-lg font-semibold">{value}</p>
+      <p className="text-muted-foreground mb-1 text-[0.625rem]">{label}</p>
+      <p className="text-foreground text-lg font-semibold">{value}</p>
     </Card>
   )
 }

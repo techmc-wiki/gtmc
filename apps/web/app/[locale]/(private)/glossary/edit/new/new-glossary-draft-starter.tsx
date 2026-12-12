@@ -85,7 +85,7 @@ export function NewGlossaryDraftStarter({ prefillSlug }: NewGlossaryDraftStarter
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3 py-4">
-              <Loader2 className="text-tech-signal size-6 animate-spin" />
+              <Loader2 className="text-info size-6 animate-spin" />
               <p className="text-muted-foreground text-xs">Creating your workspace, please wait…</p>
             </div>
           )}

@@ -57,9 +57,9 @@ export function PlayerPanel({
       <div
         className={cn(
           "flex shrink-0 items-center gap-1.5 px-2 py-1.5",
-          open && "border-tech-line border-b",
+          open && "border-border border-b",
         )}>
-        <span className="text-tech-main/65 shrink-0 font-mono text-xs tracking-[0.06em] uppercase">
+        <span className="text-muted-foreground shrink-0 font-mono text-xs tracking-[0.06em] uppercase">
           {title}
         </span>
         {actions ? <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div> : null}

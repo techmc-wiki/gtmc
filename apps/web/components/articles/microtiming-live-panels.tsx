@@ -52,7 +52,7 @@ export function LiveQueuePanel({
     <PlayerPanel
       title={title}
       className={cn(
-        "border-tech-line border-b",
+        "border-border border-b",
         expanded && "flex max-h-1/2 min-h-0 shrink-0 flex-col",
       )}
       defaultOpen>
@@ -121,7 +121,7 @@ export function LiveTracePanel({
       defaultOpen
       open={expanded ? traceOpen : undefined}
       onOpenChange={expanded ? onTraceOpenChange : undefined}
-      className={expanded ? "border-tech-line flex min-h-0 flex-1 flex-col" : undefined}
+      className={expanded ? "border-border flex min-h-0 flex-1 flex-col" : undefined}
       actions={
         eventMode && track ? (
           <TraceControls
@@ -138,7 +138,7 @@ export function LiveTracePanel({
         ) : null
       }>
       {!eventMode ? (
-        <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">{eventModeHint}</p>
+        <p className="text-muted-foreground px-2 py-3 font-mono text-xs">{eventModeHint}</p>
       ) : track ? (
         <TraceRows
           lines={track.lines}
@@ -150,7 +150,7 @@ export function LiveTracePanel({
           className={expanded ? "h-full min-h-0" : "h-[min(24rem,50vh)]"}
         />
       ) : (
-        <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">{emptyText}</p>
+        <p className="text-muted-foreground px-2 py-3 font-mono text-xs">{emptyText}</p>
       )}
     </PlayerPanel>
   )

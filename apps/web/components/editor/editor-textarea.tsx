@@ -14,7 +14,7 @@ import { useTheme } from "@/lib/theme"
 const techTheme = EditorView.theme({
   "&": {
     backgroundColor: "transparent",
-    color: "var(--color-tech-main, #000)",
+    color: "var(--palette-ink-muted, #000)",
     fontFamily: "var(--font-mono)",
     fontSize: "0.875rem",
     lineHeight: "1.625",
@@ -27,14 +27,14 @@ const techTheme = EditorView.theme({
     outline: "none",
   },
   ".cm-cursor": {
-    borderLeftColor: "var(--color-tech-main, #000)",
+    borderLeftColor: "var(--palette-ink-muted, #000)",
   },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-    backgroundColor: "color-mix(in oklab, var(--color-tech-main) 15%, transparent)",
+    backgroundColor: "color-mix(in oklab, var(--palette-ink-muted) 15%, transparent)",
   },
   ".cm-gutters": {
     backgroundColor: "transparent",
-    color: "color-mix(in oklab, var(--color-tech-main) 50%, transparent)",
+    color: "color-mix(in oklab, var(--palette-ink-muted) 50%, transparent)",
     border: "none",
   },
 })

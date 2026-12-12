@@ -47,7 +47,7 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
             aria-label={t("languageSwitcher")}
             title={t("languageSwitcher")}
             className={cn(
-              "hover:bg-tech-main/10 hover:text-tech-main-dark hover:no-underline md:size-10",
+              "hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10",
               className,
             )}
           />
@@ -58,14 +58,14 @@ export function LanguageSwitcher({ className = "" }: { className?: string }) {
       <DropdownMenuContent
         align="end"
         sideOffset={8}
-        className="border-tech-main/30 bg-surface-overlay/95 w-40 border p-1 shadow-lg backdrop-blur-sm">
+        className="border-border bg-overlay/95 w-40 border p-1 shadow-lg backdrop-blur-sm">
         {LOCALES.map((item) => (
           <DropdownMenuItem
             key={item.value}
             onSelect={() => switchLocale(item.value)}
-            className="text-tech-main-dark focus:bg-tech-main/10 focus:text-tech-main-dark cursor-pointer gap-2 rounded-none">
+            className="text-foreground focus:bg-foreground/10 focus:text-foreground cursor-pointer gap-2 rounded-none">
             <span className="flex-1">{item.label}</span>
-            {locale === item.value && <CheckIcon className="text-tech-signal size-3.5 shrink-0" />}
+            {locale === item.value && <CheckIcon className="text-info size-3.5 shrink-0" />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

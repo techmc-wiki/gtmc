@@ -335,10 +335,12 @@ function usePlayerActions(player: PonderPlayer | null, snapshot: PonderPlayerSna
 
 function PonderFailure({ message, label }: { message: string; label: string }) {
   return (
-    <figure className="border-tech-line my-8 w-full border">
+    <figure className="border-border my-8 w-full border">
       <div className="px-4 py-6">
-        <p className="text-tech-main-dark text-sm font-semibold">{label}</p>
-        <p className="text-tech-main/70 mt-2 font-mono text-xs whitespace-pre-wrap">{message}</p>
+        <p className="text-foreground text-sm font-semibold">{label}</p>
+        <p className="text-muted-foreground mt-2 font-mono text-xs whitespace-pre-wrap">
+          {message}
+        </p>
       </div>
     </figure>
   )
@@ -352,15 +354,15 @@ function PonderTranscript({
   notice: string
 }) {
   return (
-    <figure className="border-tech-line my-8 w-full border">
+    <figure className="border-border my-8 w-full border">
       <div className="px-4 py-6">
-        <p className="text-tech-main/70 text-sm">{notice}</p>
+        <p className="text-muted-foreground text-sm">{notice}</p>
         {transcripts?.map((transcript) => (
           <div key={transcript.title}>
-            <h3 className="display-title text-tech-main-dark mt-4 text-lg tracking-tight">
+            <h3 className="display-title text-foreground mt-4 text-lg tracking-tight">
               {transcript.title}
             </h3>
-            <ol className="text-tech-main mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
+            <ol className="text-muted-foreground mt-2 list-decimal space-y-1 pl-5 text-sm leading-relaxed">
               {transcript.steps.map((step) => (
                 <li key={step}>{step}</li>
               ))}
@@ -397,7 +399,7 @@ function PonderStage({
         "relative w-full",
         fill ? "min-h-0 flex-1" : externalTimeline ? "aspect-[4/3]" : "aspect-video",
       )}>
-      <canvas ref={canvasRef} aria-hidden className="bg-tech-bg block size-full" />
+      <canvas ref={canvasRef} aria-hidden className="bg-background block size-full" />
       <span className="sr-only">{title}</span>
       <div className="pointer-events-none absolute inset-0">
         {ready ? <PonderOverlay snapshot={snapshot?.overlay ?? EMPTY_OVERLAY} /> : null}
@@ -442,10 +444,10 @@ function PonderReadyView({
     <figure
       className={
         fill
-          ? "bg-surface-overlay flex h-full w-full flex-col"
+          ? "bg-overlay flex h-full w-full flex-col"
           : externalTimeline
-            ? "bg-surface-overlay w-full"
-            : "border-tech-line bg-surface-overlay my-8 w-full border"
+            ? "bg-overlay w-full"
+            : "border-border bg-overlay my-8 w-full border"
       }
       aria-busy={ready ? undefined : true}>
       {ready && header ? (
@@ -497,14 +499,14 @@ function PonderHeader({
   const count = snapshot?.count ?? 0
 
   return (
-    <div className="border-tech-line flex items-center gap-2 border-b px-3 py-2">
+    <div className="border-border flex items-center gap-2 border-b px-3 py-2">
       {component ? <PonderItemIcon item={component} className="size-8" /> : null}
-      <h3 className="display-title text-tech-main-dark min-w-0 flex-1 truncate text-lg tracking-tight">
+      <h3 className="display-title text-foreground min-w-0 flex-1 truncate text-lg tracking-tight">
         {title}
       </h3>
       {externalNavigation ? null : (
         <>
-          <span className="text-tech-main/70 font-mono text-xs tracking-wider">
+          <span className="text-muted-foreground font-mono text-xs tracking-wider">
             {index + 1} / {count}
           </span>
           {count > 1 ? (
@@ -554,7 +556,7 @@ function PonderControls({
   const PlayIcon = finished ? RotateCcw : playing ? Pause : Play
 
   return (
-    <div className="border-tech-line flex items-center gap-2 border-t px-3 py-2">
+    <div className="border-border flex items-center gap-2 border-t px-3 py-2">
       <IconButton className="size-7" label={playLabel} onClick={onPlayPause}>
         <PlayIcon aria-hidden />
       </IconButton>
@@ -568,7 +570,7 @@ function PonderControls({
         label={t("timeline")}
         onSeek={onSeek}
       />
-      <span className="text-tech-main/70 shrink-0 font-mono text-xs tabular-nums">
+      <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">
         {formatTime(time)} / {formatTime(totalTime)}
       </span>
     </div>

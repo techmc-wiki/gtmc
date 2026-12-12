@@ -35,7 +35,7 @@ export function FooterWordmarkLazy() {
   }, [visible])
 
   return (
-    <div aria-hidden="true" className="bg-tech-bg relative w-full overflow-hidden select-none">
+    <div aria-hidden="true" className="bg-background relative w-full overflow-hidden select-none">
       <div className="site-frame @container">
         <div ref={anchorRef} className="relative h-[28cqi] max-h-85 min-h-47.5 w-full">
           {visible ? <FooterWordmark /> : null}

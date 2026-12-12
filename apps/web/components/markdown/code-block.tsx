@@ -15,14 +15,14 @@ const contentVisibilityStyle: React.CSSProperties = {
 }
 
 const LINE_WIDTHS = [
-  "w-3/4 bg-tech-accent/20",
-  "w-1/2 bg-tech-accent/15",
-  "w-5/6 bg-tech-accent/20",
-  "w-2/5 bg-tech-accent/10",
-  "w-3/5 bg-tech-accent/15",
-  "w-4/5 bg-tech-accent/20",
-  "w-1/3 bg-tech-accent/10",
-  "w-2/3 bg-tech-accent/15",
+  "w-3/4 bg-accent/20",
+  "w-1/2 bg-accent/15",
+  "w-5/6 bg-accent/20",
+  "w-2/5 bg-accent/10",
+  "w-3/5 bg-accent/15",
+  "w-4/5 bg-accent/20",
+  "w-1/3 bg-accent/10",
+  "w-2/3 bg-accent/15",
 ] as const
 
 function LazyCodeBlock({
@@ -62,24 +62,24 @@ function LazyCodeBlock({
       id={id}
       ref={containerRef}
       data-state={isVisible ? "loaded" : "loading"}
-      className={`t-skel border-tech-main/30 bg-tech-bg relative my-6 w-full scroll-mt-24 border font-mono text-sm ${isVisible ? "is-revealed" : ""}`}
+      className={`t-skel border-border bg-background relative my-6 w-full scroll-mt-24 border font-mono text-sm ${isVisible ? "is-revealed" : ""}`}
       style={contentVisibilityStyle}>
-      <CornerBrackets size="size-3" color="border-tech-main/30" className="z-20" />
+      <CornerBrackets size="size-3" color="border-border" className="z-20" />
 
       <div className="t-skel-content">{children}</div>
 
       <div
         aria-hidden="true"
-        className={`t-skel-skeleton bg-tech-bg pointer-events-none absolute inset-0 z-10 flex flex-col ${isVisible ? "" : "is-pulsing"}`}>
-        <div className="border-tech-main/30 bg-tech-main/5 flex items-center justify-between border-b px-3 py-1">
+        className={`t-skel-skeleton bg-background pointer-events-none absolute inset-0 z-10 flex flex-col ${isVisible ? "" : "is-pulsing"}`}>
+        <div className="border-border bg-foreground/5 flex items-center justify-between border-b px-3 py-1">
           <div className="flex items-center gap-2.5">
-            <span className="bg-tech-accent/25 h-4 w-10" />
-            <span className="bg-tech-accent/15 h-2.5 w-16" />
+            <span className="bg-accent/25 h-4 w-10" />
+            <span className="bg-accent/15 h-2.5 w-16" />
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="bg-tech-accent/15 size-3" />
-            <span className="bg-tech-accent/15 size-3" />
-            <span className="bg-tech-accent/15 size-3" />
+            <span className="bg-accent/15 size-3" />
+            <span className="bg-accent/15 size-3" />
+            <span className="bg-accent/15 size-3" />
           </div>
         </div>
 
@@ -94,8 +94,8 @@ function LazyCodeBlock({
         </div>
 
         {/* eslint-disable react/jsx-no-comment-textnodes, react/jsx-curly-brace-presence */}
-        <div className="border-tech-main/10 flex items-center justify-end border-t px-4 py-1">
-          <span className="text-tech-main/50 font-mono text-[0.5625rem] tracking-widest uppercase select-none">
+        <div className="border-border flex items-center justify-end border-t px-4 py-1">
+          <span className="text-muted-foreground font-mono text-[0.5625rem] tracking-widest uppercase select-none">
             {"// SYNTAX_HIGHLIGHT"}
           </span>
         </div>
@@ -169,19 +169,19 @@ function CodeBlockHeader({
   ].filter((item): item is string => Boolean(item))
 
   return (
-    <div className="guide-line bg-tech-main/5 @container border-b">
+    <div className="guide-line bg-foreground/5 @container border-b">
       {/* One line, always: provenance drops out on a narrow bar and truncates rather than wrap. */}
       <div className="flex items-center justify-between gap-x-2 px-3 py-1">
         <div className="flex min-w-0 items-center gap-x-2.5">
           {lang ? (
             <Badge
               variant="outline"
-              className="text-tech-main border-tech-main/25 bg-tech-main/5 rounded-none px-1.5 font-mono text-[0.625rem] font-medium tracking-wide uppercase">
+              className="text-muted-foreground border-border bg-foreground/5 rounded-none px-1.5 font-mono text-[0.625rem] font-medium tracking-wide uppercase">
               {lang}
             </Badge>
           ) : null}
           {provenance.length > 0 ? (
-            <div className="text-tech-main/65 hidden min-w-0 items-center gap-x-2 font-mono text-[0.625rem] tracking-wide uppercase @min-[21rem]:flex">
+            <div className="text-muted-foreground hidden min-w-0 items-center gap-x-2 font-mono text-[0.625rem] tracking-wide uppercase @min-[21rem]:flex">
               {provenance.map((item, index) => (
                 <React.Fragment key={item}>
                   {index > 0 ? <Separator orientation="vertical" className="h-3" /> : null}
@@ -221,10 +221,10 @@ function CodeBlockHeader({
         </div>
       </div>
       {sourceFile || sourceLines ? (
-        <div className="border-tech-main/15 text-tech-main/55 flex flex-wrap items-center gap-x-2 border-t px-4 py-1 font-mono text-[0.5625rem] tracking-wider">
+        <div className="border-border text-muted-foreground flex flex-wrap items-center gap-x-2 border-t px-4 py-1 font-mono text-[0.5625rem] tracking-wider">
           <span className="uppercase">{sourceLabel}</span>
-          {sourceFile && <span className="text-tech-main/75">{sourceFile}</span>}
-          {sourceLines && <span className="text-tech-main/60">L{sourceLines}</span>}
+          {sourceFile && <span className="text-muted-foreground">{sourceFile}</span>}
+          {sourceLines && <span className="text-muted-foreground">L{sourceLines}</span>}
         </div>
       ) : null}
     </div>
@@ -242,9 +242,9 @@ function CodeBlockBody({
 }) {
   return (
     <div className="relative">
-      <div className="border-tech-main/10 pointer-events-none absolute inset-0 border" />
-      <div className="bg-tech-main/3 pointer-events-none absolute inset-x-0 top-1/4 h-px" />
-      <div className="bg-tech-main/3 pointer-events-none absolute inset-x-0 top-3/4 h-px" />
+      <div className="border-border pointer-events-none absolute inset-0 border" />
+      <div className="bg-foreground/3 pointer-events-none absolute inset-x-0 top-1/4 h-px" />
+      <div className="bg-foreground/3 pointer-events-none absolute inset-x-0 top-3/4 h-px" />
       <div className="code-block-pre relative" data-wrapped={isWrapped} style={codeBlockStyle}>
         <div className="custom-bottom-scrollbar overflow-x-auto">
           <div

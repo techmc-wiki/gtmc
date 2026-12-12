@@ -1,6 +1,7 @@
 "use client"
 
 import { MenuIcon, XIcon } from "lucide-react"
+import { useSession } from "next-auth/react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -15,56 +16,75 @@ import {
   SheetClose,
   SheetTitle,
 } from "@/components/ui/shadcn/sheet"
+import { addSiteScrollListener, getSiteScrollMetrics } from "@/hooks/site-scroll-root"
 import { Link, usePathname } from "@/i18n/navigation"
 
 export interface NavLink {
   href: string
   label: string
+  requiresAuth?: boolean
+}
+
+interface NavProps {
+  navLinks: NavLink[]
+  includeDrafts?: boolean
+}
+
+function subscribeHeaderScrolled(onStoreChange: () => void) {
+  return addSiteScrollListener(onStoreChange, { passive: true })
+}
+
+function getHeaderScrolled() {
+  return getSiteScrollMetrics().scrollTop > 8
+}
+
+function getServerHeaderScrolled() {
+  return false
 }
 
 function useHeaderScrolled() {
-  const [scrolled, setScrolled] = React.useState(false)
-
-  React.useEffect(() => {
-    const update = (evt: Event | null) => {
-      const target: EventTarget | null = evt ? evt.target : null
-      // The page scrolls inside an h-dvh overflow container that wraps
-      // #main-content, so accept the window plus only scrollers that contain
-      // it. Scroll events from surfaces inside the page (the article outline,
-      // command palettes) must not put the header into its scrolled state.
-      const main = document.getElementById("main-content")
-      const isWindowOrDoc = target === window || target === document
-      const wrapsMain = target instanceof Element && main !== null && target.contains(main)
-      if (!isWindowOrDoc && !wrapsMain) {
-        return
-      }
-      const y = !(target instanceof Element) ? window.scrollY : target.scrollTop
-      setScrolled(y > 8)
-    }
-    update(null)
-    // Capture: scroll events from inner containers do not bubble, but they
-    // do fire capture-phase listeners on document.
-    document.addEventListener("scroll", update, {
-      passive: true,
-      capture: true,
-    })
-    return () => document.removeEventListener("scroll", update, { capture: true })
-  }, [])
-
-  return scrolled
+  return React.useSyncExternalStore(
+    subscribeHeaderScrolled,
+    getHeaderScrolled,
+    getServerHeaderScrolled,
+  )
 }
 
 const LEAVE_LINGER_MS = 120
 
+const ARTICLE_SECTION = "/articles"
+const ARTICLE_ENTRY = "/articles/preface"
+
+function useVisibleNavLinks(navLinks: NavLink[], includeDrafts: boolean) {
+  const { status } = useSession()
+
+  return React.useMemo(
+    () =>
+      includeDrafts || status === "authenticated"
+        ? navLinks
+        : navLinks.filter((link) => !link.requiresAuth),
+    [includeDrafts, navLinks, status],
+  )
+}
+
 /** Longest href wins so `/draft/123` keeps MY DRAFTS active over partials. */
 function resolveActiveHref(pathname: string, navLinks: NavLink[]) {
-  const matches = navLinks.filter((link) => pathname.startsWith(link.href))
+  const matches = navLinks.filter((link) => {
+    if (pathname === link.href || pathname.startsWith(`${link.href}/`)) return true
+    // Article routes link back to the preface, so every article subroute keeps
+    // that entry active. Segment boundaries stop `/articles-notes` matching.
+    return (
+      link.href === ARTICLE_ENTRY &&
+      (pathname === ARTICLE_SECTION || pathname.startsWith(`${ARTICLE_SECTION}/`))
+    )
+  })
   if (matches.length === 0) return null
   return matches.toSorted((a, b) => b.href.length - a.href.length)[0].href
 }
 
-export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
+export function DesktopNav({ navLinks, includeDrafts = false }: NavProps) {
   const pathname = usePathname()
+  const links = useVisibleNavLinks(navLinks, includeDrafts)
   const listRef = React.useRef<HTMLUListElement>(null)
   const chipRef = React.useRef<HTMLLIElement>(null)
   const [previewKey, setPreviewKey] = React.useState<string | null>(null)
@@ -89,10 +109,7 @@ export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
     }, LEAVE_LINGER_MS)
   }
 
-  const activeHref = React.useMemo(
-    () => resolveActiveHref(pathname, navLinks),
-    [pathname, navLinks],
-  )
+  const activeHref = React.useMemo(() => resolveActiveHref(pathname, links), [links, pathname])
   const chipKey = previewKey ?? activeHref
 
   React.useEffect(() => clearRelease, [clearRelease])
@@ -164,7 +181,7 @@ export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
         }`}
       />
 
-      {navLinks.map((link) => {
+      {links.map((link) => {
         const isActive = link.href === activeHref
         const isChipTarget = chipKey === link.href
 
@@ -194,10 +211,11 @@ export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
   )
 }
 
-export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
+export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
   const t = useTranslations("CommonA11y")
   const tFooter = useTranslations("Footer")
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false)
+  const links = useVisibleNavLinks(navLinks, includeDrafts)
 
   return (
     <Sheet open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
@@ -234,7 +252,7 @@ export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
               {tFooter("sectionRead")}
             </p>
             <ul className="space-y-1">
-              {navLinks.map((link) => (
+              {links.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}

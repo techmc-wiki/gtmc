@@ -4,6 +4,7 @@ import * as React from "react"
 import { AuthAwareDesktopNav, AuthAwareMobileNav } from "@/components/layout/auth-aware-nav"
 import { AuthIsland } from "@/components/layout/auth-island"
 import { AuthSessionProvider } from "@/components/layout/auth-session-provider"
+import Footer from "@/components/layout/footer"
 import { LanguageSwitcher } from "@/components/layout/language-switcher"
 import { Logo } from "@/components/layout/logo"
 import { SiteHeader } from "@/components/layout/nav"
@@ -31,12 +32,14 @@ interface MainSiteShellProps {
   children: React.ReactNode
   locale: string
   includeContributorLink?: boolean
+  layout?: "standard" | "full-bleed" | "workspace"
 }
 
 export async function MainSiteShell({
   children,
   locale,
   includeContributorLink = false,
+  layout = "standard",
 }: MainSiteShellProps) {
   const [t, tCommonA11y] = await Promise.all([
     getTranslations({ locale, namespace: "Nav" }),
@@ -86,7 +89,7 @@ export async function MainSiteShell({
 
   return (
     <AuthSessionProvider>
-      <div className="text-tech-main selection:bg-tech-main/20 selection:text-tech-main-dark relative min-h-screen w-full font-sans">
+      <div className="text-tech-main selection:bg-tech-main/20 selection:text-tech-main-dark relative pt-(--site-header-height) font-sans">
         <SiteToaster />
         <a
           href="#main-content"
@@ -94,20 +97,11 @@ export async function MainSiteShell({
           {tCommonA11y("skipToMainContent")}
         </a>
         <SiteHeader left={leftSlot} right={rightSlot} />
-
-        <div className="flex min-h-screen w-full flex-col overflow-x-clip">
-          <div className="h-16 shrink-0 md:h-20" aria-hidden="true" />
-
-          {/* `--main-fill` is the height left inside `main` once the header spacer and this
-              padding are taken; a page that must fit one viewport sizes itself with it.
-              Keep it in step with the spacer and padding classes. */}
-          <main
-            id="main-content"
-            className="relative flex w-full flex-1 flex-col p-4 [--main-fill:calc(100dvh-6rem)] sm:p-6 sm:[--main-fill:calc(100dvh-7rem)] md:[--main-fill:calc(100dvh-8rem)] lg:px-12 lg:py-8 lg:[--main-fill:calc(100dvh-9rem)]">
-            {children}
-          </main>
-        </div>
+        <main id="main-content" className="site-main" data-layout={layout}>
+          {children}
+        </main>
       </div>
+      {layout !== "workspace" && <Footer />}
     </AuthSessionProvider>
   )
 }

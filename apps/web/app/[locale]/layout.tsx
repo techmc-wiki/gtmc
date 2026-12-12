@@ -12,8 +12,6 @@ import { notFound } from "next/navigation"
 import React from "react"
 
 import { ClarityAnalytics } from "@/components/layout/clarity-analytics"
-import Footer from "@/components/layout/footer"
-import { FooterProvider, FooterWrapper } from "@/components/layout/footer-context"
 import { ScrollRoot } from "@/components/layout/navigation-effects"
 import { SpeculationRules } from "@/components/layout/speculation-rules"
 import { routing } from "@/i18n/routing"
@@ -177,14 +175,7 @@ export default async function RootLayout({
         <SpeedInsights />
         <NextIntlClientProvider locale={locale} messages={messages}>
           <ThemeProvider>
-            <FooterProvider>
-              <ScrollRoot>
-                {children}
-                <FooterWrapper>
-                  <Footer />
-                </FooterWrapper>
-              </ScrollRoot>
-            </FooterProvider>
+            <ScrollRoot>{children}</ScrollRoot>
           </ThemeProvider>
         </NextIntlClientProvider>
         <SpeculationRules />

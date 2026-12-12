@@ -1,7 +1,6 @@
 import { ArrowRight } from "lucide-react"
 import { getTranslations } from "next-intl/server"
 
-import { HideFooter } from "@/components/layout/footer-context"
 import { Button } from "@/components/ui/shadcn/button"
 import { Link } from "@/i18n/navigation"
 type StatusPageKind = "unauthorized" | "forbidden" | "not-found"
@@ -33,8 +32,7 @@ export async function StatusPage({ kind }: StatusPageProps) {
   const returnHome = t("returnHome")
 
   return (
-    <div className="text-tech-main selection:bg-tech-main/20 selection:text-tech-main-dark relative flex h-screen w-full">
-      <HideFooter />
+    <div className="text-tech-main selection:bg-tech-main/20 selection:text-tech-main-dark relative flex min-h-dvh w-full">
       <main className="relative z-10 mx-auto flex w-full max-w-2xl flex-col items-center justify-center px-4 md:px-0">
         <div className="relative mb-8 w-full">
           <div className="border-tech-main/40 bg-surface-overlay/60 relative overflow-hidden border p-8 text-center shadow-sm backdrop-blur-md sm:p-12 md:p-16">

@@ -267,7 +267,7 @@ export function SiteHeader({ left, right }: { left: React.ReactNode; right: Reac
       <div
         data-scrolled={scrolled ? "" : undefined}
         className="data-scrolled:border-tech-main/30 data-scrolled:bg-surface-overlay/90 border-b border-transparent transition-[background-color,border-color,box-shadow] duration-300 data-scrolled:shadow-[0_8px_24px_-16px_rgb(32_40_60/0.35)] data-scrolled:backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 md:h-20 lg:px-8">
+        <div className="site-frame flex h-(--site-header-height) items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-4 xl:gap-6">{left}</div>
           <div className="flex shrink-0 items-center gap-1">{right}</div>
         </div>

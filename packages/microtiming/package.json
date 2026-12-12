@@ -5,12 +5,16 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./live": "./src/live/index.ts",
     "./wire": "./src/wire/index.ts",
     "./ponder": "./src/ponder/index.ts"
   },
   "scripts": {
     "test": "vp test run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc --project tsconfig.browser.json"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@gtmc/ponder": "workspace:*",

@@ -2,7 +2,7 @@
 
 import {
   blockLabel,
-  type InteractionManifest,
+  type Manifest,
   type Pos,
   type QueueAdd,
   type QueuedBlockEvent,
@@ -32,6 +32,7 @@ export interface QueueView {
 }
 
 type Translate = (key: string, fallback: string, values?: Record<string, string | number>) => string
+type QueueLabels = Pick<Manifest, "placementOffset" | "blockIndexes">
 type Item = QueuedTick | QueuedBlockEvent
 type Status = Item["status"]
 
@@ -66,7 +67,7 @@ const FINISHED: ReadonlySet<Status> = new Set(["done", "skipped", "cut", "failed
 const refKey = (ref: QueueRef) => `${ref.queue}:${ref.order}`
 
 /** `Observer#2` for an indexed block, else its name and blueprint position. */
-function blockNameOf(block: string, pos: Pos, manifest: InteractionManifest): string {
+function blockNameOf(block: string, pos: Pos, manifest: QueueLabels): string {
   const [ox, oy, oz] = manifest.placementOffset
   const index =
     manifest.blockIndexes[block]?.findIndex(
@@ -91,7 +92,7 @@ function byRunTick<T extends Item>(items: readonly T[]): [number, T[]][] {
 /** Shared by every row: what is linked, and how to talk to the player. */
 interface RowContext {
   queue: QueueView
-  manifest: InteractionManifest
+  manifest: QueueLabels
   items: ReadonlyMap<string, Item>
   linked: string | null
   setLinked: (key: string | null) => void
@@ -445,7 +446,7 @@ export function MicrotimingQueuePanel({
   label,
 }: {
   queue: QueueView | null
-  manifest: InteractionManifest | null
+  manifest: QueueLabels | null
   onHover: (positions: readonly Pos[]) => void
   onSelectStep: (index: number) => void
   label: Translate

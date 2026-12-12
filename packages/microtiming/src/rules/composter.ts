@@ -8,11 +8,6 @@ export const composters: BlockTypeDef[] = [
       comparatorOutput(w, _pos, state) {
         return Number(w.states.prop(state, "level"))
       },
-      checkCold(w, _pos, state) {
-        return w.states.prop(state, "level") === "7"
-          ? "level 7 composter has no recorded maturity tick"
-          : null
-      },
       onBlockAdded(w, pos, state) {
         if (w.states.prop(state, "level") === "7") {
           w.scheduleBlockTick(pos, w.states.typeOf(state), 20)

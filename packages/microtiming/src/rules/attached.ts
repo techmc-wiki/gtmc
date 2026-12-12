@@ -58,6 +58,43 @@ const standing: BlockBehavior = {
   },
 }
 
+// `CarpetBlock#canPlaceAt`: anything but air below, checked on every neighbor update.
+const carpet: BlockBehavior = {
+  getStateForNeighborUpdate(w, pos, state) {
+    return w.getState(offset(pos, "down")) === AIR ? AIR : state
+  },
+}
+
+// Vanilla 1.20.1 data/minecraft/tags/blocks/snow_layer_*.json.
+const snowLayerCannotSurviveOn: ReadonlySet<string> = new Set([
+  "minecraft:ice",
+  "minecraft:packed_ice",
+  "minecraft:barrier",
+])
+const snowLayerCanSurviveOn: ReadonlySet<string> = new Set([
+  "minecraft:honey_block",
+  "minecraft:soul_sand",
+  "minecraft:mud",
+])
+
+function canPlaceSnowAt(w: RuleWorld, pos: Pos): boolean {
+  const below = offset(pos, "down")
+  const { type, props } = w.states.get(w.getState(below))
+  if (snowLayerCannotSurviveOn.has(type.id)) return false
+  return (
+    snowLayerCanSurviveOn.has(type.id) ||
+    (type.id === "minecraft:snow" && props.layers === "8") ||
+    w.isCollisionFaceFullSquare(below, "up")
+  )
+}
+
+const snow: BlockBehavior = {
+  canPlaceAt: canPlaceSnowAt,
+  getStateForNeighborUpdate(w, pos, state) {
+    return canPlaceSnowAt(w, pos) ? state : AIR
+  },
+}
+
 export const attachedBlocks: BlockTypeDef[] = []
 for (const [id, block] of Object.entries(materialBlocks)) {
   switch (block.overrides.getStateForNeighborUpdate) {
@@ -74,6 +111,12 @@ for (const [id, block] of Object.entries(materialBlocks)) {
     case "net.minecraft.block.BannerBlock":
     case "net.minecraft.block.SignBlock":
       attachedBlocks.push({ id, behavior: standing, blockEntity: "inert" })
+      break
+    case "net.minecraft.block.CarpetBlock":
+      attachedBlocks.push({ id, behavior: carpet })
+      break
+    case "net.minecraft.block.SnowBlock":
+      attachedBlocks.push({ id, behavior: snow })
       break
   }
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import { compile, objectPath, type Publication } from "../src/index"
+import { compile, objectPath } from "../src/index"
 import { canonicalJson, type Sha } from "../src/wire"
-import { childrenOf, expectCode, trackOf } from "./helpers"
+import { branchFor, childrenOf, compileGraph, expectCode, trackOf } from "./helpers"
 import { json, litematic } from "./litematic"
 
 const B: [number, number, number] = [5, 65, 5]
@@ -21,8 +21,8 @@ const blueprint = litematic([
 const bounds = { min: [2, 63, 2], max: [13, 69, 13] }
 const press = { press: { type: "button", at: B } }
 
-function build(sidecar: object, bp = blueprint): Publication {
-  return compile({
+function build(sidecar: object, bp = blueprint) {
+  return compileGraph({
     blueprint: bp,
     sidecar: json({ bounds, actions: press, ...sidecar }),
   })
@@ -262,7 +262,7 @@ describe("build diagnostics", () => {
     )
   })
 
-  it("rejects a pressed button in the cold blueprint", () => {
+  it("loads a saved pressed button, which cannot be pressed again", () => {
     const pressedBlueprint = litematic([
       {
         position: [5, 64, 5],
@@ -271,14 +271,44 @@ describe("build diagnostics", () => {
         block: (_x, y) => (y === 0 ? 1 : 2),
       },
     ])
-    expectCode(
+    const error = expectCode(
       () =>
         build(
           { defaultRoot: "ready", nodes: { ready: { on: { press: { to: "ready" } } } } },
           pressedBlueprint,
         ),
-      "E_INITIAL_STATE_INCOMPLETE",
+      "E_ACTION_TARGET",
     )
+    expect(error.details.reason).toBe("already_powered")
+  })
+
+  it("drops pending scheduled ticks saved in the blueprint", () => {
+    const withTicks = litematic([
+      {
+        position: [5, 64, 5],
+        size: [1, 2, 1],
+        palette: ["minecraft:air", "minecraft:stone", BUTTON],
+        block: (_x, y) => (y === 0 ? 1 : 2),
+        pendingTicks: 2,
+      },
+    ])
+    const sidecar = { defaultRoot: "ready", nodes: { ready: { on: { press: { to: "ready" } } } } }
+    const frames = (pub: ReturnType<typeof build>) =>
+      trackOf(pub, branchFor(pub, pub.manifest.defaultRootNodeId, "press")).core.frames
+    expect(frames(build(sidecar, withTicks))).toEqual(frames(build(sidecar)))
+  })
+
+  it("applies the interaction file's frameWorkLimit", () => {
+    const error = expectCode(
+      () =>
+        build({
+          defaultRoot: "ready",
+          frameWorkLimit: 2,
+          nodes: { ready: { on: { press: { to: "ready" } } } },
+        }),
+      "E_TICK_WORK_LIMIT",
+    )
+    expect(error.details.limit).toBe(2)
   })
 
   it("rejects an unsupported block inside the domain", () => {
@@ -301,7 +331,7 @@ describe("build diagnostics", () => {
     const floating = litematic([
       { position: [5, 63, 5], size: [1, 1, 1], palette: ["minecraft:air", BUTTON], block: () => 1 },
     ])
-    const pub = compile({
+    const pub = compileGraph({
       blueprint: floating,
       sidecar: json({
         bounds,
@@ -312,4 +342,27 @@ describe("build diagnostics", () => {
     })
     expect(Object.keys(pub.manifest.branches)).toHaveLength(1)
   })
+})
+
+it("publishes the live inputs and cold display snapshot instead of a branch graph", () => {
+  const sidecar = json({ mode: "live", bounds, actions: press })
+  const { manifest, objects } = compile({ blueprint, sidecar })
+  if (!("mode" in manifest)) throw new Error("expected a live publication")
+  expect(manifest).toMatchObject({ mode: "live", bounds, actions: press })
+  expect(
+    objects.get(objectPath({ kind: "blueprint", sha256: manifest.blueprint.sha256 }))?.bytes,
+  ).toEqual(blueprint)
+  expect(
+    objects.get(objectPath({ kind: "sidecar", sha256: manifest.sidecar.sha256 }))?.bytes,
+  ).toEqual(sidecar)
+  const snapshot = objects.get(
+    objectPath({ kind: "snapshot", sha256: manifest.cold.object.sha256 }),
+  )
+  expect(JSON.parse(new TextDecoder().decode(snapshot?.bytes))).toEqual({
+    cells: [
+      { pos: [5, 64, 5], state: "minecraft:stone" },
+      { pos: B, state: BUTTON },
+    ],
+  })
+  expect(manifest).not.toHaveProperty("branches")
 })

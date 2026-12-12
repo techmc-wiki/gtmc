@@ -2,7 +2,7 @@ import { SimError } from "../errors"
 import { type Graph, sha256, type TrackResult } from "../graph/build"
 import type { Blueprint } from "../import/litematic"
 import { matchAt, type PresentationCue, type PresentationFile } from "../import/presentation"
-import { pointerKey, type Sidecar } from "../import/sidecar"
+import { type GraphSidecar, type LiveSidecar, pointerKey, type Sidecar } from "../import/sidecar"
 import {
   type Branch,
   buildSteps,
@@ -14,6 +14,8 @@ import {
   type DoorHalf,
   type Events,
   type InteractionManifest,
+  type LiveManifest,
+  type Manifest,
   type ManifestNode,
   type NodePolicy,
   type NodeSnapshot,
@@ -25,18 +27,10 @@ import {
   type Track,
   type TraceViewFrame,
 } from "../wire"
+import { type ObjectKind, objectPath } from "../wire/object-path"
 import { indexTraceBlocks } from "./block-index"
 
 export const GRAPH_BYTE_LIMIT = 32 * 1024 * 1024
-
-export type ObjectKind =
-  | "manifest"
-  | "blueprint"
-  | "snapshot"
-  | "core"
-  | "events"
-  | "steps"
-  | "view"
 
 export interface PublishedObject {
   kind: ObjectKind
@@ -44,11 +38,14 @@ export interface PublishedObject {
   bytes: Uint8Array
 }
 
-export interface Publication {
-  manifest: InteractionManifest
+interface PublicationBase<M extends Manifest> {
+  manifest: M
   manifestRef: Ref
   /** Content-addressed objects, deduplicated by object path. */
   objects: Map<string, PublishedObject>
+}
+
+export interface GraphPublication extends PublicationBase<InteractionManifest> {
   /** Track payloads by object hash, so consumers never re-read bytes. */
   cores: Map<Sha, Core>
   events: Map<Sha, Events>
@@ -58,23 +55,10 @@ export interface Publication {
   cells: Map<Sha, Change[]>
 }
 
-export const OBJECT_EXTENSION: Record<ObjectKind, string> = {
-  manifest: "json",
-  blueprint: "litematic",
-  snapshot: "json",
-  core: "json",
-  events: "json",
-  steps: "json",
-  view: "json",
-}
-
-/** `<sha256>/<kind>.<ext>`, relative to the publication root. */
-export function objectPath(object: { kind: ObjectKind; sha256: Sha }): string {
-  return `${object.sha256}/${object.kind}.${OBJECT_EXTENSION[object.kind]}`
-}
+export type Publication = GraphPublication | PublicationBase<LiveManifest>
 
 export interface PublishMeta {
-  sidecar: Sidecar
+  sidecar: GraphSidecar
   blueprint: Blueprint
   blueprintBytes: Uint8Array
   /** Author camera, text and outline cues, already validated by `parsePresentation`. */
@@ -154,7 +138,7 @@ function applyPresentation(
   graph: Graph,
   branches: Readonly<Record<Sha, Branch>>,
   steps: ReadonlyMap<Sha, Step[]>,
-  sidecar: Sidecar,
+  sidecar: GraphSidecar,
 ) {
   const targets: CueTarget[] = []
   const scoped = Object.entries(presentation.branches)
@@ -197,32 +181,79 @@ function applyPresentation(
   }
 }
 
-export function publish(graph: Graph, meta: PublishMeta): Publication {
+function publicationObjects(onInsert?: (bytes: number) => void) {
   const objects = new Map<string, PublishedObject>()
+  function put(kind: ObjectKind, bytes: Uint8Array): Ref {
+    const sha = sha256(bytes)
+    const object = { kind, sha256: sha, bytes }
+    const path = objectPath(object)
+    if (!objects.has(path)) {
+      onInsert?.(bytes.length)
+      objects.set(path, object)
+    }
+    return { sha256: sha, bytes: bytes.length }
+  }
+  return { objects, put }
+}
+
+function publishedActions(sidecar: Sidecar): Manifest["actions"] {
+  const actions: Manifest["actions"] = {}
+  for (const [id, { type, at, half }] of sidecar.actions) {
+    actions[id] = type === "door" ? { type, at, half } : { type, at }
+  }
+  return actions
+}
+
+export function publishLive(
+  sidecar: LiveSidecar,
+  blueprintBytes: Uint8Array,
+  sidecarBytes: Uint8Array,
+  cells: Change[],
+): PublicationBase<LiveManifest> {
+  const { objects, put } = publicationObjects()
+  const manifest: LiveManifest = {
+    mode: "live",
+    blueprint: { ...put("blueprint", blueprintBytes), format: "litematic" },
+    sidecar: { ...put("sidecar", sidecarBytes), format: "json" },
+    placementOffset: sidecar.placementOffset,
+    blockIndexes: {},
+    bounds: sidecar.bounds,
+    cold: {
+      kind: "snapshot",
+      object: put("snapshot", canonicalBytes({ cells } satisfies NodeSnapshot)),
+    },
+    actions: publishedActions(sidecar),
+  }
+  const manifestRef = put("manifest", canonicalBytes(manifest))
+  return { manifest, manifestRef, objects }
+}
+
+export function publish(graph: Graph, meta: PublishMeta): GraphPublication {
   const cores = new Map<Sha, Core>()
   const events = new Map<Sha, Events>()
   const steps = new Map<Sha, Step[]>()
   const views = new Map<Sha, TraceViewFrame[]>()
   const cells = new Map<Sha, Change[]>()
   const { sidecar } = meta
-  const blockIndexes = indexTraceBlocks(graph, meta.blueprint, sidecar.placementOffset)
-  let total = 0
-  const put = (kind: ObjectKind, bytes: Uint8Array): Ref => {
-    const sha = sha256(bytes)
-    const object = { kind, sha256: sha, bytes }
-    const path = objectPath(object)
-    if (!objects.has(path)) {
-      total += bytes.length
-      if (total > GRAPH_BYTE_LIMIT) {
-        throw new SimError("E_GRAPH_BYTE_LIMIT", "published objects too large", {
-          completed: total,
-          limit: GRAPH_BYTE_LIMIT,
-        })
-      }
-      objects.set(path, object)
+  // buildGraph appends edges in BFS order, sorting each root's outgoing edges by action ID.
+  function* logs() {
+    for (const { tracks } of graph.edges) {
+      const { events: log } = "track" in tracks ? tracks.track : tracks.lower
+      yield log.entryFrame
+      yield* log.frames
     }
-    return { sha256: sha, bytes: bytes.length }
   }
+  const blockIndexes = indexTraceBlocks(logs(), meta.blueprint, sidecar.placementOffset)
+  let total = 0
+  const { objects, put } = publicationObjects((bytes) => {
+    total += bytes
+    if (total > GRAPH_BYTE_LIMIT) {
+      throw new SimError("E_GRAPH_BYTE_LIMIT", "published objects too large", {
+        completed: total,
+        limit: GRAPH_BYTE_LIMIT,
+      })
+    }
+  })
 
   const blueprint = put("blueprint", meta.blueprintBytes)
   const nodes: Record<Sha, ManifestNode> = {}
@@ -298,17 +329,13 @@ export function publish(graph: Graph, meta: PublishMeta): Publication {
   }
   const { presentation } = meta
   if (presentation) applyPresentation(presentation, graph, branches, steps, sidecar)
-  const actions: InteractionManifest["actions"] = {}
-  for (const [id, { type, at, half }] of sidecar.actions) {
-    actions[id] = type === "door" ? { type, at, half } : { type, at }
-  }
   const manifest: InteractionManifest = {
     blueprint: { ...blueprint, format: "litematic" },
     placementOffset: sidecar.placementOffset,
     blockIndexes,
     bounds: sidecar.bounds,
     defaultRootNodeId: graph.defaultRootId,
-    actions,
+    actions: publishedActions(sidecar),
     nodes,
     branches,
     ...(presentation?.intro.length ? { intro: presentation.intro } : {}),

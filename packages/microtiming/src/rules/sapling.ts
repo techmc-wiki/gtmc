@@ -82,7 +82,7 @@ export const saplings: BlockTypeDef[] = SPECIES.map((species) => ({
     getStateForNeighborUpdate(w, pos, state) {
       return canPlaceAt(w, pos) ? state : AIR
     },
-    randomTickChance: () => 1 / 7,
+    randomTickChance: (w) => (w.lightLevel >= 9 ? 1 / 7 : 0),
     randomTick(w, pos, state) {
       grow(w, pos, state, species)
     },

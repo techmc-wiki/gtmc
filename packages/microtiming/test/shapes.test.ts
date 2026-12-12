@@ -147,12 +147,10 @@ it("forms an outer-left stair corner on piston landing and pulses the watching o
   expect(world.step().core.delta).toContainEqual({ pos: watcher, state: observer })
 })
 
-it("rejects a cold stair corner without its perpendicular neighbor", () => {
-  const error = expectCode(
-    () => loadWorld([[BASE, STAIR.replace("straight", "outer_left")]]),
-    "E_INITIAL_STATE_INCOMPLETE",
-  )
-  expect(error.details.pos).toEqual(BASE)
+it("keeps a cold stair corner without its perpendicular neighbor until an update", () => {
+  const corner = STAIR.replace("straight", "outer_left")
+  const world = loadWorld([[BASE, corner]])
+  expect(world.states.get(world.getState(BASE)).name).toBe(corner)
 })
 
 it.each([
@@ -364,9 +362,9 @@ it("skips a distance-1 leaf tick only for PP from a log", () => {
   expect(world.states.get(world.getState(BASE)).name).toBe(leaf(1))
 })
 
-it("rejects a cold leaf distance that would change in its next scheduled tick", () => {
-  const error = expectCode(() => loadWorld([[BASE, leaf(1)]]), "E_INITIAL_STATE_INCOMPLETE")
-  expect(error.details.pos).toEqual(BASE)
+it("keeps a cold leaf distance as saved", () => {
+  const world = loadWorld([[BASE, leaf(1)]])
+  expect(world.states.get(world.getState(BASE)).name).toBe(leaf(1))
 })
 
 it("offers a random decay tick only for unsupported nonpersistent leaves", () => {
@@ -382,7 +380,32 @@ it("offers a random decay tick only for unsupported nonpersistent leaves", () =>
     { ...world.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
     world.record(),
   )
-  expect(dropsOff.step(BASE).core.writes).toEqual([{ pos: BASE, state: null }])
+  expect(dropsOff.step([BASE]).core.writes).toEqual([{ pos: BASE, state: null }])
+})
+
+it("executes two random ticks in the order requested", () => {
+  const second: Pos = [11, 65, 11]
+  const cold = loadWorld([
+    [BASE, leaf(7)],
+    [second, leaf(7)],
+  ])
+  const world = World.restore(
+    { ...cold.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
+    cold.record(),
+  )
+  const { core, events } = world.step([second, BASE])
+  expect(core.writes).toEqual([
+    { pos: second, state: null },
+    { pos: BASE, state: null },
+  ])
+  expect(
+    events.filter((e) => e.kind.startsWith("randomTick.")).map((e) => [e.kind, e.targetPos]),
+  ).toEqual([
+    ["randomTick.begin", second],
+    ["randomTick.end", second],
+    ["randomTick.begin", BASE],
+    ["randomTick.end", BASE],
+  ])
 })
 
 it("keeps water on leaf decay", () => {
@@ -393,7 +416,7 @@ it("keeps water on leaf decay", () => {
     { ...world.ctx, gamerules: { doTileDrops: false, randomTickSpeed: 3 } },
     world.record(),
   )
-  expect(dropsOff.step(BASE).core.writes).toEqual([
+  expect(dropsOff.step([BASE]).core.writes).toEqual([
     { pos: BASE, state: "minecraft:water[level=0]" },
   ])
 })

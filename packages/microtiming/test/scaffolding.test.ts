@@ -216,7 +216,6 @@ function blueprint(blockName: string, dropItem?: number): Blueprint {
         paletteIndex: () => 0,
         tileEntities: [],
         entities: [{ nbt, nbtPath: ".Regions.fixture.Entities[0]" }],
-        pendingTicks: 0,
       },
     ],
   }

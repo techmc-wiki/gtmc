@@ -77,7 +77,7 @@ it.each(CASES)(
     const leaf = `minecraft:${species}_leaves[distance=7,persistent=false,waterlogged=false]`
     const logs: Pos[] = []
     const canopy: [y: number, count: number][] = []
-    for (const event of w.step(BASE).events) {
+    for (const event of w.step([BASE]).events) {
       if (event.kind !== "world.write" || event.targetPos === null) continue
       if (event.after.state === log) logs.push(event.targetPos)
       if (event.after.state === leaf) {
@@ -116,7 +116,7 @@ it.each(CASES)("keeps the $species sapling when the trunk is blocked", ({ specie
   const stone = w.states.parse("minecraft:stone")
   const blocker: Pos = [0, 1, 0]
   w.place(blocker, stone)
-  w.step(BASE)
+  w.step([BASE])
   expect(w.getState(BASE)).toBe(sapling)
   expect(w.getState(blocker)).toBe(stone)
 })
@@ -132,7 +132,7 @@ it.each(["spruce", "jungle"] as const)("rejects a 2x2 %s at mixed stages", (spec
     w.place([x, -1, z], w.states.parse("minecraft:dirt"))
     w.place([x, 0, z], sapling)
   }
-  const error = expectCode(() => w.step(BASE), "E_UNSUPPORTED_MECHANISM")
+  const error = expectCode(() => w.step([BASE]), "E_UNSUPPORTED_MECHANISM")
   expect(error.message).toBe("E_UNSUPPORTED_MECHANISM: large tree")
   expect(error.details).toEqual({ pos: BASE })
 })
@@ -145,6 +145,6 @@ it.each(CASES)("grows $species next to a flower", ({ species, seed }) => {
       "minecraft:flowering_azalea_leaves[distance=7,persistent=true,waterlogged=false]",
     ),
   )
-  w.step(BASE)
+  w.step([BASE])
   expect(w.states.typeOf(w.getState(BASE)).id).toBe(`minecraft:${species}_log`)
 })

@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vite-plus/test"
 
-import type { Publication } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
 import type { Pos, TraceEvent } from "../src/wire"
 import { FORCE_STATE, NOTIFY_ALL, type SimContext, World } from "../src/world/world"
-import { branchFor, childrenOf, compileWith, expectCode, runs, steps, trackOf } from "./helpers"
+import {
+  branchFor,
+  childrenOf,
+  compileWith,
+  expectCode,
+  type GraphPublication,
+  runs,
+  steps,
+  trackOf,
+} from "./helpers"
 
 const BASE: Pos = [5, 65, 5]
 const FRONT: Pos = [6, 65, 5]
@@ -79,7 +87,7 @@ function motionLabels(frame: TraceEvent[]) {
   )
 }
 
-function snapshot(pub: Publication, nodeId: string) {
+function snapshot(pub: GraphPublication, nodeId: string) {
   return pub.cells.get(nodeId)!
 }
 

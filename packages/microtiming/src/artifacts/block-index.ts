@@ -1,8 +1,11 @@
-import type { Graph } from "../graph/build"
 import type { Blueprint } from "../import/litematic"
-import type { BlockIndexes, Pos } from "../wire"
+import type { BlockIndexes, Pos, TraceEvent } from "../wire"
 
-export function indexTraceBlocks(graph: Graph, blueprint: Blueprint, [x, y, z]: Pos): BlockIndexes {
+export function indexTraceBlocks(
+  logs: Iterable<readonly TraceEvent[]>,
+  blueprint: Blueprint,
+  [x, y, z]: Pos,
+): BlockIndexes {
   const result: BlockIndexes = {}
   const indexed = new Set<string>()
   function mentionB(pos: Pos | null) {
@@ -40,19 +43,15 @@ export function indexTraceBlocks(graph: Graph, blueprint: Blueprint, [x, y, z]: 
     }
   }
 
-  // buildGraph appends edges in BFS order, sorting each root's outgoing edges by action ID.
-  for (const { tracks } of graph.edges) {
-    const { events } = "track" in tracks ? tracks.track : tracks.lower
-    for (const frame of [events.entryFrame, ...events.frames]) {
-      for (const e of frame) {
-        mentionB(e.targetPos)
-        mentionB(e.sourcePos)
-        if ("neighborPos" in e) mentionB(e.neighborPos)
-        if ("item" in e && e.item && "pos" in e.item) mentionB(e.item.pos)
-        if ("key" in e) mentionB(e.key.pos)
-        if ("updateCore" in e) mentionB(e.updateCore)
-        if ("targets" in e) for (const target of e.targets) mentionB(target)
-      }
+  for (const frame of logs) {
+    for (const e of frame) {
+      mentionB(e.targetPos)
+      mentionB(e.sourcePos)
+      if ("neighborPos" in e) mentionB(e.neighborPos)
+      if ("item" in e && e.item && "pos" in e.item) mentionB(e.item.pos)
+      if ("key" in e) mentionB(e.key.pos)
+      if ("updateCore" in e) mentionB(e.updateCore)
+      if ("targets" in e) for (const target of e.targets) mentionB(target)
     }
   }
   return result

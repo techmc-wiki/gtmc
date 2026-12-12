@@ -243,7 +243,7 @@ it("runs random ticks on the post-scheduled state before block events", () => {
   world.scheduleBlockTick(target, ctx.states.typeOf(stone), 1)
   world.entry(null)
 
-  const { events } = world.step(target)
+  const { events } = world.step([target])
   expect(events.map((e) => e.kind)).toEqual([
     "tileTick.dequeue",
     "tileTick.execute.begin",

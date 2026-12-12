@@ -58,15 +58,6 @@ const containerBehavior: BlockBehavior = {
   },
 }
 
-const barrelBehavior: BlockBehavior = {
-  ...containerBehavior,
-  checkCold(w, _pos, state) {
-    return w.states.prop(state, "open") === "true"
-      ? "open barrel has no recorded viewer recheck"
-      : null
-  },
-}
-
 const chestBehavior: BlockBehavior = {
   ...containerBehavior,
   getStateForNeighborUpdate(w, pos, state, direction, neighbor) {
@@ -192,7 +183,7 @@ const ejectorBehavior: BlockBehavior = {
 export const containers: BlockTypeDef[] = [
   { id: CHEST, behavior: chestBehavior, blockEntity: { inventorySize: 27 } },
   { id: TRAPPED_CHEST, behavior: chestBehavior, blockEntity: { inventorySize: 27 } },
-  { id: BARREL, behavior: barrelBehavior, blockEntity: { inventorySize: 27 } },
+  { id: BARREL, behavior: containerBehavior, blockEntity: { inventorySize: 27 } },
   { id: DROPPER, behavior: ejectorBehavior, blockEntity: { inventorySize: 9 } },
   { id: DISPENSER, behavior: ejectorBehavior, blockEntity: { inventorySize: 9 } },
   ...[...blockTags.shulkerBoxes].map((id) => ({

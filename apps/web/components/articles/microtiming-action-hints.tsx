@@ -7,9 +7,8 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { createPortal } from "react-dom"
 
 import { layoutCallouts, type Rect } from "@/lib/microtiming/callout-layout"
-import type { NodeAction } from "@/lib/microtiming/graph"
 import { convexHull, CUBE_EDGES } from "@/lib/microtiming/outline"
-import { boxesOf } from "@/lib/microtiming/pick"
+import { boxesOf, type PickableAction } from "@/lib/microtiming/pick"
 
 import { OVERLAY_CLASS } from "./use-mirrored-canvas"
 
@@ -25,22 +24,22 @@ const LEAVE_CLASS = "motion-safe:animate-hint-out motion-reduce:hidden"
 
 type Point = [number, number]
 
-interface Pin {
-  readonly action: NodeAction
+interface Pin<A extends PickableAction> {
+  readonly action: A
   /** Centre of the box's top face, where the leader line starts. */
   readonly anchor: Point
   readonly hull: readonly Point[]
   readonly edges: string
 }
 
-export interface MicrotimingActionHintsProps {
+export interface MicrotimingActionHintsProps<A extends PickableAction> {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement
   scene: PonderScene
   view: CameraView
-  actions: readonly NodeAction[]
+  actions: readonly A[]
   boundsMin: Pos
-  onAction: (action: NodeAction) => void
+  onAction: (action: A) => void
   /** The actions just went away; fade out and take no clicks. */
   leaving: boolean
 }
@@ -67,12 +66,12 @@ function useElementSize(element: HTMLElement): { width: number; height: number }
  * The actions to draw: the current ones, else for `LEAVE_MS` the ones that just went
  * away, so they can fade out instead of vanishing when a run starts.
  */
-export function useLeavingActions(actions: readonly NodeAction[] | null): {
-  actions: readonly NodeAction[] | null
+export function useLeavingActions<A>(actions: readonly A[] | null): {
+  actions: readonly A[] | null
   leaving: boolean
 } {
   const [previous, setPrevious] = useState(actions)
-  const [lingering, setLingering] = useState<readonly NodeAction[] | null>(null)
+  const [lingering, setLingering] = useState<readonly A[] | null>(null)
   if (actions !== previous) {
     setPrevious(actions)
     setLingering(actions === null ? previous : null)
@@ -85,17 +84,17 @@ export function useLeavingActions(actions: readonly NodeAction[] | null): {
   return actions ? { actions, leaving: false } : { actions: lingering, leaving: lingering !== null }
 }
 
-function pinsOf(
+function pinsOf<A extends PickableAction>(
   scene: PonderScene,
   width: number,
   height: number,
   view: CameraView,
-  actions: readonly NodeAction[],
+  actions: readonly A[],
   boundsMin: Pos,
-): Pin[] {
+): Pin<A>[] {
   if (width <= 0 || height <= 0) return []
   const camera = computeCamera(scene, width, height, 1, view)
-  const pins: Pin[] = []
+  const pins: Pin<A>[] = []
   for (const action of actions) {
     // A door without a declared half spans two cells; one box and one label cover both.
     const boxes = boxesOf(action, boundsMin)
@@ -136,7 +135,7 @@ const boundsOf = (points: readonly Point[]): Rect => ({
  * clickable label at it with a leader line. Each label's side, direction and
  * leader length are searched so labels stay clear of one another and of the boxes.
  */
-export function MicrotimingActionHints({
+export function MicrotimingActionHints<A extends PickableAction>({
   canvas,
   scene,
   view,
@@ -144,7 +143,7 @@ export function MicrotimingActionHints({
   boundsMin,
   onAction,
   leaving,
-}: MicrotimingActionHintsProps): ReactNode {
+}: MicrotimingActionHintsProps<A>): ReactNode {
   const { width, height } = useElementSize(canvas)
   const labelRefs = useRef<(HTMLButtonElement | null)[]>([])
   const leaderRefs = useRef<(SVGPathElement | null)[]>([])
@@ -152,9 +151,9 @@ export function MicrotimingActionHints({
   /** Per label: elbow, leader end and label corner, relative to the anchor; shown and goal. */
   const shown = useRef(new Map<string, number[]>())
   const goals = useRef(new Map<string, number[]>())
-  const drawn = useRef<readonly Pin[]>([])
+  const drawn = useRef<readonly Pin<A>[]>([])
   const easing = useRef(0)
-  const [hovered, setHovered] = useState<NodeAction | null>(null)
+  const [hovered, setHovered] = useState<A | null>(null)
   const pins = pinsOf(scene, width, height, view, actions, boundsMin)
 
   // Label sizes are only known after layout, so placements are set straight on the DOM.

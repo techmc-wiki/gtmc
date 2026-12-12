@@ -1,9 +1,10 @@
-import { isRecord } from "../wire"
+import { isRecord, objectPath } from "../wire"
 import type {
   Branch,
   Change,
   Core,
   InteractionManifest,
+  Manifest,
   NodeSnapshot,
   QueueSeed,
   Sha,
@@ -66,9 +67,15 @@ async function fetchUnknown(root: string, url: string, what: string): Promise<un
   }
 }
 
-function manifestOf(value: unknown, root: string): InteractionManifest {
+export async function loadManifest(root: string, sha256: Sha): Promise<Manifest> {
+  const value = await fetchUnknown(
+    root,
+    `${root}/${objectPath({ kind: "manifest", sha256 })}`,
+    "manifest",
+  )
+  if (!isRecord(value)) throw missing(root, "manifest")
+  if (value.mode === "live") return value as unknown as Manifest
   if (
-    !isRecord(value) ||
     !isRecord(value.nodes) ||
     !isRecord(value.branches) ||
     !isRecord(value.bounds) ||
@@ -81,13 +88,11 @@ function manifestOf(value: unknown, root: string): InteractionManifest {
   return value as unknown as InteractionManifest
 }
 
-/** Loads the manifest object `<root>/<manifestSha>/manifest.json` and every node snapshot. */
-export async function loadSimPublication(root: string, manifestSha: Sha): Promise<SimPublication> {
-  const manifest = manifestOf(
-    await fetchUnknown(root, `${root}/${manifestSha}/manifest.json`, "manifest"),
-    root,
-  )
-
+/** Loads every node snapshot belonging to the graph manifest. */
+export async function loadSimPublication(
+  root: string,
+  manifest: InteractionManifest,
+): Promise<SimPublication> {
   const nodeEntries = await Promise.all(
     Object.entries(manifest.nodes).map(async ([nodeId, node]): Promise<[string, NodeSnapshot]> => {
       const what = `snapshot for node ${nodeId}`

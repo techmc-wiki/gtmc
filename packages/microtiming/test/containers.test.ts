@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test"
 
 import { coldWorld } from "../src/import/cold"
 import { decodeLitematic } from "../src/import/litematic"
-import type { Publication } from "../src/index"
+import { compile } from "../src/index"
 import { createRuleset, StateTable } from "../src/rules"
 import { isReceivingPower } from "../src/rules/redstone"
 import { canonicalJson, type Pos } from "../src/wire"
@@ -16,9 +16,10 @@ import {
   childrenOf,
   compileWith,
   expectCode,
+  type GraphPublication,
   trackOf,
 } from "./helpers"
-import type { FixtureTileData } from "./litematic"
+import { type FixtureTileData, json } from "./litematic"
 
 type Cells = [Pos, string][]
 type Tiles = [Pos, FixtureTileData][]
@@ -80,7 +81,7 @@ function pulseCells(source: string, extra: Cells = [], switchAt = SWITCH): Cells
   ]
 }
 
-function pressed(pub: Publication) {
+function pressed(pub: GraphPublication) {
   const branch = branchFor(pub, pub.manifest.defaultRootNodeId, "press")
   return { branch, ...trackOf(pub, branch) }
 }
@@ -429,6 +430,20 @@ it("rejects a registered dispenser behavior only when its stack is selected", ()
   ).toMatchObject({ pos: SOURCE, item: "minecraft:arrow" })
 })
 
+it("reports the tick of an unsupported live dispenser shot", () => {
+  const blueprint = blueprintOf(pulseCells(DISPENSER), [
+    [SOURCE, { Items: [item(0, 1, "minecraft:arrow")] }],
+  ])
+  const sidecar = json({
+    mode: "live",
+    bounds: BOUNDS,
+    actions: { press: { type: "button", at: SWITCH } },
+  })
+  expect(
+    expectCode(() => compile({ blueprint, sidecar }), "E_UNSUPPORTED_MECHANISM").details,
+  ).toMatchObject({ tick: 603, pos: SOURCE, item: "minecraft:arrow" })
+})
+
 it("keeps inventory-only node differences", () => {
   const pub = compilePulse(pulseCells(DROPPER, [[TARGET, BARREL]]), [
     [SOURCE, { Items: [item(7, 4)] }],
@@ -514,13 +529,10 @@ describe("container cold import", () => {
     ).toMatchObject({ pos: SOURCE, nbtPath: ".Regions.r0.TileEntities[0].id" })
   })
 
-  it("rejects an open barrel without the viewer recheck", () => {
-    expect(
-      expectCode(
-        () => placed([[SOURCE, BARREL.replace("false", "true")]], [[SOURCE, {}]]),
-        "E_INITIAL_STATE_INCOMPLETE",
-      ).details.pos,
-    ).toEqual(SOURCE)
+  it("loads an open barrel as saved", () => {
+    const open = BARREL.replace("false", "true")
+    const world = placed([[SOURCE, open]], [[SOURCE, {}]])
+    expect(world.states.get(world.getState(SOURCE)).name).toBe(open)
   })
 
   it("locks using flag 4 and supports wire on its top without a full face", () => {

@@ -105,6 +105,8 @@ export interface RuleWorld {
   readonly states: StateTable
   getState(pos: Pos): StateId
   isSideSolidFullSquare(pos: Pos, face: Dir, state?: StateId): boolean
+  /** `Block.isFaceFullSquare(state.getCollisionShape(...), face)`; the floor below the domain counts as a full top face. */
+  isCollisionFaceFullSquare(pos: Pos, face: Dir): boolean
   /** `AbstractBlockState#isSolid` (legacy `solid` flag) of the block at `pos`. */
   isSolid(pos: Pos): boolean
   sideCoversSmallSquare(pos: Pos, face: Dir): boolean
@@ -163,6 +165,8 @@ export interface RuleWorld {
   readonly carpet: CarpetRules
   /** Vanilla game rules declared by the interaction file; defaults are vanilla. */
   readonly gamerules: GameRules
+  /** `World#getLightLevel(pos)` (sky light after ambient darkness, max with block light), the same at every position. */
+  readonly lightLevel: number
   /** `BlockEntity#markDirty`: `updateComparators` with the cell's current block; air does nothing. */
   markDirty(pos: Pos): void
   getHopperTimer(pos: Pos): HopperTimer
@@ -231,7 +235,10 @@ export interface BlockBehavior {
   onUse?(w: RuleWorld, pos: Pos, state: StateId): UseResult
   /** Why a declared action may not run on this state, or `null`; mirrors `E_ACTION_TARGET` reasons. */
   checkAction?(w: RuleWorld, pos: Pos, state: StateId): string | null
-  /** Why this state is not a verifiable cold (settled) state, or `null`. */
+  /**
+   * Why the simulator cannot load this state (no support, unsupported mechanism), or `null`. States
+   * that disagree with their neighbors or inputs load as saved and stay until an update reaches them.
+   */
   checkCold?(w: RuleWorld, pos: Pos, state: StateId): string | null
   neighborUpdate?(
     w: RuleWorld,
@@ -378,6 +385,18 @@ export class StateTable {
     })
     this.byName.set(name, id)
     return id
+  }
+
+  /** `Block#getDefaultState`. */
+  defaultState(type: BlockType): StateId {
+    const props: Record<string, string> = {}
+    let rest = type.materials.defaultState
+    for (const key of Object.keys(type.properties).toReversed()) {
+      const values = type.properties[key]!
+      props[key] = values[rest % values.length]!
+      rest = Math.floor(rest / values.length)
+    }
+    return this.intern(type, props)
   }
 
   /** Parses a wire state string produced by this table. */

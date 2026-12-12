@@ -168,13 +168,7 @@ function weak(w: RuleWorld, pos: Pos, state: StateId, dir: Dir): number {
 }
 
 const wireBehavior: BlockBehavior = {
-  // Stored connections may lag behind neighbors in a settled world, so only support and power are checked.
-  checkCold(w, pos, state) {
-    if (!canStay(w, pos)) return "redstone wire has no support"
-    return powerOf(w, state) === receivedWirePower(w, pos)
-      ? null
-      : "redstone wire power does not match its inputs"
-  },
+  checkCold: (w, pos) => (canStay(w, pos) ? null : "redstone wire has no support"),
   weakPower: weak,
   strongPower: weak,
   getStateForNeighborUpdate(w, pos, state, direction) {

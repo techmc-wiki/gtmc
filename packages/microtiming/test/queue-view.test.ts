@@ -4,8 +4,8 @@ import { publish } from "../src/artifacts/publish"
 import { buildGraph, sha256 } from "../src/graph/build"
 import { loadGraph } from "../src/graph/load"
 import { decodeLitematic } from "../src/import/litematic"
-import { parseSidecar } from "../src/import/sidecar"
-import { objectPath, type Publication } from "../src/index"
+import { parseGraphSidecar } from "../src/import/sidecar"
+import { objectPath } from "../src/index"
 import { createRuleset, Ruleset, StateTable } from "../src/rules"
 import {
   buildQueueTimeline,
@@ -19,12 +19,12 @@ import {
   type QueueTimeline,
 } from "../src/wire"
 import { type ActionInput, FORCE_STATE, World } from "../src/world/world"
-import { blueprintOf, branchFor, compileWith } from "./helpers"
+import { blueprintOf, branchFor, compileWith, type GraphPublication } from "./helpers"
 import { json } from "./litematic"
 
 const observer = "minecraft:observer[facing=down,powered=false]"
 
-function replay(pub: Publication, branch: Branch, seed: QueueSeed) {
+function replay(pub: GraphPublication, branch: Branch, seed: QueueSeed) {
   if (!("track" in branch)) throw new Error("expected a single track")
   const { track } = branch
   const steps = pub.steps.get(track.steps.sha256)!
@@ -89,16 +89,16 @@ it("replays the RS latch set branch to the target checkpoint in sim coordinates"
       [[0, 6, 2], { id: "minecraft:comparator", OutputSignal: 0 }],
     ],
   )
-  const { graph, blueprint, sidecar } = loadGraph({
-    blueprint: blueprintBytes,
-    sidecar: json({
+  const sidecar = parseGraphSidecar(
+    json({
       bounds: { min: [-3, -3, -3], max: [3, 9, 5] },
       placementOffset: [20, 60, -40],
       defaultRoot: "cold",
       actions: { set: { type: "note_block", at: [0, 2, 1] } },
       nodes: { cold: { on: { set: { to: "set" } } }, set: { stop: true } },
     }),
-  })
+  )
+  const { graph, blueprint } = loadGraph(blueprintBytes, sidecar)
   const pub = publish(graph, { blueprint, sidecar, blueprintBytes })
   const cold = graph.nodes.get(graph.defaultRootId)!
   const branch = branchFor(pub, cold.id, "set")
@@ -115,7 +115,7 @@ it("replays the RS latch set branch to the target checkpoint in sim coordinates"
   )
 })
 
-function snapshotOf(pub: Publication, id: string) {
+function snapshotOf(pub: GraphPublication, id: string) {
   const { object } = pub.manifest.nodes[id].snapshot
   const bytes = pub.objects.get(objectPath({ kind: "snapshot", sha256: object.sha256 }))!.bytes
   return { bytes, object }
@@ -132,7 +132,7 @@ it("replays a full observer-clock lap to the waiting ticks in its checkpoint", (
   ]
   const blueprintBytes = blueprintOf(cells)
   const blueprint = decodeLitematic(blueprintBytes)
-  const sidecar = parseSidecar(
+  const sidecar = parseGraphSidecar(
     json({
       bounds: { min: [-2, -1, -2], max: [3, 4, 4] },
       defaultRoot: "cold",

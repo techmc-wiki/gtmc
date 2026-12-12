@@ -57,7 +57,10 @@ export default function LoginPage() {
                 className="flex h-12 w-full items-center justify-center transition-transform duration-300 hover:scale-[1.02] active:scale-[0.98]">
                 {isLoading ? (
                   <span className="flex items-center">
-                    <span className="bg-card/50 mr-2 size-2 animate-ping rounded-full motion-reduce:animate-none"></span>
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="mr-2 size-4 animate-spin motion-reduce:animate-none"
+                    />
                     {t("connectingLabel")}
                   </span>
                 ) : (

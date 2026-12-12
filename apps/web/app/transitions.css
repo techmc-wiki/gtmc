@@ -269,14 +269,25 @@
   overflow: hidden;
   opacity: 0;
   filter: blur(var(--acc-blur));
+  translate: 0 0;
   transition:
     opacity var(--acc-dur) var(--acc-ease),
-    filter var(--acc-dur) var(--acc-ease);
+    filter var(--acc-dur) var(--acc-ease),
+    translate var(--acc-dur) var(--acc-ease);
 }
 
 .t-collapse[data-open] > * {
   opacity: 1;
   filter: blur(0);
+}
+
+/* The panel is `display: none` while closed, so a state flip alone would jump
+   the content into place with no transition. The pre-state has to be restated
+   for the frame the panel becomes visible, or only the height animates. */
+.t-collapse[data-starting-style] > * {
+  opacity: 0;
+  filter: blur(var(--acc-blur));
+  translate: 0 calc(-1 * var(--distance-micro, 4px));
 }
 
 @media (prefers-reduced-motion: reduce) {

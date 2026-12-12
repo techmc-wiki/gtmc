@@ -97,7 +97,7 @@ function getStageMarkerClassName({
   isCurrent: boolean
   isErrored: boolean
 }) {
-  if (isErrored) return "border-red-500 bg-red-500"
+  if (isErrored) return "border-destructive bg-destructive"
   if (isCompleted) return "border-tech-main bg-tech-main"
   if (isCurrent) {
     return "border-tech-main/70 bg-tech-main/50 animate-pulse motion-reduce:animate-none"
@@ -114,9 +114,9 @@ function getStageLabelClassName({
   isCurrent: boolean
   isErrored: boolean
 }) {
-  if (isErrored) return "text-red-600"
-  if (isCompleted || isCurrent) return "text-tech-main-dark"
-  return "text-tech-main/45"
+  if (isErrored) return "text-destructive"
+  if (isCompleted || isCurrent) return "text-foreground"
+  return "text-muted-foreground"
 }
 
 function ProgressStatus({
@@ -133,21 +133,21 @@ function ProgressStatus({
   return (
     <div className="relative flex items-start justify-between gap-3">
       <div className="min-w-0 space-y-1">
-        <p className="text-tech-main/50 text-xs">{title}</p>
+        <p className="mono-label text-muted-foreground">{title}</p>
         <p
           className={cn(
-            "text-xs",
+            "mono-label",
             state === "success"
-              ? "text-green-600"
+              ? "text-success"
               : state === "error"
-                ? "text-red-600"
-                : "text-tech-main-dark",
+                ? "text-destructive"
+                : "text-foreground",
           )}>
           {statusLabel}
         </p>
       </div>
 
-      <div className="guide-line text-tech-main/70 bg-surface-overlay/70 shrink-0 border px-2 py-1 text-xs">
+      <div className="border-border bg-surface-overlay mono-label shrink-0 border px-2 py-1 tabular-nums">
         {percent.toString().padStart(2, "0")}%
       </div>
     </div>
@@ -168,7 +168,7 @@ function ProgressBar({
       className={cn(
         "mt-3 block h-2 w-full appearance-none overflow-hidden bg-muted [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary",
         state === "success" &&
-          "[&::-webkit-progress-value]:bg-green-600 [&::-moz-progress-bar]:bg-green-600",
+          "[&::-webkit-progress-value]:bg-success [&::-moz-progress-bar]:bg-success",
         state === "error" &&
           "[&::-webkit-progress-value]:bg-destructive [&::-moz-progress-bar]:bg-destructive",
       )}
@@ -233,7 +233,7 @@ function ProgressStages({
   timeline: StageTimelineEntry[]
 }) {
   return (
-    <ol className={cn("relative mt-4 grid gap-2 sm:gap-3", "text-xs")} style={style}>
+    <ol className={cn("relative mt-4 grid gap-2 sm:gap-3", "mono-label")} style={style}>
       {stages.map((stage, index) => (
         <ProgressStage
           key={stage.id}
@@ -279,9 +279,9 @@ function ProgressDisplay({
   return (
     <output
       className={cn(
-        "guide-line bg-surface-overlay/85 relative block overflow-hidden border backdrop-blur-sm",
+        "border-border bg-surface-overlay/85 relative block overflow-hidden border backdrop-blur-sm",
         compact ? "p-3" : "p-4",
-        state === "error" ? "border-red-500/30 bg-red-500/5" : "",
+        state === "error" ? "border-destructive/30 bg-destructive/5" : "",
         className,
       )}
       aria-live="polite">

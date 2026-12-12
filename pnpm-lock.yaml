@@ -317,9 +317,6 @@ importers:
       js-yaml:
         specifier: ^5.6.0
         version: 5.6.0
-      katex:
-        specifier: ^0.16.47
-        version: 0.16.47
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -479,6 +476,9 @@ importers:
       js-yaml:
         specifier: ^5.6.0
         version: 5.6.0
+      katex:
+        specifier: ^0.16.47
+        version: 0.16.47
       pangu:
         specifier: ^11.0.0
         version: 11.0.0

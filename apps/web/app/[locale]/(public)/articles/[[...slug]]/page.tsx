@@ -3,7 +3,7 @@ import path from "node:path"
 import { resolveArticleAssetPath } from "@gtmc/preprocess/articles/article-asset-path"
 
 // eslint-disable-next-line import/no-unassigned-import
-import "katex/dist/katex.min.css"
+import "@gtmc/preprocess/katex.css"
 import { ARTICLE_LOCALES, type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { articleOutlineFromMarkdown } from "@gtmc/preprocess/markdown/article-outline"
 import { getCachedRehypeShiki } from "@gtmc/preprocess/markdown/syntax/rehype-shiki"

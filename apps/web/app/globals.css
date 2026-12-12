@@ -25,6 +25,9 @@
   --color-tech-main-dark: #20283c;
   --color-tech-accent: #c9cfdd;
   --color-tech-line: #d6d3c8;
+  --color-tech-success: #175a3c;
+  --color-tech-warning: #7a4f00;
+  --color-tech-line-strong: #8f8a79;
   --color-tech-advanced: #823f5a;
   --color-tech-signal: #1d6a96;
   --color-tech-signal-ink: #f5f4ef;
@@ -50,6 +53,7 @@
   --color-ansi-bright-white: #475569;
   /* shadcn token aliases → GTMC design tokens */
   --radius: 0px; /* square corners: the blueprint aesthetic */
+  --radius-xs: 0px;
   --radius-sm: 0px;
   --radius-md: 0px;
   --radius-lg: 0px;
@@ -71,8 +75,13 @@
   --muted-foreground: var(--color-tech-main);
   --accent: var(--color-tech-accent);
   --accent-foreground: var(--color-tech-main-dark);
-  --destructive: #b91c1c;
+  --destructive: #a81a1a;
   --destructive-foreground: var(--color-tech-bg);
+  --success: var(--color-tech-success);
+  --success-foreground: var(--color-tech-bg);
+  --warning: var(--color-tech-warning);
+  --warning-foreground: var(--color-tech-bg);
+  --border-strong: var(--color-tech-line-strong);
   --border: var(--color-tech-line);
   --input: var(--color-tech-line);
   --ring: var(--color-tech-signal);
@@ -96,6 +105,9 @@ html {
   --color-tech-main-dark: #20283c;
   --color-tech-accent: #c9cfdd;
   --color-tech-line: #d6d3c8;
+  --color-tech-success: #175a3c;
+  --color-tech-warning: #7a4f00;
+  --color-tech-line-strong: #8f8a79;
   --color-tech-advanced: #823f5a;
   --color-tech-signal: #1d6a96;
   --color-tech-signal-ink: #f5f4ef;
@@ -251,10 +263,16 @@ html {
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border-strong: var(--border-strong);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --radius-sm: var(--radius-sm);
+  --radius-xs: var(--radius-xs);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
@@ -272,6 +290,9 @@ html {
   --color-tech-main-dark: #e7ecf4;
   --color-tech-accent: #2a3852;
   --color-tech-line: #243248;
+  --color-tech-success: #7fc9a0;
+  --color-tech-warning: #e0b45c;
+  --color-tech-line-strong: #5a7291;
   --color-tech-advanced: #d479a4;
   --color-tech-signal: #5fb0d4;
   --color-tech-signal-ink: #0e1521;
@@ -282,6 +303,7 @@ html {
 
   /* shadcn token aliases → GTMC design tokens (dark values via tech-* overrides) */
   --radius: 0px;
+  --radius-xs: 0px;
   --radius-sm: 0px;
   --radius-md: 0px;
   --radius-lg: 0px;
@@ -303,8 +325,13 @@ html {
   --muted-foreground: var(--color-tech-main);
   --accent: var(--color-tech-accent);
   --accent-foreground: var(--color-tech-main-dark);
-  --destructive: #dc2626;
+  --destructive: #ef7a7a;
   --destructive-foreground: var(--color-tech-bg);
+  --success: var(--color-tech-success);
+  --success-foreground: var(--color-tech-bg);
+  --warning: var(--color-tech-warning);
+  --warning-foreground: var(--color-tech-bg);
+  --border-strong: var(--color-tech-line-strong);
   --border: var(--color-tech-line);
   --input: var(--color-tech-line);
   --ring: var(--color-tech-signal);
@@ -405,6 +432,14 @@ body {
 }
 
 @layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border);
+  }
+
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
     @apply cursor-pointer;
@@ -452,11 +487,11 @@ body {
 }
 
 @utility section-label {
-  @apply border-tech-main/30 text-tech-main mb-2 inline-block border-b pb-1 text-sm font-semibold tracking-wide;
+  @apply border-border text-muted-foreground mb-2 inline-block border-b pb-1 text-sm font-semibold tracking-wide;
 }
 
 @utility footer-link {
-  @apply focus-visible:outline-tech-main hover:text-tech-main-dark relative inline-block w-fit no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2;
+  @apply focus-visible:outline-ring hover:text-foreground relative inline-block w-fit no-underline transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2;
 
   &::after {
     @apply bg-tech-main/40 pointer-events-none absolute bottom-[-2px] left-0 h-px w-full origin-left scale-x-0 transition-transform duration-300 ease-out;
@@ -482,8 +517,42 @@ body {
   font-weight: 600;
 }
 
+@utility panel {
+  @apply border-border bg-surface-overlay/85 relative border backdrop-blur-sm;
+}
+
+@utility type-display {
+  @apply font-serif text-3xl font-semibold md:text-5xl;
+  letter-spacing: -0.015em;
+}
+
+@utility type-section {
+  @apply font-serif text-xl font-semibold md:text-2xl;
+  letter-spacing: -0.015em;
+}
+
+@utility type-title {
+  @apply font-sans text-base leading-none font-semibold;
+}
+
+@utility type-body {
+  @apply font-sans text-base leading-relaxed;
+}
+
+@utility type-ui {
+  @apply font-sans text-sm;
+}
+
+@utility mono-label {
+  @apply font-mono text-xs;
+}
+
+@utility focus-ring {
+  @apply focus-visible:outline-ring outline-none focus-visible:outline-2 focus-visible:outline-offset-2;
+}
+
 @utility guide-line {
-  @apply border-tech-main/20;
+  @apply border-border;
 }
 
 /* Note: ::-webkit-scrollbar is WebKit-only (Chrome, Safari, Edge).
@@ -600,7 +669,7 @@ body {
 }
 
 @utility editor-panel {
-  @apply text-tech-main/40 p-6 font-mono text-xs;
+  @apply text-muted-foreground p-6 font-mono text-xs;
 }
 
 /* In the split editor, a panel whose tab content is inactive takes no space
@@ -612,7 +681,7 @@ body {
 }
 
 @utility section-divider {
-  @apply bg-tech-main/30 my-2 h-px w-full;
+  @apply bg-border my-2 h-px w-full;
 }
 
 /* Shiki dual-theme: light colors are inline, dark colors stored in

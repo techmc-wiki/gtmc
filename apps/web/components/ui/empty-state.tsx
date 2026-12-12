@@ -11,8 +11,8 @@ interface EmptyStateProps {
 
 export function EmptyState({ message, colSpanFull = false, className }: EmptyStateProps) {
   return (
-    <Card className={cn("py-12 text-center sm:py-12", colSpanFull && "col-span-full", className)}>
-      <h2 className="text-muted-foreground text-base">{message}</h2>
+    <Card className={cn("py-12 text-center", colSpanFull && "col-span-full", className)}>
+      <h2 className="type-body text-muted-foreground">{message}</h2>
     </Card>
   )
 }

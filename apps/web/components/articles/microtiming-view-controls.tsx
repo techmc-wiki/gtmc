@@ -157,6 +157,100 @@ function ViewPointerHint({
   )
 }
 
+function useFreeCamera(canvas: HTMLCanvasElement | null, player: PonderPlayer | null) {
+  const freeRef = useRef<FreeCamera | null>(null)
+  const [free, setFree] = useState(false)
+  const locked = useSyncExternalStore(
+    subscribePointerLock,
+    () => canvas !== null && document.pointerLockElement === canvas,
+    () => false,
+  )
+  const exitFree = useCallback(() => {
+    freeRef.current?.dispose()
+    freeRef.current = null
+    setFree(false)
+  }, [])
+  // A new canvas or player starts in the orbit view.
+  useEffect(() => {
+    if (canvas && player) return exitFree
+  }, [canvas, player, exitFree])
+  const toggleFree = useCallback(() => {
+    if (!canvas || !player) return
+    if (free) {
+      exitFree()
+    } else {
+      freeRef.current = attachFreeCamera(canvas, player)
+      setFree(true)
+    }
+  }, [canvas, player, free, exitFree])
+  return { free, locked, exitFree, toggleFree }
+}
+
+function ViewToolbar({
+  actionHints,
+  canFly,
+  free,
+  viewMoved,
+  onToggleFree,
+  onReset,
+}: {
+  actionHints: { hidden: boolean; toggle: () => void } | null
+  canFly: boolean
+  free: boolean
+  viewMoved: boolean
+  onToggleFree: () => void
+  onReset: () => void
+}): ReactNode {
+  const t = useTranslations("ponderPlayback.controls")
+  return (
+    <div className="absolute top-3 right-3 z-20 flex gap-2">
+      {actionHints ? (
+        <div className={VIEW_BUTTON_BOX}>
+          <IconButton
+            className="size-7"
+            label={t(actionHints.hidden ? "showActionHints" : "hideActionHints")}
+            aria-pressed={actionHints.hidden}
+            onClick={actionHints.toggle}>
+            {actionHints.hidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+          </IconButton>
+        </div>
+      ) : null}
+      {canFly ? (
+        <div className={VIEW_BUTTON_BOX}>
+          <IconButton
+            className="size-7"
+            label={t(free ? "exitFreeCamera" : "enterFreeCamera")}
+            aria-pressed={free}
+            onClick={onToggleFree}>
+            <ScanEye aria-hidden />
+          </IconButton>
+        </div>
+      ) : null}
+      <div className={VIEW_BUTTON_BOX}>
+        <IconButton
+          className="size-7"
+          label={t("resetView")}
+          disabled={!viewMoved}
+          onClick={onReset}>
+          <RotateCcw aria-hidden />
+        </IconButton>
+      </div>
+    </div>
+  )
+}
+
+function WheelHint({ visible }: { visible: boolean }): ReactNode {
+  const hints = useTranslations("LitematicaViewer")
+  if (!visible) return null
+  return (
+    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+      <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
+        {hints("wheelHint")}
+      </div>
+    </div>
+  )
+}
+
 export function MicrotimingViewControls({
   containerRef,
   canvas,
@@ -173,7 +267,6 @@ export function MicrotimingViewControls({
   actionHints: { hidden: boolean; toggle: () => void } | null
 }): ReactNode {
   const hints = useTranslations("LitematicaViewer")
-  const t = useTranslations("ponderPlayback.controls")
   const snapshot = useSyncExternalStore(
     player?.subscribe ?? emptySubscribe,
     player?.getSnapshot ?? emptySnapshot,
@@ -195,22 +288,7 @@ export function MicrotimingViewControls({
   const active = engagement.kind === "engaged"
   const hint = engagement.kind === "idle" ? engagement.hint : null
   const engaged = active || fullscreen
-  const freeRef = useRef<FreeCamera | null>(null)
-  const [free, setFree] = useState(false)
-  const locked = useSyncExternalStore(
-    subscribePointerLock,
-    () => canvas !== null && document.pointerLockElement === canvas,
-    () => false,
-  )
-  const exitFree = useCallback(() => {
-    freeRef.current?.dispose()
-    freeRef.current = null
-    setFree(false)
-  }, [])
-  // A new canvas or player starts in the orbit view.
-  useEffect(() => {
-    if (canvas && player) return exitFree
-  }, [canvas, player, exitFree])
+  const { free, locked, exitFree, toggleFree } = useFreeCamera(canvas, player)
 
   useEffect(() => {
     const container = containerRef.current
@@ -319,13 +397,6 @@ export function MicrotimingViewControls({
   const viewMoved = snapshot !== null && snapshot.view !== IDENTITY_VIEW
   const showWheelHint = !engaged && !isTouch && hint === "wheel"
   const canFly = !isTouch && player.getScene().projection === "perspective"
-  const toggleFree = () => {
-    if (free) exitFree()
-    else {
-      freeRef.current = attachFreeCamera(canvas, player)
-      setFree(true)
-    }
-  }
   return (
     <>
       <div
@@ -335,49 +406,18 @@ export function MicrotimingViewControls({
           engaged && "border-tech-main/70",
         )}
       />
-      <div className="absolute top-3 right-3 z-20 flex gap-2">
-        {actionHints ? (
-          <div className={VIEW_BUTTON_BOX}>
-            <IconButton
-              className="size-7"
-              label={t(actionHints.hidden ? "showActionHints" : "hideActionHints")}
-              aria-pressed={actionHints.hidden}
-              onClick={actionHints.toggle}>
-              {actionHints.hidden ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-            </IconButton>
-          </div>
-        ) : null}
-        {canFly ? (
-          <div className={VIEW_BUTTON_BOX}>
-            <IconButton
-              className="size-7"
-              label={t(free ? "exitFreeCamera" : "enterFreeCamera")}
-              aria-pressed={free}
-              onClick={toggleFree}>
-              <ScanEye aria-hidden />
-            </IconButton>
-          </div>
-        ) : null}
-        <div className={VIEW_BUTTON_BOX}>
-          <IconButton
-            className="size-7"
-            label={t("resetView")}
-            disabled={!viewMoved}
-            onClick={() => {
-              exitFree()
-              player.setView(IDENTITY_VIEW)
-            }}>
-            <RotateCcw aria-hidden />
-          </IconButton>
-        </div>
-      </div>
-      {showWheelHint ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="bg-surface-overlay/90 text-tech-main border-tech-main/40 border px-3 py-1.5 font-mono text-xs shadow-sm backdrop-blur-md">
-            {hints("wheelHint")}
-          </div>
-        </div>
-      ) : null}
+      <ViewToolbar
+        actionHints={actionHints}
+        canFly={canFly}
+        free={free}
+        viewMoved={viewMoved}
+        onToggleFree={toggleFree}
+        onReset={() => {
+          exitFree()
+          player.setView(IDENTITY_VIEW)
+        }}
+      />
+      <WheelHint visible={showWheelHint} />
       {isTouch ? (
         <ViewTouchHint
           engaged={engaged}

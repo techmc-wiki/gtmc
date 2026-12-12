@@ -118,7 +118,7 @@ The page ground is `bg-background`. Above it there are two tiers, not three: `bg
 
 Five roles, each with a text, surface, and border recipe. `pending` is always `warning`; an in-progress or "signal" chip takes `text-foreground` on the info surface rather than info-coloured text, because on a 10% tint the coloured text loses contrast.
 
-Decorative ink — watermarks, `aria-hidden` glyphs, chapter numerals, numeral rails — may use a token alpha as a weight ramp (`/15`–`/35`, or `/0` for hover-revealed affordances). The floor is decorative, never readable: labels, values, and body copy stay at full-strength `text-foreground` or `text-muted-foreground`.
+Decorative ink — watermarks, `aria-hidden` glyphs, numeral rails, background display type — may use a token alpha as a weight ramp (`/15`–`/35`, or `/0` for hover-revealed affordances). The floor is decorative, never readable: labels, values, and body copy stay at full-strength `text-foreground` or `text-muted-foreground`, whatever their size.
 
 | Role | Text | Surface | Border |
 |---|---|---|---|

@@ -74,7 +74,7 @@ export function AuthorGrid({
                           <span className="truncate">{footer}</span>
                           <ArrowRight
                             aria-hidden="true"
-                            className="text-muted-foreground group-hover/link:text-info size-3 shrink-0 transition-colors"
+                            className="text-muted-foreground group-hover/link:text-info size-3.5 shrink-0 transition-colors"
                           />
                         </div>
                       )}
@@ -89,9 +89,12 @@ export function AuthorGrid({
       {isCompact && viewAllLabel && (
         <Link
           href="/authors"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 font-mono text-xs tracking-widest uppercase transition-colors">
+          className="group/link text-muted-foreground hover:text-foreground inline-flex items-center gap-1 font-mono text-xs tracking-widest uppercase transition-colors">
           {viewAllLabel}
-          <ArrowRight aria-hidden="true" className="size-3.5" />
+          <ArrowRight
+            aria-hidden="true"
+            className="text-muted-foreground group-hover/link:text-info size-3.5 shrink-0 transition-colors"
+          />
         </Link>
       )}
     </>

@@ -1,15 +1,16 @@
 "use client"
 
 import {
+  ArrowRight,
   Focus,
   Layers,
   Layers2,
-  LogOut,
+  ListFilter,
   Maximize,
   Minimize,
   RotateCcw,
   ScanEye,
-  Square,
+  X,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type * as Nucleation from "nucleation"
@@ -840,36 +841,30 @@ function ViewerActions({
   const t = useTranslations("IconActions")
   return (
     <div className="border-border-strong bg-overlay/80 absolute top-3 right-3 z-20 hidden items-center border backdrop-blur-md md:flex">
-      <IconButton className="size-7" label={t("resetView")} onClick={onReset} disabled={!box}>
+      <IconButton label={t("resetView")} onClick={onReset} disabled={!box}>
         <Focus aria-hidden />
       </IconButton>
       {layerCount > 1 ? (
         <IconButton
-          className="relative size-7"
           label={t("layerFilter")}
           aria-expanded={panelOpen}
           aria-pressed={filter !== null}
           onClick={onTogglePanel}
           disabled={flyEnabled}>
-          <Layers aria-hidden />
-          {filter ? (
-            <span className="bg-muted absolute top-1 right-1 size-1.5 rounded-full" />
-          ) : null}
+          <ListFilter aria-hidden />
         </IconButton>
       ) : null}
       {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
       {isTouch ? null : (
         <IconButton
-          className="size-7"
           label={flyEnabled ? t("exitFly") : t("enterFly")}
           aria-pressed={flyEnabled}
           onClick={onToggleFly}
           disabled={!box}>
-          {flyEnabled ? <LogOut aria-hidden /> : <ScanEye aria-hidden />}
+          {flyEnabled ? <X aria-hidden /> : <ScanEye aria-hidden />}
         </IconButton>
       )}
       <IconButton
-        className="size-7"
         label={fullscreen ? t("exitFullscreen") : t("enterFullscreen")}
         aria-pressed={fullscreen}
         onClick={onToggleFullscreen}>
@@ -912,7 +907,10 @@ function LayerPanel({
         <span>
           {filter ? `LAYER ${filter.y - box.minY + 1} / ${layerCount}` : `ALL ${layerCount} LAYERS`}
           {pending ? (
-            <span className="ml-2 text-[10px] opacity-70">→ {draftY - box.minY + 1}</span>
+            <span className="ml-2 inline-flex items-center gap-1 text-[10px] opacity-70">
+              <ArrowRight aria-hidden="true" className="size-3 shrink-0" />
+              {draftY - box.minY + 1}
+            </span>
           ) : null}
         </span>
         <IconButton label={t("resetLayers")} onClick={onShowAll} disabled={filter === null}>
@@ -926,7 +924,7 @@ function LayerPanel({
           aria-pressed={mode === "single"}
           onClick={() => onModeChange("single")}
           className="flex-1 gap-1.5">
-          <Square aria-hidden />
+          <Layers aria-hidden />
           {isTouch ? <span className="text-xs">{t("singleLayerShort")}</span> : null}
         </IconButton>
         <IconButton

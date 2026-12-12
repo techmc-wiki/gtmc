@@ -223,13 +223,13 @@ export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
         render={
           <Button
             variant="ghost"
-            size="icon"
-            className="xl:hidden"
+            size="icon-sm"
+            className="hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10 xl:hidden"
             aria-label={t("toggleNavigationMenu")}
             aria-expanded={isDrawerOpen}
           />
         }>
-        <MenuIcon className="size-5" />
+        <MenuIcon className="size-4" aria-hidden="true" />
       </SheetTrigger>
 
       <SheetContent
@@ -243,8 +243,15 @@ export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
             <Logo size="md" />
             <SheetTitle className="sr-only">{t("toggleNavigationMenu")}</SheetTitle>
             <SheetClose
-              render={<Button variant="ghost" size="icon" aria-label={t("closeNavigationMenu")} />}>
-              <XIcon className="size-5" />
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("closeNavigationMenu")}
+                  className="hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10"
+                />
+              }>
+              <XIcon className="size-4" aria-hidden="true" />
             </SheetClose>
           </div>
           <nav aria-label={t("toggleNavigationMenu")} className="flex-1 overflow-y-auto p-3">
@@ -266,9 +273,9 @@ export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
           </nav>
 
           <div className="border-border flex shrink-0 items-center gap-2 border-t p-3">
-            <ThemeToggle className="size-11" />
+            <ThemeToggle />
             <React.Suspense fallback={null}>
-              <LanguageSwitcher className="size-11" />
+              <LanguageSwitcher />
             </React.Suspense>
           </div>
         </div>

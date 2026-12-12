@@ -1,6 +1,6 @@
 "use client"
 
-import { Maximize2 } from "lucide-react"
+import { Expand } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
@@ -83,7 +83,7 @@ function MermaidDiagramView({
             title={t("mermaidDiagram")}
             trigger={
               <Button variant="ghost" size="icon" className="size-11" aria-label={t("viewDiagram")}>
-                <Maximize2 aria-hidden="true" />
+                <Expand aria-hidden="true" />
               </Button>
             }>
             <div className="max-h-[75vh] overflow-auto">

@@ -43,7 +43,7 @@ export function PdfCoverPreview({ filename }: { filename: string }) {
       {baseUrl ? (
         <Button
           render={<a href={`${baseUrl}/${filename}`} download aria-label={t("downloadButton")} />}>
-          <ArrowDownToLine />
+          <ArrowDownToLine aria-hidden="true" />
           {t("downloadButton")}
         </Button>
       ) : (

@@ -39,13 +39,16 @@ export function HomepageClient() {
           } sm:w-72 sm:text-sm`}>
           {isAccessingDatabase ? (
             <>
-              <span className="bg-card inline-block size-2 animate-pulse motion-reduce:animate-none" />
+              <LoaderCircle
+                aria-hidden="true"
+                className="size-4 animate-spin motion-reduce:animate-none"
+              />
               {t("initializing")}
             </>
           ) : (
             <>
               {t("startReading")}
-              <ArrowRight aria-hidden="true" />
+              <ArrowRight aria-hidden="true" className="size-4" />
             </>
           )}
         </Button>
@@ -59,7 +62,7 @@ export function HomepageClient() {
         <span className="text-muted-foreground group-hover:text-foreground font-mono text-[0.625rem] tracking-[0.25em] uppercase transition-colors">
           {t("scrollHint")}
         </span>
-        <span className="text-muted-foreground group-hover:text-foreground animate-bounce text-xs transition-colors motion-reduce:animate-none">
+        <span className="text-muted-foreground group-hover:text-foreground inline-flex animate-bounce items-center justify-center text-xs transition-colors motion-reduce:animate-none">
           <ChevronDown aria-hidden="true" className="size-3.5" />
         </span>
       </a>

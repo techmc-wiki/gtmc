@@ -100,7 +100,7 @@ export function getMarkdownComponents(
     a: aComponent,
     ul: UnorderedListComponent,
     ol: OrderedListComponent,
-    li: ({ ...props }: MarkdownComponentProps) => (
+    li: ({ node: _node, ...props }: MarkdownComponentProps) => (
       <li className="text-tech-main-dark relative" {...props} />
     ),
     blockquote: BlockquoteComponent,
@@ -131,7 +131,7 @@ export function getMarkdownComponents(
   return {
     ...withH1Action,
     ...(hasLitematicaViewer && {
-      litematicaviewer: ({ url, ...rest }: MarkdownComponentProps) => {
+      litematicaviewer: ({ node: _node, url, ...rest }: MarkdownComponentProps) => {
         if (typeof url !== "string") return null
         const repoPath = microtimingIndex ? normalizeSchematicRepoPath(url) : null
         const entry = repoPath === null ? undefined : microtimingIndex?.[repoPath]

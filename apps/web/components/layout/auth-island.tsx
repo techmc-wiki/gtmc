@@ -63,8 +63,8 @@ function AuthIslandContent() {
               className="object-cover"
             />
           ) : (
-            <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xs font-bold uppercase">
-              {(session.user.name || "?")[0]}
+            <AvatarFallback className="text-muted-foreground bg-transparent">
+              <User aria-hidden="true" className="size-4" />
             </AvatarFallback>
           )}
         </Avatar>

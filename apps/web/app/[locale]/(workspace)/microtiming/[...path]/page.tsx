@@ -3,7 +3,6 @@ import { getTranslations } from "next-intl/server"
 import { notFound } from "next/navigation"
 
 import { MicrotimingPonderViewerDynamic } from "@/components/articles/microtiming-ponder-viewer-dynamic"
-import { HideFooter } from "@/components/layout/footer-context"
 import { Link } from "@/i18n/navigation"
 import { MICROTIMING_ASSET_ROUTE } from "@/lib/microtiming/microtiming-index"
 import { getMicrotimingIndex } from "@/lib/microtiming/microtiming-index.server"
@@ -72,10 +71,7 @@ export default async function SimulationPage({ params }: SimulationPageProps) {
   const t = await getTranslations({ locale, namespace: "Microtiming" })
 
   return (
-    // A workspace, not prose: pull up over all but 0.5rem of main's top padding (1rem,
-    // sm 1.5rem, lg 2rem) and give that height to the scene.
-    <div className="-mt-2 flex h-[calc(var(--main-fill)+0.5rem)] min-h-[30rem] flex-col sm:-mt-4 sm:h-[calc(var(--main-fill)+1rem)] lg:-mt-6 lg:h-[calc(var(--main-fill)+1.5rem)]">
-      <HideFooter />
+    <div className="flex min-h-[30rem] flex-[1_0_0px] flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
         <h1 className="text-tech-main-dark truncate font-mono text-sm tracking-[0.08em] uppercase">
           {microtiming.title}

@@ -308,7 +308,7 @@ async function DraftDashboard({ locale }: { locale: string }) {
         )}
       </section>
 
-      <aside className="lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+      <aside className="lg:sticky lg:top-[calc(var(--site-header-height)+2rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
         <Card className="border-t-tech-signal border-t-2">
           <p className="text-tech-main/60 text-xs font-medium">{t("newDraftLabel")}</p>
           <h2 className="display-title text-tech-main-dark mt-2 text-2xl">{t("newDraftTitle")}</h2>

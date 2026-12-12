@@ -748,30 +748,11 @@ code[class^="language-"] {
     margin-bottom: 0;
   }
 
-  .article-prose h1,
-  .article-prose h2,
-  .article-prose h3 {
+  .article-prose :is(h1, h2, h3) {
     text-wrap: balance;
   }
 
-  .article-prose h1 + p,
-  .article-prose h1 + ul,
-  .article-prose h1 + ol,
-  .article-prose h1 + blockquote,
-  .article-prose h1 + aside,
-  .article-prose h1 + div,
-  .article-prose h2 + p,
-  .article-prose h2 + ul,
-  .article-prose h2 + ol,
-  .article-prose h2 + blockquote,
-  .article-prose h2 + aside,
-  .article-prose h2 + div,
-  .article-prose h3 + p,
-  .article-prose h3 + ul,
-  .article-prose h3 + ol,
-  .article-prose h3 + blockquote,
-  .article-prose h3 + aside,
-  .article-prose h3 + div {
+  .article-prose :is(h1, h2, h3) + :is(p, ul, ol, blockquote, aside, div) {
     margin-top: 0;
   }
 

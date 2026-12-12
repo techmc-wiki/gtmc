@@ -1,6 +1,6 @@
 "use client"
 
-import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react"
+import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -155,8 +155,8 @@ export function ArticlesLayoutClient({ children, items }: ArticlesLayoutProps) {
               aria-expanded={siteOpen}
               onClick={() => setSiteOpen((open) => !open)}>
               <span className="t-icon-swap" data-state={siteOpen ? "a" : "b"}>
-                <PanelLeftClose className="t-icon" data-icon="a" aria-hidden />
-                <PanelLeftOpen className="t-icon" data-icon="b" aria-hidden />
+                <ChevronLeft className="t-icon" data-icon="a" aria-hidden />
+                <ChevronRight className="t-icon" data-icon="b" aria-hidden />
               </span>
             </IconButton>
           </div>

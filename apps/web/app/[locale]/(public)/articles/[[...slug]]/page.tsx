@@ -7,7 +7,7 @@ import "katex/dist/katex.min.css"
 import { type ArticleLocale } from "@gtmc/ssg/articles/types"
 import { articleOutlineFromMarkdown } from "@gtmc/ssg/markdown/article-outline"
 import { getCachedRehypeShiki } from "@gtmc/ssg/markdown/syntax/rehype-shiki"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Languages, TriangleAlert } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { notFound, permanentRedirect } from "next/navigation"
@@ -488,18 +488,20 @@ type ArticleTranslationStatus = NonNullable<
 const NOTICE_BOX_CLASS =
   "mt-4 border border-amber-500/40 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-100"
 const NOTICE_TITLE_CLASS =
-  "font-mono text-xs tracking-[0.2em] text-amber-700 uppercase dark:text-amber-300"
+  "inline-flex items-center font-mono text-xs tracking-[0.2em] text-amber-700 uppercase dark:text-amber-300"
 const NOTICE_BODY_CLASS = "mt-2 text-sm/relaxed"
 const NOTICE_LINK_CLASS =
   "underline decoration-amber-700/50 underline-offset-4 transition-colors hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 dark:hover:text-amber-300 dark:focus-visible:outline-amber-300"
 
 function TranslationNotice({
+  icon,
   testId,
   titleId,
   titleTestId,
   title,
   children,
 }: {
+  icon: ReactNode
   testId: string
   titleId: string
   titleTestId?: string
@@ -509,6 +511,7 @@ function TranslationNotice({
   return (
     <aside data-testid={testId} aria-labelledby={titleId} className={NOTICE_BOX_CLASS}>
       <p id={titleId} data-testid={titleTestId} className={NOTICE_TITLE_CLASS}>
+        {icon}
         {title}
       </p>
       <div className={NOTICE_BODY_CLASS}>{children}</div>
@@ -540,6 +543,7 @@ async function TranslationNotices({
     <div className="mb-6">
       {isTranslationPending ? (
         <TranslationNotice
+          icon={<Languages aria-hidden="true" className="mr-1.5 size-3.5" />}
           testId="translation-pending-notice"
           titleId="translation-pending-label"
           titleTestId="translation-pending-badge"
@@ -547,14 +551,15 @@ async function TranslationNotices({
           <p>{t("translationFallbackBody")}</p>
           <a
             href={`/${contentLocale}/articles/${encodeSlug(effectiveSlug)}`}
-            className={`${NOTICE_LINK_CLASS} mt-3 inline-flex min-h-11 items-center font-mono text-xs tracking-wider text-amber-900 dark:text-amber-100`}>
+            className={`${NOTICE_LINK_CLASS} mt-3 inline-flex min-h-11 items-center gap-1.5 font-mono text-xs tracking-wider text-amber-900 dark:text-amber-100`}>
             {t("translationFallbackCta")}
-            <ArrowRight aria-hidden="true" className="ml-1 size-3.5" />
+            <ArrowRight aria-hidden="true" className="size-3.5 shrink-0" />
           </a>
         </TranslationNotice>
       ) : null}
       {isTranslationStale && translationStatus ? (
         <TranslationNotice
+          icon={<TriangleAlert aria-hidden="true" className="mr-1.5 size-3.5" />}
           testId="translation-stale-badge"
           titleId="translation-outdated-label"
           title={t("translationOutdatedLabel")}>

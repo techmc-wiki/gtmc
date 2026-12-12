@@ -115,6 +115,49 @@ describe("computeCamera, perspective", () => {
     expect(clip[2]! / clip[3]!).toBeGreaterThan(0)
     expect(clip[2]! / clip[3]!).toBeLessThan(1)
   })
+
+  test("a free camera at the orbit eye draws the same picture", () => {
+    const orbit = { ...view, panX: 0, panY: 0 }
+    const eye = computeCamera(perspective, WIDTH, HEIGHT, 0, orbit).rayThrough(
+      WIDTH / 2,
+      HEIGHT / 2,
+    ).origin
+    const free = computeCamera(perspective, WIDTH, HEIGHT, 0, { ...orbit, eye })
+    const reference = computeCamera(perspective, WIDTH, HEIGHT, 0, orbit)
+
+    for (const point of [
+      [0, 0, 0],
+      [6, 2, 4],
+      [5.5, 0.25, 0.75],
+    ] as const) {
+      const [x, y] = free.sceneToScreen(point)
+      const [ex, ey] = reference.sceneToScreen(point)
+      expect(x).toBeCloseTo(ex, 3)
+      expect(y).toBeCloseTo(ey, 3)
+    }
+    expect(free.pixelsPerBlock).toBeCloseTo(reference.pixelsPerBlock, 6)
+  })
+
+  test("a free camera inside the bounds sees what lies ahead and keeps it in depth range", () => {
+    const free = computeCamera(perspective, WIDTH, HEIGHT, 0, { ...view, eye: [3, 1, 2] })
+    const ahead = free.rayThrough(WIDTH / 2 + view.panX, HEIGHT / 2 + view.panY)
+    const point = ahead.direction.map((d, i) => ahead.origin[i]! + d * 2) as [
+      number,
+      number,
+      number,
+    ]
+    const [x, y] = free.sceneToScreen(point)
+    const m = free.viewProj
+    const clip = [0, 1, 2, 3].map(
+      (r) => m[r]! * point[0] + m[4 + r]! * point[1] + m[8 + r]! * point[2] + m[12 + r]!,
+    )
+
+    expect(ahead.origin).toEqual([3, 1, 2])
+    expect(x).toBeCloseTo(WIDTH / 2 + view.panX, 3)
+    expect(y).toBeCloseTo(HEIGHT / 2 + view.panY, 3)
+    expect(clip[2]! / clip[3]!).toBeGreaterThan(0)
+    expect(clip[2]! / clip[3]!).toBeLessThan(1)
+  })
 })
 
 test("the orthographic ray through a projected point passes through it", () => {

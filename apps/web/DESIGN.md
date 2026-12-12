@@ -118,6 +118,8 @@ The page ground is `bg-background`. Above it there are two tiers, not three: `bg
 
 Five roles, each with a text, surface, and border recipe. `pending` is always `warning`; an in-progress or "signal" chip takes `text-foreground` on the info surface rather than info-coloured text, because on a 10% tint the coloured text loses contrast.
 
+Decorative ink — watermarks, `aria-hidden` glyphs, chapter numerals, numeral rails — may use a token alpha as a weight ramp (`/15`–`/35`, or `/0` for hover-revealed affordances). The floor is decorative, never readable: labels, values, and body copy stay at full-strength `text-foreground` or `text-muted-foreground`.
+
 | Role | Text | Surface | Border |
 |---|---|---|---|
 | Destructive | `text-destructive` | `bg-destructive/10` | `border-destructive/40` |
@@ -189,7 +191,8 @@ Primitives compose the recipes below; call sites add layout classes only.
 | Raw palette hues (`red-*`, `green-*`, `blue-*`, `yellow-*`, `slate-*`, `gray-*`, `zinc-*`, raw `white`, raw `black`) | Semantic tokens (`text-destructive`, `text-success`, `text-warning`, `bg-card`, `text-foreground`) |
 | `bg-white` (and `text-white`, `bg-black`, `text-black`) | `bg-field`, `bg-card`, `bg-background`, `text-foreground`, `text-primary-foreground` |
 | `var(--palette-*)` in JSX or CSS classes | Semantic utilities (palette is private) |
-| Alpha on text (`text-<role>/<alpha>`) | `text-foreground` or `text-muted-foreground` |
+| Alpha on readable text (`text-<role>/<alpha>`) | `text-foreground` or `text-muted-foreground` |
+| Alpha on decorative ink (watermarks, `aria-hidden` glyphs, numeral rails, background display type) | Allowed as a weight ramp on a semantic token: `text-muted-foreground/15`, `text-muted-foreground/0` until hover; never on labels, values, or body copy |
 | Radii (`rounded-sm`, `rounded-md`, `rounded-lg`, `rounded-xl`, `rounded-[4px]`, `rounded-full` on controls) | `rounded-none` (circles: avatars and dots only) |
 | Sub-12px text (`text-[10px]`, `text-[11px]`) | `mono-label` (12px) or `type-ui` (14px) |
 | `prose-*` | `article-prose` plus markdown components |
@@ -205,7 +208,7 @@ Motion is CSS only: no libraries, no JS orchestration, and every recipe honours 
 | File | Recipes |
 |---|---|
 | `app/globals.css` | `@theme` animations: `target-blink`, `tick-flash`, `tick-banner`, `queue-in`, `queue-out`, `queue-flash`, `hint-in`, `hint-out` |
-| `app/transitions.css` | `t-icon` swap, `t-skel` skeleton reveal and pulse, `t-tabs` sliding pill, `t-stagger` text reveal, `t-acc` accordion, `t-resize` card resize, loading/status reveal |
+| `app/transitions.css` | `t-icon` swap, `t-skel` skeleton reveal and pulse, `t-tabs` sliding pill, `t-stagger` text reveal, `t-collapse` accordion, `t-resize` card resize, loading/status reveal |
 | `app/overlay-transitions.css` | `t-menu` (menu, popover follows it), `t-modal`, `t-overlay` fade, `t-sheet` per-side `translate`, `t-tooltip` |
 | `app/homepage-transitions.css` | `t-tilt` card tilt and glare, hero stagger lines |
 

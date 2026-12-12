@@ -33,7 +33,7 @@ function shouldPullLatestArticles() {
 
 logger.event("build.started")
 runBuildStep(logger, "repository.prepare", () => {
-  // Submodules, .gitconfig, and tag fetches all belong to the workspace root.
+  // Submodules and .gitconfig belong to the workspace root.
   const cwd = getWorkspaceRoot()
   run("git", ["config", "--local", "include.path", ".gitconfig"], { cwd })
   const submoduleUpdate = ["submodule", "update", "--init", "--recursive"]
@@ -43,7 +43,6 @@ runBuildStep(logger, "repository.prepare", () => {
   run("git", articlesUpdate, { cwd })
   run("git", [...submoduleUpdate, "content/glossary"], { cwd })
   run("git", [...submoduleUpdate, "content/properties"], { cwd })
-  run("git", ["fetch", "--tags"], { cwd })
 })
 
 const contentCache = createContentArtifactCache()

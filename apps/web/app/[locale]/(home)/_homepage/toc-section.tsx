@@ -49,7 +49,7 @@ function formatSectionNumber(chapter: ChapterNavNode, sectionIndex: number): str
 }
 
 const chapterTitleClass =
-  "type-title text-foreground decoration-info flex grow items-center self-stretch py-2.5 underline-offset-4 hover:underline"
+  "type-title text-foreground decoration-info flex grow items-center self-stretch py-3.5 underline-offset-4 hover:underline"
 
 function ChapterHead({ chapter }: { chapter: ChapterNavNode }) {
   return (
@@ -77,19 +77,19 @@ function ChapterBlock({
 
   if (sections.length === 0) {
     return (
-      <li className="border-border flex items-center gap-3 border-b last:border-b-0">
+      <li className="border-border/60 flex items-center gap-3 border-b last:border-b-0">
         <ChapterHead chapter={chapter} />
       </li>
     )
   }
 
   const panel = (
-    <ol className="border-border mt-1 mb-2 ml-11 flex flex-col gap-0.5 border-l pl-3">
+    <ol className="border-border/60 mt-1 mb-3 ml-11 flex flex-col gap-0.5 border-l pl-3">
       {sections.map((section, index) => (
         <li key={section.id}>
           <Link
             href={articleUrl(section.slug)}
-            className="type-ui text-muted-foreground hover:text-foreground flex items-baseline gap-2 py-1 transition-colors">
+            className="type-ui text-muted-foreground hover:text-foreground flex items-baseline gap-2 py-2 transition-colors">
             <span className="mono-label text-muted-foreground w-8 shrink-0 tabular-nums">
               {formatSectionNumber(chapter, index + 1)}
             </span>
@@ -104,7 +104,7 @@ function ChapterBlock({
   )
 
   return (
-    <li className="border-border border-b last:border-b-0">
+    <li className="border-border/60 border-b last:border-b-0">
       <ChapterDisclosure
         head={<ChapterHead chapter={chapter} />}
         panel={panel}
@@ -137,11 +137,11 @@ export async function TocSection({ tree, locale }: TocSectionProps) {
       aria-label={t("tocTitle")}
       className="relative z-10 mx-auto w-full max-w-3xl scroll-mt-16 px-4 pt-16 pb-16 sm:px-6 sm:pt-24 sm:pb-24">
       <div className="bg-card border p-4 sm:p-6 lg:p-8">
-        <h2 className="type-section text-foreground mb-2">{t("tocTitle")}</h2>
+        <h2 className="type-section text-foreground mb-4">{t("tocTitle")}</h2>
 
         <ol className="flex flex-col">
           {preface && (
-            <li className="border-border flex items-center gap-3 border-b">
+            <li className="border-border/60 flex items-center gap-3 border-b">
               <span className="mono-label text-muted-foreground w-8 shrink-0 tabular-nums">00</span>
               <Link href={articleUrl(preface.slug)} className={chapterTitleClass}>
                 {preface.title}
@@ -160,7 +160,7 @@ export async function TocSection({ tree, locale }: TocSectionProps) {
         </ol>
 
         {appendices.length > 0 && (
-          <div className="border-border mt-6 border-t pt-4">
+          <div className="border-border/60 mt-10 border-t pt-6">
             <p className="mono-label text-muted-foreground tracking-wide uppercase">
               {t("appendixHeading")}
             </p>

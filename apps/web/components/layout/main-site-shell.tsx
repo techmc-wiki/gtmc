@@ -1,4 +1,4 @@
-import { getTranslations } from "next-intl/server"
+import { getTranslations, setRequestLocale } from "next-intl/server"
 import * as React from "react"
 
 import { AuthAwareDesktopNav, AuthAwareMobileNav } from "@/components/layout/auth-aware-nav"
@@ -41,6 +41,7 @@ export async function MainSiteShell({
   includeContributorLink = false,
   layout = "standard",
 }: MainSiteShellProps) {
+  setRequestLocale(locale)
   const [t, tCommonA11y] = await Promise.all([
     getTranslations({ locale, namespace: "Nav" }),
     getTranslations({ locale, namespace: "CommonA11y" }),

@@ -1,3 +1,4 @@
+import { User } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"
@@ -64,8 +65,8 @@ async function ProfileForm({ locale }: { locale: string }) {
             {user.image ? (
               <AvatarImage src={user.image} alt={user.name || "Avatar"} className="object-cover" />
             ) : (
-              <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
-                {(user.name || "?")[0]}
+              <AvatarFallback className="text-muted-foreground bg-transparent">
+                <User aria-hidden="true" className="size-10 sm:size-12 md:size-14" />
               </AvatarFallback>
             )}
           </Avatar>

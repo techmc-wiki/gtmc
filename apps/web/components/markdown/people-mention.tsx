@@ -1,6 +1,6 @@
 "use client"
 
-import { GlobeIcon } from "lucide-react"
+import { GlobeIcon, User } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState, useEffect, useRef, useId, type ReactNode } from "react"
 import useSWR from "swr"
@@ -145,8 +145,8 @@ function PersonAvatar({ person }: { person: PersonResponse }) {
             className="object-cover"
           />
         ) : (
-          <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
-            {person.isFallback ? "?" : person.name[0]}
+          <AvatarFallback className="text-muted-foreground bg-transparent">
+            <User aria-hidden="true" className="size-5" />
           </AvatarFallback>
         )}
       </Avatar>

@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown } from "lucide-react"
+import { ChevronDown, User } from "lucide-react"
 import { useTranslations } from "next-intl"
 import Image from "next/image"
 import { useState } from "react"
@@ -154,8 +154,8 @@ function ContributorLink({ handle, isPrimary }: { handle: string; isPrimary: boo
             loading="lazy"
             className="object-cover"
           />
-          <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xs font-bold tracking-widest uppercase">
-            {handle[0]}
+          <AvatarFallback className="text-muted-foreground bg-transparent">
+            <User aria-hidden="true" className="size-3" />
           </AvatarFallback>
         </Avatar>
         <span

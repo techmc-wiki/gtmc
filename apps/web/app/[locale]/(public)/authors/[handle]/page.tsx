@@ -1,5 +1,5 @@
 import { type ArticleLocale } from "@gtmc/ssg/articles/types"
-import { ArrowLeft, ArrowRight, GlobeIcon } from "lucide-react"
+import { ArrowLeft, ArrowRight, GlobeIcon, User } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { notFound, permanentRedirect } from "next/navigation"
@@ -209,8 +209,8 @@ function AuthorAvatar({ person }: Pick<AuthorPageData, "person">) {
             className="object-cover"
           />
         ) : (
-          <AvatarFallback className="text-muted-foreground bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
-            {person.name[0]}
+          <AvatarFallback className="text-muted-foreground bg-transparent">
+            <User aria-hidden="true" className="size-10 md:size-12" />
           </AvatarFallback>
         )}
       </Avatar>

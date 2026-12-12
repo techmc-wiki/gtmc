@@ -73,7 +73,7 @@ function CommandInput({
     <div
       data-slot="command-input-wrapper"
       className="focus-within:outline-ring flex items-center gap-2.5 px-4 focus-within:outline-2 focus-within:outline-offset-[-2px]">
-      <SearchIcon className="size-4 shrink-0 opacity-50" />
+      <SearchIcon className="size-4 shrink-0 opacity-50" aria-hidden="true" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(

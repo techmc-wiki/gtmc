@@ -1,6 +1,6 @@
 "use client"
 
-import { AlertTriangle, ChevronDown, RotateCcw, Trash2 } from "lucide-react"
+import { ChevronDown, RotateCcw, Trash2, TriangleAlert } from "lucide-react"
 import * as React from "react"
 
 import { Badge } from "@/components/ui/shadcn/badge"
@@ -121,7 +121,7 @@ function GlossaryEditCardHeader({
                 onClick={onRemove}
                 aria-label="Revert change"
                 className="text-muted-foreground hover:bg-overlay hover:text-foreground">
-                <RotateCcw className="size-3.5" />
+                <RotateCcw aria-hidden="true" />
               </Button>
               {onMarkDelete && (
                 <Button
@@ -131,7 +131,7 @@ function GlossaryEditCardHeader({
                   onClick={onMarkDelete}
                   aria-label="Mark for deletion"
                   className="text-muted-foreground hover:bg-red-500/10 hover:text-red-600">
-                  <Trash2 className="size-3.5" />
+                  <Trash2 aria-hidden="true" />
                 </Button>
               )}
             </>
@@ -143,7 +143,7 @@ function GlossaryEditCardHeader({
               onClick={onRemove}
               aria-label="Remove term edit"
               className="text-muted-foreground hover:bg-red-500/10 hover:text-red-600">
-              <Trash2 className="size-3.5" />
+              <Trash2 aria-hidden="true" />
             </Button>
           )}
         </div>
@@ -380,7 +380,7 @@ function DeleteSummary({
       {danglingRefs.length > 0 && (
         <div className="rounded-none border border-amber-500/30 bg-amber-500/10 p-3 text-xs">
           <div className="mb-1 flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300">
-            <AlertTriangle className="size-3.5 shrink-0" />
+            <TriangleAlert aria-hidden="true" className="size-3.5 shrink-0" />
             <span>Dangling References Warning</span>
           </div>
           <p className="leading-relaxed text-amber-900/90 dark:text-amber-200/90">

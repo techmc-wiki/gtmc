@@ -1,6 +1,16 @@
 "use client"
 
-import { ChevronsUpDown, Eye, EyeOff, Filter, FilterX, Plus, Search, X } from "lucide-react"
+import {
+  ChevronsUpDown,
+  Columns3,
+  Eye,
+  EyeOff,
+  Filter,
+  FilterX,
+  Plus,
+  Search,
+  X,
+} from "lucide-react"
 import { useTranslations } from "next-intl"
 
 import { Badge } from "@/components/ui/shadcn/badge"
@@ -199,7 +209,7 @@ function PropertySearch({
         properties={properties}
         selected={columns}
         label={t("columns")}
-        icon={Eye}
+        icon={Columns3}
         count={columns.length}
         multiple
         onSelect={toggleColumn}

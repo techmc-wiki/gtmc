@@ -1,7 +1,7 @@
 "use client"
 
 import { diffWords } from "diff"
-import { AlertCircle, CheckCircle2, ExternalLink, GitPullRequest, Loader2, X } from "lucide-react"
+import { CircleAlert, CircleCheck, GitPullRequest, LoaderCircle, X } from "lucide-react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -207,7 +207,7 @@ function SubmissionSuccess({
     <div className={cn("flex flex-col p-6 sm:p-8", className)}>
       <div className="flex flex-col items-center justify-center gap-4 text-center">
         <div className="flex size-12 items-center justify-center rounded-full bg-green-500/15 text-green-600">
-          <CheckCircle2 className="size-6" />
+          <CircleCheck className="size-6" aria-hidden="true" />
         </div>
         <div className="space-y-1.5">
           <h3 className="text-foreground text-lg font-semibold">
@@ -223,7 +223,7 @@ function SubmissionSuccess({
             target="_blank"
             rel="noopener noreferrer"
             className="border-border hover:bg-accent inline-flex items-center gap-1.5 border px-4 py-2 text-xs font-bold transition-colors">
-            View on GitHub <ExternalLink className="size-3.5" />
+            View on GitHub <GitPullRequest className="size-3.5" aria-hidden="true" />
           </a>
           <Button type="button" variant="default" size="sm" onClick={onReturn}>
             Return to drafts
@@ -344,7 +344,7 @@ function DiffValidationMessage({ message }: { message?: string }) {
 
   return (
     <div className="flex items-center gap-2 border-b border-red-500/20 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 sm:px-6 dark:text-red-400">
-      <AlertCircle className="size-4 shrink-0" />
+      <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
       <span className="leading-snug">{message}</span>
     </div>
   )
@@ -369,7 +369,7 @@ function SubmitActions({
         onClick={onClose}
         disabled={isSubmitting}
         label="Cancel">
-        <X aria-hidden />
+        <X aria-hidden="true" />
       </IconButton>
       <Button
         type="button"
@@ -379,12 +379,12 @@ function SubmitActions({
         disabled={submitDisabled}>
         {isSubmitting ? (
           <>
-            <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
             Submitting Pull Request…
           </>
         ) : (
           <>
-            <GitPullRequest className="mr-1.5 size-3.5" />
+            <GitPullRequest className="size-3.5" aria-hidden="true" />
             Submit Pull Request
           </>
         )}

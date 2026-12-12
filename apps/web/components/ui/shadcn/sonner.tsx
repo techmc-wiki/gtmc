@@ -18,8 +18,7 @@ const TOASTER_ICONS = {
 }
 
 const TOASTER_OPTIONS: ToasterProps["toastOptions"] = {
-  className:
-    "font-mono text-xs rounded-none border-tech-main/40 bg-surface-overlay text-tech-main-dark",
+  className: "mono-label rounded-none border-border-strong bg-surface-overlay text-foreground",
 }
 
 const Toaster = ({ ...props }: ToasterProps) => (

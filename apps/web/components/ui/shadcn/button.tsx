@@ -5,13 +5,14 @@ import * as React from "react"
 import { cn } from "@/lib/cn"
 
 const buttonVariants = cva(
-  "inline-flex font-sans shrink-0 items-center justify-center gap-2 whitespace-nowrap text-sm font-medium transition-colors rounded-none outline-none focus-visible:outline-tech-main focus-visible:outline-2 focus-visible:outline-offset-2 border disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex type-ui shrink-0 items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors rounded-none focus-ring border disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
           "bg-tech-main-dark border-tech-main-dark text-tech-bg hover:bg-tech-signal hover:border-tech-signal hover:text-tech-signal-ink",
-        destructive: "bg-red-500 border-red-500 text-white hover:bg-red-700",
+        destructive:
+          "bg-destructive border-destructive text-destructive-foreground hover:bg-destructive/90",
         outline:
           "bg-background border-input text-foreground hover:bg-accent hover:text-accent-foreground",
         secondary:

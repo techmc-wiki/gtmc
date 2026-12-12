@@ -48,8 +48,6 @@
   },
   "ArticleMeta": {
     "collapseMetadata": "折叠元数据",
-    "codeBasis": "代码来源",
-    "codeReferences": "{count} 个代码引用",
     "copiedButton": "已复制！",
     "copyButton": "复制",
     "copyCode": "复制代码",
@@ -65,7 +63,6 @@
     "expandMetadata": "展开元数据",
     "lastEdited": "最后编辑：",
     "minuteUnit": "分钟",
-    "mixedVersions": "多版本",
     "next": "下一篇",
     "pathLabel": "路径：",
     "prev": "上一篇",

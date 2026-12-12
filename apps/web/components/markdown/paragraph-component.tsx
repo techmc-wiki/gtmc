@@ -1,5 +1,7 @@
 import type { MarkdownAstNode, MarkdownComponentProps } from "@/lib/markdown/component-types"
 
+const PARAGRAPH_CLASS = "text-tech-main-dark mb-4 font-sans text-base/relaxed"
+
 function getMeaningfulChildren(children?: MarkdownAstNode[]): MarkdownAstNode[] {
   if (!children) return []
   return children.filter((child) => !(child.type === "text" && child.value?.trim() === ""))
@@ -63,11 +65,11 @@ export function ParagraphComponent({ node, children, ...props }: MarkdownCompone
   if (isMediaOnlyParagraph(node)) return <>{children}</>
 
   if (paragraphContainsMedia(node)) {
-    return <div className="text-tech-main-dark mb-4 font-sans text-base/relaxed">{children}</div>
+    return <div className={PARAGRAPH_CLASS}>{children}</div>
   }
 
   return (
-    <p className="text-tech-main-dark mb-4 font-sans text-base/relaxed" {...props}>
+    <p className={PARAGRAPH_CLASS} {...props}>
       {children}
     </p>
   )

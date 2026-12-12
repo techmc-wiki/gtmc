@@ -62,7 +62,7 @@
     "d3-transition": "^3.0.2",
     "diff": "^9.0.0",
     "js-yaml": "^5.5.0",
-    "katex": "^0.19.1",
+    "katex": "^0.16.47",
     "lucide-react": "^1.87.0",
     "mermaid": "^12.4.1",
     "mime-types": "^3.0.2",

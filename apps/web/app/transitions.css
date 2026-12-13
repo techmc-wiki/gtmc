@@ -567,6 +567,12 @@
   .reader-proximity-dash {
   background: var(--outline-dash);
 }
+/* Advanced rows colour the rail itself, so the run stays readable while the
+   panel is closed and keeps the same token once it opens. The current row
+   keeps the accent: position outranks kind. */
+.reader-proximity [data-advanced="true"]:not([aria-current]) .reader-proximity-dash {
+  background: var(--outline-advanced);
+}
 /* Approaching the rail shows every title, not just the current row's. */
 .reader-proximity[data-expanded="true"] .reader-outline-label,
 .reader-proximity:has(:focus-visible) .reader-outline-label,

@@ -6,7 +6,7 @@ export function ScrollRoot({ children }: { children: ReactNode }) {
   return (
     <div
       id={SITE_SCROLL_ROOT_ID}
-      className="site-scroll-root h-dvh min-h-0 w-full overflow-x-hidden overflow-y-auto [scroll-timeline:--site-scroll_block] motion-safe:scroll-smooth">
+      className="site-scroll-root h-dvh min-h-0 w-full overflow-x-hidden overflow-y-auto [scroll-timeline:--site-scroll_block]">
       <div className="flex min-h-full flex-col">{children}</div>
     </div>
   )

@@ -139,6 +139,8 @@ function useRowMetrics(
 type HookSidebarRowProps = {
   item: HookSidebarItem
   active: boolean
+  /** Opens a new chapter group below an earlier one. */
+  groupStart: boolean
   rowRef: (element: HTMLAnchorElement | HTMLDivElement | null) => void
   onNavigate?: () => void
   onPointerEnter: () => void
@@ -149,6 +151,7 @@ type HookSidebarRowProps = {
 function HookSidebarRow({
   item,
   active,
+  groupStart,
   rowRef,
   onNavigate,
   onPointerEnter,
@@ -157,7 +160,8 @@ function HookSidebarRow({
 }: HookSidebarRowProps) {
   const depth = item.depth ?? 0
   const classNames = cn(
-    "flex min-h-10 items-center text-sm leading-snug transition-colors hover:text-foreground focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px]",
+    "flex min-h-11 items-center py-1.5 text-sm leading-snug transition-colors hover:text-foreground focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:min-h-8",
+    groupStart && "mt-2",
     active ? "font-medium text-foreground" : "text-muted-foreground",
   )
   const style = { paddingLeft: `${rowPadding(depth)}px` }
@@ -270,6 +274,7 @@ export function HookSidebar({
             key={item.id}
             item={item}
             active={index === value}
+            groupStart={index > 0 && (item.depth ?? 0) === 0}
             rowRef={(element) => {
               rows.current[index] = element
             }}

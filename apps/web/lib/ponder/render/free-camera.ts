@@ -79,7 +79,7 @@ export function attachFreeCamera(canvas: HTMLCanvasElement, player: PonderPlayer
     { capture: true, signal },
   )
   canvas.addEventListener("click", swallow, { capture: true, signal })
-  canvas.addEventListener("wheel", swallow, { capture: true, signal })
+  canvas.addEventListener("wheel", swallow, { capture: true, passive: true, signal })
   doc.addEventListener(
     "mousemove",
     (event) => {

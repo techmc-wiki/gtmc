@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react"
 
+import { ArticleLinkLabel } from "@/components/articles/article-link-label"
 import { Link } from "@/i18n/navigation"
 import { cn } from "@/lib/cn"
 
@@ -191,7 +192,7 @@ function HookSidebarRow({
       onFocus={onFocus}
       onBlur={onBlur}
       onNavigate={onNavigate}>
-      {item.label}
+      <ArticleLinkLabel>{item.label}</ArticleLinkLabel>
     </Link>
   )
 }

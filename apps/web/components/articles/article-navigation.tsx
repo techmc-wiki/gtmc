@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight } from "lucide-react"
 import Link from "next/link"
 
+import { ArticleLinkLabel } from "@/components/articles/article-link-label"
 import { articleUrl } from "@/lib/articles/url"
 import { cn } from "@/lib/cn"
 
@@ -66,9 +67,9 @@ function ArticleNavigationLink({
             isNext ? "group-hover:translate-x-0.5" : "group-hover:-translate-x-0.5",
           )}
         />
-        <span className="text-foreground min-w-0 text-base font-medium break-words">
+        <ArticleLinkLabel className="text-foreground min-w-0 text-base font-medium break-words">
           {article.title}
-        </span>
+        </ArticleLinkLabel>
       </span>
     </Link>
   )

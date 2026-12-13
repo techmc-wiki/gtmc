@@ -44,11 +44,7 @@ export default async function ArticlesLayout({
   return (
     <>
       <div aria-hidden className="bg-background absolute inset-0 lg:hidden" />
-      <ArticlesLayoutClient items={getNavigationItems(tree)}>
-        <div className="lg:bg-card relative min-w-0 lg:min-h-screen lg:border lg:p-8">
-          {children}
-        </div>
-      </ArticlesLayoutClient>
+      <ArticlesLayoutClient items={getNavigationItems(tree)}>{children}</ArticlesLayoutClient>
     </>
   )
 }

@@ -153,7 +153,9 @@ function ArticlesLayoutShell({ children, items }: ArticlesLayoutProps) {
               id="article-chapters"
               inert={!siteOpen}
               className={`flex w-56 shrink-0 flex-col ${siteOpen ? "" : "invisible"}`}>
-              <h2 className="pb-3 pl-5 text-sm font-semibold">{t("title")}</h2>
+              <h2 className="mb-2 flex h-8 items-center pl-4 text-sm font-semibold">
+                {t("title")}
+              </h2>
               <SiteNavigation items={items} activeIndex={activeIndex} />
             </div>
             <IconButton

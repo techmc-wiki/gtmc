@@ -52,6 +52,7 @@ import {
   ensureMetaDescriptionLength,
   generateDescription,
 } from "@/lib/markdown"
+import { createArticleLinkResolver } from "@/lib/markdown/article-links"
 import { getMicrotimingIndex } from "@/lib/microtiming/microtiming-index.server"
 import { serializeJsonLd } from "@/lib/seo/json-ld"
 import { getSiteUrl } from "@/lib/site-url"
@@ -358,6 +359,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     navigation,
     outline,
     readingTime,
+    resolveHref: createArticleLinkResolver(target.filePath, profileManifest),
     runningHeadChapterIndex: runningHeadOwner?.index,
     runningHeadChapters,
     runningHeadIsAppendix: isStructuralAppendix,
@@ -396,6 +398,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     navigation,
     outline,
     readingTime,
+    resolveHref,
     runningHeadChapterIndex,
     runningHeadChapters,
     runningHeadIsAppendix,
@@ -452,6 +455,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           locale={locale}
           assetUrls={articleAssetUrls}
           rawPath={filePath}
+          resolveHref={resolveHref}
           shikiPlugin={shikiPlugin}
           headingAction={<ArticleHeadingActions editPath={editPath} />}
           microtimingIndex={getMicrotimingIndex()}

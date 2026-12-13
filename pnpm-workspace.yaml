@@ -10,7 +10,7 @@ allowBuilds:
   webgpu: false
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
-  vite-plus: 1.9.0
+  vite-plus: 1.10.0
 minimumReleaseAgeExclude:
   - "@next/env@16.5.0"
   - "@next/swc-darwin-arm64@16.5.0"

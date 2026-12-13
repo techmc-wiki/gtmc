@@ -1,4 +1,4 @@
-# Minecraft 1.20.1 material dump
+# Minecraft 1.20.1 game data dump
 
 With JDK 17 (`JAVA_HOME`) and [Gradle 8.7](https://gradle.org/releases/) on `PATH`, run from this directory:
 
@@ -6,7 +6,7 @@ With JDK 17 (`JAVA_HOME`) and [Gradle 8.7](https://gradle.org/releases/) on `PAT
 gradle --no-daemon runServer
 ```
 
-Loom starts the named Minecraft runtime. The Fabric entrypoint writes `../../src/rules/data/materials-1.20.1.json` after vanilla bootstrap and exits before loading a world. No EULA file or Fabric API is needed. If you need a proxy to download dependencies, set Gradle's `systemProp.http.*` and `systemProp.https.*` proxy settings in a local `gradle.properties`.
+Loom starts the named Minecraft runtime. The Fabric entrypoint writes `packages/microtiming/src/rules/data/materials-1.20.1.json` after vanilla bootstrap and exits before loading a world. No EULA file or Fabric API is needed. If you need a proxy to download dependencies, set Gradle's `systemProp.http.*` and `systemProp.https.*` proxy settings in a local `gradle.properties`.
 
 `blockTags` contains the resolved members of the vanilla tags used by shape, tree, and entity rules, plus `minecraft:snow`, `minecraft:soul_fire_base_blocks`, and `minecraft:fire`. `wallCoverage` has one bit per `WallBlock` probe covered by a state's underside collision face, ordered post, north, east, south, west.
 

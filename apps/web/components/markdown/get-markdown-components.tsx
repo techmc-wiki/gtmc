@@ -17,7 +17,6 @@ import { publicationHref } from "@/lib/microtiming/publication-catalog"
 import { moduleSceneSource } from "@/lib/ponder/render/loader"
 import { normalizeSchematicRepoPath } from "@/lib/schematic/assets"
 
-import { createAComponent } from "./a-component"
 import { AdvancedSectionDivComponent } from "./advanced-section"
 import { CalloutAside } from "./callout-aside"
 import { CodeComponent, PreComponent } from "./code-components"
@@ -60,13 +59,12 @@ const ansiColorStyles: Record<AnsiColorName, Record<string, string>> = {
 
 export function getMarkdownComponents(
   rawPath: string,
-  content = "",
-  locale?: string,
+  content: string,
+  aComponent: MarkdownComponent,
   headingAction?: ReactNode,
   assetUrls?: Record<string, string>,
   microtimingIndex?: MicrotimingIndex,
 ): Record<string, MarkdownComponent> {
-  const aComponent = createAComponent(rawPath, locale)
   const imageComponent = createImageComponent(rawPath, assetUrls)
   const hasLitematicaViewer = LITEMATICA_VIEWER_CONTENT_RE.test(content)
   const hasPonderViewer = PONDER_VIEWER_CONTENT_RE.test(content)

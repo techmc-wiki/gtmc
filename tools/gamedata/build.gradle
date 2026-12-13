@@ -17,7 +17,7 @@ loom {
 
     runs {
         server {
-            vmArg "-Dgtmc.materialDump.output=${file('../../src/rules/data/materials-1.20.1.json').absolutePath}"
+            vmArg "-Dgtmc.gamedata.output=${file('../../packages/microtiming/src/rules/data/materials-1.20.1.json').absolutePath}"
             programArg 'nogui'
         }
     }

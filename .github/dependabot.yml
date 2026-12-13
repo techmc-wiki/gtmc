@@ -7,13 +7,9 @@ updates:
       day: "monday"
       time: "20:00"
       timezone: "Asia/Shanghai"
-    versioning-strategy: "increase"
-    commit-message:
-      prefix: "chore(deps)"
     groups:
-      npm-minor-patch:
+      npm:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
     ignore:
       # KaTeX supplies the stylesheet for the markup rehype-katex renders.
       # 0.19 renamed the sizing classes while the renderer still emits 0.16
@@ -28,8 +24,6 @@ updates:
       day: "monday"
       time: "20:00"
       timezone: "Asia/Shanghai"
-    commit-message:
-      prefix: "chore(deps)"
     groups:
       actions:
         patterns: ["*"]

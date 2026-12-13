@@ -101,7 +101,7 @@ Touch targets are `min-h-11` (44px) or `size-11` for icon controls. `Button` siz
 
 Below `lg`, articles use the plain page background and only the `site-main` gutters. Heading copy buttons sit to the right of the text with a 44px touch target. At `lg`, the reader rails appear, the article has a bordered `bg-card` surface with `p-8`, and copy buttons move into its left padding.
 
-Keep the current article visible while another article loads. Mark the pending link with an `info` underline and tint. Open the destination without scrolling through intervening content.
+Show the article skeleton only while entering the reader with no article to display. When switching articles, keep the current article visible and mark the pending link with an `info` underline and tint. Open the destination without scrolling through intervening content.
 
 ## Borders
 

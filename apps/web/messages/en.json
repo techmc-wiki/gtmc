@@ -47,6 +47,7 @@
     "pageTitle": "About GTMC"
   },
   "Article": {
+    "loading": "Loading article…",
     "notFound": "Article Not Found",
     "translationFallbackBody": "This article has not been translated into English yet. You are reading the original Chinese version.",
     "translationFallbackCta": "Open the Chinese page",

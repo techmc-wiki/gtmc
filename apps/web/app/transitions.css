@@ -497,19 +497,19 @@
 }
 /* Palette runs to the ends of the scale, because the pane bounds the backdrop.
    Worst cases are the pane over black (light) and over white (dark):
-   light #9c9c9a = 6.6 / 4.8 / 5.0, dashes 4.8 / 3.4;
-   dark  #585d67 = 6.2 / 5.1 / 4.7, dashes 3.8 / 3.9. */
+   light #9c9c9a = 6.6 / 4.8 / 5.2, dashes 4.8 / 3.4 / 5.2;
+   dark  #585d67 = 6.2 / 5.1 / 4.5, dashes 3.8 / 3.9 / 4.5. */
 .reader-proximity {
   --outline-ink: #10151f;
   --outline-muted: #2a3040;
-  --outline-advanced: #4a2030;
+  --outline-advanced: #580523;
   --outline-dash-idle: #2a3040;
   --outline-dash: #124a66;
 }
 [data-theme="dark"] .reader-proximity {
   --outline-ink: #f4f7fb;
   --outline-muted: #dde3ec;
-  --outline-advanced: #f4cfe0;
+  --outline-advanced: #ffc6d5;
   --outline-dash-idle: #b8c6d9;
   --outline-dash: #8fd0ea;
 }
@@ -547,8 +547,8 @@
   color: var(--outline-muted);
   font-size: 0.8125rem;
 }
-/* Advanced sections keep the accent reserved for deep dives, at a tint that
-   survives the grade. */
+/* Advanced sections keep the accent reserved for deep dives, as a plain
+   colour the pane grade cannot wash out. */
 .reader-proximity [data-advanced="true"] .reader-outline-label {
   color: var(--outline-advanced);
 }

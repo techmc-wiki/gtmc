@@ -408,7 +408,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   const tArticleMeta = await getTranslations({ locale, namespace: "ArticleMeta" })
 
   return (
-    <div className="border-border bg-card relative min-h-screen min-w-0 border p-6 sm:p-8">
+    <>
       {bannerPreloadHref ? (
         <link rel="preload" as="image" href={bannerPreloadHref} fetchPriority="high" />
       ) : null}
@@ -477,7 +477,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
         type="application/ld+json"
         dangerouslySetInnerHTML={serializeJsonLd(breadcrumbJsonLd)}
       />
-    </div>
+    </>
   )
 }
 

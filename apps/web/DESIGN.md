@@ -99,6 +99,8 @@ Touch targets are `min-h-11` (44px) or `size-11` for icon controls. `Button` siz
 | Panel | `panel` bare; `SectionFrame` adds `p-6 sm:p-8` |
 | Page | `site-frame`: `px-4 sm:px-6 lg:px-8`; `site-main`: `p-4 sm:p-6 lg:px-12 lg:py-8` |
 
+Below `lg`, articles and their loading state use the plain page background and only the `site-main` gutters. Heading copy buttons sit to the right of the text with a 44px touch target. At `lg`, the reader rails appear, the article has a bordered `bg-card` surface with `p-8`, and copy buttons move into its left padding.
+
 ## Borders
 
 Borders carry three roles and nothing else. Decorative rules use `border-border`; any control at rest uses `border-border-control`, which is the same palette entry as the focus hairline precisely because a resting control has to clear 3:1 against its fill (WCAG 1.4.11) while a divider does not. Focus moves the border to `border-border-strong`. A bare `border` utility already resolves to the decorative hairline through the base layer, so components never set a border colour just to get the default.

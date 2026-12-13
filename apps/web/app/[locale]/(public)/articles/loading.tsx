@@ -1,10 +1,10 @@
 import { PageSkeleton } from "@/components/layout/page-skeleton"
-import { SectionFrame, SectionRail, SegmentedBar } from "@/components/ui/loading-shell-primitives"
+import { SectionRail, SegmentedBar } from "@/components/ui/loading-shell-primitives"
 
 export default function ArticlesLoading() {
   return (
-    <PageSkeleton label="Loading article content" framed>
-      <SectionFrame className="guide-line bg-overlay/80 relative mb-8 flex flex-col gap-4 border p-4 backdrop-blur-sm sm:p-6">
+    <PageSkeleton label="Loading article content">
+      <div aria-hidden className="flex flex-col gap-4">
         <SectionRail label="Loading" className="mb-2" />
         <SegmentedBar opacity="medium" className="h-3 w-1/3" />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
@@ -12,8 +12,8 @@ export default function ArticlesLoading() {
           <SegmentedBar opacity="high" className="h-4 w-20" />
         </div>
         <SegmentedBar opacity="high" className="h-10 w-44" />
-      </SectionFrame>
-      <SectionFrame className="relative min-h-[50vh]">
+      </div>
+      <div aria-hidden className="min-h-[50vh]">
         <SectionRail label="Loading article" className="mb-4" />
         <SegmentedBar opacity="high" className="mb-3 h-7 w-2/3" />
         <div className="space-y-3">
@@ -23,7 +23,7 @@ export default function ArticlesLoading() {
           <SegmentedBar opacity="low" className="h-4 w-9/12" />
           <SegmentedBar opacity="low" className="h-4 w-8/12" />
         </div>
-      </SectionFrame>
+      </div>
     </PageSkeleton>
   )
 }

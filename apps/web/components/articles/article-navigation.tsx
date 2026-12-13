@@ -43,7 +43,7 @@ function ArticleNavigationLink({
     <Link
       href={`/${locale}${articleUrl(article.slug)}`}
       className={cn(
-        "group flex min-h-20 min-w-0 flex-col justify-center gap-2 px-6 py-5 transition-colors sm:px-8",
+        "group flex min-h-20 min-w-0 flex-col justify-center gap-2 py-5 transition-colors lg:px-8",
         "hover:bg-foreground/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground focus:outline-none",
         isNext && "sm:items-end sm:text-right",
         className,
@@ -83,10 +83,8 @@ export function ArticleNavigation({
 }: ArticleNavigationProps) {
   const navigationLabel = [prev && prevLabel, next && nextLabel].filter(Boolean).join(", ")
 
-  // Negative margins cancel the article card's p-6/sm:p-8 so the rule and hover
-  // rows reach its edges while the content keeps its alignment.
   return (
-    <nav aria-label={navigationLabel} className="border-border -mx-6 mt-16 border-t sm:-mx-8">
+    <nav aria-label={navigationLabel} className="mt-16 border-t lg:-mx-8">
       <div
         className={cn(
           "grid grid-cols-1 sm:grid-cols-2",

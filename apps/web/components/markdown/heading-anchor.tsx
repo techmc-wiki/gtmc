@@ -11,13 +11,7 @@ interface HeadingAnchorProps {
   id: string
 }
 
-/**
- * Keep the anchor discoverable in the same order as headings for pointer and keyboard
- * readers; H1 remains the page title and owns its action cluster.
- *
- * The responsive gutter offsets align the control with each card's padding edge while
- * `top-[0.5lh]` centers it on the first line box, independent of wrapped-line height.
- */
+/** Align the copy control with the first line, even when the heading wraps. */
 export function HeadingAnchor({ id }: HeadingAnchorProps) {
   const t = useTranslations("ArticleMeta")
   const { state, copy } = useCopyToClipboard()
@@ -37,7 +31,7 @@ export function HeadingAnchor({ id }: HeadingAnchorProps) {
       aria-busy={state === "pending"}
       onClick={handleClick}
       className={cn(
-        "absolute -left-6 top-[0.5lh] size-5 -translate-y-1/2 sm:-left-8 sm:size-6",
+        "absolute top-[0.5lh] size-11 -translate-y-1/2 max-lg:right-0 lg:-left-8 lg:size-6",
         "text-muted-foreground hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 flex items-center justify-center border-none bg-transparent p-0 opacity-0 transition-opacity focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-2",
         isFailed && "text-destructive",
       )}>

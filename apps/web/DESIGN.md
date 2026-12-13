@@ -99,6 +99,8 @@ Touch targets are `min-h-11` (44px) or `size-11` for icon controls. `Button` siz
 | Panel | `panel` bare; `SectionFrame` adds `p-6 sm:p-8` |
 | Page | `site-frame`: `px-4 sm:px-6 lg:px-8`; `site-main`: `p-4 sm:p-6 lg:px-12 lg:py-8` |
 
+Below `lg`, articles and their loading state use the plain page background and only the `site-main` gutters. Heading copy buttons sit to the right of the text with a 44px touch target. At `lg`, the reader rails appear, the article has a bordered `bg-card` surface with `p-8`, and copy buttons move into its left padding.
+
 ## Borders
 
 Decorative rules use `border-border`, the default for a bare `border`. Controls at rest use `border-border-control` for 3:1 contrast against their fill (WCAG 1.4.11). `border-border-strong` uses the same colour for emphasis, so it cannot signal focus on a control. Focused text fields use `border-ring`; invalid fields keep `border-destructive`.

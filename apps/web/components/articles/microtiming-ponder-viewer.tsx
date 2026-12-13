@@ -21,7 +21,6 @@ import {
   usePanelRef,
 } from "@/components/ui/shadcn/resizable"
 import { Link } from "@/i18n/navigation"
-import { cn } from "@/lib/cn"
 import type { NodeAction } from "@/lib/microtiming/graph"
 import { type GraphView, graphViewOf } from "@/lib/microtiming/graph-view"
 import type { Hint, HintLabels } from "@/lib/microtiming/hints"
@@ -31,6 +30,7 @@ import type { PonderPlayer } from "@/lib/ponder/render/player"
 import { useTheme } from "@/lib/theme"
 
 import { MicrotimingActionHints, useLeavingActions } from "./microtiming-action-hints"
+import { chromeOf } from "./microtiming-chrome"
 import { MicrotimingEventHints } from "./microtiming-event-hints"
 import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
 import { PlayerPanel } from "./microtiming-panel"
@@ -224,19 +224,6 @@ function GpuNotice({
           "WebGPU is unavailable; enter fullscreen to read the run log.",
         )
   return <p className="text-tech-main/70 mt-2 text-xs">{message}</p>
-}
-
-/** Class names of the player chrome; the accordion panels add their own borders. */
-export function chromeOf(filled: boolean) {
-  return {
-    shell: cn("@container w-full", filled ? "bg-tech-bg flex h-full flex-col" : "my-8"),
-    card: cn(
-      "border-tech-line bg-surface-overlay flex w-full flex-col border",
-      filled && "min-h-0 flex-1 overflow-hidden",
-    ),
-    stage: cn("@container min-w-0", filled && "flex h-full min-h-0 flex-col"),
-    overlay: cn("relative", filled && "min-h-0 flex-1"),
-  }
 }
 
 /** The collapsed trace sidebar in fullscreen: a rail that restores the column. */

@@ -14,7 +14,7 @@
   },
   "devDependencies": {
     "@gtmc/ponder": "workspace:*",
-    "@types/node": "^26.6.6"
+    "@types/node": "^26.6.12"
   },
   "peerDependencies": {
     "@gtmc/ponder": "*"

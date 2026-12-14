@@ -3,57 +3,13 @@
 import { GlobeIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState, useEffect, useRef, useId, type ReactNode } from "react"
-import useSWR from "swr"
 
 import { BilibiliIcon, GithubIcon, TwitterIcon } from "@/components/ui/icons"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/shadcn/avatar"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/shadcn/popover"
 import { Link } from "@/i18n/navigation"
-import type { ResolvedPerson } from "@/lib/articles/people"
+import { resolveMentionPerson, type GeneratedPerson } from "@/lib/articles/people"
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
-
-type PersonResponse = ResolvedPerson & { profileHandle: string | null }
-
-const personCache = new Map<string, PersonResponse>()
-const pendingPersonRequests = new Map<string, Promise<PersonResponse>>()
-
-function createFallbackPerson(key: string): PersonResponse {
-  return {
-    key,
-    name: key,
-    description: null,
-    profile: null,
-    email: null,
-    social: {},
-    isFallback: true,
-    profileHandle: null,
-  }
-}
-
-function getPerson(key: string): Promise<PersonResponse> {
-  const cached = personCache.get(key)
-  if (cached) return Promise.resolve(cached)
-
-  const pending = pendingPersonRequests.get(key)
-  if (pending) return pending
-
-  const request = fetch(`/api/people?key=${encodeURIComponent(key)}`)
-    .then(async (response): Promise<PersonResponse> => {
-      if (!response.ok) {
-        throw new Error(`Unable to load person: ${response.status}`)
-      }
-
-      const person: PersonResponse = await response.json()
-      personCache.set(key, person)
-      return person
-    })
-    .finally(() => {
-      pendingPersonRequests.delete(key)
-    })
-
-  pendingPersonRequests.set(key, request)
-  return request
-}
 
 const triggerClassName =
   "border-tech-main/30 bg-tech-main/5 text-tech-main group-hover:bg-tech-main-dark group-hover:text-tech-bg focus-visible:outline-tech-main mx-1 inline-flex items-center gap-0.5 border px-1 font-mono text-[0.8em] tracking-wide no-underline transition-colors focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -82,7 +38,7 @@ function PeopleMentionTrigger({
 }: {
   children: ReactNode
   containerRef: React.RefObject<HTMLSpanElement | null>
-  person: PersonResponse
+  person: GeneratedPerson
   profileLabel: string
   popupId: string
   onMouseEnter: () => void
@@ -133,7 +89,7 @@ function PeopleMentionTrigger({
   )
 }
 
-function PersonAvatar({ person }: { person: PersonResponse }) {
+function PersonAvatar({ person }: { person: GeneratedPerson }) {
   return (
     <div className="size-12">
       <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
@@ -159,7 +115,7 @@ function PersonSocialLinks({
   person,
 }: {
   labels: PeopleMentionLabels
-  person: PersonResponse
+  person: GeneratedPerson
 }) {
   const hasSocial = Object.keys(person.social).length > 0
   if (!hasSocial) return null
@@ -231,7 +187,7 @@ function PersonDetails({
   person,
 }: {
   labels: PeopleMentionLabels
-  person: PersonResponse
+  person: GeneratedPerson
 }) {
   if (person.isFallback) {
     return <p className="text-tech-main/40 mt-3 font-mono text-xs">{labels.fallback}</p>
@@ -276,7 +232,7 @@ function PersonPopoverContent({
   labels: PeopleMentionLabels
   onMouseEnter: () => void
   onMouseLeave: () => void
-  person: PersonResponse
+  person: GeneratedPerson
   popupId: string
 }) {
   return (
@@ -309,17 +265,7 @@ export function PeopleMention({ children, ...props }: MarkdownComponentProps) {
   const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const t = useTranslations("PeopleMention")
 
-  const fallbackPerson = createFallbackPerson(normalizedPersonKey)
-  const { data: fetchedPerson, mutate: refreshPerson } = useSWR<PersonResponse>(
-    normalizedPersonKey ? `/api/people?key=${encodeURIComponent(normalizedPersonKey)}` : null,
-    () => getPerson(normalizedPersonKey),
-    { fallbackData: personCache.get(normalizedPersonKey) },
-  )
-  const person = fetchedPerson || fallbackPerson
-
-  const loadPerson = () => {
-    if (!fetchedPerson) void refreshPerson()
-  }
+  const person = resolveMentionPerson(normalizedPersonKey)
 
   /**
    * Hover-intent open: only open after the cursor has remained
@@ -330,7 +276,6 @@ export function PeopleMention({ children, ...props }: MarkdownComponentProps) {
   const HOVER_DELAY = 200
 
   const handleOpenChange = (open: boolean) => {
-    if (open) loadPerson()
     setIsOpen(open)
   }
 

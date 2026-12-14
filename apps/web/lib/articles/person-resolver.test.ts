@@ -1,5 +1,4 @@
-import type * as NodeFs from "node:fs"
-
+import type { ArticlePeopleData } from "@gtmc/preprocess/articles/people"
 import type { ArticleEntry } from "@gtmc/preprocess/articles/types"
 import { describe, expect, it, vi } from "vite-plus/test"
 
@@ -27,8 +26,8 @@ import {
  *
  * Fixture builders are function declarations at module scope: declarations are
  * initialized before any statement runs, so the hoisted manifest mock can
- * reference them without a temporal dead zone. Only the raw file-contents
- * table sits inside `vi.hoisted`, because the fs mock reads it while the
+ * reference them without a temporal dead zone. Only the generated people data
+ * sits inside `vi.hoisted`, because the people-data mock reads it while the
  * resolver module is still being imported.
  */
 function article(slug: string, overrides: Partial<ArticleEntry> = {}): ArticleEntry {
@@ -92,62 +91,65 @@ function buildFixtureManifest(): Record<string, ArticleEntry> {
   }
 }
 
-const fixtures = vi.hoisted(() => {
-  const configFiles: Record<string, string> = {
-    "people.yml": `Fjord:
-  name: Fjord
-Mire:
-  name: Mire
-Quillon:
-  name: Quillon
-  description: Test pilot
-  profile: /avatars/quillon.png
-Sable:
-  name: Sable
-Nyx:
-  name: Nyx
-`,
-    "authors-alias.yml": `Quillon:
-  - Wren
-Sable:
-  - Ember
-  - Sablewood
-gtmc-bot:
-  - GTMC Bot
-`,
-    "author-alias-overrides.yml": `Aurelio:
-  - Ember
-`,
-    "maintainers.yml": `# Fixture roles: no entry appears in the live roster.
-- Wren
-- fjord
-- MIRE
-- Ghost
-- GTMC Bot
-`,
-    "article-edit-exclusions.yml": `# Fixture exclusions are independent of maintainer status.
-# Wren resolves to the maintenance-excluded canonical handle Quillon.
-- Wren
-- Aurelio
-- GTMC Bot
-`,
+function fixturePerson(
+  key: string,
+  overrides: Partial<ArticlePeopleData["people"][string]> = {},
+): ArticlePeopleData["people"][string] {
+  return {
+    key,
+    name: key,
+    description: null,
+    profile: null,
+    email: null,
+    social: {},
+    isFallback: false,
+    profileHandle: null,
+    ...overrides,
+  }
+}
+
+const fixtures = vi.hoisted((): { peopleData: ArticlePeopleData } => {
+  const peopleData: ArticlePeopleData = {
+    version: 1,
+    people: {
+      Fjord: fixturePerson("Fjord", { profileHandle: "Fjord" }),
+      Mire: fixturePerson("Mire", { profileHandle: "Mire" }),
+      Quillon: fixturePerson("Quillon", {
+        description: "Test pilot",
+        profile: "/avatars/quillon.png",
+        profileHandle: "Quillon",
+      }),
+      Sable: fixturePerson("Sable", { profileHandle: "Sable" }),
+      Nyx: fixturePerson("Nyx"),
+    },
+    canonicalHandles: {
+      aurelio: "Aurelio",
+      ember: "Aurelio",
+      "gtmc bot": "gtmc-bot",
+      "gtmc-bot": "gtmc-bot",
+      quillon: "Quillon",
+      sable: "Sable",
+      sablewood: "Sable",
+      wren: "Quillon",
+    },
+    peopleKeyByCanonical: {
+      fjord: "Fjord",
+      mire: "Mire",
+      nyx: "Nyx",
+      quillon: "Quillon",
+      sable: "Sable",
+    },
+    maintainerIdentities: ["fjord", "ghost", "gtmc bot", "gtmc-bot", "mire", "quillon", "wren"],
+    maintainerHandles: ["Fjord", "Mire", "Quillon"],
+    excludedAuthors: ["aurelio", "gtmc bot", "gtmc-bot", "quillon", "wren"],
   }
 
-  return { configFiles }
+  return { peopleData }
 })
 
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-
-  function readFileSync(path: string | Buffer | URL, options?: BufferEncoding): string | Buffer {
-    const fileName = String(path).split(/[/\\]/u).pop() ?? ""
-    const fixture = fixtures.configFiles[fileName]
-    if (fixture !== undefined) return fixture
-    return options === undefined ? actual.readFileSync(path) : actual.readFileSync(path, options)
-  }
-
-  return { ...actual, readFileSync }
-})
+vi.mock("@/lib/articles/people-data", () => ({
+  ARTICLE_PEOPLE_DATA: fixtures.peopleData,
+}))
 
 vi.mock("@/lib/articles/manifest", async (importOriginal) => {
   const actual = await importOriginal<typeof ArticlesManifest>()

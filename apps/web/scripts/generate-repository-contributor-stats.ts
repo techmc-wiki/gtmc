@@ -18,7 +18,6 @@ const CACHE_PATH = join(process.cwd(), ".next", "cache", "repository-contributor
 const GITHUB_GRAPHQL_URL = "https://api.github.com/graphql"
 const COMMIT_MARKER = "__GTMC_COMMIT__"
 const FIELD_SEPARATOR = "\u001f"
-const CACHE_FORMAT_VERSION = 1
 
 type GitHubHistoryPage = {
   data?: {
@@ -37,7 +36,6 @@ type GitHubHistoryPage = {
 }
 
 interface CachedContributorStats {
-  formatVersion: number
   repository: string
   revision: string
   stats: RepositoryContributorStats
@@ -162,13 +160,11 @@ function loadCachedContributorStats(repository: string): CachedContributorStats 
     }
 
     const {
-      formatVersion,
       repository: cachedRepository,
       revision: cachedRevision,
       stats,
     } = cached as CachedContributorStats
     if (
-      formatVersion !== CACHE_FORMAT_VERSION ||
       cachedRepository !== repository ||
       typeof cachedRevision !== "string" ||
       !cachedRevision ||
@@ -191,7 +187,6 @@ function saveCachedContributorStats(
   const temporaryPath = `${CACHE_PATH}.${process.pid}.tmp`
   try {
     const cached: CachedContributorStats = {
-      formatVersion: CACHE_FORMAT_VERSION,
       repository,
       revision,
       stats,

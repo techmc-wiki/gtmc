@@ -22,6 +22,7 @@ const CACHE_DIRECTORY = path.resolve(
   process.cwd(),
   process.env.GTMC_CONTENT_CACHE_DIR ?? ".next/cache/gtmc-content",
 )
+const CACHE_ENTRY_FILENAME = /^[0-9a-f]{64}\.(?:tar\.gz|json)$/
 
 const GENERATED_ARTIFACTS = [
   `data/${MANIFEST_FILE_NAME}`,
@@ -135,6 +136,20 @@ interface TarResult {
 
 function getCacheId(cache: ContentArtifactCache): string {
   return cache.key.slice(0, 12)
+}
+
+function pruneStaleCacheEntries(currentKey: string): void {
+  try {
+    if (!fs.existsSync(CACHE_DIRECTORY)) return
+    for (const entry of fs.readdirSync(CACHE_DIRECTORY)) {
+      if (!CACHE_ENTRY_FILENAME.test(entry) || entry.startsWith(`${currentKey}.`)) {
+        continue
+      }
+      fs.rmSync(path.join(CACHE_DIRECTORY, entry), { force: true })
+    }
+  } catch (error) {
+    logger.warn("content-cache.prune", { outcome: "failed" }, String(error))
+  }
 }
 
 function listContentGeneratorFiles(): string[] {
@@ -366,6 +381,8 @@ export function restoreContentArtifacts(cache: ContentArtifactCache): boolean {
       fs.rmSync(temporaryDirectory, { recursive: true, force: true })
     }
 
+    pruneStaleCacheEntries(cache.key)
+
     logger.event("content-cache.restore", {
       cache_id: getCacheId(cache),
       outcome: "hit",
@@ -411,6 +428,7 @@ export function saveContentArtifacts(cache: ContentArtifactCache): void {
       fs.writeFileSync(temporaryManifestPath, `${JSON.stringify(manifest)}\n`, "utf-8")
       fs.renameSync(temporaryArchivePath, cache.archivePath)
       fs.renameSync(temporaryManifestPath, cache.manifestPath)
+      pruneStaleCacheEntries(cache.key)
       logger.event("content-cache.save", {
         cache_id: getCacheId(cache),
         outcome: "saved",

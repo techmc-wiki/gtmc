@@ -10,7 +10,6 @@ import { createLogger } from "./logger"
 
 const logger = createLogger("content-cache")
 
-const CACHE_FORMAT_VERSION = 6
 const CACHE_DIRECTORY = path.resolve(
   process.cwd(),
   process.env.GTMC_CONTENT_CACHE_DIR ?? ".next/cache/gtmc-content",
@@ -92,7 +91,6 @@ export interface ContentArtifactCache {
 }
 
 interface ContentArtifactCacheManifest {
-  readonly formatVersion: number
   readonly key: string
   readonly artifacts: readonly string[]
   readonly nodeVersion: string
@@ -216,7 +214,6 @@ function validateArchiveEntries(entries: string[]): string | null {
 export function createContentArtifactCache(): ContentArtifactCache | null {
   try {
     const hash = createHash("sha256")
-    hash.update(`format:${CACHE_FORMAT_VERSION}\n`)
     hash.update(`node:${process.versions.node}\n`)
     hash.update(`articles:${readSubmoduleRevision("content", "articles")}\n`)
     hash.update(`glossary:${readSubmoduleRevision("content", "glossary")}\n`)
@@ -260,7 +257,6 @@ export function restoreContentArtifacts(cache: ContentArtifactCache): boolean {
     ) as ContentArtifactCacheManifest
     const expectedArtifacts = [...GENERATED_ARTIFACTS]
     if (
-      manifest.formatVersion !== CACHE_FORMAT_VERSION ||
       manifest.key !== cache.key ||
       manifest.nodeVersion !== process.versions.node ||
       JSON.stringify(manifest.artifacts) !== JSON.stringify(expectedArtifacts)
@@ -370,7 +366,6 @@ export function saveContentArtifacts(cache: ContentArtifactCache): void {
       }
 
       const manifest: ContentArtifactCacheManifest = {
-        formatVersion: CACHE_FORMAT_VERSION,
         key: cache.key,
         artifacts: GENERATED_ARTIFACTS,
         nodeVersion: process.versions.node,

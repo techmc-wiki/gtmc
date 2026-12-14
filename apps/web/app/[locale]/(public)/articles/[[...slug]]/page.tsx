@@ -4,7 +4,7 @@ import { resolveArticleAssetPath } from "@gtmc/preprocess/articles/article-asset
 
 // eslint-disable-next-line import/no-unassigned-import
 import "katex/dist/katex.min.css"
-import { type ArticleLocale } from "@gtmc/preprocess/articles/types"
+import { ARTICLE_LOCALES, type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { getCachedRehypeShiki } from "@gtmc/preprocess/markdown/syntax/rehype-shiki"
 import { ArrowRight } from "lucide-react"
 import type { Metadata } from "next"
@@ -67,7 +67,7 @@ const EMPTY_STRING_ARRAY: string[] = []
 export const instant = false
 
 export async function generateStaticParams(): Promise<{ locale: string; slug: string[] }[]> {
-  const locales: ArticleLocale[] = ["zh", "en"]
+  const locales: readonly ArticleLocale[] = ARTICLE_LOCALES
   const paramsByLocale = await Promise.all(
     locales.map(async (locale) => {
       const tree = await getCachedArticleTree(locale)
@@ -158,14 +158,11 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
     const chapterTitle = manifestEntry?.chapterTitleByLocale?.[contentLocale]
     const pageTitle = chapterTitle ? `${chapterTitle}: ${articleTitle}` : articleTitle
 
-    const description = ensureMetaDescriptionLength(
-      generateDescription(mdBody, data.description as string | undefined),
-      {
-        title: articleTitle,
-        chapterTitle,
-        locale: contentLocale,
-      },
-    )
+    const description = ensureMetaDescriptionLength(generateDescription(mdBody, data.description), {
+      title: articleTitle,
+      chapterTitle,
+      locale: contentLocale,
+    })
 
     const articlePath = encodeSlug(effectiveSlug)
     const availableLocales = getArticleAvailableLocales(effectiveSlug)
@@ -276,7 +273,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
   const manifestEntry = await getCachedLocalizedArticleEntry(effectiveSlug, contentLocale)
   const chapterTitle = manifestEntry?.chapterTitleByLocale?.[contentLocale]
   const description = ensureMetaDescriptionLength(
-    generateDescription(renderedContent, data.description as string | undefined),
+    generateDescription(renderedContent, data.description),
     {
       title: articleTitle,
       chapterTitle,
@@ -284,14 +281,16 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     },
   )
 
-  const author = data.author as string | undefined
-  const coAuthors: string[] = (data.coAuthors as string[] | undefined) ?? EMPTY_STRING_ARRAY
-  const createdAt = data.created as string | undefined
-  const lastModified = data.lastmod as string | undefined
+  const author = data.author
+  const coAuthors = data.coAuthors ?? EMPTY_STRING_ARRAY
+  const createdAt = data.created
+  const lastModified = data.lastmod
   const isAdvanced = data["is-advanced"] === true
   const isRevising = manifestEntry?.isRevising === true
 
-  const allAuthors = [...new Set([author, ...coAuthors].filter(Boolean) as string[])]
+  const allAuthors = [
+    ...new Set([author, ...coAuthors].filter((name): name is string => Boolean(name))),
+  ]
   const profileManifest = loadArticleManifest()
   const profileHandles = [
     ...new Set(allAuthors.map((name) => resolveProfileHandle(name, profileManifest) ?? name)),
@@ -307,11 +306,11 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     manifestEntry?.translationFreshnessByLocale.en === "stale" &&
     translationStatus !== undefined
 
-  const bannerSrc = (data.banner as { src?: string } | undefined)?.src
+  const bannerSrc = data.banner?.src
   const bannerPath = resolveBannerPath(bannerSrc, target.filePath)
   const bannerAssetUrl = bannerPath ? getArticleAssetUrl(articleAssetUrls, bannerPath) : null
   const bannerUrl = bannerAssetUrl ? toAbsoluteAssetUrl(bannerAssetUrl, siteUrl) : null
-  const bannerAlt = (data.banner as { alt?: string } | undefined)?.alt || articleTitle
+  const bannerAlt = data.banner?.alt || articleTitle
 
   const bannerPreloadHref = bannerAssetUrl
 

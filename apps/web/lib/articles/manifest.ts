@@ -1,10 +1,11 @@
-import type { ArticleEntry, ArticleLocale } from "@gtmc/preprocess/articles/types"
+import { MANIFEST_FILE_NAME } from "@gtmc/preprocess/articles/paths"
+import type { ArticleEntry, ArticleLocale, ArticleManifest } from "@gtmc/preprocess/articles/types"
 
 import manifestData from "@/data/manifest.json"
 import { routing } from "@/i18n/routing"
 import { type ArticleTreeNode } from "@/lib/articles/article-tree-types"
 
-export const MANIFEST_FILE_NAME = "manifest.json"
+export { MANIFEST_FILE_NAME }
 
 function getNodeBuiltin<T>(name: string): T {
   const getBuiltinModule = (
@@ -32,7 +33,7 @@ export interface LocalizedArticleMetadata {
   introTitle: string
 }
 
-export function loadArticleManifest(): Record<string, ArticleEntry> {
+export function loadArticleManifest(): ArticleManifest {
   let raw: string
   const manifestPath = getManifestPath()
   // eslint-disable-next-line @typescript-eslint/consistent-type-imports
@@ -93,9 +94,9 @@ export function getManifestStats(locale: ArticleLocale): ManifestStats {
   }
 }
 
-function parseArticleManifest(raw: string, manifestPath: string): Record<string, ArticleEntry> {
+function parseArticleManifest(raw: string, manifestPath: string): ArticleManifest {
   try {
-    return JSON.parse(raw) as Record<string, ArticleEntry>
+    return JSON.parse(raw) as ArticleManifest
   } catch (error) {
     throw new Error(`[article-manifest] Failed to parse article manifest: ${manifestPath}`, {
       cause: error,
@@ -103,7 +104,7 @@ function parseArticleManifest(raw: string, manifestPath: string): Record<string,
   }
 }
 
-export async function getArticleManifest(): Promise<Record<string, ArticleEntry>> {
+export async function getArticleManifest(): Promise<ArticleManifest> {
   return loadArticleManifest()
 }
 
@@ -266,7 +267,7 @@ export async function getLocalizedArticleEntry(
 /**
  * Reads locale metadata through a JSON import so these helpers stay client-safe.
  */
-const manifest = manifestData as Record<string, { availableLocales: ArticleLocale[] }>
+const manifest = manifestData as ArticleManifest
 
 export function hasArticleLocale(slug: string, locale: ArticleLocale): boolean {
   return manifest[slug]?.availableLocales.includes(locale) ?? false

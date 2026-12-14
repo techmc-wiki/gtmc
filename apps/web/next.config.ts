@@ -2,6 +2,13 @@ import type * as ChildProcess from "child_process"
 import { availableParallelism } from "node:os"
 import path from "node:path"
 
+import {
+  ARTICLE_ARTIFACTS_DIR_NAME,
+  ARTICLE_ASSET_URL_PREFIX,
+  MANIFEST_FILE_NAME,
+  PEOPLE_DATA_FILE_NAME,
+  SEARCH_DOCUMENTS_DIR_NAME,
+} from "@gtmc/preprocess/articles/paths"
 import withBundleAnalyzer from "@next/bundle-analyzer"
 import createMDX from "@next/mdx"
 import { wgslTurbopackRule } from "@vgpu/wgsl/next"
@@ -88,9 +95,13 @@ const nextConfig: NextConfig = {
   // turbopack.root below.
   outputFileTracingRoot: path.join(__dirname, "..", ".."),
   outputFileTracingIncludes: {
-    "/*": ["data/manifest.json"],
+    "/*": [
+      `data/${MANIFEST_FILE_NAME}`,
+      `data/${PEOPLE_DATA_FILE_NAME}`,
+      `data/${SEARCH_DOCUMENTS_DIR_NAME}/*.json`,
+    ],
     "/\\[locale\\]/articles/\\[\\[\\.\\.\\.slug\\]\\]": [
-      "data/articles/**",
+      `data/${ARTICLE_ARTIFACTS_DIR_NAME}/**`,
       "data/microtiming-index.json",
     ],
     "/\\[locale\\]/microtiming": ["data/microtiming-index.json"],
@@ -104,12 +115,7 @@ const nextConfig: NextConfig = {
     "/\\[locale\\]/draft/\\[id\\]": ["data/contributing/*.md"],
   },
   outputFileTracingExcludes: {
-    "/api/assets/banner/\\[\\.\\.\\.path\\]": remoteArticleAssetTraceExcludes,
     "/api/og/articles/\\[\\.\\.\\.slug\\]": remoteArticleAssetTraceExcludes,
-    "/api/articles/search": [
-      "../../content/articles/**/*.{png,gif,jpg,jpeg,webp,svg,mp4,webm,zip,litematic,nbt,schem,schematic,bmp,ico}",
-      "../../.git/**",
-    ],
     "/api/litematica-assets/\\[\\.\\.\\.path\\]": ["../../content/articles/**", "../../.git/**"],
     "/\\[locale\\]/glossary/**": ["../../content/glossary/**"],
   },
@@ -135,9 +141,9 @@ const nextConfig: NextConfig = {
     return [
       {
         // Content-addressed article assets: the build only emits
-        // `public/article-assets/<content-hash>/<path>`, so a URL can never
-        // change bytes.
-        source: "/article-assets/:path*",
+        // hash-prefixed paths under the public article asset directory, so a
+        // URL can never change bytes.
+        source: `${ARTICLE_ASSET_URL_PREFIX}/:path*`,
         headers: [
           {
             key: "Cache-Control",

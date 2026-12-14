@@ -1,4 +1,8 @@
-import { type ArticleLocale } from "@gtmc/preprocess/articles/types"
+import {
+  ARTICLE_LOCALES,
+  SOURCE_ARTICLE_LOCALE,
+  type ArticleLocale,
+} from "@gtmc/preprocess/articles/types"
 
 import type { ArticleTreeNode as BaseArticleTreeNode } from "@/lib/articles/article-tree-types"
 import { hasArticleLocale } from "@/lib/articles/manifest"
@@ -8,7 +12,10 @@ import {
 } from "@/lib/articles/manifest-cached"
 import { getFirstArticleInChapter } from "@/lib/articles/navigation-data"
 
-export const SOURCE_ARTICLE_LOCALE: ArticleLocale = "zh"
+export { SOURCE_ARTICLE_LOCALE }
+
+const FALLBACK_ARTICLE_LOCALE: ArticleLocale =
+  ARTICLE_LOCALES.find((locale) => locale !== SOURCE_ARTICLE_LOCALE) ?? SOURCE_ARTICLE_LOCALE
 
 export type ArticleTreeNode = BaseArticleTreeNode & { index?: number }
 
@@ -28,7 +35,9 @@ export interface ResolvedArticleRequest {
 }
 
 export function resolveArticleLocale(locale: string): ArticleLocale {
-  return locale === SOURCE_ARTICLE_LOCALE ? SOURCE_ARTICLE_LOCALE : "en"
+  return ARTICLE_LOCALES.includes(locale as ArticleLocale)
+    ? (locale as ArticleLocale)
+    : FALLBACK_ARTICLE_LOCALE
 }
 
 export function getArticleFallbackLocale(locale: ArticleLocale): ArticleLocale {

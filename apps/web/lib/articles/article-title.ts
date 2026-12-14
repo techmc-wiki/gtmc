@@ -5,7 +5,7 @@ import { getCachedLocalizedArticleEntry } from "@/lib/articles/manifest-cached"
 import { findNavigationOwner } from "@/lib/articles/navigation-data"
 import { getPublicChapterNav } from "@/lib/articles/public-tree"
 
-function resolveArticleTitle(rawTitle: unknown, fallbackPath: string): string {
+function resolveArticleTitle(rawTitle: string | undefined, fallbackPath: string): string {
   if (typeof rawTitle === "string" && rawTitle.trim()) {
     return rawTitle.trim()
   }
@@ -17,7 +17,7 @@ function resolveArticleTitle(rawTitle: unknown, fallbackPath: string): string {
 }
 
 export async function resolveDisplayedArticleTitle(
-  rawTitle: unknown,
+  rawTitle: string | undefined,
   fallbackPath: string,
   canonicalSlug: string,
   isReadmeIntro: boolean,
@@ -57,7 +57,7 @@ export function formatArticleTitle(
 }
 
 export interface ArticleDisplayTitleInput {
-  frontmatterTitle: unknown
+  frontmatterTitle: string | undefined
   filePath: string
   canonicalSlug: string
   index: number

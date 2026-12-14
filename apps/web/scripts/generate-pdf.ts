@@ -6,8 +6,9 @@ import path from "node:path"
 import readline from "node:readline"
 
 import { collectAssets, hastToTypst, renderMarkdownToHast, texToTypst } from "@gtmc/preprocess"
-import { artifactFilename, type ArticleContentArtifact } from "@gtmc/preprocess/articles/content"
-import type { ArticleEntry } from "@gtmc/preprocess/articles/types"
+import { type ArticleContentArtifact } from "@gtmc/preprocess/articles/content"
+import { articleArtifactPath } from "@gtmc/preprocess/articles/layout"
+import { ARTICLE_LOCALES, type ArticleEntry } from "@gtmc/preprocess/articles/types"
 import {
   createRehypeShiki,
   persistHighlightCache,
@@ -37,7 +38,7 @@ import zhMessages from "@/messages/zh.json"
 import { createLogger, describeError } from "./lib/logger"
 
 const logger = createLogger("pdf")
-const LOCALES: readonly PdfLocale[] = ["en", "zh"]
+const LOCALES: readonly PdfLocale[] = ARTICLE_LOCALES.toReversed()
 const SOURCE_URL = "https://techmc.wiki"
 const PDF_MESSAGES = {
   en: enMessages.Pdf,
@@ -49,12 +50,12 @@ const WORK_DIR = path.join(PDF_ROOT, "work")
 const DIST_DIR = path.join(PDF_ROOT, "dist")
 const TOKENS_FILE = path.join(WORK_DIR, "tokens.typ")
 const MERMAID_CACHE_DIR = path.join(WORK_DIR, ".cache", "mermaid")
-const ARTIFACTS_DIR = workspacePath("apps", "web", "data", "articles")
+const DATA_DIR = workspacePath("apps", "web", "data")
 // Not the site's `.shiki-cache.json`: the site pipeline spaces CJK/Latin runs inside
 // cached code highlights, which would no longer match the source the emitter checks.
 const HIGHLIGHT_CACHE_FILE = path.join(WORK_DIR, ".cache", "shiki.json")
 // Article routes as the site serves them: `/articles/<slug>` and `/<locale>/articles/<slug>`.
-const ARTICLE_ROUTE = /^\/(?:(?:en|zh)\/)?articles\/(.+?)\/?$/
+const ARTICLE_ROUTE = new RegExp(`^/(?:(?:${ARTICLE_LOCALES.join("|")})/)?articles/(.+?)/?$`)
 
 type LinkResolver = (href: string) => string | null
 
@@ -133,7 +134,7 @@ function getArticlesRevision(): string | null {
 }
 
 function readArtifact(slug: string, locale: PdfLocale): ArticleContentArtifact {
-  const artifactPath = path.join(ARTIFACTS_DIR, locale, `${artifactFilename(slug)}.json`)
+  const artifactPath = articleArtifactPath(DATA_DIR, locale, slug)
   let artifact: ArticleContentArtifact
   try {
     artifact = JSON.parse(fs.readFileSync(artifactPath, "utf-8")) as ArticleContentArtifact

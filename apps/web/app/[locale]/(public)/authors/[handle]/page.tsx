@@ -1,4 +1,4 @@
-import { type ArticleLocale } from "@gtmc/preprocess/articles/types"
+import { ARTICLE_LOCALES, type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { ArrowLeft, ArrowRight, GlobeIcon } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
@@ -42,7 +42,7 @@ function decodeHandle(rawHandle: string): string {
 
 export async function generateStaticParams(): Promise<{ locale: string; handle: string }[]> {
   const handles = getProfileHandles()
-  const locales = ["en", "zh"]
+  const locales = ARTICLE_LOCALES
   return locales.flatMap((locale) => handles.map((handle) => ({ locale, handle })))
 }
 

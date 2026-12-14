@@ -1,3 +1,4 @@
+import { ARTICLE_LOCALES } from "@gtmc/preprocess/articles/types"
 import { Analytics } from "@vercel/analytics/next"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import type { Metadata, Viewport } from "next"
@@ -69,7 +70,7 @@ const jsonLd = serializeJsonLd([
     url: siteUrl,
     description:
       "Graduate Texts in Minecraft (GTMC) is a community-written open textbook on technical Minecraft: redstone, game mechanics, chunk systems, and engine internals.",
-    inLanguage: ["zh", "en"],
+    inLanguage: ARTICLE_LOCALES,
   },
 ])
 

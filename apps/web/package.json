@@ -40,7 +40,7 @@
     "@codemirror/view": "^6.44.3",
     "@gtmc/microtiming": "workspace:*",
     "@gtmc/ponder": "workspace:*",
-    "@gtmc/ssg": "workspace:*",
+    "@gtmc/preprocess": "workspace:*",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@microsoft/clarity": "^1.0.2",

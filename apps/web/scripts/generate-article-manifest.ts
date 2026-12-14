@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import { generateArticleManifest } from "@gtmc/ssg"
+import { generateArticleManifest } from "@gtmc/preprocess"
 
 import { getArticlesCommitUrl } from "@/lib/github/repos"
 import { workspacePath } from "@/lib/workspace-paths"

@@ -24,7 +24,7 @@ apps/web/       Next.js site (@gtmc/web)
   scripts/      Manifest, content, and PDF generators
   proxy.ts      Auth + i18n middleware
 tools/pdf/      Typst book template and PDF build (see tools/pdf/README.md)
-packages/ssg/   Article generation and shared Markdown transforms (@gtmc/ssg)
+packages/preprocess/   Article generation and shared Markdown transforms (@gtmc/preprocess)
 content/        Git submodules (articles, glossary, properties)
 ```
 

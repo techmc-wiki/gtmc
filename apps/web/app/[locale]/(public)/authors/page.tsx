@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 

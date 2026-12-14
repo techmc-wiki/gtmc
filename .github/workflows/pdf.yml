@@ -48,7 +48,7 @@ jobs:
 
           pipeline_paths=(
             tools/pdf
-            packages/ssg
+            packages/preprocess
             apps/web/scripts/build-content.ts
             apps/web/scripts/generate-article-content.ts
             apps/web/scripts/generate-pdf.ts

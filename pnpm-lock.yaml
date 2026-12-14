@@ -249,9 +249,9 @@ importers:
       '@gtmc/ponder':
         specifier: workspace:*
         version: link:../../packages/ponder
-      '@gtmc/ssg':
+      '@gtmc/preprocess':
         specifier: workspace:*
-        version: link:../../packages/ssg
+        version: link:../../packages/preprocess
       '@mdx-js/loader':
         specifier: ^3.1.1
         version: 3.1.1
@@ -471,7 +471,7 @@ importers:
         specifier: ^26.6.12
         version: 26.6.12
 
-  packages/ssg:
+  packages/preprocess:
     dependencies:
       js-yaml:
         specifier: ^5.6.0

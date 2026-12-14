@@ -4,7 +4,7 @@ import path from "node:path"
 import { compile, objectPath, type Publication } from "@gtmc/microtiming"
 import { assertStatesSupported, type BranchCores, publicationOf } from "@gtmc/microtiming/ponder"
 import type { PonderResources } from "@gtmc/ponder"
-import { collectLitematicaReferences } from "@gtmc/ssg/markdown/litematica-references"
+import { collectLitematicaReferences } from "@gtmc/preprocess/markdown/litematica-references"
 
 import { isContained, listArtifactFiles, readArtifactContent } from "../content/artifact-files"
 import { normalizeSchematicRepoPath } from "../schematic/assets"

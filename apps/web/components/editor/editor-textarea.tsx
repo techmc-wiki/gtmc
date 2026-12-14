@@ -4,7 +4,7 @@ import { autocompletion, type CompletionContext, snippetCompletion } from "@code
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown"
 import { LanguageDescription, LanguageSupport, StreamLanguage } from "@codemirror/language"
 import { linter } from "@codemirror/lint"
-import { getJavaFenceDiagnostics } from "@gtmc/ssg/markdown/code-provenance"
+import { getJavaFenceDiagnostics } from "@gtmc/preprocess/markdown/code-provenance"
 import CodeMirror, { EditorView, type ReactCodeMirrorRef } from "@uiw/react-codemirror"
 import { useTranslations } from "next-intl"
 import * as React from "react"

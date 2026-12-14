@@ -1,11 +1,11 @@
 import path from "node:path"
 
-import { resolveArticleAssetPath } from "@gtmc/ssg/articles/article-asset-path"
+import { resolveArticleAssetPath } from "@gtmc/preprocess/articles/article-asset-path"
 
 // eslint-disable-next-line import/no-unassigned-import
 import "katex/dist/katex.min.css"
-import { type ArticleLocale } from "@gtmc/ssg/articles/types"
-import { getCachedRehypeShiki } from "@gtmc/ssg/markdown/syntax/rehype-shiki"
+import { type ArticleLocale } from "@gtmc/preprocess/articles/types"
+import { getCachedRehypeShiki } from "@gtmc/preprocess/markdown/syntax/rehype-shiki"
 import { ArrowRight } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"

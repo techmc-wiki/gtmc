@@ -1,5 +1,5 @@
 {
-  "name": "@gtmc/ssg",
+  "name": "@gtmc/preprocess",
   "version": "0.1.0",
   "private": true,
   "type": "module",

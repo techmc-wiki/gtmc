@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 import * as React from "react"
 
 import { getPublicChapterNav } from "@/lib/articles/public-tree"

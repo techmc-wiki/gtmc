@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { collectLitematicaReferences } from "@gtmc/ssg/markdown/litematica-references"
+import { collectLitematicaReferences } from "@gtmc/preprocess/markdown/litematica-references"
 
 import {
   isContained,

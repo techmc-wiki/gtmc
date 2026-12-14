@@ -1,8 +1,8 @@
 import fs from "fs"
 import path from "path"
 
-import { artifactFilename, type ArticleContentArtifact } from "@gtmc/ssg/articles/content"
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import { artifactFilename, type ArticleContentArtifact } from "@gtmc/preprocess/articles/content"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { cacheLife, cacheTag } from "next/cache"
 
 function parseArticleContentArtifact(

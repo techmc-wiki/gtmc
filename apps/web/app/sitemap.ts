@@ -1,4 +1,4 @@
-import { type ArticleLocale } from "@gtmc/ssg/articles/types"
+import { type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import type { MetadataRoute } from "next"
 import { cacheLife } from "next/cache"
 

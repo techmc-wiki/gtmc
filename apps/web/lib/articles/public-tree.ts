@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { cacheLife, cacheTag } from "next/cache"
 
 import type { ArticleTreeNode } from "@/lib/articles/article-tree-types"

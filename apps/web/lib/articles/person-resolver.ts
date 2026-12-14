@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { type ArticleEntry, type ArticleLocale } from "@gtmc/ssg/articles/types"
+import { type ArticleEntry, type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { load as yamlLoad } from "js-yaml"
 
 import { loadArticleManifest } from "@/lib/articles/manifest"

@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { getTranslations } from "next-intl/server"
 
 import type { AuthorGridItem } from "@/components/mdx/author-grid"

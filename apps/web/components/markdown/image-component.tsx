@@ -1,4 +1,4 @@
-import { resolveArticleAssetKey } from "@gtmc/ssg/articles/article-asset-path"
+import { resolveArticleAssetKey } from "@gtmc/preprocess/articles/article-asset-path"
 
 import { ArticleImage } from "@/components/markdown/article-image"
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"

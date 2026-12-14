@@ -1,4 +1,4 @@
-# @gtmc/ssg
+# @gtmc/preprocess
 
 The article build pipeline: source and translation frontmatter, Git attribution
 and freshness, manifest generation, Markdown transforms, Shiki highlighting,
@@ -36,8 +36,8 @@ Benchmark content with `time pnpm build:content` and prerendering separately wit
 `time pnpm build:next`; compare cold contributor-cache misses separately from
 repeat builds. Logs report each content stage's duration and contributor page count.
 
-Shared contracts and transforms are imported through `@gtmc/ssg/articles/*` and
-`@gtmc/ssg/markdown/*`. Browser consumers use the browser CJK spacing transform;
+Shared contracts and transforms are imported through `@gtmc/preprocess/articles/*` and
+`@gtmc/preprocess/markdown/*`. Browser consumers use the browser CJK spacing transform;
 Shiki and provenance analysis are server modules. The host passes the persisted
 Shiki cache path so content generation and article rendering reuse highlights.
 

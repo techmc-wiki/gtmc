@@ -1,4 +1,4 @@
-import { type ArticleLocale } from "@gtmc/ssg/articles/types"
+import { type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { ArrowRight } from "lucide-react"
 import { getLocale, getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"

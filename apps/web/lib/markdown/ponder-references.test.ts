@@ -1,4 +1,4 @@
-import { collectPonderReferences } from "@gtmc/ssg/markdown/ponder-references"
+import { collectPonderReferences } from "@gtmc/preprocess/markdown/ponder-references"
 import { describe, expect, test } from "vite-plus/test"
 
 describe("collectPonderReferences", () => {

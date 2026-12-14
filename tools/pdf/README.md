@@ -6,7 +6,7 @@ hast into Typst markup that only calls the template's function vocabulary, and t
 `template/` owns every visual decision.
 
 ```text
-articles ─▶ @gtmc/ssg Markdown pipeline ─▶ hast ─▶ hast→Typst emitter ─▶ work/<locale>/articles/*.typ ─┐
+articles ─▶ @gtmc/preprocess Markdown pipeline ─▶ hast ─▶ hast→Typst emitter ─▶ work/<locale>/articles/*.typ ─┐
 Mermaid ─▶ SVG (apps/web/lib/pdf/mermaid.ts)                                                           ├▶ typst compile ─▶ dist/gtmc-<locale>.pdf
 images  ─▶ work/<locale>/assets (apps/web/lib/pdf/images.ts)                                           │
 CSS tokens ─▶ work/tokens.typ (apps/web/lib/pdf/tokens.ts)    book.typ (apps/web/scripts/generate-pdf.ts)┘

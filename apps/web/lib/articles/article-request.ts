@@ -1,4 +1,4 @@
-import { type ArticleLocale } from "@gtmc/ssg/articles/types"
+import { type ArticleLocale } from "@gtmc/preprocess/articles/types"
 
 import type { ArticleTreeNode as BaseArticleTreeNode } from "@/lib/articles/article-tree-types"
 import { hasArticleLocale } from "@/lib/articles/manifest"

@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 
 import { formatIndexPrefix } from "@/lib/articles/chapter-index-prefix"
 import { getCachedLocalizedArticleEntry } from "@/lib/articles/manifest-cached"

@@ -1,4 +1,4 @@
-import { stripAnsiColorMarkup } from "@gtmc/ssg/markdown/ansi-colors"
+import { stripAnsiColorMarkup } from "@gtmc/preprocess/markdown/ansi-colors"
 import type { Html } from "mdast"
 import { remark } from "remark"
 import stripMarkdown from "strip-markdown"

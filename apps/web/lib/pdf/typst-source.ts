@@ -1,4 +1,4 @@
-import { artifactFilename } from "@gtmc/ssg/articles/content"
+import { artifactFilename } from "@gtmc/preprocess/articles/content"
 
 import {
   chapterArticles,

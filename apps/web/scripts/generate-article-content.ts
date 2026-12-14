@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import { generateArticleContent } from "@gtmc/ssg"
+import { generateArticleContent } from "@gtmc/preprocess"
 
 import { workspacePath } from "@/lib/workspace-paths"
 

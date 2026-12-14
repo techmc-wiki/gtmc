@@ -1,6 +1,6 @@
 import type * as NodeFs from "node:fs"
 
-import type { ArticleEntry } from "@gtmc/ssg/articles/types"
+import type { ArticleEntry } from "@gtmc/preprocess/articles/types"
 import { describe, expect, it, vi } from "vite-plus/test"
 
 import type * as ArticlesManifest from "@/lib/articles/manifest"

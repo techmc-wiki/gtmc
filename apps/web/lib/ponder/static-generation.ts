@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url"
 
 import { normalizeStoryBoards, type PonderResources, type PonderStoryBoard } from "@gtmc/ponder"
 import { compileSceneModule, validateStoryBoard } from "@gtmc/ponder/authoring"
-import { collectPonderReferences } from "@gtmc/ssg/markdown/ponder-references"
+import { collectPonderReferences } from "@gtmc/preprocess/markdown/ponder-references"
 
 import {
   isContained,

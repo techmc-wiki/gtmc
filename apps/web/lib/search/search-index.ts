@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 import MiniSearch from "minisearch"
 import { remark } from "remark"
 import stripMarkdownPlugin from "strip-markdown"

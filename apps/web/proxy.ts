@@ -1,4 +1,4 @@
-import type { ArticleEntry, ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleEntry, ArticleLocale } from "@gtmc/preprocess/articles/types"
 import type { NextAuthRequest } from "next-auth"
 import createMiddleware from "next-intl/middleware"
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server"

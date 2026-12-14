@@ -5,14 +5,14 @@ import fs from "node:fs"
 import path from "node:path"
 import readline from "node:readline"
 
-import { collectAssets, hastToTypst, renderMarkdownToHast, texToTypst } from "@gtmc/ssg"
-import { artifactFilename, type ArticleContentArtifact } from "@gtmc/ssg/articles/content"
-import type { ArticleEntry } from "@gtmc/ssg/articles/types"
+import { collectAssets, hastToTypst, renderMarkdownToHast, texToTypst } from "@gtmc/preprocess"
+import { artifactFilename, type ArticleContentArtifact } from "@gtmc/preprocess/articles/content"
+import type { ArticleEntry } from "@gtmc/preprocess/articles/types"
 import {
   createRehypeShiki,
   persistHighlightCache,
   type RehypeShikiPlugin,
-} from "@gtmc/ssg/markdown/syntax/rehype-shiki"
+} from "@gtmc/preprocess/markdown/syntax/rehype-shiki"
 
 import { linearizeArticles, type LinearizedArticle } from "@/lib/articles/linearize"
 import { getArticleManifest, getArticleTree } from "@/lib/articles/manifest"

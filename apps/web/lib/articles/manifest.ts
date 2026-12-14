@@ -1,4 +1,4 @@
-import type { ArticleEntry, ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleEntry, ArticleLocale } from "@gtmc/preprocess/articles/types"
 
 import manifestData from "@/data/manifest.json"
 import { routing } from "@/i18n/routing"

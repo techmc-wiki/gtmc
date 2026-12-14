@@ -1,4 +1,4 @@
-// Math for markup emitted by packages/ssg/src/typst/math.ts. STIX Two Math is pinned in
+// Math for markup emitted by packages/preprocess/src/typst/math.ts. STIX Two Math is pinned in
 // tools/pdf/fonts.lock.json; CJK inside \text{} falls back to Noto Serif SC.
 #let math-font = ("STIX Two Math", "STIX Two Text", "Noto Serif SC", "New Computer Modern Math")
 

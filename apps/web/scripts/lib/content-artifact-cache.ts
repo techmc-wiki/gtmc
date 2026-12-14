@@ -35,6 +35,8 @@ const GENERATED_ARTIFACTS = [
   "data/contributing",
   `public/${ARTICLE_ASSETS_DIR_NAME}`,
   "public/schematics",
+  "public/ponder-assets",
+  "public/ponder",
   "public/microtiming-assets",
 ] as const
 
@@ -44,6 +46,8 @@ const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
   "data/contributing": true,
   [`public/${ARTICLE_ASSETS_DIR_NAME}`]: true,
   "public/schematics": true,
+  "public/ponder-assets": true,
+  "public/ponder": true,
   "public/microtiming-assets": true,
 }
 
@@ -52,6 +56,8 @@ const CONTENT_GENERATOR_FILES: string[] = [
   "package.json",
   "tsconfig.json",
   "i18n/routing.ts",
+  "lib/workspace-paths.ts",
+  "public/pack.zip",
   "scripts/lib/run.ts",
   "scripts/build-content.ts",
   "scripts/generate-article-manifest.ts",
@@ -59,6 +65,7 @@ const CONTENT_GENERATOR_FILES: string[] = [
   "scripts/generate-repository-contributor-stats.ts",
   "scripts/generate-article-content.ts",
   "scripts/generate-schematic-assets.ts",
+  "scripts/generate-ponder-assets.ts",
   "scripts/generate-microtiming-assets.ts",
   "scripts/stage-draft-guides.ts",
 ]
@@ -70,19 +77,34 @@ const CONTENT_GENERATOR_FILES: string[] = [
 const WORKSPACE_GENERATOR_FILES: string[] = [
   "pnpm-lock.yaml",
   "CONTRIBUTING.md",
+  "packages/ponder/package.json",
+  "packages/microtiming/package.json",
   "packages/preprocess/package.json",
   "packages/preprocess/tsconfig.json",
 ]
 
+const GENERATOR_ENVIRONMENT_VARIABLES = [
+  "GITHUB_ARTICLES_REPO_OWNER",
+  "GITHUB_ARTICLES_REPO_NAME",
+  "GITHUB_GLOSSARY_REPO_OWNER",
+  "GITHUB_GLOSSARY_REPO_NAME",
+  "GITHUB_GLOSSARY_FORK_REPO_OWNER",
+  "GITHUB_GLOSSARY_FORK_REPO_NAME",
+] as const
+
 const CONTENT_GENERATOR_DIRECTORIES: string[] = [
+  "../../packages/ponder/src",
+  "../../packages/ponder/data",
   "../../packages/microtiming/src",
   "../../packages/preprocess/src",
   "lib/articles",
+  "lib/content",
   "lib/github",
   "lib/glossary",
   "lib/git",
   "lib/markdown",
   "lib/microtiming",
+  "lib/ponder",
   "lib/schematic",
 ]
 
@@ -238,6 +260,12 @@ export function createContentArtifactCache(): ContentArtifactCache | null {
     for (const relativePath of WORKSPACE_GENERATOR_FILES) {
       hash.update(`workspace:${relativePath}\0`)
       hash.update(fs.readFileSync(workspacePath(relativePath)))
+      hash.update("\0")
+    }
+
+    for (const name of GENERATOR_ENVIRONMENT_VARIABLES) {
+      hash.update(`env:${name}\0`)
+      hash.update(process.env[name] ?? "")
       hash.update("\0")
     }
 

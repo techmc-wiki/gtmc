@@ -491,6 +491,9 @@ importers:
       rehype-stringify:
         specifier: ^10.0.1
         version: 10.0.1
+      remark:
+        specifier: ^15.0.1
+        version: 15.0.1
       remark-breaks:
         specifier: ^4.0.0
         version: 4.0.0
@@ -515,6 +518,9 @@ importers:
       shiki:
         specifier: ^4.6.1
         version: 4.6.1
+      strip-markdown:
+        specifier: ^6.0.0
+        version: 6.0.0
       unified:
         specifier: ^11.0.5
         version: 11.0.5

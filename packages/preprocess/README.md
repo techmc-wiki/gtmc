@@ -15,6 +15,19 @@ configuration, data, and asset paths plus the host's logger. The manifest builde
 also takes the host's GitHub commit URL resolver. The package has no Next.js,
 React, app alias, or working-directory dependency.
 
+The manifest stage also emits `data/people.json`, the resolved people, alias,
+maintainer, and attribution-policy data that the app and its client components
+read directly instead of parsing configuration YAML at runtime. Content
+generation emits the per-locale `data/search/{zh,en}.json` search documents
+alongside `data/articles`, so the search route only loads a prebuilt document
+list rather than reading article artifacts at request time.
+
+`@gtmc/preprocess/articles/paths` owns the browser-safe file names and URL
+prefixes; `articles/layout` adds the Node path helpers used by generators and
+scripts. `articles/config` owns the YAML configuration filenames and loaders,
+`articles/types` owns the locale tuple and manifest types, and
+`articles/content` owns the typed artifact frontmatter.
+
 The web app's `scripts/generate-article-{manifest,content}.ts` supply their paths
 and settings, and `scripts/generate-pdf.ts` drives the PDF build.
 `pnpm generate:manifest` and `pnpm generate:content` write to

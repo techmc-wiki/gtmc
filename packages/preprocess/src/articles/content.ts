@@ -1,9 +1,26 @@
 import type { CodeReference } from "../markdown/code-provenance"
-import type { TranslationStatusDetail } from "./types"
+import type { TranslationFreshness, TranslationStatusDetail } from "./types"
+
+export interface ArticleContentFrontmatter {
+  title?: string
+  "chapter-title"?: string
+  "intro-title"?: string
+  description?: string
+  index?: number
+  "is-advanced"?: boolean
+  banner?: { src: string; alt?: string }
+  author?: string
+  coAuthors?: string[]
+  created?: string
+  lastmod?: string
+  translatedFromRevision?: string
+  translationFreshness?: TranslationFreshness
+  isAdvanced?: boolean
+}
 
 export interface ArticleContentArtifact {
   content: string
-  frontmatter: Record<string, unknown>
+  frontmatter: ArticleContentFrontmatter
   codeReferences: CodeReference[]
   /**
    * Article-root-relative asset path to its content-addressed public URL.

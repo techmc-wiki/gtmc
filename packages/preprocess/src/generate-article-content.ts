@@ -4,15 +4,17 @@ import path from "path"
 
 import type { Root } from "hast"
 import rehypeRaw from "rehype-raw"
+import { remark } from "remark"
 import remarkGfm from "remark-gfm"
 import remarkParse from "remark-parse"
 import remarkRehype from "remark-rehype"
+import stripMarkdown from "strip-markdown"
 import { unified } from "unified"
 import { visit } from "unist-util-visit"
 
 import { resolveArticleAssetKey } from "./articles/article-asset-path"
 import { artifactFilename } from "./articles/content"
-import type { ArticleContentArtifact } from "./articles/content"
+import type { ArticleContentArtifact, ArticleContentFrontmatter } from "./articles/content"
 import {
   parseSourceReadmeFrontMatter,
   parseSourceFrontMatter,
@@ -25,7 +27,16 @@ import type {
   TranslationReadmeFrontMatter,
   TranslationFrontMatter,
 } from "./articles/frontmatter-parser"
-import type { ArticleEntry } from "./articles/types"
+import {
+  articleArtifactsDir,
+  articleArtifactsTempDir,
+  articleAssetUrl,
+  manifestPath,
+  searchDocumentsPath,
+} from "./articles/layout"
+import type { ArticleSearchDocument } from "./articles/search"
+import { ARTICLE_LOCALES } from "./articles/types"
+import type { ArticleEntry, ArticleLocale, ArticleManifest } from "./articles/types"
 import type { BuildLogger } from "./logger"
 import { analyzeJavaCodeReferences } from "./markdown/code-provenance.server"
 
@@ -42,6 +53,12 @@ const IMAGE_SOURCE_PROCESSOR = unified()
   .use(remarkGfm)
   .use(remarkRehype, { allowDangerousHtml: true })
   .use(rehypeRaw)
+
+const SEARCH_TEXT_PROCESSOR = remark().use(stripMarkdown)
+
+function toSearchText(markdown: string): string {
+  return SEARCH_TEXT_PROCESSOR.processSync(markdown).toString().replaceAll(/\s+/g, " ").trim()
+}
 
 /** Image sources in rendered order, covering Markdown and raw `<img>` HTML. */
 function collectImageSources(markdown: string): string[] {
@@ -72,13 +89,12 @@ export async function generateArticleContent({
   production,
   logger,
 }: ArticleContentOptions): Promise<void> {
-  const OUTPUT_DIR = path.join(dataDir, "articles")
-  const TEMP_DIR = path.join(dataDir, "articles.tmp")
+  const OUTPUT_DIR = articleArtifactsDir(dataDir)
+  const TEMP_DIR = articleArtifactsTempDir(dataDir)
   const PUBLIC_ARTICLE_ASSET_DIR = articleAssetDir
   const ARTICLES_PATH = articlesPath
   const IS_PRODUCTION = production
 
-  const ARTICLE_ASSET_URL_PREFIX = "/article-assets"
   const assetUrlsByKey = new Map<string, string>()
 
   /**
@@ -114,10 +130,7 @@ export async function generateArticleContent({
       fs.writeFileSync(targetPath, bytes)
     }
 
-    const url = `${ARTICLE_ASSET_URL_PREFIX}/${hash}/${key
-      .split("/")
-      .map((segment) => encodeURIComponent(segment))
-      .join("/")}`
+    const url = articleAssetUrl(hash, key)
     assetUrlsByKey.set(key, url)
     return url
   }
@@ -149,6 +162,9 @@ export async function generateArticleContent({
 
   let generatedCount = 0
   let errorCount = 0
+  const searchDocuments = new Map<ArticleLocale, ArticleSearchDocument[]>(
+    ARTICLE_LOCALES.map((locale) => [locale, []]),
+  )
 
   if (fs.existsSync(TEMP_DIR)) {
     fs.rmSync(TEMP_DIR, { recursive: true })
@@ -160,10 +176,7 @@ export async function generateArticleContent({
   }
 
   const entries = Object.values(
-    JSON.parse(fs.readFileSync(path.join(dataDir, "manifest.json"), "utf-8")) as Record<
-      string,
-      ArticleEntry
-    >,
+    JSON.parse(fs.readFileSync(manifestPath(dataDir), "utf-8")) as ArticleManifest,
   )
   const renderJobs: Array<() => Promise<void>> = []
 
@@ -172,7 +185,9 @@ export async function generateArticleContent({
       continue
     }
 
-    for (const [locale, localizedPath] of Object.entries(entry.localizedFilePaths)) {
+    for (const [locale, localizedPath] of Object.entries(entry.localizedFilePaths) as Array<
+      [ArticleLocale, string]
+    >) {
       const sourcePath = path.join(ARTICLES_PATH, localizedPath)
 
       const localeDir = path.join(TEMP_DIR, locale)
@@ -220,6 +235,19 @@ export async function generateArticleContent({
   }
   fs.renameSync(TEMP_DIR, OUTPUT_DIR)
 
+  const searchDir = path.dirname(searchDocumentsPath(dataDir, ARTICLE_LOCALES[0]))
+  fs.rmSync(searchDir, { recursive: true, force: true })
+  fs.mkdirSync(searchDir, { recursive: true })
+  for (const locale of ARTICLE_LOCALES) {
+    const documents = (searchDocuments.get(locale) ?? []).toSorted((left, right) =>
+      left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+    )
+    fs.writeFileSync(
+      searchDocumentsPath(dataDir, locale),
+      JSON.stringify(documents, null, 2) + "\n",
+    )
+  }
+
   logger.event("article-content.generated", {
     generated_count: generatedCount,
   })
@@ -230,12 +258,12 @@ export async function generateArticleContent({
 
   async function renderArtifact(
     entry: ArticleEntry,
-    locale: string,
+    locale: ArticleLocale,
     fileContent: string,
     outputPath: string,
-  ): Promise<Record<string, unknown> | null> {
+  ): Promise<ArticleContentFrontmatter | null> {
     let artifactContent: string
-    let frontmatter: Record<string, unknown>
+    let frontmatter: ArticleContentFrontmatter
 
     if (locale === "zh") {
       let fm: SourceFrontMatter | SourceReadmeFrontMatter
@@ -337,7 +365,7 @@ export async function generateArticleContent({
       assets: collectArticleAssets(
         artifactContent,
         entry.localizedFilePaths[locale] ?? "",
-        (frontmatter.banner as { src?: string } | undefined)?.src,
+        frontmatter.banner?.src,
       ),
       ...(locale === "en" && entry.translationStatusByLocale?.en
         ? { translationStatus: entry.translationStatusByLocale.en }
@@ -345,6 +373,18 @@ export async function generateArticleContent({
     }
 
     fs.writeFileSync(outputPath, JSON.stringify(artifact, null, 2) + "\n")
+
+    const title =
+      frontmatter["chapter-title"] || frontmatter.title || entry.titleByLocale[locale] || entry.slug
+    const documents = searchDocuments.get(locale)
+    if (documents) {
+      documents.push({
+        id: entry.slug,
+        title,
+        slug: entry.slug,
+        content: toSearchText(artifactContent),
+      })
+    }
 
     return frontmatter
   }

@@ -29,7 +29,6 @@ const GENERATED_ARTIFACTS = [
   "data/microtiming-index.json",
   "data/glossary.json",
   "data/glossary-summary.json",
-  "data/repository-contributor-stats.json",
   `data/${PEOPLE_DATA_FILE_NAME}`,
   `data/${SEARCH_DOCUMENTS_DIR_NAME}`,
   "data/contributing",

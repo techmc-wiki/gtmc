@@ -6,8 +6,6 @@ import {
   ARTICLE_ARTIFACTS_DIR_NAME,
   ARTICLE_ASSET_URL_PREFIX,
   MANIFEST_FILE_NAME,
-  PEOPLE_DATA_FILE_NAME,
-  SEARCH_DOCUMENTS_DIR_NAME,
 } from "@gtmc/preprocess/articles/paths"
 import withBundleAnalyzer from "@next/bundle-analyzer"
 import createMDX from "@next/mdx"
@@ -95,11 +93,7 @@ const nextConfig: NextConfig = {
   // turbopack.root below.
   outputFileTracingRoot: path.join(__dirname, "..", ".."),
   outputFileTracingIncludes: {
-    "/*": [
-      `data/${MANIFEST_FILE_NAME}`,
-      `data/${PEOPLE_DATA_FILE_NAME}`,
-      `data/${SEARCH_DOCUMENTS_DIR_NAME}/*.json`,
-    ],
+    "/*": [`data/${MANIFEST_FILE_NAME}`],
     "/\\[locale\\]/articles/\\[\\[\\.\\.\\.slug\\]\\]": [
       `data/${ARTICLE_ARTIFACTS_DIR_NAME}/**`,
       "data/microtiming-index.json",

@@ -22,6 +22,8 @@ const GENERATED_ARTIFACTS = [
   "data/glossary.json",
   "data/glossary-summary.json",
   "data/repository-contributor-stats.json",
+  "data/people.json",
+  "data/search",
   "data/contributing",
   "public/article-assets",
   "public/schematics",
@@ -30,6 +32,7 @@ const GENERATED_ARTIFACTS = [
 
 const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
   "data/articles": true,
+  "data/search": true,
   "data/contributing": true,
   "public/article-assets": true,
   "public/schematics": true,
@@ -59,13 +62,13 @@ const CONTENT_GENERATOR_FILES: string[] = [
 const WORKSPACE_GENERATOR_FILES: string[] = [
   "pnpm-lock.yaml",
   "CONTRIBUTING.md",
-  "packages/ssg/package.json",
-  "packages/ssg/tsconfig.json",
+  "packages/preprocess/package.json",
+  "packages/preprocess/tsconfig.json",
 ]
 
 const CONTENT_GENERATOR_DIRECTORIES: string[] = [
   "../../packages/microtiming/src",
-  "../../packages/ssg/src",
+  "../../packages/preprocess/src",
   "lib/articles",
   "lib/github",
   "lib/glossary",

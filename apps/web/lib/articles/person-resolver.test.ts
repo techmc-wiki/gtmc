@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from "vite-plus/test"
 
 import type * as ArticlesManifest from "@/lib/articles/manifest"
 
+import { resolveMentionPerson } from "./people"
 import {
   getArticlesByAuthor,
-  getAuthorProfileHandle,
   getMaintainerHandles,
   getProfileHandles,
   getUniqueAuthors,
@@ -301,11 +301,12 @@ describe("profile handle resolution", () => {
     expect(resolveProfileHandle("Ghost")).toBeNull()
   })
 
-  it("resolves a people key only with a public profile route", () => {
-    expect(getAuthorProfileHandle("Quillon")).toBe("Quillon")
-    expect(getAuthorProfileHandle("Sable")).toBe("Sable")
-    expect(getAuthorProfileHandle("Mire")).toBe("Mire")
-    expect(getAuthorProfileHandle("Nyx")).toBeNull()
+  it("links a mentioned person only when they have a public profile route", () => {
+    expect(resolveMentionPerson("Quillon").profileHandle).toBe("Quillon")
+    expect(resolveMentionPerson("Sable").profileHandle).toBe("Sable")
+    expect(resolveMentionPerson("Mire").profileHandle).toBe("Mire")
+    expect(resolveMentionPerson("Nyx").profileHandle).toBeNull()
+    expect(resolveMentionPerson("Nox").profileHandle).toBeNull()
   })
 })
 

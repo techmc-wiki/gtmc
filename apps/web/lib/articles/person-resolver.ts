@@ -59,14 +59,6 @@ export function resolveAuthorPerson(handle: string): ResolvedPerson {
 }
 
 /**
- * Returns a people key's canonical handle only when that handle has a public
- * author or maintainer profile route.
- */
-export function getAuthorProfileHandle(peopleKey: string): string | null {
-  return ARTICLE_PEOPLE_DATA.people[peopleKey]?.profileHandle ?? null
-}
-
-/**
  * Returns sorted canonical handles from non-folder article attribution, omitting
  * configured exclusions. An omitted manifest is loaded from disk.
  */

@@ -51,6 +51,9 @@ const restoredContent = contentCache ? restoreContentArtifacts(contentCache) : f
 
 if (restoredContent) {
   process.env.GTMC_SKIP_CONTENT_BUILD = "true"
+  runBuildStep(logger, "repository.contributors", () =>
+    runScript("scripts/generate-repository-contributor-stats.ts"),
+  )
 } else {
   delete process.env.GTMC_SKIP_CONTENT_BUILD
 }

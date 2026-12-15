@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 
@@ -18,7 +19,13 @@ const CACHE_PATH = join(process.cwd(), ".next", "cache", "repository-contributor
 const GITHUB_GRAPHQL_URL = "https://api.github.com/graphql"
 const COMMIT_MARKER = "__GTMC_COMMIT__"
 const FIELD_SEPARATOR = "\u001f"
-const CACHE_FORMAT_VERSION = 1
+// Stats computed by different code must never be reused, so the cache record is
+// keyed on the sources that produce them.
+const GENERATOR_HASH = createHash("sha256")
+  .update(readFileSync(join(process.cwd(), "scripts", "generate-repository-contributor-stats.ts")))
+  .update("\0")
+  .update(readFileSync(join(process.cwd(), "lib", "github", "contributor-history.ts")))
+  .digest("hex")
 
 type GitHubHistoryPage = {
   data?: {
@@ -37,8 +44,8 @@ type GitHubHistoryPage = {
 }
 
 interface CachedContributorStats {
-  formatVersion: number
   repository: string
+  generator: string
   revision: string
   stats: RepositoryContributorStats
 }
@@ -162,14 +169,14 @@ function loadCachedContributorStats(repository: string): CachedContributorStats 
     }
 
     const {
-      formatVersion,
       repository: cachedRepository,
+      generator: cachedGenerator,
       revision: cachedRevision,
       stats,
     } = cached as CachedContributorStats
     if (
-      formatVersion !== CACHE_FORMAT_VERSION ||
       cachedRepository !== repository ||
+      cachedGenerator !== GENERATOR_HASH ||
       typeof cachedRevision !== "string" ||
       !cachedRevision ||
       !isRepositoryContributorStats(stats)
@@ -191,8 +198,8 @@ function saveCachedContributorStats(
   const temporaryPath = `${CACHE_PATH}.${process.pid}.tmp`
   try {
     const cached: CachedContributorStats = {
-      formatVersion: CACHE_FORMAT_VERSION,
       repository,
+      generator: GENERATOR_HASH,
       revision,
       stats,
     }

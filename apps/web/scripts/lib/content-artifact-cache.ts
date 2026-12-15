@@ -4,36 +4,50 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import {
+  ARTICLE_ARTIFACTS_DIR_NAME,
+  ARTICLE_ASSETS_DIR_NAME,
+  MANIFEST_FILE_NAME,
+  PEOPLE_DATA_FILE_NAME,
+  SEARCH_DOCUMENTS_DIR_NAME,
+} from "@gtmc/preprocess/articles/paths"
+
 import { workspacePath } from "@/lib/workspace-paths"
 
 import { createLogger } from "./logger"
 
 const logger = createLogger("content-cache")
 
-const CACHE_FORMAT_VERSION = 6
 const CACHE_DIRECTORY = path.resolve(
   process.cwd(),
   process.env.GTMC_CONTENT_CACHE_DIR ?? ".next/cache/gtmc-content",
 )
+const CACHE_ENTRY_FILENAME = /^[0-9a-f]{64}\.(?:tar\.gz|json)$/
 
 const GENERATED_ARTIFACTS = [
-  "data/manifest.json",
-  "data/articles",
+  `data/${MANIFEST_FILE_NAME}`,
+  `data/${ARTICLE_ARTIFACTS_DIR_NAME}`,
   "data/microtiming-index.json",
   "data/glossary.json",
   "data/glossary-summary.json",
-  "data/repository-contributor-stats.json",
+  `data/${PEOPLE_DATA_FILE_NAME}`,
+  `data/${SEARCH_DOCUMENTS_DIR_NAME}`,
   "data/contributing",
-  "public/article-assets",
+  `public/${ARTICLE_ASSETS_DIR_NAME}`,
   "public/schematics",
+  "public/ponder-assets",
+  "public/ponder",
   "public/microtiming-assets",
 ] as const
 
 const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
-  "data/articles": true,
+  [`data/${ARTICLE_ARTIFACTS_DIR_NAME}`]: true,
+  [`data/${SEARCH_DOCUMENTS_DIR_NAME}`]: true,
   "data/contributing": true,
-  "public/article-assets": true,
+  [`public/${ARTICLE_ASSETS_DIR_NAME}`]: true,
   "public/schematics": true,
+  "public/ponder-assets": true,
+  "public/ponder": true,
   "public/microtiming-assets": true,
 }
 
@@ -42,15 +56,8 @@ const CONTENT_GENERATOR_FILES: string[] = [
   "package.json",
   "tsconfig.json",
   "i18n/routing.ts",
-  "scripts/lib/run.ts",
-  "scripts/build-content.ts",
-  "scripts/generate-article-manifest.ts",
-  "scripts/generate-glossary-manifest.ts",
-  "scripts/generate-repository-contributor-stats.ts",
-  "scripts/generate-article-content.ts",
-  "scripts/generate-schematic-assets.ts",
-  "scripts/generate-microtiming-assets.ts",
-  "scripts/stage-draft-guides.ts",
+  "lib/workspace-paths.ts",
+  "public/pack.zip",
 ]
 
 // Generator inputs that live at the workspace root, not under apps/web. The
@@ -60,19 +67,37 @@ const CONTENT_GENERATOR_FILES: string[] = [
 const WORKSPACE_GENERATOR_FILES: string[] = [
   "pnpm-lock.yaml",
   "CONTRIBUTING.md",
-  "packages/ssg/package.json",
-  "packages/ssg/tsconfig.json",
+  "packages/ponder/package.json",
+  "packages/microtiming/package.json",
+  "packages/preprocess/package.json",
+  "packages/preprocess/tsconfig.json",
 ]
 
+const GENERATOR_ENVIRONMENT_VARIABLES = [
+  "GITHUB_ARTICLES_REPO_OWNER",
+  "GITHUB_ARTICLES_REPO_NAME",
+  "GITHUB_GLOSSARY_REPO_OWNER",
+  "GITHUB_GLOSSARY_REPO_NAME",
+  "GITHUB_GLOSSARY_FORK_REPO_OWNER",
+  "GITHUB_GLOSSARY_FORK_REPO_NAME",
+] as const
+
+// Every script is hashed, including this cache module, so a change to how
+// content is generated, cached, or restored can never reuse an old archive.
 const CONTENT_GENERATOR_DIRECTORIES: string[] = [
+  "scripts",
+  "../../packages/ponder/src",
+  "../../packages/ponder/data",
   "../../packages/microtiming/src",
-  "../../packages/ssg/src",
+  "../../packages/preprocess/src",
   "lib/articles",
+  "lib/content",
   "lib/github",
   "lib/glossary",
   "lib/git",
   "lib/markdown",
   "lib/microtiming",
+  "lib/ponder",
   "lib/schematic",
 ]
 
@@ -92,7 +117,6 @@ export interface ContentArtifactCache {
 }
 
 interface ContentArtifactCacheManifest {
-  readonly formatVersion: number
   readonly key: string
   readonly artifacts: readonly string[]
   readonly nodeVersion: string
@@ -107,13 +131,43 @@ function getCacheId(cache: ContentArtifactCache): string {
   return cache.key.slice(0, 12)
 }
 
+function pruneStaleCacheEntries(currentKey: string): void {
+  try {
+    if (!fs.existsSync(CACHE_DIRECTORY)) return
+    for (const entry of fs.readdirSync(CACHE_DIRECTORY)) {
+      if (!CACHE_ENTRY_FILENAME.test(entry) || entry.startsWith(`${currentKey}.`)) {
+        continue
+      }
+      fs.rmSync(path.join(CACHE_DIRECTORY, entry), { force: true })
+    }
+  } catch (error) {
+    logger.warn("content-cache.prune", { outcome: "failed" }, String(error))
+  }
+}
+
+/**
+ * A declared input that no longer exists means the input lists went stale, so
+ * the key would silently stop covering it. That is a code error, not an
+ * environment one, so it fails the build instead of disabling the cache.
+ */
+function assertGeneratorInputsExist(): void {
+  const missing = [
+    ...[...CONTENT_GENERATOR_FILES, ...CONTENT_GENERATOR_DIRECTORIES].filter(
+      (relativePath) => !fs.existsSync(path.join(process.cwd(), relativePath)),
+    ),
+    ...WORKSPACE_GENERATOR_FILES.filter(
+      (relativePath) => !fs.existsSync(workspacePath(relativePath)),
+    ).map((relativePath) => `workspace:${relativePath}`),
+  ]
+  if (missing.length > 0) {
+    throw new Error(`[content-cache] Declared generator inputs are missing: ${missing.join(", ")}`)
+  }
+}
+
 function listContentGeneratorFiles(): string[] {
   const files: string[] = [...CONTENT_GENERATOR_FILES]
 
   for (const relativeDirectory of CONTENT_GENERATOR_DIRECTORIES) {
-    const directory = path.join(process.cwd(), relativeDirectory)
-    if (!fs.existsSync(directory)) continue
-
     const pendingDirectories: string[] = [relativeDirectory]
     while (pendingDirectories.length > 0) {
       const currentDirectory = pendingDirectories.pop()
@@ -214,9 +268,9 @@ function validateArchiveEntries(entries: string[]): string | null {
 }
 
 export function createContentArtifactCache(): ContentArtifactCache | null {
+  assertGeneratorInputsExist()
   try {
     const hash = createHash("sha256")
-    hash.update(`format:${CACHE_FORMAT_VERSION}\n`)
     hash.update(`node:${process.versions.node}\n`)
     hash.update(`articles:${readSubmoduleRevision("content", "articles")}\n`)
     hash.update(`glossary:${readSubmoduleRevision("content", "glossary")}\n`)
@@ -230,6 +284,12 @@ export function createContentArtifactCache(): ContentArtifactCache | null {
     for (const relativePath of WORKSPACE_GENERATOR_FILES) {
       hash.update(`workspace:${relativePath}\0`)
       hash.update(fs.readFileSync(workspacePath(relativePath)))
+      hash.update("\0")
+    }
+
+    for (const name of GENERATOR_ENVIRONMENT_VARIABLES) {
+      hash.update(`env:${name}\0`)
+      hash.update(process.env[name] ?? "")
       hash.update("\0")
     }
 
@@ -260,7 +320,6 @@ export function restoreContentArtifacts(cache: ContentArtifactCache): boolean {
     ) as ContentArtifactCacheManifest
     const expectedArtifacts = [...GENERATED_ARTIFACTS]
     if (
-      manifest.formatVersion !== CACHE_FORMAT_VERSION ||
       manifest.key !== cache.key ||
       manifest.nodeVersion !== process.versions.node ||
       JSON.stringify(manifest.artifacts) !== JSON.stringify(expectedArtifacts)
@@ -332,6 +391,8 @@ export function restoreContentArtifacts(cache: ContentArtifactCache): boolean {
       fs.rmSync(temporaryDirectory, { recursive: true, force: true })
     }
 
+    pruneStaleCacheEntries(cache.key)
+
     logger.event("content-cache.restore", {
       cache_id: getCacheId(cache),
       outcome: "hit",
@@ -370,7 +431,6 @@ export function saveContentArtifacts(cache: ContentArtifactCache): void {
       }
 
       const manifest: ContentArtifactCacheManifest = {
-        formatVersion: CACHE_FORMAT_VERSION,
         key: cache.key,
         artifacts: GENERATED_ARTIFACTS,
         nodeVersion: process.versions.node,
@@ -378,6 +438,7 @@ export function saveContentArtifacts(cache: ContentArtifactCache): void {
       fs.writeFileSync(temporaryManifestPath, `${JSON.stringify(manifest)}\n`, "utf-8")
       fs.renameSync(temporaryArchivePath, cache.archivePath)
       fs.renameSync(temporaryManifestPath, cache.manifestPath)
+      pruneStaleCacheEntries(cache.key)
       logger.event("content-cache.save", {
         cache_id: getCacheId(cache),
         outcome: "saved",

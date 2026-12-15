@@ -1,5 +1,8 @@
-import { renderMarkdownToHast } from "@gtmc/ssg/markdown/pdf-hast"
-import { createRehypeShiki, type RehypeShikiPlugin } from "@gtmc/ssg/markdown/syntax/rehype-shiki"
+import { renderMarkdownToHast } from "@gtmc/preprocess/markdown/pdf-hast"
+import {
+  createRehypeShiki,
+  type RehypeShikiPlugin,
+} from "@gtmc/preprocess/markdown/syntax/rehype-shiki"
 import type { Element, Root, Text } from "hast"
 import { visit } from "unist-util-visit"
 import { describe, expect, test } from "vite-plus/test"

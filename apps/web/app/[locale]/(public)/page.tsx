@@ -1,16 +1,12 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 
+import { resolveArticleLocale } from "@/lib/articles/article-request"
 import { getPublicChapterNav } from "@/lib/articles/public-tree"
 
 import { HomepageClient } from "./_homepage/homepage-client"
 import { HomepageDotGrid } from "./_homepage/homepage-dot-grid"
 import { TocSection } from "./_homepage/toc-section"
-
-function normalizeLocale(locale: string): ArticleLocale {
-  return locale === "en" ? "en" : "zh"
-}
 
 export async function generateMetadata({
   params,
@@ -54,7 +50,7 @@ export async function generateMetadata({
 
 export default async function Home({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params
-  const normalizedLocale = normalizeLocale(locale)
+  const normalizedLocale = resolveArticleLocale(locale)
   const tree = await getPublicChapterNav(normalizedLocale)
 
   // The public layout pads `main`; the hero spans the viewport, so this cancels

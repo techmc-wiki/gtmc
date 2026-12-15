@@ -1,9 +1,5 @@
 import { execFile } from "node:child_process"
-import { readFile } from "node:fs/promises"
-import { join } from "node:path"
 import { promisify } from "node:util"
-
-import { load as yamlLoad } from "js-yaml"
 
 const execFileAsync = promisify(execFile)
 
@@ -35,58 +31,6 @@ type GitPathCommitRange = {
 const MILLISECONDS_PER_DAY = 86_400_000
 
 const cache = new Map<string, unknown>()
-
-/**
- * Returns configured Git usernames in lowercase without resolving aliases.
- * Attribution filters expand these identities to canonical handles when needed.
- */
-export async function loadArticleEditExclusions(configDir: string): Promise<string[]> {
-  const key = `exclusions:${configDir}`
-  const cached = cache.get(key) as string[] | undefined
-  if (cached) return cached
-
-  try {
-    const content = await readFile(join(configDir, "article-edit-exclusions.yml"), "utf-8")
-    const exclusions = ((yamlLoad(content) as string[]) || []).map((id) => id.toLowerCase())
-    cache.set(key, exclusions)
-    return exclusions
-  } catch {
-    cache.set(key, [])
-    return []
-  }
-}
-
-/**
- * Maps every canonical handle and alias to its canonical username. The
- * generated alias file is merged first, then optional overrides take precedence.
- */
-export async function loadAuthorAliases(configDir: string): Promise<Map<string, string>> {
-  const key = `aliases:${configDir}`
-  const cached = cache.get(key) as Map<string, string> | undefined
-  if (cached) return cached
-
-  const aliasMap = new Map<string, string>()
-  const merge = (entries: Record<string, string[]> | null | undefined) => {
-    if (!entries) return
-    for (const [canonical, aliasList] of Object.entries(entries)) {
-      aliasMap.set(canonical, canonical)
-      for (const alias of aliasList) aliasMap.set(alias, canonical)
-    }
-  }
-
-  try {
-    const content = await readFile(join(configDir, "authors-alias.yml"), "utf-8")
-    merge(yamlLoad(content) as Record<string, string[]> | null)
-  } catch {}
-
-  try {
-    const content = await readFile(join(configDir, "author-alias-overrides.yml"), "utf-8")
-    merge(yamlLoad(content) as Record<string, string[]> | null)
-  } catch {}
-
-  cache.set(key, aliasMap)
-  return aliasMap
-}
 
 export async function getArticleAuthors(
   repoCwd: string,

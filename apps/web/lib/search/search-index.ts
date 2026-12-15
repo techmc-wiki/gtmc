@@ -1,36 +1,22 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import type { ArticleSearchDocument } from "@gtmc/preprocess/articles/search"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 import MiniSearch from "minisearch"
-import { remark } from "remark"
-import stripMarkdownPlugin from "strip-markdown"
 
-import { getArticleContentBySlug } from "@/lib/articles/content"
-import { flattenArticleNodes } from "@/lib/articles/navigation-data"
-import { getPublicChapterNav } from "@/lib/articles/public-tree"
+import enSearchDocuments from "@/data/search/en.json" with { type: "json" }
+import zhSearchDocuments from "@/data/search/zh.json" with { type: "json" }
 import { CJK_TOKENIZER } from "@/lib/search/cjk-tokenizer"
 
-interface IndexedArticle {
-  id: string
-  title: string
-  slug: string
-  content: string
+const SEARCH_DOCUMENTS: Record<ArticleLocale, ArticleSearchDocument[]> = {
+  zh: zhSearchDocuments,
+  en: enSearchDocuments,
 }
 
-function stripMarkdown(text: string): string {
-  return remark()
-    .use(stripMarkdownPlugin)
-    .processSync(text)
-    .toString()
-    .replaceAll(/\s+/g, " ")
-    .trim()
-}
+const cachedIndexes = new Map<ArticleLocale, MiniSearch<ArticleSearchDocument>>()
 
-const cachedIndexes = new Map<ArticleLocale, MiniSearch<IndexedArticle>>()
-const buildPromises = new Map<ArticleLocale, Promise<MiniSearch<IndexedArticle>>>()
-
-const FETCH_CONCURRENCY = 5
-
-function createMiniSearchIndex(documents: IndexedArticle[]): MiniSearch<IndexedArticle> {
-  const miniSearch = new MiniSearch<IndexedArticle>({
+function createMiniSearchIndex(
+  documents: ArticleSearchDocument[],
+): MiniSearch<ArticleSearchDocument> {
+  const miniSearch = new MiniSearch<ArticleSearchDocument>({
     fields: ["title", "content"],
     storeFields: ["title", "slug", "content"],
     tokenize: CJK_TOKENIZER,
@@ -46,75 +32,13 @@ function createMiniSearchIndex(documents: IndexedArticle[]): MiniSearch<IndexedA
   return miniSearch
 }
 
-async function buildIndex(locale: ArticleLocale): Promise<MiniSearch<IndexedArticle>> {
-  const tree = await getPublicChapterNav(locale)
-
-  const articles: IndexedArticle[] = []
-
-  const uniqueGithubNodes = new Map<string, { title: string; slug: string }>()
-
-  for (const node of flattenArticleNodes(tree)) {
-    if (!uniqueGithubNodes.has(node.slug)) {
-      uniqueGithubNodes.set(node.slug, node)
-    }
-  }
-
-  const githubNodes = [...uniqueGithubNodes.values()]
-  let nextIndex = 0
-
-  async function worker(): Promise<void> {
-    while (nextIndex < githubNodes.length) {
-      const currentIndex = nextIndex
-      nextIndex += 1
-
-      const node = githubNodes[currentIndex]
-      const artifact = await getArticleContentBySlug(node.slug, locale) // eslint-disable-line no-await-in-loop -- each worker must settle one fetch before claiming the next article
-      if (!artifact) {
-        continue
-      }
-
-      const title =
-        (artifact.frontmatter["chapter-title"] as string) ||
-        (artifact.frontmatter["title"] as string) ||
-        node.title
-
-      const searchContent = stripMarkdown(artifact.content)
-
-      articles.push({
-        id: node.slug,
-        title,
-        slug: node.slug,
-        content: searchContent,
-      })
-    }
-  }
-
-  const workers = Array.from({ length: Math.min(FETCH_CONCURRENCY, githubNodes.length) }, () =>
-    worker(),
-  )
-
-  await Promise.all(workers)
-
-  return createMiniSearchIndex(articles)
-}
-
-export async function getSearchIndex(locale: ArticleLocale): Promise<MiniSearch<IndexedArticle>> {
+export async function getSearchIndex(
+  locale: ArticleLocale,
+): Promise<MiniSearch<ArticleSearchDocument>> {
   const cachedIndex = cachedIndexes.get(locale)
   if (cachedIndex) return cachedIndex
 
-  const existingPromise = buildPromises.get(locale)
-  if (existingPromise) {
-    return existingPromise
-  }
-
-  const buildPromise = (async () => {
-    const index = await buildIndex(locale)
-    cachedIndexes.set(locale, index)
-    return index
-  })().finally(() => {
-    buildPromises.delete(locale)
-  })
-
-  buildPromises.set(locale, buildPromise)
-  return buildPromise
+  const index = createMiniSearchIndex(SEARCH_DOCUMENTS[locale])
+  cachedIndexes.set(locale, index)
+  return index
 }

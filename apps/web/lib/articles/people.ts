@@ -1,108 +1,28 @@
-import { readFileSync } from "node:fs"
-import { join } from "node:path"
+import {
+  getPersonDescriptionFromData,
+  resolvePersonFromData,
+  type GeneratedPerson,
+  type ResolvedPerson,
+} from "@gtmc/preprocess/articles/people"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 
-import { load as yamlLoad } from "js-yaml"
+import { ARTICLE_PEOPLE_DATA } from "@/lib/articles/people-data"
 
-export type PeopleEntry = {
-  name: string
-  description?: string
-  descriptions?: Partial<Record<"en" | "zh", string>>
-  profile?: string
-  email?: string
-  social?: {
-    github?: string
-    bilibili?: string
-    twitter?: string
-    website?: string
-    custom?: Array<{ label: string; url: string }>
-  }
+export type { GeneratedPerson, ResolvedPerson }
+
+export function getPersonDescription(person: ResolvedPerson, locale: ArticleLocale): string | null {
+  return getPersonDescriptionFromData(ARTICLE_PEOPLE_DATA, person, locale)
 }
 
-export type ResolvedPerson = {
-  key: string
-  name: string
-  description: string | null
-  profile: string | null
-  email: string | null
-  social: {
-    github?: string
-    bilibili?: string
-    twitter?: string
-    website?: string
-    custom?: Array<{ label: string; url: string }>
-  }
-  isFallback: boolean
-}
-
-type PeopleYaml = Record<string, PeopleEntry>
-
-const PEOPLE_YAML_PATH = join(process.cwd(), "lib", "articles", "config", "people.yml")
-
-let peopleCache: PeopleYaml | null = null
-
-function loadPeople(): PeopleYaml {
-  if (peopleCache !== null) {
-    return peopleCache
-  }
-  const raw = readFileSync(PEOPLE_YAML_PATH, "utf8")
-  const parsed = yamlLoad(raw)
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-    throw new Error("people.yml must parse to a YAML mapping of people entries")
-  }
-  peopleCache = parsed as PeopleYaml
-  return peopleCache
-}
-
-function normalizePeopleKey(raw: string): string {
-  return raw.trim()
-}
-
-export function listPeopleKeys(): string[] {
-  return Object.keys(loadPeople())
-}
-
-/**
- * Return the matching entry; unknown keys produce a stable fallback with
- * `isFallback: true`.
- */
-export function resolvePerson(key: string): ResolvedPerson {
-  const normalized = normalizePeopleKey(key)
-  const people = loadPeople()
-  const entry = people[normalized]
-
+export function resolveMentionPerson(key: string): GeneratedPerson {
+  const normalized = key.trim()
+  const entry = ARTICLE_PEOPLE_DATA.people[normalized]
   if (entry) {
-    return {
-      key: normalized,
-      name: entry.name,
-      description: entry.description ?? null,
-      profile: entry.profile ?? null,
-      email: entry.email ?? null,
-      social: entry.social ?? {},
-      isFallback: false,
-    }
+    return entry
   }
 
   return {
-    key: normalized,
-    name: normalized,
-    description: null,
-    profile: null,
-    email: null,
-    social: {},
-    isFallback: true,
+    ...resolvePersonFromData(ARTICLE_PEOPLE_DATA, normalized),
+    profileHandle: null,
   }
-}
-
-export function getPersonDescription(person: ResolvedPerson, locale: "en" | "zh"): string | null {
-  const entry = loadPeople()[person.key]
-  const localized = entry?.descriptions?.[locale]?.trim()
-  if (localized) return localized
-
-  const legacyDescription = entry?.description?.trim()
-  if (!legacyDescription || legacyDescription === "（这里是简介）") return null
-
-  const containsCjk = /[\u3400-\u9fff\uf900-\ufaff]/u.test(legacyDescription)
-  if ((locale === "zh") === containsCjk) return legacyDescription
-
-  return null
 }

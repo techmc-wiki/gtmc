@@ -1,4 +1,4 @@
-import { type ArticleLocale } from "@gtmc/ssg/articles/types"
+import { ARTICLE_LOCALES, type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { ArrowLeft, ArrowRight, GlobeIcon } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
@@ -42,7 +42,7 @@ function decodeHandle(rawHandle: string): string {
 
 export async function generateStaticParams(): Promise<{ locale: string; handle: string }[]> {
   const handles = getProfileHandles()
-  const locales = ["en", "zh"]
+  const locales = ARTICLE_LOCALES
   return locales.flatMap((locale) => handles.map((handle) => ({ locale, handle })))
 }
 
@@ -68,7 +68,7 @@ export async function generateMetadata({ params }: AuthorDetailPageProps): Promi
     ? getRepositoryContributorStats([handle, person.key, person.name])
     : null
 
-  const personDescription = getPersonDescription(person, locale as "en" | "zh")
+  const personDescription = getPersonDescription(person, articleLocale)
   const description =
     maintainer && repositoryStats
       ? t("maintainerMetaDescription", {
@@ -145,7 +145,7 @@ async function loadAuthorPage(params: AuthorDetailPageProps["params"]) {
         (article) => article.author !== undefined && !isSameAuthor(article.author, handle),
       ).length
 
-  const personDescription = getPersonDescription(person, locale as "en" | "zh")
+  const personDescription = getPersonDescription(person, articleLocale)
   const jsonLd = serializeJsonLd(
     buildPersonJsonLd({ ...person, description: personDescription }, siteUrl, locale, urlHandle, {
       role: maintainer ? t("maintainerLabel") : t("joinedLabel"),

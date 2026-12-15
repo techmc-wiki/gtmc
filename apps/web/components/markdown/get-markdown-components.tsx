@@ -2,7 +2,7 @@ import {
   ANSI_COLOR_NAMES,
   createAnsiColorTagName,
   type AnsiColorName,
-} from "@gtmc/ssg/markdown/ansi-colors"
+} from "@gtmc/preprocess/markdown/ansi-colors"
 import { useTranslations } from "next-intl"
 import type { ReactNode } from "react"
 

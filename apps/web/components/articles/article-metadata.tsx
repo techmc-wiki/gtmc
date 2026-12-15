@@ -1,5 +1,6 @@
 "use client"
 
+import { resolveAuthorPersonFromData } from "@gtmc/preprocess/articles/people"
 import { ChevronDown } from "lucide-react"
 import { useTranslations } from "next-intl"
 import Image from "next/image"
@@ -14,6 +15,7 @@ import { Badge } from "@/components/ui/shadcn/badge"
 import { Separator } from "@/components/ui/shadcn/separator"
 import { useMounted } from "@/hooks/use-mounted"
 import { Link } from "@/i18n/navigation"
+import { ARTICLE_PEOPLE_DATA } from "@/lib/articles/people-data"
 import { getArticleAssetPublicUrl } from "@/lib/articles/url"
 import { cn } from "@/lib/cn"
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/format-time"
@@ -257,7 +259,10 @@ interface ArticleMetadataFullProps {
 }
 
 function getAvatarUrl(username: string) {
-  return `https://github.com/${username}.png`
+  return (
+    resolveAuthorPersonFromData(ARTICLE_PEOPLE_DATA, username).profile ??
+    `https://github.com/${username}.png`
+  )
 }
 
 function ContributorChip({ handle, isPrimary }: { handle: string; isPrimary: boolean }) {

@@ -1,5 +1,8 @@
-export type ArticleLocale = "en" | "zh"
-export type TranslationLocale = Exclude<ArticleLocale, "zh">
+export const ARTICLE_LOCALES = ["zh", "en"] as const
+export type ArticleLocale = (typeof ARTICLE_LOCALES)[number]
+export const SOURCE_ARTICLE_LOCALE = "zh"
+export type TranslationLocale = Exclude<ArticleLocale, typeof SOURCE_ARTICLE_LOCALE>
+export const TRANSLATION_LOCALE: TranslationLocale = "en"
 export type TranslationFreshness = "fresh" | "stale" | "unknown"
 
 export type TranslationStatusDetail = {
@@ -37,3 +40,5 @@ export interface ArticleEntry {
   isAdvanced?: boolean
   isRevising?: boolean
 }
+
+export type ArticleManifest = Record<string, ArticleEntry>

@@ -1,4 +1,8 @@
-import { type ArticleLocale } from "@gtmc/ssg/articles/types"
+import {
+  ARTICLE_LOCALES,
+  SOURCE_ARTICLE_LOCALE,
+  type ArticleLocale,
+} from "@gtmc/preprocess/articles/types"
 import type { MetadataRoute } from "next"
 import { cacheLife } from "next/cache"
 
@@ -10,7 +14,7 @@ import { getMicrotimingIndex } from "@/lib/microtiming/microtiming-index.server"
 import { publishedMicrotimings } from "@/lib/microtiming/publication-catalog"
 import { getSiteUrl } from "@/lib/site-url"
 
-const SITE_LOCALES: ArticleLocale[] = ["zh", "en"]
+const SITE_LOCALES: readonly ArticleLocale[] = ARTICLE_LOCALES
 
 function localizedAlternates(
   base: string,
@@ -20,7 +24,7 @@ function localizedAlternates(
   const languages = Object.fromEntries(
     locales.map((locale) => [locale, `${base}/${locale}${path}`]),
   )
-  const defaultLocale = locales.includes("zh") ? "zh" : locales[0]
+  const defaultLocale = locales.includes(SOURCE_ARTICLE_LOCALE) ? SOURCE_ARTICLE_LOCALE : locales[0]
 
   if (defaultLocale) {
     languages["x-default"] = `${base}/${defaultLocale}${path}`

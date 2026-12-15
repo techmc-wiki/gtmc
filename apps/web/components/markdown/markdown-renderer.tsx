@@ -1,7 +1,7 @@
-import type { CodeReference } from "@gtmc/ssg/markdown/code-provenance"
-import { buildRehypePlugins, buildRemarkPlugins } from "@gtmc/ssg/markdown/pipeline/core"
-import type { RehypeShikiPlugin } from "@gtmc/ssg/markdown/syntax/rehype-shiki"
-import { rehypeCJKSpacingBrowser } from "@gtmc/ssg/markdown/transforms/rehype-cjk-spacing.browser"
+import type { CodeReference } from "@gtmc/preprocess/markdown/code-provenance"
+import { buildRehypePlugins, buildRemarkPlugins } from "@gtmc/preprocess/markdown/pipeline/core"
+import type { RehypeShikiPlugin } from "@gtmc/preprocess/markdown/syntax/rehype-shiki"
+import { rehypeCJKSpacingBrowser } from "@gtmc/preprocess/markdown/transforms/rehype-cjk-spacing.browser"
 import type { ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 

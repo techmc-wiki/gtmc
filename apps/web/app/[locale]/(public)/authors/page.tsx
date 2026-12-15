@@ -1,4 +1,8 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import {
+  ARTICLE_LOCALES,
+  SOURCE_ARTICLE_LOCALE,
+  type ArticleLocale,
+} from "@gtmc/preprocess/articles/types"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 
@@ -32,9 +36,12 @@ export async function generateMetadata({
     alternates: {
       canonical,
       languages: {
-        en: toAbsoluteUrl("/en/authors"),
-        zh: toAbsoluteUrl("/zh/authors"),
-        "x-default": toAbsoluteUrl("/zh/authors"),
+        ...Object.fromEntries(
+          ARTICLE_LOCALES.map(
+            (articleLocale) => [articleLocale, toAbsoluteUrl(`/${articleLocale}/authors`)] as const,
+          ),
+        ),
+        "x-default": toAbsoluteUrl(`/${SOURCE_ARTICLE_LOCALE}/authors`),
       },
     },
     openGraph: {

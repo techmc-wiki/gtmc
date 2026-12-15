@@ -1,16 +1,22 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import {
+  ARTICLE_LOCALES,
+  SOURCE_ARTICLE_LOCALE,
+  type ArticleLocale,
+} from "@gtmc/preprocess/articles/types"
 import type { NextRequest } from "next/server"
 import { NextResponse } from "next/server"
 
 import { getPublicChapterNav } from "@/lib/articles/public-tree"
 
 const TREE_CACHE_CONTROL = "public, max-age=60, stale-while-revalidate=300"
-const VALID_LOCALES = new Set<ArticleLocale>(["zh", "en"])
+const VALID_LOCALES = new Set<ArticleLocale>(ARTICLE_LOCALES)
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl
-  const rawLocale = searchParams.get("locale") ?? "zh"
-  const locale = VALID_LOCALES.has(rawLocale as ArticleLocale) ? (rawLocale as ArticleLocale) : "zh"
+  const rawLocale = searchParams.get("locale") ?? SOURCE_ARTICLE_LOCALE
+  const locale = VALID_LOCALES.has(rawLocale as ArticleLocale)
+    ? (rawLocale as ArticleLocale)
+    : SOURCE_ARTICLE_LOCALE
 
   try {
     const tree = await getPublicChapterNav(locale)

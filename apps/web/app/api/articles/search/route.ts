@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import { ARTICLE_LOCALES, type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import type { NextRequest } from "next/server"
 import { NextResponse } from "next/server"
 
@@ -11,7 +11,7 @@ const GLOSSARY_RESULT_CAP = 5
 const SEARCH_CACHE_CONTROL = "public, max-age=30, stale-while-revalidate=120"
 
 function isValidLocale(locale: string | null): locale is ArticleLocale {
-  return locale === "zh" || locale === "en"
+  return locale !== null && ARTICLE_LOCALES.some((validLocale) => validLocale === locale)
 }
 
 interface SearchResult {

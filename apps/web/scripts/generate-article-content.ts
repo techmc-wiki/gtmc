@@ -1,6 +1,7 @@
 import path from "node:path"
 
-import { generateArticleContent } from "@gtmc/ssg"
+import { generateArticleContent } from "@gtmc/preprocess"
+import { articleAssetDir } from "@gtmc/preprocess/articles/layout"
 
 import { workspacePath } from "@/lib/workspace-paths"
 
@@ -10,7 +11,7 @@ const logger = createLogger("article-content")
 generateArticleContent({
   articlesPath: workspacePath("content", "articles"),
   dataDir: path.join(process.cwd(), "data"),
-  articleAssetDir: path.join(process.cwd(), "public", "article-assets"),
+  articleAssetDir: articleAssetDir(path.join(process.cwd(), "public")),
   production: process.env.NODE_ENV !== "development",
   logger,
 }).catch((error: unknown) => {

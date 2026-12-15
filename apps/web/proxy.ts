@@ -1,4 +1,9 @@
-import type { ArticleEntry, ArticleLocale } from "@gtmc/ssg/articles/types"
+import {
+  ARTICLE_LOCALES,
+  SOURCE_ARTICLE_LOCALE,
+  type ArticleEntry,
+  type ArticleLocale,
+} from "@gtmc/preprocess/articles/types"
 import type { NextAuthRequest } from "next-auth"
 import createMiddleware from "next-intl/middleware"
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server"
@@ -10,6 +15,9 @@ import { isDevFixtureAuthEnabled, isLocalDevelopmentRequest } from "@/lib/auth/d
 import articleManifest from "./data/manifest.json" with { type: "json" }
 
 const articleEntriesBySlug = articleManifest as Record<string, ArticleEntry>
+const localeAlternation = ARTICLE_LOCALES.join("|")
+const articleLocalePathPattern = new RegExp(`^\\/(${localeAlternation})\\/articles(?:\\/(.*))?$`)
+const markdownRewritePattern = new RegExp(`^\\/(${localeAlternation})\\/articles\\/(.+)$`)
 
 function decodeArticlePath(path: string): string {
   try {
@@ -36,18 +44,20 @@ function resolveCanonicalArticleSlug(entry: ArticleEntry, locale: ArticleLocale)
 }
 
 function canonicalizeArticleRequest(req: NextRequest): Response | null {
-  const match = /^\/(en|zh)\/articles(?:\/(.*))?$/.exec(req.nextUrl.pathname)
+  const match = articleLocalePathPattern.exec(req.nextUrl.pathname)
   if (!match) return null
 
   const [, requestedLocaleSegment, rawPath] = match
-  const requestedLocale: ArticleLocale = requestedLocaleSegment === "en" ? "en" : "zh"
+  const requestedLocale = requestedLocaleSegment as ArticleLocale
   const requestedSlug = rawPath ? decodeArticlePath(rawPath) : "preface"
   const entry = Object.hasOwn(articleEntriesBySlug, requestedSlug)
     ? articleEntriesBySlug[requestedSlug]
     : undefined
   if (!entry) return null
 
-  const contentLocale = entry.availableLocales.includes(requestedLocale) ? requestedLocale : "zh"
+  const contentLocale = entry.availableLocales.includes(requestedLocale)
+    ? requestedLocale
+    : SOURCE_ARTICLE_LOCALE
   const canonicalSlug = resolveCanonicalArticleSlug(entry, contentLocale)
   if (!canonicalSlug) return null
 
@@ -62,7 +72,7 @@ function canonicalizeArticleRequest(req: NextRequest): Response | null {
 
 const intlMiddleware = createMiddleware(routing)
 const privateRoutes = ["/draft", "/glossary/edit", "/profile"]
-const localePattern = /^\/(en|zh)(?=\/|$)/
+const localePattern = new RegExp(`^\\/(${localeAlternation})(?=\\/|$)`)
 // Prevent next-intl from redirecting /fr to /zh/fr.
 const invalidLocalePrefixPattern = /^\/([a-z]{2}(?:-[a-z]{2})?)(?=\/|$)/i
 const configuredLocales = new Set<string>(routing.locales)
@@ -118,7 +128,7 @@ function negotiateMarkdownRewrite(req: NextRequest): Response | null {
     return null
   }
 
-  const articleMatch = /^\/(en|zh)\/articles\/(.+)$/.exec(req.nextUrl.pathname)
+  const articleMatch = markdownRewritePattern.exec(req.nextUrl.pathname)
   if (!articleMatch) {
     return null
   }

@@ -1,6 +1,6 @@
-import { encodeSlug } from "@/lib/articles/slug-resolver"
+import { ARTICLE_ASSET_URL_PREFIX } from "@gtmc/preprocess/articles/paths"
 
-const ARTICLE_ASSET_PUBLIC_PREFIX = "/article-assets"
+import { encodeSlug } from "@/lib/articles/slug-resolver"
 
 export function articleUrl(slug: string): string {
   return `/articles/${encodeSlug(slug)}`
@@ -15,7 +15,7 @@ export function getArticleAssetPublicUrl(assetPath: string): string {
     return assetPath
   }
 
-  return `${ARTICLE_ASSET_PUBLIC_PREFIX}/${assetPath
+  return `${ARTICLE_ASSET_URL_PREFIX}/${assetPath
     .split("/")
     .map((segment) => encodeURIComponent(segment))
     .join("/")}`

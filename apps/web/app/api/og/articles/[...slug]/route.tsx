@@ -1,3 +1,4 @@
+import { SOURCE_ARTICLE_LOCALE, TRANSLATION_LOCALE } from "@gtmc/preprocess/articles/types"
 import { type NextRequest } from "next/server"
 
 import { hasArticleLocale } from "@/lib/articles/manifest"
@@ -21,7 +22,10 @@ async function handleArticleOgRequest(
   } catch {
     return new Response("Invalid slug encoding", { status: 400 })
   }
-  const locale = request.nextUrl.searchParams.get("locale") === "en" ? "en" : "zh"
+  const locale =
+    request.nextUrl.searchParams.get("locale") === TRANSLATION_LOCALE
+      ? TRANSLATION_LOCALE
+      : SOURCE_ARTICLE_LOCALE
 
   if (!hasArticleLocale(slugPath, locale)) {
     return new Response("Not Found", { status: 404 })
@@ -34,7 +38,7 @@ async function handleArticleOgRequest(
     entry.titleByLocale[locale]?.trim() ||
     entry.introTitle?.trim() ||
     entry.chapterTitle?.trim() ||
-    entry.titleByLocale.zh?.trim() ||
+    entry.titleByLocale[SOURCE_ARTICLE_LOCALE]?.trim() ||
     slug.at(-1)?.replaceAll("-", " ") ||
     "GTMC"
 

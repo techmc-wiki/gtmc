@@ -1,4 +1,4 @@
-import { formatToolReference, type CodeReference } from "@gtmc/ssg/markdown/code-provenance"
+import { formatToolReference, type CodeReference } from "@gtmc/preprocess/markdown/code-provenance"
 
 import { Separator } from "@/components/ui/shadcn/separator"
 

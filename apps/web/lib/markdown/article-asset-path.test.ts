@@ -1,7 +1,7 @@
 import {
   resolveArticleAssetKey,
   resolveArticleAssetPath,
-} from "@gtmc/ssg/articles/article-asset-path"
+} from "@gtmc/preprocess/articles/article-asset-path"
 import { describe, expect, test } from "vite-plus/test"
 
 describe("resolveArticleAssetKey", () => {

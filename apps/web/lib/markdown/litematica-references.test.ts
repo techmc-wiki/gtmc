@@ -1,4 +1,4 @@
-import { collectLitematicaReferences } from "@gtmc/ssg/markdown/litematica-references"
+import { collectLitematicaReferences } from "@gtmc/preprocess/markdown/litematica-references"
 import { describe, expect, test } from "vite-plus/test"
 
 describe("collectLitematicaReferences", () => {

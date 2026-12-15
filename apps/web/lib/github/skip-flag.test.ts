@@ -1,4 +1,4 @@
-import { shouldSkipArticleFile } from "@gtmc/ssg/articles/skip-flag"
+import { shouldSkipArticleFile } from "@gtmc/preprocess/articles/skip-flag"
 import { describe, expect, it } from "vite-plus/test"
 
 describe("shouldSkipArticleFile", () => {

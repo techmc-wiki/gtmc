@@ -1,8 +1,9 @@
 import fs from "fs"
 import path from "path"
 
-import { artifactFilename, type ArticleContentArtifact } from "@gtmc/ssg/articles/content"
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
+import { type ArticleContentArtifact } from "@gtmc/preprocess/articles/content"
+import { articleArtifactPath } from "@gtmc/preprocess/articles/layout"
+import { ARTICLE_LOCALES, type ArticleLocale } from "@gtmc/preprocess/articles/types"
 import { cacheLife, cacheTag } from "next/cache"
 
 function parseArticleContentArtifact(
@@ -26,7 +27,7 @@ function parseArticleContentArtifact(
 }
 
 /**
- * Loads the artifact under `data/articles/{locale}/`. Missing and malformed
+ * Loads the generated article content artifact. Missing and malformed
  * artifacts yield `null` only in development; production throws.
  */
 export async function getArticleContentBySlug(
@@ -36,7 +37,7 @@ export async function getArticleContentBySlug(
   "use cache"
   cacheLife("max")
   cacheTag(`article-${locale}-${slug}`)
-  if (locale !== "zh" && locale !== "en") {
+  if (!ARTICLE_LOCALES.includes(locale)) {
     if (process.env.NODE_ENV === "development") {
       console.warn(`[article-content-store] Invalid locale "${locale}" for slug "${slug}"`)
       return null
@@ -44,13 +45,7 @@ export async function getArticleContentBySlug(
     throw new Error(`[article-content-store] Invalid locale "${locale}" for slug "${slug}"`)
   }
 
-  const filePath = path.join(
-    process.cwd(),
-    "data",
-    "articles",
-    locale,
-    `${artifactFilename(slug)}.json`,
-  )
+  const filePath = articleArtifactPath(path.join(process.cwd(), "data"), locale, slug)
 
   let raw: string
 

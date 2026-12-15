@@ -1,13 +1,9 @@
-import type { ArticleLocale } from "@gtmc/ssg/articles/types"
 import * as React from "react"
 
+import { resolveArticleLocale } from "@/lib/articles/article-request"
 import { getPublicChapterNav } from "@/lib/articles/public-tree"
 
 import { ArticlesLayoutClient } from "./articles-layout-client"
-
-function normalizeLocale(locale: string): ArticleLocale {
-  return locale === "en" ? "en" : "zh"
-}
 
 export default async function ArticlesLayout({
   children,
@@ -17,7 +13,7 @@ export default async function ArticlesLayout({
   params: Promise<{ locale: string }>
 }) {
   const { locale } = await params
-  const normalizedLocale = normalizeLocale(locale)
+  const normalizedLocale = resolveArticleLocale(locale)
   const tree = await getPublicChapterNav(normalizedLocale)
 
   return <ArticlesLayoutClient tree={tree}>{children}</ArticlesLayoutClient>

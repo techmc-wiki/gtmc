@@ -1,6 +1,7 @@
 import fs from "fs"
 import path from "path"
 
+import { loadArticleEditExclusions, loadAuthorAliases } from "./articles/config"
 import {
   parseSourceReadmeFrontMatter,
   parseSourceFrontMatter,
@@ -12,14 +13,23 @@ import {
   type TranslationFrontMatter,
 } from "./articles/frontmatter-parser"
 import {
-  loadArticleEditExclusions,
-  loadAuthorAliases,
   getArticleAuthors,
   getArticleDates,
   getTranslationProvenance,
 } from "./articles/git-metadata"
+import { manifestPath } from "./articles/layout"
 import { shouldSkipArticleFile } from "./articles/skip-flag"
-import type { ArticleEntry } from "./articles/types"
+import {
+  SOURCE_README_FALLBACK_FILE_NAME,
+  SOURCE_README_FILE_NAME,
+  TRANSLATION_README_FILE_NAME,
+  isReadmeLocaleFile,
+  isReservedArticlePath,
+  isSourceArticleFilename,
+  isTranslationArticleFilename,
+} from "./articles/source-files"
+import { SOURCE_ARTICLE_LOCALE, type ArticleEntry, type ArticleManifest } from "./articles/types"
+import { generateArticlePeople } from "./generate-article-people"
 import type { BuildLogger } from "./logger"
 import { buildManifestPreview } from "./manifest-preview"
 
@@ -29,14 +39,6 @@ export interface ArticleManifestOptions {
   configDir: string
   getArticlesCommitUrl(revision: string): string
   logger: BuildLogger
-}
-
-function isReservedArticlePath(filePath: string): boolean {
-  return filePath.split("/").some((segment) => segment.startsWith("_"))
-}
-
-function isReadmeLocaleFile(filename: string): boolean {
-  return /^README(?:\.\w{2})?\.md$/i.test(filename)
 }
 
 function parseSourceMetadata(
@@ -109,12 +111,13 @@ async function processSourceFile(
   const entry: Partial<ArticleEntry> = {
     filePath: relPath,
     slug,
-    titleByLocale: "title" in fm ? { zh: fm.title } : {},
-    availableLocales: ["zh"],
-    localizedFilePaths: { zh: relPath },
-    chapterTitleByLocale: chapterTitle ? { zh: chapterTitle } : {},
-    introTitleByLocale: introTitle ? { zh: introTitle } : {},
-    descriptionByLocale: "description" in fm && fm.description ? { zh: fm.description } : {},
+    titleByLocale: "title" in fm ? { [SOURCE_ARTICLE_LOCALE]: fm.title } : {},
+    availableLocales: [SOURCE_ARTICLE_LOCALE],
+    localizedFilePaths: { [SOURCE_ARTICLE_LOCALE]: relPath },
+    chapterTitleByLocale: chapterTitle ? { [SOURCE_ARTICLE_LOCALE]: chapterTitle } : {},
+    introTitleByLocale: introTitle ? { [SOURCE_ARTICLE_LOCALE]: introTitle } : {},
+    descriptionByLocale:
+      "description" in fm && fm.description ? { [SOURCE_ARTICLE_LOCALE]: fm.description } : {},
     hasIntro: !!introTitle,
     index: fm.index,
     isFolder,
@@ -124,7 +127,7 @@ async function processSourceFile(
     author: author || undefined,
     coAuthors: coAuthors.length > 0 ? coAuthors : undefined,
     created: created || undefined,
-    lastmodByLocale: lastmod ? { zh: lastmod } : {},
+    lastmodByLocale: lastmod ? { [SOURCE_ARTICLE_LOCALE]: lastmod } : {},
     translatedFromRevisionByLocale: {},
     translationFreshnessByLocale: {},
     translationStatusByLocale: {},
@@ -133,7 +136,7 @@ async function processSourceFile(
   }
 
   if ("banner" in fm && fm.banner) {
-    entry.bannerByLocale = { zh: fm.banner }
+    entry.bannerByLocale = { [SOURCE_ARTICLE_LOCALE]: fm.banner }
   }
 
   return entry
@@ -159,13 +162,10 @@ export async function generateArticleManifest({
   getArticlesCommitUrl,
   logger,
 }: ArticleManifestOptions): Promise<void> {
-  const MANIFEST_FILE_NAME = "manifest.json"
   const ARTICLES_PATH = articlesPath
-  const OUTPUT_FILE = path.join(dataDir, MANIFEST_FILE_NAME)
+  const OUTPUT_FILE = manifestPath(dataDir)
   const SLUG_REGEX = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
   const MAX_DEPTH = 3
-
-  type ArticleManifest = Record<string, ArticleEntry>
 
   function reportValidationError(message: string): void {
     logger.error("manifest.validation.failed", {}, message)
@@ -180,13 +180,13 @@ export async function generateArticleManifest({
         ARTICLES_PATH,
         ...slugsToPath(segments, slugs.length),
         segment,
-        "README.zh.md",
+        SOURCE_README_FILE_NAME,
       )
       const readmePath = path.join(
         ARTICLES_PATH,
         ...slugsToPath(segments, slugs.length),
         segment,
-        "README.md",
+        SOURCE_README_FALLBACK_FILE_NAME,
       )
       const readmeSource = fs.existsSync(readmeZhPath)
         ? readmeZhPath
@@ -302,8 +302,10 @@ export async function generateArticleManifest({
 
     const entries = fs.readdirSync(dirPath, { withFileTypes: true })
 
-    const readmeZh = entries.find((e) => e.isFile() && e.name === "README.zh.md")
-    const readmeFallback = entries.find((e) => e.isFile() && e.name === "README.md")
+    const readmeZh = entries.find((e) => e.isFile() && e.name === SOURCE_README_FILE_NAME)
+    const readmeFallback = entries.find(
+      (e) => e.isFile() && e.name === SOURCE_README_FALLBACK_FILE_NAME,
+    )
     const readmeSource = readmeZh || readmeFallback
 
     if (readmeSource) {
@@ -339,9 +341,7 @@ export async function generateArticleManifest({
     const sourceFiles = entries.filter(
       (e) =>
         e.isFile() &&
-        (e.name.endsWith(".zh.md") || (e.name.endsWith(".md") && !e.name.endsWith(".en.md"))) &&
-        !isReservedArticlePath(e.name) &&
-        !isReadmeLocaleFile(e.name) &&
+        isSourceArticleFilename(e.name) &&
         !isExplicitlySkippedFile(path.join(dirPath, e.name)),
     )
 
@@ -403,7 +403,7 @@ export async function generateArticleManifest({
       if (result.error) hasError = true
     }
 
-    const readmeEn = entries.find((e) => e.isFile() && e.name === "README.en.md")
+    const readmeEn = entries.find((e) => e.isFile() && e.name === TRANSLATION_README_FILE_NAME)
     if (
       readmeEn &&
       manifest[slugPrefix] &&
@@ -427,9 +427,7 @@ export async function generateArticleManifest({
     const enFiles = entries.filter(
       (e) =>
         e.isFile() &&
-        e.name.endsWith(".en.md") &&
-        !isReservedArticlePath(e.name) &&
-        !isReadmeLocaleFile(e.name) &&
+        isTranslationArticleFilename(e.name) &&
         !isExplicitlySkippedFile(path.join(dirPath, e.name)),
     )
 
@@ -466,8 +464,8 @@ export async function generateArticleManifest({
         continue
       }
 
-      const subReadmeZhPath = path.join(subDirPath, "README.zh.md")
-      const subReadmePath = path.join(subDirPath, "README.md")
+      const subReadmeZhPath = path.join(subDirPath, SOURCE_README_FILE_NAME)
+      const subReadmePath = path.join(subDirPath, SOURCE_README_FALLBACK_FILE_NAME)
       const subReadmeExists = fs.existsSync(subReadmeZhPath)
         ? subReadmeZhPath
         : fs.existsSync(subReadmePath)
@@ -555,8 +553,8 @@ export async function generateArticleManifest({
   }> = []
   for (const folderName of topLevelFolders) {
     const folderPath = path.join(ARTICLES_PATH, folderName)
-    const readmeZhPath = path.join(folderPath, "README.zh.md")
-    const readmePath = path.join(folderPath, "README.md")
+    const readmeZhPath = path.join(folderPath, SOURCE_README_FILE_NAME)
+    const readmePath = path.join(folderPath, SOURCE_README_FALLBACK_FILE_NAME)
     const readmeExists = fs.existsSync(readmeZhPath)
       ? readmeZhPath
       : fs.existsSync(readmePath)
@@ -620,9 +618,7 @@ export async function generateArticleManifest({
     .filter(
       (e) =>
         e.isFile() &&
-        (e.name.endsWith(".zh.md") || (e.name.endsWith(".md") && !e.name.endsWith(".en.md"))) &&
-        !isReservedArticlePath(e.name) &&
-        !isReadmeLocaleFile(e.name) &&
+        isSourceArticleFilename(e.name) &&
         !isExplicitlySkippedFile(path.join(ARTICLES_PATH, e.name)),
     )
     .map((e) => e.name)
@@ -691,9 +687,7 @@ export async function generateArticleManifest({
     .filter(
       (e) =>
         e.isFile() &&
-        e.name.endsWith(".en.md") &&
-        !isReservedArticlePath(e.name) &&
-        !isReadmeLocaleFile(e.name) &&
+        isTranslationArticleFilename(e.name) &&
         !isExplicitlySkippedFile(path.join(ARTICLES_PATH, e.name)),
     )
     .map((e) => e.name)
@@ -729,6 +723,7 @@ export async function generateArticleManifest({
   }
 
   fs.writeFileSync(OUTPUT_FILE, JSON.stringify(manifest, null, 2) + "\n")
+  await generateArticlePeople({ configDir, dataDir, manifest })
 
   const entryCount = Object.keys(manifest).length
   const entries = Object.values(manifest)

@@ -1,13 +1,12 @@
-import type * as NodeFs from "node:fs"
-
-import type { ArticleEntry } from "@gtmc/ssg/articles/types"
+import type { ArticleIdentityConfig } from "@gtmc/preprocess"
+import type { ArticleEntry } from "@gtmc/preprocess/articles/types"
 import { describe, expect, it, vi } from "vite-plus/test"
 
 import type * as ArticlesManifest from "@/lib/articles/manifest"
 
+import { resolveMentionPerson } from "./people"
 import {
   getArticlesByAuthor,
-  getAuthorProfileHandle,
   getMaintainerHandles,
   getProfileHandles,
   getUniqueAuthors,
@@ -26,10 +25,10 @@ import {
  * reused here to exercise the service-account exclusion.
  *
  * Fixture builders are function declarations at module scope: declarations are
- * initialized before any statement runs, so the hoisted manifest mock can
- * reference them without a temporal dead zone. Only the raw file-contents
- * table sits inside `vi.hoisted`, because the fs mock reads it while the
- * resolver module is still being imported.
+ * initialized before any statement runs, so the hoisted mocks can reference
+ * them without a temporal dead zone. The people data is built from the raw
+ * identity configuration by the same generator the build uses, so these tests
+ * cover alias, maintainer, and exclusion resolution end to end.
  */
 function article(slug: string, overrides: Partial<ArticleEntry> = {}): ArticleEntry {
   return {
@@ -92,61 +91,44 @@ function buildFixtureManifest(): Record<string, ArticleEntry> {
   }
 }
 
-const fixtures = vi.hoisted(() => {
-  const configFiles: Record<string, string> = {
-    "people.yml": `Fjord:
-  name: Fjord
-Mire:
-  name: Mire
-Quillon:
-  name: Quillon
-  description: Test pilot
-  profile: /avatars/quillon.png
-Sable:
-  name: Sable
-Nyx:
-  name: Nyx
-`,
-    "authors-alias.yml": `Quillon:
-  - Wren
-Sable:
-  - Ember
-  - Sablewood
-gtmc-bot:
-  - GTMC Bot
-`,
-    "author-alias-overrides.yml": `Aurelio:
-  - Ember
-`,
-    "maintainers.yml": `# Fixture roles: no entry appears in the live roster.
-- Wren
-- fjord
-- MIRE
-- Ghost
-- GTMC Bot
-`,
-    "article-edit-exclusions.yml": `# Fixture exclusions are independent of maintainer status.
-# Wren resolves to the maintenance-excluded canonical handle Quillon.
-- Wren
-- Aurelio
-- GTMC Bot
-`,
+function buildFixtureIdentityConfig(): ArticleIdentityConfig {
+  return {
+    people: {
+      Fjord: { name: "Fjord" },
+      Mire: { name: "Mire" },
+      Quillon: { name: "Quillon", description: "Test pilot", profile: "/avatars/quillon.png" },
+      Sable: { name: "Sable" },
+      Nyx: { name: "Nyx" },
+    },
+    // Generated aliases first, then overrides, as the config loader merges them.
+    aliases: new Map([
+      ["Quillon", "Quillon"],
+      ["Wren", "Quillon"],
+      ["Sable", "Sable"],
+      ["Ember", "Sable"],
+      ["Sablewood", "Sable"],
+      ["gtmc-bot", "gtmc-bot"],
+      ["GTMC Bot", "gtmc-bot"],
+      ["Aurelio", "Aurelio"],
+      ["Ember", "Aurelio"],
+    ]),
+    // Fixture roles: no entry appears in the live roster.
+    maintainers: ["Wren", "fjord", "MIRE", "Ghost", "GTMC Bot"],
+    // Exclusions are independent of maintainer status; Wren resolves to the
+    // maintenance-excluded canonical handle Quillon.
+    exclusions: ["wren", "aurelio", "gtmc bot"],
   }
+}
 
-  return { configFiles }
-})
-
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-
-  function readFileSync(path: string | Buffer | URL, options?: BufferEncoding): string | Buffer {
-    const fileName = String(path).split(/[/\\]/u).pop() ?? ""
-    const fixture = fixtures.configFiles[fileName]
-    if (fixture !== undefined) return fixture
-    return options === undefined ? actual.readFileSync(path) : actual.readFileSync(path, options)
+vi.mock("@/lib/articles/people-data", async () => {
+  // vi.mock factories are hoisted above static imports, so the generator loads here.
+  const { buildArticlePeopleData } = await import("@gtmc/preprocess")
+  return {
+    ARTICLE_PEOPLE_DATA: buildArticlePeopleData(
+      buildFixtureIdentityConfig(),
+      buildFixtureManifest(),
+    ),
   }
-
-  return { ...actual, readFileSync }
 })
 
 vi.mock("@/lib/articles/manifest", async (importOriginal) => {
@@ -299,11 +281,12 @@ describe("profile handle resolution", () => {
     expect(resolveProfileHandle("Ghost")).toBeNull()
   })
 
-  it("resolves a people key only with a public profile route", () => {
-    expect(getAuthorProfileHandle("Quillon")).toBe("Quillon")
-    expect(getAuthorProfileHandle("Sable")).toBe("Sable")
-    expect(getAuthorProfileHandle("Mire")).toBe("Mire")
-    expect(getAuthorProfileHandle("Nyx")).toBeNull()
+  it("links a mentioned person only when they have a public profile route", () => {
+    expect(resolveMentionPerson("Quillon").profileHandle).toBe("Quillon")
+    expect(resolveMentionPerson("Sable").profileHandle).toBe("Sable")
+    expect(resolveMentionPerson("Mire").profileHandle).toBe("Mire")
+    expect(resolveMentionPerson("Nyx").profileHandle).toBeNull()
+    expect(resolveMentionPerson("Nox").profileHandle).toBeNull()
   })
 })
 

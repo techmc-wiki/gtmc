@@ -1,4 +1,4 @@
-import type { ArticleLocale } from "./types"
+import type { ArticleLocale, ArticleManifest } from "./types"
 
 export type PersonSocial = {
   github?: string
@@ -35,6 +35,7 @@ export type GeneratedPerson = ResolvedPerson & {
 export type ArticlePeopleData = {
   version: 1
   people: Record<string, GeneratedPerson>
+  /** Lowercased alias, canonical handle, or people key to its canonical handle. */
   canonicalHandles: Record<string, string>
   peopleKeyByCanonical: Record<string, string>
   maintainerIdentities: string[]
@@ -42,37 +43,85 @@ export type ArticlePeopleData = {
   excludedAuthors: string[]
 }
 
-function normalizePeopleKey(raw: string): string {
-  return raw.trim()
-}
+const SERVICE_ACCOUNT_HANDLE = "gtmc-bot"
 
 function canonicalizeHandleFromData(data: ArticlePeopleData, handle: string): string {
   const normalized = handle.trim()
-  const fromForward = data.canonicalHandles[normalized.toLowerCase()]
-  if (fromForward) return fromForward
+  return data.canonicalHandles[normalized.toLowerCase()] ?? normalized
+}
 
-  const normalizedLower = normalized.toLowerCase()
-  for (const peopleKey of Object.keys(data.people)) {
-    if (peopleKey.toLowerCase() !== normalizedLower) continue
-    const canonical = data.canonicalHandles[peopleKey.toLowerCase()] ?? peopleKey
-    if (canonical) return canonical
+function isSameAuthorFromData(data: ArticlePeopleData, first: string, second: string): boolean {
+  return (
+    canonicalizeHandleFromData(data, first).toLowerCase() ===
+    canonicalizeHandleFromData(data, second).toLowerCase()
+  )
+}
+
+function isAttributionExcludedFromData(data: ArticlePeopleData, handle: string): boolean {
+  return data.excludedAuthors.includes(canonicalizeHandleFromData(data, handle).toLowerCase())
+}
+
+function isMaintainerFromData(data: ArticlePeopleData, handle: string): boolean {
+  const canonical = canonicalizeHandleFromData(data, handle).toLowerCase()
+  return canonical !== SERVICE_ACCOUNT_HANDLE && data.maintainerIdentities.includes(canonical)
+}
+
+/** Sorted canonical handles from non-folder article attribution, omitting exclusions. */
+function getUniqueAuthorsFromData(data: ArticlePeopleData, manifest: ArticleManifest): string[] {
+  const authors = new Set<string>()
+
+  for (const entry of Object.values(manifest)) {
+    if (entry.isFolder) continue
+
+    for (const handle of [entry.author, ...(entry.coAuthors ?? [])]) {
+      if (!handle) continue
+      const canonical = canonicalizeHandleFromData(data, handle)
+      if (!data.excludedAuthors.includes(canonical.toLowerCase())) {
+        authors.add(canonical)
+      }
+    }
   }
 
-  return normalized
+  return [...authors].toSorted((a, b) => a.localeCompare(b))
+}
+
+/** Union of public article-author and maintainer handles; the role sets stay independent. */
+function getProfileHandlesFromData(data: ArticlePeopleData, manifest: ArticleManifest): string[] {
+  const handles = new Map<string, string>()
+
+  for (const handle of [...getUniqueAuthorsFromData(data, manifest), ...data.maintainerHandles]) {
+    handles.set(handle.toLowerCase(), handle)
+  }
+
+  return [...handles.values()].toSorted((a, b) => a.localeCompare(b))
+}
+
+/** Resolves a handle or alias to its canonical public profile handle. */
+function resolveProfileHandleFromData(
+  data: ArticlePeopleData,
+  handle: string,
+  manifest: ArticleManifest,
+): string | null {
+  const canonical = canonicalizeHandleFromData(data, handle).toLowerCase()
+  return (
+    getProfileHandlesFromData(data, manifest).find(
+      (profileHandle) => profileHandle.toLowerCase() === canonical,
+    ) ?? null
+  )
 }
 
 function resolvePersonFromData(data: ArticlePeopleData, key: string): ResolvedPerson {
-  const normalized = normalizePeopleKey(key)
+  const normalized = key.trim()
   const entry = data.people[normalized]
 
   if (entry) {
     const person: ResolvedPerson = {
       key: normalized,
       name: entry.name,
-      description: entry.description ?? null,
-      profile: entry.profile ?? null,
-      email: entry.email ?? null,
-      social: entry.social ?? {},
+      description: entry.description,
+      profile: entry.profile,
+      email: entry.email,
+      social: entry.social,
       isFallback: false,
     }
     if (entry.descriptions !== undefined) {
@@ -96,11 +145,7 @@ function resolveAuthorPersonFromData(data: ArticlePeopleData, handle: string): R
   const canonical = canonicalizeHandleFromData(data, handle)
   const peopleKey = data.peopleKeyByCanonical[canonical.toLowerCase()]
 
-  if (peopleKey) {
-    return resolvePersonFromData(data, peopleKey)
-  }
-
-  return resolvePersonFromData(data, canonical)
+  return resolvePersonFromData(data, peopleKey ?? canonical)
 }
 
 function getPersonDescriptionFromData(
@@ -108,7 +153,7 @@ function getPersonDescriptionFromData(
   person: ResolvedPerson,
   locale: ArticleLocale,
 ): string | null {
-  const entry = data.people[person.key] ?? data.people[normalizePeopleKey(person.key)]
+  const entry = data.people[person.key]
   const localized = (entry?.descriptions?.[locale] ?? person.descriptions?.[locale])?.trim()
   if (localized) return localized
 
@@ -123,7 +168,13 @@ function getPersonDescriptionFromData(
 
 export {
   canonicalizeHandleFromData,
-  resolvePersonFromData,
-  resolveAuthorPersonFromData,
   getPersonDescriptionFromData,
+  getProfileHandlesFromData,
+  getUniqueAuthorsFromData,
+  isAttributionExcludedFromData,
+  isMaintainerFromData,
+  isSameAuthorFromData,
+  resolveAuthorPersonFromData,
+  resolvePersonFromData,
+  resolveProfileHandleFromData,
 }

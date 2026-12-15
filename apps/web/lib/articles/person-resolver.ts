@@ -5,9 +5,15 @@
 
 import {
   canonicalizeHandleFromData,
+  getProfileHandlesFromData,
+  getUniqueAuthorsFromData,
+  isAttributionExcludedFromData,
+  isMaintainerFromData,
+  isSameAuthorFromData,
   resolveAuthorPersonFromData,
+  resolveProfileHandleFromData,
 } from "@gtmc/preprocess/articles/people"
-import { type ArticleEntry, type ArticleLocale } from "@gtmc/preprocess/articles/types"
+import type { ArticleLocale, ArticleManifest } from "@gtmc/preprocess/articles/types"
 
 import { loadArticleManifest } from "@/lib/articles/manifest"
 import type { ResolvedPerson } from "@/lib/articles/people"
@@ -27,15 +33,8 @@ export interface AuthorArticleSummary {
   isAdvanced: boolean | undefined
 }
 
-const maintainerIdentities = new Set(
-  ARTICLE_PEOPLE_DATA.maintainerIdentities.map((identity) => identity.toLowerCase()),
-)
-const excludedAuthors = new Set(
-  ARTICLE_PEOPLE_DATA.excludedAuthors.map((identity) => identity.toLowerCase()),
-)
-
 export function isArticleAttributionExcluded(handle: string): boolean {
-  return excludedAuthors.has(canonicalizeHandleFromData(ARTICLE_PEOPLE_DATA, handle).toLowerCase())
+  return isAttributionExcludedFromData(ARTICLE_PEOPLE_DATA, handle)
 }
 
 /**
@@ -48,8 +47,7 @@ export function getMaintainerHandles(): string[] {
 
 /** Resolves aliases case-insensitively while excluding service accounts. */
 export function isMaintainer(handle: string): boolean {
-  const canonical = canonicalizeHandleFromData(ARTICLE_PEOPLE_DATA, handle)
-  return canonical.toLowerCase() !== "gtmc-bot" && maintainerIdentities.has(canonical.toLowerCase())
+  return isMaintainerFromData(ARTICLE_PEOPLE_DATA, handle)
 }
 
 /**
@@ -72,69 +70,31 @@ export function getAuthorProfileHandle(peopleKey: string): string | null {
  * Returns sorted canonical handles from non-folder article attribution, omitting
  * configured exclusions. An omitted manifest is loaded from disk.
  */
-export function getUniqueAuthors(manifest?: Record<string, ArticleEntry>): string[] {
-  const entries = manifest ?? loadArticleManifest()
-  const authors = new Set<string>()
-
-  for (const entry of Object.values(entries)) {
-    if (entry.isFolder) continue
-
-    if (entry.author) {
-      const canonical = canonicalizeHandleFromData(ARTICLE_PEOPLE_DATA, entry.author)
-      if (!excludedAuthors.has(canonical.toLowerCase())) {
-        authors.add(canonical)
-      }
-    }
-
-    if (entry.coAuthors) {
-      for (const coAuthor of entry.coAuthors) {
-        if (coAuthor) {
-          const canonical = canonicalizeHandleFromData(ARTICLE_PEOPLE_DATA, coAuthor)
-          if (!excludedAuthors.has(canonical.toLowerCase())) {
-            authors.add(canonical)
-          }
-        }
-      }
-    }
-  }
-
-  return [...authors].toSorted((a, b) => a.localeCompare(b))
+export function getUniqueAuthors(manifest?: ArticleManifest): string[] {
+  return getUniqueAuthorsFromData(ARTICLE_PEOPLE_DATA, manifest ?? loadArticleManifest())
 }
 
 /**
  * Returns the union of public article-author and maintainer handles. The two
  * role sets remain independent.
  */
-export function getProfileHandles(manifest?: Record<string, ArticleEntry>): string[] {
-  const handles = new Map<string, string>()
-
-  for (const handle of [...getUniqueAuthors(manifest), ...getMaintainerHandles()]) {
-    handles.set(handle.toLowerCase(), handle)
-  }
-
-  return [...handles.values()].toSorted((a, b) => a.localeCompare(b))
+export function getProfileHandles(manifest?: ArticleManifest): string[] {
+  return getProfileHandlesFromData(ARTICLE_PEOPLE_DATA, manifest ?? loadArticleManifest())
 }
 
 /**
  * Resolves a profile URL handle or alias to a canonical public profile handle.
  */
-export function resolveProfileHandle(
-  handle: string,
-  manifest?: Record<string, ArticleEntry>,
-): string | null {
-  const canonical = canonicalizeHandleFromData(ARTICLE_PEOPLE_DATA, handle)
-  return (
-    getProfileHandles(manifest).find(
-      (profileHandle) => profileHandle.toLowerCase() === canonical.toLowerCase(),
-    ) ?? null
+export function resolveProfileHandle(handle: string, manifest?: ArticleManifest): string | null {
+  return resolveProfileHandleFromData(
+    ARTICLE_PEOPLE_DATA,
+    handle,
+    manifest ?? loadArticleManifest(),
   )
 }
 
 export function isSameAuthor(first: string, second: string): boolean {
-  return (
-    canonicalizeHandleFromData(ARTICLE_PEOPLE_DATA, first).toLowerCase() ===
-    canonicalizeHandleFromData(ARTICLE_PEOPLE_DATA, second).toLowerCase()
-  )
+  return isSameAuthorFromData(ARTICLE_PEOPLE_DATA, first, second)
 }
 
 /**
@@ -144,7 +104,7 @@ export function isSameAuthor(first: string, second: string): boolean {
 export function getArticlesByAuthor(
   handle: string,
   locale: ArticleLocale,
-  manifest?: Record<string, ArticleEntry>,
+  manifest?: ArticleManifest,
 ): AuthorArticleSummary[] {
   const entries = manifest ?? loadArticleManifest()
 

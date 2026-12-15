@@ -145,13 +145,29 @@ function pruneStaleCacheEntries(currentKey: string): void {
   }
 }
 
+/**
+ * A declared input that no longer exists means the input lists went stale, so
+ * the key would silently stop covering it. That is a code error, not an
+ * environment one, so it fails the build instead of disabling the cache.
+ */
+function assertGeneratorInputsExist(): void {
+  const missing = [
+    ...[...CONTENT_GENERATOR_FILES, ...CONTENT_GENERATOR_DIRECTORIES].filter(
+      (relativePath) => !fs.existsSync(path.join(process.cwd(), relativePath)),
+    ),
+    ...WORKSPACE_GENERATOR_FILES.filter(
+      (relativePath) => !fs.existsSync(workspacePath(relativePath)),
+    ).map((relativePath) => `workspace:${relativePath}`),
+  ]
+  if (missing.length > 0) {
+    throw new Error(`[content-cache] Declared generator inputs are missing: ${missing.join(", ")}`)
+  }
+}
+
 function listContentGeneratorFiles(): string[] {
   const files: string[] = [...CONTENT_GENERATOR_FILES]
 
   for (const relativeDirectory of CONTENT_GENERATOR_DIRECTORIES) {
-    const directory = path.join(process.cwd(), relativeDirectory)
-    if (!fs.existsSync(directory)) continue
-
     const pendingDirectories: string[] = [relativeDirectory]
     while (pendingDirectories.length > 0) {
       const currentDirectory = pendingDirectories.pop()
@@ -252,6 +268,7 @@ function validateArchiveEntries(entries: string[]): string | null {
 }
 
 export function createContentArtifactCache(): ContentArtifactCache | null {
+  assertGeneratorInputsExist()
   try {
     const hash = createHash("sha256")
     hash.update(`node:${process.versions.node}\n`)

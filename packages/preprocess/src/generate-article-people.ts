@@ -68,7 +68,6 @@ export function buildArticlePeopleData(
   }
 
   const data: ArticlePeopleData = {
-    version: 1,
     people: {},
     canonicalHandles: sortedRecord(canonicalHandles),
     peopleKeyByCanonical: sortedRecord(peopleKeyByCanonical),

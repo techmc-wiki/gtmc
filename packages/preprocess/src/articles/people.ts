@@ -33,7 +33,6 @@ export type GeneratedPerson = ResolvedPerson & {
 }
 
 export type ArticlePeopleData = {
-  version: 1
   people: Record<string, GeneratedPerson>
   /** Lowercased alias, canonical handle, or people key to its canonical handle. */
   canonicalHandles: Record<string, string>

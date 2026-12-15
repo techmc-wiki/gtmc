@@ -4,12 +4,13 @@ import {
   type GeneratedPerson,
   type ResolvedPerson,
 } from "@gtmc/preprocess/articles/people"
+import type { ArticleLocale } from "@gtmc/preprocess/articles/types"
 
 import { ARTICLE_PEOPLE_DATA } from "@/lib/articles/people-data"
 
 export type { GeneratedPerson, ResolvedPerson }
 
-export function getPersonDescription(person: ResolvedPerson, locale: "en" | "zh"): string | null {
+export function getPersonDescription(person: ResolvedPerson, locale: ArticleLocale): string | null {
   return getPersonDescriptionFromData(ARTICLE_PEOPLE_DATA, person, locale)
 }
 

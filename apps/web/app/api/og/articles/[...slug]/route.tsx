@@ -1,8 +1,4 @@
-import {
-  ARTICLE_LOCALES,
-  SOURCE_ARTICLE_LOCALE,
-  type ArticleLocale,
-} from "@gtmc/preprocess/articles/types"
+import { SOURCE_ARTICLE_LOCALE, TRANSLATION_LOCALE } from "@gtmc/preprocess/articles/types"
 import { type NextRequest } from "next/server"
 
 import { hasArticleLocale } from "@/lib/articles/manifest"
@@ -10,8 +6,6 @@ import { getCachedLocalizedArticleEntry } from "@/lib/articles/manifest-cached"
 import { createOgImage } from "@/lib/og/image"
 
 const OG_CACHE_CONTROL = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800"
-const TRANSLATION_LOCALE: ArticleLocale =
-  ARTICLE_LOCALES.find((locale) => locale !== SOURCE_ARTICLE_LOCALE) ?? SOURCE_ARTICLE_LOCALE
 
 async function handleArticleOgRequest(
   request: NextRequest,

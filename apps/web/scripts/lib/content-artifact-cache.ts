@@ -58,16 +58,6 @@ const CONTENT_GENERATOR_FILES: string[] = [
   "i18n/routing.ts",
   "lib/workspace-paths.ts",
   "public/pack.zip",
-  "scripts/lib/run.ts",
-  "scripts/build-content.ts",
-  "scripts/generate-article-manifest.ts",
-  "scripts/generate-glossary-manifest.ts",
-  "scripts/generate-repository-contributor-stats.ts",
-  "scripts/generate-article-content.ts",
-  "scripts/generate-schematic-assets.ts",
-  "scripts/generate-ponder-assets.ts",
-  "scripts/generate-microtiming-assets.ts",
-  "scripts/stage-draft-guides.ts",
 ]
 
 // Generator inputs that live at the workspace root, not under apps/web. The
@@ -92,7 +82,10 @@ const GENERATOR_ENVIRONMENT_VARIABLES = [
   "GITHUB_GLOSSARY_FORK_REPO_NAME",
 ] as const
 
+// Every script is hashed, including this cache module, so a change to how
+// content is generated, cached, or restored can never reuse an old archive.
 const CONTENT_GENERATOR_DIRECTORIES: string[] = [
+  "scripts",
   "../../packages/ponder/src",
   "../../packages/ponder/data",
   "../../packages/microtiming/src",

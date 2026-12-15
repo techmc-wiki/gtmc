@@ -1,4 +1,4 @@
-import type { ArticlePeopleData } from "@gtmc/preprocess/articles/people"
+import type { ArticleIdentityConfig } from "@gtmc/preprocess"
 import type { ArticleEntry } from "@gtmc/preprocess/articles/types"
 import { describe, expect, it, vi } from "vite-plus/test"
 
@@ -25,10 +25,10 @@ import {
  * reused here to exercise the service-account exclusion.
  *
  * Fixture builders are function declarations at module scope: declarations are
- * initialized before any statement runs, so the hoisted manifest mock can
- * reference them without a temporal dead zone. Only the generated people data
- * sits inside `vi.hoisted`, because the people-data mock reads it while the
- * resolver module is still being imported.
+ * initialized before any statement runs, so the hoisted mocks can reference
+ * them without a temporal dead zone. The people data is built from the raw
+ * identity configuration by the same generator the build uses, so these tests
+ * cover alias, maintainer, and exclusion resolution end to end.
  */
 function article(slug: string, overrides: Partial<ArticleEntry> = {}): ArticleEntry {
   return {
@@ -91,65 +91,45 @@ function buildFixtureManifest(): Record<string, ArticleEntry> {
   }
 }
 
-function fixturePerson(
-  key: string,
-  overrides: Partial<ArticlePeopleData["people"][string]> = {},
-): ArticlePeopleData["people"][string] {
+function buildFixtureIdentityConfig(): ArticleIdentityConfig {
   return {
-    key,
-    name: key,
-    description: null,
-    profile: null,
-    email: null,
-    social: {},
-    isFallback: false,
-    profileHandle: null,
-    ...overrides,
+    people: {
+      Fjord: { name: "Fjord" },
+      Mire: { name: "Mire" },
+      Quillon: { name: "Quillon", description: "Test pilot", profile: "/avatars/quillon.png" },
+      Sable: { name: "Sable" },
+      Nyx: { name: "Nyx" },
+    },
+    // Generated aliases first, then overrides, as the config loader merges them.
+    aliases: new Map([
+      ["Quillon", "Quillon"],
+      ["Wren", "Quillon"],
+      ["Sable", "Sable"],
+      ["Ember", "Sable"],
+      ["Sablewood", "Sable"],
+      ["gtmc-bot", "gtmc-bot"],
+      ["GTMC Bot", "gtmc-bot"],
+      ["Aurelio", "Aurelio"],
+      ["Ember", "Aurelio"],
+    ]),
+    // Fixture roles: no entry appears in the live roster.
+    maintainers: ["Wren", "fjord", "MIRE", "Ghost", "GTMC Bot"],
+    // Exclusions are independent of maintainer status; Wren resolves to the
+    // maintenance-excluded canonical handle Quillon.
+    exclusions: ["wren", "aurelio", "gtmc bot"],
   }
 }
 
-const fixtures = vi.hoisted((): { peopleData: ArticlePeopleData } => {
-  const peopleData: ArticlePeopleData = {
-    version: 1,
-    people: {
-      Fjord: fixturePerson("Fjord", { profileHandle: "Fjord" }),
-      Mire: fixturePerson("Mire", { profileHandle: "Mire" }),
-      Quillon: fixturePerson("Quillon", {
-        description: "Test pilot",
-        profile: "/avatars/quillon.png",
-        profileHandle: "Quillon",
-      }),
-      Sable: fixturePerson("Sable", { profileHandle: "Sable" }),
-      Nyx: fixturePerson("Nyx"),
-    },
-    canonicalHandles: {
-      aurelio: "Aurelio",
-      ember: "Aurelio",
-      "gtmc bot": "gtmc-bot",
-      "gtmc-bot": "gtmc-bot",
-      quillon: "Quillon",
-      sable: "Sable",
-      sablewood: "Sable",
-      wren: "Quillon",
-    },
-    peopleKeyByCanonical: {
-      fjord: "Fjord",
-      mire: "Mire",
-      nyx: "Nyx",
-      quillon: "Quillon",
-      sable: "Sable",
-    },
-    maintainerIdentities: ["fjord", "ghost", "gtmc bot", "gtmc-bot", "mire", "quillon", "wren"],
-    maintainerHandles: ["Fjord", "Mire", "Quillon"],
-    excludedAuthors: ["aurelio", "gtmc bot", "gtmc-bot", "quillon", "wren"],
+vi.mock("@/lib/articles/people-data", async () => {
+  // vi.mock factories are hoisted above static imports, so the generator loads here.
+  const { buildArticlePeopleData } = await import("@gtmc/preprocess")
+  return {
+    ARTICLE_PEOPLE_DATA: buildArticlePeopleData(
+      buildFixtureIdentityConfig(),
+      buildFixtureManifest(),
+    ),
   }
-
-  return { peopleData }
 })
-
-vi.mock("@/lib/articles/people-data", () => ({
-  ARTICLE_PEOPLE_DATA: fixtures.peopleData,
-}))
 
 vi.mock("@/lib/articles/manifest", async (importOriginal) => {
   const actual = await importOriginal<typeof ArticlesManifest>()

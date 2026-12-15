@@ -4,6 +4,14 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 
+import {
+  ARTICLE_ARTIFACTS_DIR_NAME,
+  ARTICLE_ASSETS_DIR_NAME,
+  MANIFEST_FILE_NAME,
+  PEOPLE_DATA_FILE_NAME,
+  SEARCH_DOCUMENTS_DIR_NAME,
+} from "@gtmc/preprocess/articles/paths"
+
 import { workspacePath } from "@/lib/workspace-paths"
 
 import { createLogger } from "./logger"
@@ -16,25 +24,25 @@ const CACHE_DIRECTORY = path.resolve(
 )
 
 const GENERATED_ARTIFACTS = [
-  "data/manifest.json",
-  "data/articles",
+  `data/${MANIFEST_FILE_NAME}`,
+  `data/${ARTICLE_ARTIFACTS_DIR_NAME}`,
   "data/microtiming-index.json",
   "data/glossary.json",
   "data/glossary-summary.json",
   "data/repository-contributor-stats.json",
-  "data/people.json",
-  "data/search",
+  `data/${PEOPLE_DATA_FILE_NAME}`,
+  `data/${SEARCH_DOCUMENTS_DIR_NAME}`,
   "data/contributing",
-  "public/article-assets",
+  `public/${ARTICLE_ASSETS_DIR_NAME}`,
   "public/schematics",
   "public/microtiming-assets",
 ] as const
 
 const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
-  "data/articles": true,
-  "data/search": true,
+  [`data/${ARTICLE_ARTIFACTS_DIR_NAME}`]: true,
+  [`data/${SEARCH_DOCUMENTS_DIR_NAME}`]: true,
   "data/contributing": true,
-  "public/article-assets": true,
+  [`public/${ARTICLE_ASSETS_DIR_NAME}`]: true,
   "public/schematics": true,
   "public/microtiming-assets": true,
 }

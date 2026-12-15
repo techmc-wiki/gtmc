@@ -38,7 +38,7 @@ import zhMessages from "@/messages/zh.json"
 import { createLogger, describeError } from "./lib/logger"
 
 const logger = createLogger("pdf")
-const LOCALES: readonly PdfLocale[] = ARTICLE_LOCALES.toReversed()
+const LOCALES: readonly PdfLocale[] = ["en", "zh"]
 const SOURCE_URL = "https://techmc.wiki"
 const PDF_MESSAGES = {
   en: enMessages.Pdf,

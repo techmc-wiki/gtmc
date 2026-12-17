@@ -1,5 +1,6 @@
 /// <reference types="@webgpu/types" />
 
+import { track } from "@vercel/analytics"
 import { type Gpu, init, sampler, type Texture, texture } from "vgpu"
 
 export interface AtlasTexture {
@@ -13,6 +14,19 @@ let sharedGpu: Promise<Gpu> | undefined
 const lossListeners = new Set<GpuLostListener>()
 const atlases = new WeakMap<Gpu, Map<string, AtlasTexture>>()
 
+let initReported = false
+
+function reportInit(result: "ok" | "failed", reason: string): void {
+  if (initReported) return
+  initReported = true
+  track("gpu_init", { result, reason })
+}
+
+function failureReason(error: unknown): string {
+  if (!("gpu" in navigator)) return "no_api"
+  return error instanceof Error && error.name ? error.name : "unknown"
+}
+
 /**
  * One WebGPU device for every canvas on the page.
  *
@@ -21,18 +35,24 @@ const atlases = new WeakMap<Gpu, Map<string, AtlasTexture>>()
  * device loss reaches every consumer through {@link onGpuLost}.
  */
 export function getSharedGpu(): Promise<Gpu> {
-  sharedGpu ??= init().then((gpu) => {
-    void gpu.lost.then((info) => {
-      sharedGpu = undefined
-      atlases.delete(gpu)
-      try {
-        for (const listener of lossListeners) listener(info, gpu)
-      } finally {
-        gpu.dispose()
-      }
+  sharedGpu ??= init()
+    .then((gpu) => {
+      reportInit("ok", "none")
+      void gpu.lost.then((info) => {
+        sharedGpu = undefined
+        atlases.delete(gpu)
+        try {
+          for (const listener of lossListeners) listener(info, gpu)
+        } finally {
+          gpu.dispose()
+        }
+      })
+      return gpu
     })
-    return gpu
-  })
+    .catch((error: unknown) => {
+      reportInit("failed", failureReason(error))
+      throw error
+    })
   return sharedGpu
 }
 

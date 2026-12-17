@@ -15,6 +15,7 @@ import React from "react"
 import { ClarityAnalytics } from "@/components/layout/clarity-analytics"
 import Footer from "@/components/layout/footer"
 import { FooterProvider, FooterWrapper } from "@/components/layout/footer-context"
+import { GpuCapabilityAnalytics } from "@/components/layout/gpu-capability-analytics"
 import { ScrollRoot } from "@/components/layout/navigation-effects"
 import { SpeculationRules } from "@/components/layout/speculation-rules"
 import { routing } from "@/i18n/routing"
@@ -175,6 +176,7 @@ export default async function RootLayout({
       <body className="bg-tech-bg/50 h-dvh w-full overflow-hidden antialiased">
         <ClarityAnalytics />
         <Analytics />
+        <GpuCapabilityAnalytics />
         <SpeedInsights />
         <NextIntlClientProvider locale={locale} messages={messages}>
           <ThemeProvider>

@@ -108,7 +108,7 @@ const draftFenceLanguages = [
   }),
 ]
 
-interface EditorTextareaProps {
+export interface EditorTextareaProps {
   value: string
   onChange: (value: string) => void
   onUndo?: () => void

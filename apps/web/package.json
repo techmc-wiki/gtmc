@@ -25,7 +25,7 @@
     "postinstall": "vpx scripts/postinstall.ts",
     "prepare": "vp config --no-agent",
     "test": "vp test run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit --fast"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

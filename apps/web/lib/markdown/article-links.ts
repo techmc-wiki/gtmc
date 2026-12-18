@@ -1,4 +1,4 @@
-import type { ArticleEntry } from "@gtmc/ssg/articles/types"
+import type { ArticleEntry } from "@gtmc/preprocess/articles/types"
 
 import { articleUrl } from "@/lib/articles/url"
 import { hasExplicitUrlScheme, resolveRelativeArticlePath } from "@/lib/markdown/url-utils"

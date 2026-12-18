@@ -24,7 +24,20 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/setup@v3
         with:
-          require-lockfile: true
+          install: false
+
+      # Type-check the whole workspace without installing the CSS toolchain or shadcn CLI.
+      - name: Install check dependencies
+        run: >-
+          pnpm install --frozen-lockfile
+          --filter . --filter './packages/*'
+          --filter '@gtmc/web>:prod'
+          --filter '@gtmc/web>@types/*'
+          --filter '@gtmc/web>@webgpu/types'
+          --filter '@gtmc/web>@next/bundle-analyzer'
+          --filter '@gtmc/web>consola'
+          --filter '@gtmc/web>picocolors'
+          --filter '@gtmc/web>pinyin-pro'
         env:
           # The checks do not need the generated manifests or contributor stats.
           GTMC_SKIP_POSTINSTALL: "1"

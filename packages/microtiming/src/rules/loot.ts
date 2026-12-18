@@ -1,8 +1,7 @@
-import { readFileSync } from "node:fs"
-
 import { SimError } from "../errors"
 import { canonicalItemTag, type NbtValue } from "../import/nbt"
 import type { ItemStack, Pos } from "../wire"
+import loot from "./data/loot-1.20.1.json" with { type: "json" }
 import { itemMaxCounts } from "./materials"
 import type { RuleWorld, StateId } from "./registry"
 
@@ -88,9 +87,7 @@ export type LootPool = Conditional & {
 export type LootTable = { pools?: LootPool[]; functions?: LootFunction[] }
 
 // Trusted same-build data, validated by the material dump.
-export const lootTables: Readonly<Record<string, LootTable>> = JSON.parse(
-  readFileSync(new URL("./data/loot-1.20.1.json", import.meta.url), "utf8"),
-) as Record<string, LootTable>
+export const lootTables = loot
 
 /** Item tag of a shulker box dropped empty. */
 export const EMPTY_SHULKER_TAG = canonicalItemTag(

@@ -20,8 +20,12 @@ import type { BotDecl } from "./sidecar"
  * Builds the cold world for the default root: only cells inside the simulation domain are
  * imported, no lifecycle runs, and every state must be a settled one the rules can verify.
  */
-export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
-  const world = new World(ctx)
+export function coldWorld(
+  ctx: SimContext,
+  blueprint: Blueprint,
+  options?: { trace?: boolean },
+): World {
+  const world = new World(ctx, undefined, options)
   const { min, max } = ctx.bounds
   const offset = ctx.placementOffset
   const placed: Pos[] = []
@@ -35,11 +39,6 @@ export function coldWorld(ctx: SimContext, blueprint: Blueprint): World {
     const lo = origin.map((c, a) => Math.max(c, min[a]!))
     const hi = origin.map((c, a) => Math.min(c + region.size[a]! - 1, max[a]!))
     if (lo.some((c, a) => c > hi[a]!)) continue
-    if (region.pendingTicks > 0) {
-      throw new SimError("E_INITIAL_STATE_INCOMPLETE", "region has pending scheduled ticks", {
-        nbtPath: `.Regions.${region.name}.PendingBlockTicks`,
-      })
-    }
     const resolved = new Map<number, StateId>()
     for (let y = lo[1]!; y <= hi[1]!; y++) {
       for (let z = lo[2]!; z <= hi[2]!; z++) {
@@ -438,15 +437,9 @@ function resolve(
       )
     }
   }
-  const missing = Object.keys(type.properties).filter((k) => !(k in properties))
-  if (missing.length > 0) {
-    throw new SimError(
-      "E_INITIAL_STATE_INCOMPLETE",
-      `${entry.name} lacks ${missing.join(", ")}`,
-      details,
-    )
-  }
-  const state = ctx.states.intern(type, properties)
+  // `NbtHelper#toBlockState`: properties the save lacks keep the default state's values.
+  const defaults = ctx.states.get(ctx.states.defaultState(type)).props
+  const state = ctx.states.intern(type, { ...defaults, ...properties })
   const flags = ctx.states.get(state).material[MaterialField.flags]
   if (type.automatic && flags & NON_STATIC_FLAGS) {
     throw new SimError(

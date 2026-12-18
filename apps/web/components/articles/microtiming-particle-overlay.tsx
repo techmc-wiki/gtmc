@@ -3,7 +3,7 @@
 import { noteColor } from "@gtmc/microtiming/ponder"
 import type { Core, Effect, Pos } from "@gtmc/microtiming/wire"
 import { computeCamera, type CameraView, type PonderScene, type SceneCamera } from "@gtmc/ponder"
-import { type ReactNode, useEffect, useRef } from "react"
+import { type ReactNode, type Ref, useEffect, useImperativeHandle, useRef } from "react"
 import { createPortal } from "react-dom"
 
 import { OVERLAY_CLASS, useMirroredCanvas } from "./use-mirrored-canvas"
@@ -17,6 +17,11 @@ const SPRITE_DRIFT = 10
 
 type Sprite = { readonly pos: Pos; readonly color: string; readonly born: number }
 
+export interface MicrotimingParticleHandle {
+  spawn(effects: readonly Effect[]): void
+  clear(): void
+}
+
 export interface MicrotimingParticleOverlayProps {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement | null
@@ -26,16 +31,17 @@ export interface MicrotimingParticleOverlayProps {
   /** Cumulative write count the step reached; `-1` when no run is active. */
   position: number
   boundsMin: Pos
+  live?: Ref<MicrotimingParticleHandle>
 }
 
-type ParticleState = Omit<MicrotimingParticleOverlayProps, "canvas"> & {
-  sprites: readonly Sprite[]
+type ParticleState = Omit<MicrotimingParticleOverlayProps, "canvas" | "live"> & {
+  sprites: Sprite[]
   previous: number
 }
 
-type SpawnInput = Omit<MicrotimingParticleOverlayProps, "canvas"> & { now: number }
+type SpawnInput = Omit<MicrotimingParticleOverlayProps, "canvas" | "live"> & { now: number }
 
-type SpriteStep = { sprites: readonly Sprite[]; reset: boolean }
+type SpriteStep = { sprites: Sprite[]; reset: boolean }
 
 /**
  * Effects crossed by a move from `previous` to `position`: each frame's
@@ -67,13 +73,18 @@ function spawnSprites(state: ParticleState, input: SpawnInput): SpriteStep {
   const effects = effectsInRange(core, state.previous, position)
   if (effects.length === 0) return { sprites: state.sprites, reset: false }
 
-  const { boundsMin, now } = input
-  const sprites: Sprite[] = effects.map((effect): Sprite => ({
+  return {
+    sprites: [...state.sprites, ...spritesOf(effects, input.boundsMin, input.now)],
+    reset: false,
+  }
+}
+
+function spritesOf(effects: readonly Effect[], boundsMin: Pos, now: number): Sprite[] {
+  return effects.map((effect) => ({
     pos: [effect.pos[0] - boundsMin[0], effect.pos[1] - boundsMin[1], effect.pos[2] - boundsMin[2]],
     color: noteColor(effect.note),
     born: now,
   }))
-  return { sprites: [...state.sprites, ...sprites], reset: false }
 }
 
 function clearOverlay(canvas: HTMLCanvasElement): void {
@@ -95,6 +106,7 @@ export function MicrotimingParticleOverlay({
   core,
   position,
   boundsMin,
+  live,
 }: MicrotimingParticleOverlayProps): ReactNode {
   const overlayRef = useRef<HTMLCanvasElement | null>(null)
   const rafRef = useRef(0)
@@ -109,6 +121,23 @@ export function MicrotimingParticleOverlay({
     boundsMin,
     previous: position,
   })
+
+  useImperativeHandle(
+    live,
+    () => ({
+      spawn(effects) {
+        if (effects.length === 0) return
+        const state = stateRef.current
+        state.sprites.push(...spritesOf(effects, state.boundsMin, performance.now()))
+        startLoopRef.current()
+      },
+      clear() {
+        stateRef.current.sprites.length = 0
+        if (overlayRef.current) clearOverlay(overlayRef.current)
+      },
+    }),
+    [],
+  )
 
   // The animation loop only reads the state ref, so it is installed once.
   useEffect(() => {
@@ -171,6 +200,10 @@ export function MicrotimingParticleOverlay({
       return
     }
 
+    if (live) {
+      stateRef.current = { ...state, scene, view, boundsMin }
+      return
+    }
     const { sprites, reset } = spawnSprites(state, {
       scene,
       view,
@@ -182,7 +215,7 @@ export function MicrotimingParticleOverlay({
     stateRef.current = { sprites, scene, view, core, position, boundsMin, previous: position }
     if (reset) clearOverlay(overlay)
     else if (sprites !== state.sprites) startLoopRef.current()
-  }, [canvas, scene, core, view, position, boundsMin])
+  }, [canvas, scene, core, view, position, boundsMin, live])
 
   const host = canvas?.parentElement
   return host

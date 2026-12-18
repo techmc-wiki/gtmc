@@ -15,6 +15,7 @@ import {
   MAX_EDGE_GT,
   type Pos,
 } from "../wire"
+import { FRAME_WORK_LIMIT } from "../world/world"
 import { LIMITS } from "./litematic"
 
 export interface EdgeDecl {
@@ -54,20 +55,35 @@ export interface BotDecl {
  */
 export type RandomMode = { kind: "enumerate"; samples: number } | { kind: "seeds"; seeds: number }
 /** A validated sidecar. Positions are already in simulation coordinates `B = S + placementOffset`. */
-export interface Sidecar {
+interface SidecarBase {
   bounds: { min: Pos; max: Pos }
   placementOffset: Pos
   carpet: CarpetRules
   gamerules: GameRules
-  random: RandomMode
-  defaultRoot: string
+  /** Work items allowed per frame (`SimContext.frameWorkLimit`). */
+  frameWorkLimit: number
+  /** `SimContext.lightLevel`. */
+  lightLevel: number
   actions: Map<string, ActionDecl>
   /** In declaration order, which is their order in the entity tick list. */
   bots: Map<string, BotDecl>
-  nodes: Map<string, NodeDecl>
-  explore?: string[]
   source: Record<string, unknown>
 }
+
+export interface GraphSidecar extends SidecarBase {
+  mode: "graph"
+  random: RandomMode
+  defaultRoot: string
+  nodes: Map<string, NodeDecl>
+  explore?: string[]
+}
+
+export interface LiveSidecar extends SidecarBase {
+  mode: "live"
+  seed: number
+}
+
+export type Sidecar = GraphSidecar | LiveSidecar
 
 const ACTION_ID = /^[a-z][a-z0-9-]{0,47}$/
 export const NODE_LABEL = /^[a-z][a-z0-9.-]{0,127}$/
@@ -224,21 +240,21 @@ export function readStrictJson(bytes: Uint8Array, file: "interaction" | "present
 }
 
 export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidecar {
-  const root = fields(
-    readStrictJson(bytes, "interaction"),
-    "",
-    ["bounds", "defaultRoot"],
-    [
-      "actions",
-      "bots",
-      "placementOffset",
-      "nodes",
-      "explore",
-      "rules",
-      "gamerules",
-      "randomSamples",
-    ],
-  )
+  const json = readStrictJson(bytes, "interaction")
+  if (!isRecord(json)) return schema("", "expected object")
+  const mode = json.mode === undefined ? "graph" : json.mode
+  if (mode !== "graph" && mode !== "live") schema("/mode", "expected graph|live")
+  const root = fields(json, "", mode === "graph" ? ["bounds", "defaultRoot"] : ["bounds"], [
+    "mode",
+    "actions",
+    "bots",
+    "placementOffset",
+    "rules",
+    "gamerules",
+    "frameWorkLimit",
+    "lightLevel",
+    ...(mode === "graph" ? ["nodes", "explore", "randomSamples"] : ["seed", "defaultRoot"]),
+  ])
   const carpet: Record<(typeof CARPET_RULES)[number], boolean> = {
     hopperCounters: false,
     hopperCountersUnlimitedSpeed: false,
@@ -278,6 +294,12 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
   }
   const randomSamples =
     root.randomSamples === undefined ? 4 : intIn(root.randomSamples, "/randomSamples", 1, 16)
+  const frameWorkLimit =
+    root.frameWorkLimit === undefined
+      ? FRAME_WORK_LIMIT
+      : intIn(root.frameWorkLimit, "/frameWorkLimit", 1, 1_048_576)
+  const lightLevel =
+    root.lightLevel === undefined ? 15 : intIn(root.lightLevel, "/lightLevel", 0, 15)
   const offset: Pos =
     root.placementOffset === undefined
       ? [0, 0, 0]
@@ -359,6 +381,22 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
       const delay = bot.delay === undefined ? 0 : intIn(bot.delay, `${p}/delay`, 0, 72_000)
       bots.set(id, { stage, use, block: place.block, at, when, delay })
     }
+  }
+
+  const base: SidecarBase = {
+    bounds: { min, max },
+    placementOffset: offset,
+    carpet,
+    gamerules,
+    frameWorkLimit,
+    lightLevel,
+    actions,
+    bots,
+    source: root,
+  }
+  if (mode === "live") {
+    const seed = root.seed === undefined ? 0 : intIn(root.seed, "/seed", 0, 2 ** 31 - 1)
+    return { ...base, mode, seed }
   }
 
   const exploreFields =
@@ -446,19 +484,13 @@ export function parseSidecar(bytes: Uint8Array, options?: ExploreOptions): Sidec
     }
   }
 
-  return {
-    bounds: { min, max },
-    placementOffset: offset,
-    carpet,
-    gamerules,
-    random,
-    defaultRoot,
-    actions,
-    bots,
-    nodes,
-    explore,
-    source: root,
-  }
+  return { ...base, mode, random, defaultRoot, nodes, explore }
+}
+
+export function parseGraphSidecar(bytes: Uint8Array, options?: ExploreOptions): GraphSidecar {
+  const sidecar = parseSidecar(bytes, options)
+  if (sidecar.mode === "live") schema("/mode", "live mode has no branch graph")
+  return sidecar
 }
 
 function parseBotUse(value: unknown, pointer: string): BotUse {

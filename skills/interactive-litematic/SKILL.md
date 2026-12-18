@@ -11,8 +11,13 @@ shows an interactive player: the reader clicks a button, lever, note block, door
 trapdoor, and watches the structure tick by tick with a scheduled-tick / block-event log. Without
 a sidecar the page shows the ordinary 3D viewer.
 
-All simulation happens at build time. The sidecar declares **which clicks exist**; the simulator
-plays each click from each settled state into a finite graph, and the browser only replays it.
+In graph mode, all simulation happens at build time. The sidecar declares **which clicks exist**;
+the simulator plays each click from each settled state into a finite graph, and the browser only replays it.
+
+Use `"mode": "live"` for large machines, random growth, or clocks that never close into a finite
+graph. Keep the actions and rules, omit the graph fields, and build with `--out`. The build runs a
+1,200-tick smoke test and publishes an initial snapshot; the web player does not yet play it.
+`explore` and `summary` do not apply.
 
 CLI reference and the full sidecar schema: `packages/microtiming/README.md`. Read it when this
 skill does not answer a field-level question.
@@ -42,8 +47,9 @@ Put the file under the topic's `litematic/` folder and embed it where the old il
 ::litematica{url="MicroTiming/litematic/redstone_torch&comparator.litematic"}
 ```
 
-Requirements: Litematica format 5 or 6, Minecraft 1.20.1 (data version 3465), every block in a
-settled state (no lit torch on a powered block, no pending ticks in the file).
+Requirements: Litematica format 5 or 6, Minecraft 1.16–1.20.4 (read as 1.20.1). Blocks load as saved:
+pending scheduled ticks in the file are dropped, and a block whose state disagrees with its
+neighbors or power (a BUD) keeps it until an update reaches it.
 
 ### 2. Generate the sidecar
 
@@ -145,6 +151,10 @@ Set them under `"rules"` / `"gamerules"` only when the lesson needs them; all de
 - `gamerules.doTileDrops` — off by default; turn on only if dropped items are part of the lesson.
 - `gamerules.randomTickSpeed` — vanilla default `3`; `0` disables every random tick (saplings
   grow only by bone meal, leaves never decay).
+- `frameWorkLimit` (top level, default `32768`) — raise it when a large machine fails with
+  `E_TICK_WORK_LIMIT`; the error's `tick` and `phase` show where.
+- `lightLevel` (top level, `0`–`15`, default `15`) — one light level for the whole schematic;
+  below `9` saplings grow only by bone meal.
 
 Outside `bounds` the world is constant air: blocks pushed out and water flowing out disappear.
 Extend `bounds` past the schematic only when the lesson needs what happens out there.
@@ -160,7 +170,7 @@ The CLI prints one JSON line `{ code, message, ...details }`.
 | `E_UNREACHABLE_NODE` / `E_UNKNOWN_NODE` / `E_UNKNOWN_ACTION` | Typo or orphan in hand-written nodes | Fix the label; run `summary` |
 | `E_GRAPH_NODE_LIMIT` / `E_GRAPH_EDGE_LIMIT` | Too many reachable states or clicks; `details.nearest` and `details.differences` show the closest existing state | Remove actions, add rules, shrink the structure |
 | `E_DOOR_HALF_STATE_MISMATCH` | Clicking the upper and the lower half of a door ends in different states | Declare `half` on the action |
-| `E_INITIAL_STATE_INCOMPLETE` | The schematic is not settled (pending scheduled ticks, a block whose state does not match its power), or a comparator or container lacks its block entity data; `pos` and the message say which | Fix the block in game and re-export the schematic |
+| `E_INITIAL_STATE_INCOMPLETE` | A block without support (a torch or rail on air), or a comparator or container lacks its block entity data; `pos` and the message say which | Fix the block in game and re-export the schematic |
 | `E_EDGE_TICK_LIMIT` | A click never settles within 1,200 ticks; `details.changing` lists what kept moving | Give it a fixed `ticks`, break the clock, or let `explore` find the cycle |
 | `E_UNSUPPORTED_MECHANISM` | A block or behaviour the simulator does not model | Replace the block; see "Supported mechanics" in the README |
 | `E_INTERACTION_SCHEMA` / `E_INTERACTION_JSON` | Malformed sidecar; `pointer` locates it | Fix the field |

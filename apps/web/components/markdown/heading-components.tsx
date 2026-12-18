@@ -42,7 +42,10 @@ export function H2Component({
     <h2
       id={id}
       data-advanced={advancedDataAttribute(dataAdvanced)}
-      className="display-title group border-border-strong target:animate-target-blink target:border-info text-foreground relative mt-10 mb-4 block w-fit max-w-full border-b pr-8 pb-2 text-2xl leading-tight font-semibold text-balance">
+      className={cn(
+        "display-title group border-border-strong target:animate-target-blink target:border-info text-foreground relative mt-10 mb-4 block w-fit max-w-full border-b pr-8 pb-2 text-2xl leading-tight font-semibold text-balance",
+        id && "max-lg:pr-11",
+      )}>
       {id && <HeadingAnchor id={id} />}
       {children}
     </h2>
@@ -58,7 +61,10 @@ export function H3Component({
     <h3
       id={id}
       data-advanced={advancedDataAttribute(dataAdvanced)}
-      className="display-title group border-info target:animate-target-blink text-foreground relative mt-7 mb-3 border-l-2 pl-3 text-xl leading-snug font-semibold text-balance">
+      className={cn(
+        "display-title group border-info target:animate-target-blink text-foreground relative mt-7 mb-3 border-l-2 pl-3 text-xl leading-snug font-semibold text-balance",
+        id && "max-lg:pr-11",
+      )}>
       {id && <HeadingAnchor id={id} />}
       {children}
     </h3>

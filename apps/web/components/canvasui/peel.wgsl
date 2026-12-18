@@ -99,7 +99,10 @@ const PI = 3.1415926;
 
   let ndc = (q / sheet.uRes) * 2.0 - vec2f(1.0);
   let w = (sheet.uFocal - z) / sheet.uFocal;
-  output.position = vec4f(ndc.x, -ndc.y, 0.0, w);
+  // Depth orders the folded paper over the flat sheet. Without it the fold and
+  // the sheet behind it interleave by triangle order and the overlap renders as
+  // horizontal bands.
+  output.position = vec4f(ndc.x, -ndc.y, w * clamp(w, 0.0, 1.0), w);
   return output;
 }
 

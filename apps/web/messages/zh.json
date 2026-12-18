@@ -30,6 +30,7 @@
     "pageTitle": "关于 GTMC"
   },
   "Article": {
+    "loading": "正在加载文章…",
     "notFound": "文章未找到",
     "translationFallbackBody": "本文尚未提供所选语言的译文，当前显示中文原文。",
     "translationFallbackCta": "打开中文页面",

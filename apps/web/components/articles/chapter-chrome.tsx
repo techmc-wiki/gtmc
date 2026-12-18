@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react"
 import Link from "next/link"
 
+import { ArticleLinkLabel } from "@/components/articles/article-link-label"
 import { articleUrl } from "@/lib/articles/url"
 
 interface BreadcrumbChapter {
@@ -57,7 +58,7 @@ export function RunningHead({
           <Link
             href={`/${locale}${articleUrl(chapter.slug)}`}
             className="text-muted-foreground hover:text-foreground hover:decoration-foreground/40 focus-visible:outline-foreground min-w-0 break-words transition-colors hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
-            {chapter.title}
+            <ArticleLinkLabel>{chapter.title}</ArticleLinkLabel>
           </Link>
           {index < chapters.length - 1 && (
             <ChevronRight aria-hidden="true" className="text-muted-foreground size-3 shrink-0" />

@@ -1,6 +1,7 @@
 "use client"
 
 import { MenuIcon, XIcon } from "lucide-react"
+import { useSession } from "next-auth/react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -15,56 +16,75 @@ import {
   SheetClose,
   SheetTitle,
 } from "@/components/ui/shadcn/sheet"
+import { addSiteScrollListener, getSiteScrollMetrics } from "@/hooks/site-scroll-root"
 import { Link, usePathname } from "@/i18n/navigation"
 
 export interface NavLink {
   href: string
   label: string
+  requiresAuth?: boolean
+}
+
+interface NavProps {
+  navLinks: NavLink[]
+  includeDrafts?: boolean
+}
+
+function subscribeHeaderScrolled(onStoreChange: () => void) {
+  return addSiteScrollListener(onStoreChange, { passive: true })
+}
+
+function getHeaderScrolled() {
+  return getSiteScrollMetrics().scrollTop > 8
+}
+
+function getServerHeaderScrolled() {
+  return false
 }
 
 function useHeaderScrolled() {
-  const [scrolled, setScrolled] = React.useState(false)
-
-  React.useEffect(() => {
-    const update = (evt: Event | null) => {
-      const target: EventTarget | null = evt ? evt.target : null
-      // The page scrolls inside an h-dvh overflow container that wraps
-      // #main-content, so accept the window plus only scrollers that contain
-      // it. Scroll events from surfaces inside the page (the article outline,
-      // command palettes) must not put the header into its scrolled state.
-      const main = document.getElementById("main-content")
-      const isWindowOrDoc = target === window || target === document
-      const wrapsMain = target instanceof Element && main !== null && target.contains(main)
-      if (!isWindowOrDoc && !wrapsMain) {
-        return
-      }
-      const y = !(target instanceof Element) ? window.scrollY : target.scrollTop
-      setScrolled(y > 8)
-    }
-    update(null)
-    // Capture: scroll events from inner containers do not bubble, but they
-    // do fire capture-phase listeners on document.
-    document.addEventListener("scroll", update, {
-      passive: true,
-      capture: true,
-    })
-    return () => document.removeEventListener("scroll", update, { capture: true })
-  }, [])
-
-  return scrolled
+  return React.useSyncExternalStore(
+    subscribeHeaderScrolled,
+    getHeaderScrolled,
+    getServerHeaderScrolled,
+  )
 }
 
 const LEAVE_LINGER_MS = 120
 
+const ARTICLE_SECTION = "/articles"
+const ARTICLE_ENTRY = "/articles/preface"
+
+function useVisibleNavLinks(navLinks: NavLink[], includeDrafts: boolean) {
+  const { status } = useSession()
+
+  return React.useMemo(
+    () =>
+      includeDrafts || status === "authenticated"
+        ? navLinks
+        : navLinks.filter((link) => !link.requiresAuth),
+    [includeDrafts, navLinks, status],
+  )
+}
+
 /** Longest href wins so `/draft/123` keeps MY DRAFTS active over partials. */
 function resolveActiveHref(pathname: string, navLinks: NavLink[]) {
-  const matches = navLinks.filter((link) => pathname.startsWith(link.href))
+  const matches = navLinks.filter((link) => {
+    if (pathname === link.href || pathname.startsWith(`${link.href}/`)) return true
+    // Article routes link back to the preface, so every article subroute keeps
+    // that entry active. Segment boundaries stop `/articles-notes` matching.
+    return (
+      link.href === ARTICLE_ENTRY &&
+      (pathname === ARTICLE_SECTION || pathname.startsWith(`${ARTICLE_SECTION}/`))
+    )
+  })
   if (matches.length === 0) return null
   return matches.toSorted((a, b) => b.href.length - a.href.length)[0].href
 }
 
-export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
+export function DesktopNav({ navLinks, includeDrafts = false }: NavProps) {
   const pathname = usePathname()
+  const links = useVisibleNavLinks(navLinks, includeDrafts)
   const listRef = React.useRef<HTMLUListElement>(null)
   const chipRef = React.useRef<HTMLLIElement>(null)
   const [previewKey, setPreviewKey] = React.useState<string | null>(null)
@@ -89,10 +109,7 @@ export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
     }, LEAVE_LINGER_MS)
   }
 
-  const activeHref = React.useMemo(
-    () => resolveActiveHref(pathname, navLinks),
-    [pathname, navLinks],
-  )
+  const activeHref = React.useMemo(() => resolveActiveHref(pathname, links), [links, pathname])
   const chipKey = previewKey ?? activeHref
 
   React.useEffect(() => clearRelease, [clearRelease])
@@ -159,12 +176,12 @@ export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
         data-slot="navigation-indicator"
         className={`t-tabs-pill invisible list-none border ${
           chipIsHome
-            ? "border-tech-main-dark [--tabs-pill-bg:var(--color-tech-main-dark)]"
-            : "border-tech-main/40 [--tabs-pill-bg:var(--color-tech-accent)]"
+            ? "border-foreground [--tabs-pill-bg:var(--palette-ink)]"
+            : "border-border-strong [--tabs-pill-bg:var(--palette-fill)]"
         }`}
       />
 
-      {navLinks.map((link) => {
+      {links.map((link) => {
         const isActive = link.href === activeHref
         const isChipTarget = chipKey === link.href
 
@@ -178,12 +195,12 @@ export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
               onFocus={() => previewLink(link.href)}
               onBlur={() => scheduleRelease()}
               onMouseLeave={() => scheduleRelease()}
-              className={`focus-visible:outline-tech-main flex h-11 items-center rounded-none border border-transparent px-3 text-sm font-medium whitespace-nowrap transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${
+              className={`focus-visible:outline-foreground flex h-11 items-center rounded-none border border-transparent px-3 text-sm font-medium whitespace-nowrap transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${
                 isChipTarget && chipIsHome
-                  ? "text-tech-signal-ink font-bold"
+                  ? "text-info-foreground font-bold"
                   : isChipTarget || isActive
-                    ? "text-tech-main-dark font-bold"
-                    : "text-tech-main hover:text-tech-main-dark"
+                    ? "text-foreground font-bold"
+                    : "text-muted-foreground hover:text-foreground"
               }`}>
               {link.label}
             </Link>
@@ -194,10 +211,11 @@ export function DesktopNav({ navLinks }: { navLinks: NavLink[] }) {
   )
 }
 
-export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
+export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
   const t = useTranslations("CommonA11y")
   const tFooter = useTranslations("Footer")
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false)
+  const links = useVisibleNavLinks(navLinks, includeDrafts)
 
   return (
     <Sheet open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>
@@ -205,13 +223,13 @@ export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
         render={
           <Button
             variant="ghost"
-            size="icon"
-            className="xl:hidden"
+            size="icon-sm"
+            className="hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10 xl:hidden"
             aria-label={t("toggleNavigationMenu")}
             aria-expanded={isDrawerOpen}
           />
         }>
-        <MenuIcon className="size-5" />
+        <MenuIcon className="size-4" aria-hidden="true" />
       </SheetTrigger>
 
       <SheetContent
@@ -219,27 +237,34 @@ export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
         showCloseButton={false}
         aria-label={t("toggleNavigationMenu")}
         aria-describedby={undefined}
-        className="border-tech-main/40 bg-surface-overlay/95 w-[85vw] max-w-xs border-r p-0 backdrop-blur-md xl:hidden">
+        className="border-border-strong bg-overlay/95 w-[85vw] max-w-xs border-r p-0 backdrop-blur-md xl:hidden">
         <div className="flex h-full flex-col">
-          <div className="border-tech-main/30 flex h-16 shrink-0 items-center justify-between border-b px-4">
+          <div className="border-border flex h-16 shrink-0 items-center justify-between border-b px-4">
             <Logo size="md" />
             <SheetTitle className="sr-only">{t("toggleNavigationMenu")}</SheetTitle>
             <SheetClose
-              render={<Button variant="ghost" size="icon" aria-label={t("closeNavigationMenu")} />}>
-              <XIcon className="size-5" />
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("closeNavigationMenu")}
+                  className="hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10"
+                />
+              }>
+              <XIcon className="size-4" aria-hidden="true" />
             </SheetClose>
           </div>
           <nav aria-label={t("toggleNavigationMenu")} className="flex-1 overflow-y-auto p-3">
-            <p className="text-tech-main/50 mb-2 px-1 font-mono text-xs tracking-[0.2em] uppercase">
+            <p className="text-muted-foreground mb-2 px-1 font-mono text-xs tracking-[0.2em] uppercase">
               {tFooter("sectionRead")}
             </p>
             <ul className="space-y-1">
-              {navLinks.map((link) => (
+              {links.map((link) => (
                 <li key={link.href}>
                   <Link
                     href={link.href}
                     onClick={() => setIsDrawerOpen(false)}
-                    className="border-tech-main/40 text-tech-main-dark hover:border-tech-signal hover:bg-tech-main/5 flex min-h-11 items-center border-b px-3 text-sm font-medium whitespace-nowrap transition-colors">
+                    className="border-border-strong text-foreground hover:border-info hover:bg-foreground/5 flex min-h-11 items-center border-b px-3 text-sm font-medium whitespace-nowrap transition-colors">
                     {link.label}
                   </Link>
                 </li>
@@ -247,10 +272,10 @@ export function MobileNav({ navLinks }: { navLinks: NavLink[] }) {
             </ul>
           </nav>
 
-          <div className="border-tech-main/30 flex shrink-0 items-center gap-2 border-t p-3">
-            <ThemeToggle className="size-11" />
+          <div className="border-border flex shrink-0 items-center gap-2 border-t p-3">
+            <ThemeToggle />
             <React.Suspense fallback={null}>
-              <LanguageSwitcher className="size-11" />
+              <LanguageSwitcher />
             </React.Suspense>
           </div>
         </div>
@@ -266,8 +291,8 @@ export function SiteHeader({ left, right }: { left: React.ReactNode; right: Reac
     <header className="fixed inset-x-0 top-0 z-50">
       <div
         data-scrolled={scrolled ? "" : undefined}
-        className="data-scrolled:border-tech-main/30 data-scrolled:bg-surface-overlay/90 border-b border-transparent transition-[background-color,border-color,box-shadow] duration-300 data-scrolled:shadow-[0_8px_24px_-16px_rgb(32_40_60/0.35)] data-scrolled:backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 md:h-20 lg:px-8">
+        className="data-scrolled:border-border data-scrolled:bg-overlay/90 border-b border-transparent transition-[background-color,border-color,box-shadow] duration-300 data-scrolled:shadow-[0_8px_24px_-16px_rgb(32_40_60/0.35)] data-scrolled:backdrop-blur-md">
+        <div className="site-frame flex h-(--site-header-height) items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-4 xl:gap-6">{left}</div>
           <div className="flex shrink-0 items-center gap-1">{right}</div>
         </div>

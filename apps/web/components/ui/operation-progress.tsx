@@ -1,5 +1,6 @@
 "use client"
 
+import { Check, LoaderCircle, X } from "lucide-react"
 import * as React from "react"
 
 import { cn } from "@/lib/cn"
@@ -97,12 +98,12 @@ function getStageMarkerClassName({
   isCurrent: boolean
   isErrored: boolean
 }) {
-  if (isErrored) return "border-red-500 bg-red-500"
-  if (isCompleted) return "border-tech-main bg-tech-main"
+  if (isErrored) return "border-destructive bg-destructive"
+  if (isCompleted) return "border-foreground bg-foreground"
   if (isCurrent) {
-    return "border-tech-main/70 bg-tech-main/50 animate-pulse motion-reduce:animate-none"
+    return "border-foreground/70 bg-foreground/50 animate-pulse motion-reduce:animate-none"
   }
-  return "border-tech-main/25 bg-transparent"
+  return "border-border-strong bg-transparent"
 }
 
 function getStageLabelClassName({
@@ -114,9 +115,9 @@ function getStageLabelClassName({
   isCurrent: boolean
   isErrored: boolean
 }) {
-  if (isErrored) return "text-red-600"
-  if (isCompleted || isCurrent) return "text-tech-main-dark"
-  return "text-tech-main/45"
+  if (isErrored) return "text-destructive"
+  if (isCompleted || isCurrent) return "text-foreground"
+  return "text-muted-foreground"
 }
 
 function ProgressStatus({
@@ -133,21 +134,21 @@ function ProgressStatus({
   return (
     <div className="relative flex items-start justify-between gap-3">
       <div className="min-w-0 space-y-1">
-        <p className="text-tech-main/50 text-xs">{title}</p>
+        <p className="mono-label text-muted-foreground">{title}</p>
         <p
           className={cn(
-            "text-xs",
+            "mono-label",
             state === "success"
-              ? "text-green-600"
+              ? "text-success"
               : state === "error"
-                ? "text-red-600"
-                : "text-tech-main-dark",
+                ? "text-destructive"
+                : "text-foreground",
           )}>
           {statusLabel}
         </p>
       </div>
 
-      <div className="guide-line text-tech-main/70 bg-surface-overlay/70 shrink-0 border px-2 py-1 text-xs">
+      <div className="border-border bg-overlay mono-label shrink-0 border px-2 py-1 tabular-nums">
         {percent.toString().padStart(2, "0")}%
       </div>
     </div>
@@ -168,7 +169,7 @@ function ProgressBar({
       className={cn(
         "mt-3 block h-2 w-full appearance-none overflow-hidden bg-muted [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary [&::-moz-progress-bar]:bg-primary",
         state === "success" &&
-          "[&::-webkit-progress-value]:bg-green-600 [&::-moz-progress-bar]:bg-green-600",
+          "[&::-webkit-progress-value]:bg-success [&::-moz-progress-bar]:bg-success",
         state === "error" &&
           "[&::-webkit-progress-value]:bg-destructive [&::-moz-progress-bar]:bg-destructive",
       )}
@@ -207,10 +208,20 @@ function ProgressStage({
       <div className="flex items-center gap-2">
         <span
           className={cn(
-            "block size-2.5 shrink-0 border transition-colors duration-300",
+            "size-4 grid shrink-0 place-items-center border transition-colors duration-300",
             getStageMarkerClassName(status),
-          )}
-        />
+          )}>
+          {isCompleted ? (
+            <Check aria-hidden="true" className="size-3" />
+          ) : isErrored ? (
+            <X aria-hidden="true" className="size-3" />
+          ) : isCurrent ? (
+            <LoaderCircle
+              aria-hidden="true"
+              className="size-3 animate-spin motion-reduce:animate-none"
+            />
+          ) : null}
+        </span>
         <span className={cn("truncate ", getStageLabelClassName(status))}>{stage.label}</span>
       </div>
     </li>
@@ -233,7 +244,7 @@ function ProgressStages({
   timeline: StageTimelineEntry[]
 }) {
   return (
-    <ol className={cn("relative mt-4 grid gap-2 sm:gap-3", "text-xs")} style={style}>
+    <ol className={cn("relative mt-4 grid gap-2 sm:gap-3", "mono-label")} style={style}>
       {stages.map((stage, index) => (
         <ProgressStage
           key={stage.id}
@@ -279,9 +290,9 @@ function ProgressDisplay({
   return (
     <output
       className={cn(
-        "guide-line bg-surface-overlay/85 relative block overflow-hidden border backdrop-blur-sm",
+        "border-border bg-overlay/85 relative block overflow-hidden border backdrop-blur-sm",
         compact ? "p-3" : "p-4",
-        state === "error" ? "border-red-500/30 bg-red-500/5" : "",
+        state === "error" ? "border-destructive/30 bg-destructive/5" : "",
         className,
       )}
       aria-live="polite">

@@ -32,7 +32,7 @@ export function InputGroup({
   return (
     <div
       className={cn(
-        "border-tech-main/30 bg-surface-input relative inline-flex min-h-11 w-full min-w-0 items-center border text-tech-main-dark transition-colors has-[input:focus-visible,textarea:focus-visible]:border-tech-main has-data-[slot=input-group-addon][data-align=block-end]:flex-wrap",
+        "border-border-control bg-field relative inline-flex min-h-11 w-full min-w-0 items-center border text-foreground transition-colors has-[input:focus-visible,textarea:focus-visible]:border-border-strong has-data-[slot=input-group-addon][data-align=block-end]:flex-wrap",
         className,
       )}
       data-slot="input-group"
@@ -63,7 +63,7 @@ export function InputGroupText({
   return (
     <span
       className={cn(
-        "text-tech-main/60 flex items-center gap-2 truncate text-xs select-none",
+        "mono-label text-muted-foreground flex items-center gap-2 truncate select-none",
         className,
       )}
       {...props}

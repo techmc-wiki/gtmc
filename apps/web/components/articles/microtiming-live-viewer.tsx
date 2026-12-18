@@ -139,7 +139,9 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       emptyText={noEventsText}
     />
   )
-  const noEvents = <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">{noEventsText}</p>
+  const noEvents = (
+    <p className="text-muted-foreground px-2 py-3 font-mono text-xs">{noEventsText}</p>
+  )
   if (expanded) {
     return (
       <LiveExpandedLayout

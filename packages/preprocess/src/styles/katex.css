@@ -1,0 +1,2 @@
+/* Must match the markup rehype-katex renders; dependabot blocks KaTeX minor and major bumps for that reason. */
+@import "katex/dist/katex.min.css";

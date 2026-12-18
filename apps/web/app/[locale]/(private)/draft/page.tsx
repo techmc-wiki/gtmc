@@ -1,4 +1,4 @@
-import { ArrowRight, ArrowUpRight, MoreHorizontal } from "lucide-react"
+import { ArrowRight, ArrowUpRight, Trash2 } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { Suspense } from "react"
@@ -98,28 +98,30 @@ function DraftRecord({
       }`}>
       <div className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Badge className="border-tech-main/30 bg-tech-main/5 text-tech-main">[{kindLabel}]</Badge>
+          <Badge className="border-border bg-foreground/5 text-muted-foreground">
+            [{kindLabel}]
+          </Badge>
           <DraftStatusBadge status={status} />
-          <span className="text-tech-main/55 font-mono text-xs tracking-wider uppercase sm:ml-1">
+          <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase sm:ml-1">
             {updatedLabel}
           </span>
         </div>
 
         <h3
-          className={`display-title text-tech-main-dark text-balance break-words ${
+          className={`display-title text-foreground text-balance break-words ${
             history ? "text-lg sm:text-xl" : "text-xl sm:text-2xl"
           }`}>
           {title}
         </h3>
 
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="text-tech-main/70 text-sm">{detail}</span>
+          <span className="text-muted-foreground text-sm">{detail}</span>
           {prUrl ? (
             <a
               href={prUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-tech-main hover:text-tech-main-dark focus-visible:outline-tech-main inline-flex items-center gap-1 font-mono text-xs tracking-wider uppercase underline decoration-1 underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2">
+              className="text-muted-foreground hover:text-foreground focus-visible:outline-foreground inline-flex items-center gap-1 font-mono text-xs tracking-wider uppercase underline decoration-1 underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2">
               {prLabel}
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </a>
@@ -139,10 +141,10 @@ function DraftRecord({
           <Collapsible className="w-full text-left sm:w-auto sm:text-right">
             <CollapsibleTrigger
               render={<IconButton label={moreActionsLabelForDraft} title={moreActionsLabel} />}>
-              <MoreHorizontal aria-hidden />
+              <Trash2 aria-hidden="true" />
             </CollapsibleTrigger>
-            <CollapsiblePanel className="border-tech-main/20 mt-1 space-y-2 border-t pt-3 sm:w-52">
-              <p className="text-tech-main/65 text-xs leading-relaxed">{deleteWarning}</p>
+            <CollapsiblePanel className="border-border mt-1 space-y-2 border-t pt-3 sm:w-52">
+              <p className="text-muted-foreground text-xs leading-relaxed">{deleteWarning}</p>
               <form action={deleteAction}>
                 <Button
                   type="submit"
@@ -182,7 +184,9 @@ export default async function DraftDashboardPage({
     <div className="page-container">
       <PageHeader title={t("pageTitle")} />
 
-      <p className="text-tech-main max-w-2xl text-base leading-relaxed">{t("pageDescription")}</p>
+      <p className="text-muted-foreground max-w-2xl text-base leading-relaxed">
+        {t("pageDescription")}
+      </p>
 
       <Suspense fallback={<DraftDashboardFallback />}>
         <DraftDashboard locale={locale} />
@@ -296,7 +300,7 @@ async function DraftDashboard({ locale }: { locale: string }) {
       <section className="min-w-0 lg:col-start-1 lg:row-start-1">
         <SectionTitle className="mb-4">
           <span>{t("inProgress")}</span>
-          <span className="text-tech-main/50 ml-auto font-mono text-xs font-normal tracking-widest">
+          <span className="text-muted-foreground ml-auto font-mono text-xs font-normal tracking-widest">
             {activeItems.length}
           </span>
         </SectionTitle>
@@ -308,11 +312,11 @@ async function DraftDashboard({ locale }: { locale: string }) {
         )}
       </section>
 
-      <aside className="lg:sticky lg:top-28 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <Card className="border-t-tech-signal border-t-2">
-          <p className="text-tech-main/60 text-xs font-medium">{t("newDraftLabel")}</p>
-          <h2 className="display-title text-tech-main-dark mt-2 text-2xl">{t("newDraftTitle")}</h2>
-          <p className="text-tech-main/75 mt-3 text-sm leading-relaxed">
+      <aside className="lg:sticky lg:top-[calc(var(--site-header-height)+2rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <Card className="border-t-info border-t-2">
+          <p className="text-muted-foreground text-xs font-medium">{t("newDraftLabel")}</p>
+          <h2 className="display-title text-foreground mt-2 text-2xl">{t("newDraftTitle")}</h2>
+          <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
             {t("newDraftDescription")}
           </p>
 
@@ -336,12 +340,12 @@ async function DraftDashboard({ locale }: { locale: string }) {
         <section className="min-w-0 lg:col-start-1 lg:row-start-2">
           <SectionTitle className="mb-4">
             <span>{t("pastWork")}</span>
-            <span className="text-tech-main/50 ml-auto font-mono text-xs font-normal tracking-widest">
+            <span className="text-muted-foreground ml-auto font-mono text-xs font-normal tracking-widest">
               {archivedItems.length}
             </span>
           </SectionTitle>
           <Card className="p-0 sm:p-0">
-            <ul className="divide-tech-main/15 divide-y">
+            <ul className="divide-border-strong/15 divide-y">
               {archivedItems.map((item) => renderRecord(item, true))}
             </ul>
           </Card>
@@ -371,7 +375,7 @@ function DraftDashboardFallback() {
       </section>
 
       <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <Card className="border-t-tech-signal border-t-2">
+        <Card className="border-t-info border-t-2">
           <SegmentedBar opacity="low" className="h-3 w-24" />
           <SegmentedBar opacity="high" className="mt-3 h-7 w-4/5" />
           <SegmentedBar opacity="medium" className="mt-4 h-4 w-full" />

@@ -26,7 +26,7 @@ function SheetOverlay({
   return (
     <SheetPrimitive.DialogBackdrop
       data-slot="sheet-overlay"
-      className={cn("t-overlay fixed inset-0 bg-tech-main-dark/25", className)}
+      className={cn("t-overlay fixed inset-0 bg-foreground/25", className)}
       {...props}
     />
   )
@@ -64,7 +64,7 @@ function SheetContent({
         {showCloseButton && (
           <SheetPrimitive.DialogClose
             render={<Button variant="ghost" size="icon" className="absolute top-2 right-2" />}>
-            <XIcon />
+            <XIcon className="size-4" aria-hidden="true" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.DialogClose>
         )}
@@ -100,7 +100,7 @@ function SheetTitle({
   return (
     <SheetPrimitive.DialogTitle
       data-slot="sheet-title"
-      className={cn("text-base leading-none font-semibold text-foreground", className)}
+      className={cn("type-title", className)}
       {...props}
     />
   )
@@ -113,7 +113,7 @@ function SheetDescription({
   return (
     <SheetPrimitive.DialogDescription
       data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("type-ui text-muted-foreground", className)}
       {...props}
     />
   )

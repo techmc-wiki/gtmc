@@ -293,13 +293,13 @@ function DraftFileSourceDialogLayout({
       }}>
       <DialogContent
         showCloseButton={false}
-        className="border-tech-main/30 bg-surface-modal top-1/2 left-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto border">
-        <div className="guide-line bg-tech-main/5 flex items-center justify-between border-b px-5 py-4">
+        className="border-border bg-popover top-1/2 left-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto border">
+        <div className="guide-line bg-foreground/5 flex items-center justify-between border-b px-5 py-4">
           <div>
-            <DialogTitle className="text-tech-main-dark text-sm font-semibold">
+            <DialogTitle className="text-foreground text-sm font-semibold">
               {t("dialogTitle")}
             </DialogTitle>
-            <DialogDescription className="text-tech-main mt-1 text-sm">
+            <DialogDescription className="text-muted-foreground mt-1 text-sm">
               {description || t("dialogSubtitle")}
             </DialogDescription>
           </div>
@@ -308,8 +308,8 @@ function DraftFileSourceDialogLayout({
           </IconButton>
         </div>
         <div className="grid min-h-0 flex-1 gap-0 lg:grid-cols-[17rem_minmax(0,1fr)]">
-          <aside className="guide-line bg-tech-main/5 flex min-h-0 flex-col border-r">
-            <div className="guide-line text-tech-main/60 shrink-0 border-b px-4 py-3 text-xs font-medium">
+          <aside className="guide-line bg-foreground/5 flex min-h-0 flex-col border-r">
+            <div className="guide-line text-muted-foreground shrink-0 border-b px-4 py-3 text-xs font-medium">
               {t("destinationTree")}
             </div>
             <div className="max-h-40 flex-1 overflow-y-auto p-3 lg:max-h-[60dvh]">
@@ -366,7 +366,7 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
         ) : null}
         <TabsContent value="repo" className="space-y-4">
           <SectionLabel>{t("selectExistingFile")}</SectionLabel>
-          <p className="text-tech-main/60 text-xs">
+          <p className="text-muted-foreground text-xs">
             {t("selected")}: {dialog.selectedRepoFilePath || t("nothingSelected")}
           </p>
           <Button type="button" onClick={dialog.handleAddRepoFile} disabled={!dialog.canSubmitRepo}>
@@ -375,18 +375,20 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
         </TabsContent>
         <TabsContent value="upload" className="space-y-4">
           <SectionLabel>{t("importLocalText")}</SectionLabel>
-          <p className="text-tech-main/60 text-xs">
+          <p className="text-muted-foreground text-xs">
             {t("destinationFolder")}: {dialog.selectedFolderPath || t("rootFolder")}
           </p>
           <input
             type="file"
             accept=".md,.mdx,.txt,.csv,.json,.yml,.yaml"
-            className="text-tech-main block w-full font-mono text-xs"
+            className="text-muted-foreground block w-full font-mono text-xs"
             aria-label={t("importLocalText")}
             onChange={dialog.handleFileInputChange}
           />
           <div className="space-y-2">
-            <label className="text-tech-main/60 text-xs font-medium" htmlFor="draft-import-name">
+            <label
+              className="text-muted-foreground text-xs font-medium"
+              htmlFor="draft-import-name">
               {t("fileNameLabel")}
             </label>
             <Input
@@ -405,11 +407,13 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
         </TabsContent>
         <TabsContent value="new" className="space-y-4">
           <SectionLabel>{t("createNewFile")}</SectionLabel>
-          <p className="text-tech-main/60 text-xs">
+          <p className="text-muted-foreground text-xs">
             {t("destinationFolder")}: {dialog.selectedFolderPath || t("rootFolder")}
           </p>
           <div className="space-y-2">
-            <label className="text-tech-main/60 text-xs font-medium" htmlFor="draft-new-file-name">
+            <label
+              className="text-muted-foreground text-xs font-medium"
+              htmlFor="draft-new-file-name">
               {t("fileNameLabel")}
             </label>
             <Input
@@ -419,7 +423,7 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
               onChange={dialog.handleNewFileNameChange}
             />
           </div>
-          <div className="text-tech-main/60 text-xs">
+          <div className="text-muted-foreground text-xs">
             {t("result")}:{" "}
             {buildDraftFilePath(dialog.selectedFolderPath, dialog.newFileName) || t("pending")}
           </div>
@@ -432,12 +436,12 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
         </TabsContent>
         <TabsContent value="folder" className="space-y-4">
           <SectionLabel>{t("modeFolder")}</SectionLabel>
-          <p className="text-tech-main/60 text-xs">
+          <p className="text-muted-foreground text-xs">
             {t("destinationFolder")}: {dialog.selectedFolderPath || t("rootFolder")}
           </p>
           <div className="space-y-2">
             <label
-              className="text-tech-main/60 text-xs font-medium"
+              className="text-muted-foreground text-xs font-medium"
               htmlFor="draft-new-folder-name">
               {t("fileNameLabel")}
             </label>
@@ -448,7 +452,7 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
               onChange={dialog.handleNewFolderNameChange}
             />
           </div>
-          <div className="text-tech-main/60 text-xs">
+          <div className="text-muted-foreground text-xs">
             {t("result")}:{" "}
             {[dialog.selectedFolderPath, dialog.newFolderName.trim()].filter(Boolean).join("/") ||
               t("pending")}
@@ -466,7 +470,7 @@ function DraftFileSourcePanels({ dialog }: { dialog: DraftFileSourceDialogState 
 }
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
-  return <p className="text-tech-main/60 text-xs font-medium">{children}</p>
+  return <p className="text-muted-foreground text-xs font-medium">{children}</p>
 }
 
 interface TreeNodeProps {
@@ -504,7 +508,7 @@ function TreeNodeToggle({
           ? t("collapseFolder", { name: node.title })
           : t("expandFolder", { name: node.title })
       }
-      className="text-tech-main/50 hover:text-tech-main group flex size-11 shrink-0 items-center justify-center transition-colors">
+      className="text-muted-foreground hover:text-muted-foreground group flex size-11 shrink-0 items-center justify-center transition-colors">
       <span
         aria-hidden="true"
         className="inline-flex transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none">
@@ -529,14 +533,14 @@ function getTreeNodeLabelClassName({
 }) {
   const selectionClassName = isFolder
     ? isFolderSelected
-      ? "bg-tech-main/10 text-tech-main font-bold"
-      : "text-tech-main/80 font-bold"
+      ? "bg-foreground/10 text-muted-foreground font-bold"
+      : "text-muted-foreground font-bold"
     : isFileSelected
-      ? "bg-tech-main/10 text-tech-main font-bold"
-      : "text-tech-main/70"
+      ? "bg-foreground/10 text-muted-foreground font-bold"
+      : "text-muted-foreground"
   const interactionClassName =
     (isFolder && isSelectableFolder) || (!isFolder && isSelectableFile)
-      ? "hover:bg-tech-main/5 hover:text-tech-main"
+      ? "hover:bg-foreground/5 hover:text-muted-foreground"
       : "cursor-default opacity-60"
 
   return `flex min-h-11 min-w-0 flex-1 items-center px-1 text-left font-mono text-[0.875rem] tracking-wide transition-colors ${selectionClassName} ${interactionClassName}`
@@ -591,7 +595,7 @@ function TreeNode({
       </div>
 
       {node.children.length > 0 && isExpanded ? (
-        <div className="border-tech-main/10 ml-3 border-l pl-2">
+        <div className="border-border ml-3 border-l pl-2">
           {node.children.map((child) => (
             <TreeNode
               key={child.id}

@@ -16,7 +16,7 @@ const POINTING_TRANSLATE: Record<InputWindowView["pointing"], string> = {
 }
 
 const SPEECH_BOX_CLASS =
-  "border-tech-line bg-surface-overlay/95 text-tech-main inline-flex items-center gap-1 border px-1.5 py-1 text-sm leading-snug"
+  "border-border bg-overlay/95 text-muted-foreground inline-flex items-center gap-1 border px-1.5 py-1 text-sm leading-snug"
 
 export function PonderOverlay({ snapshot }: { snapshot: OverlaySnapshot }) {
   return (
@@ -33,7 +33,7 @@ export function PonderOverlay({ snapshot }: { snapshot: OverlaySnapshot }) {
             opacity: text.opacity,
           }}>
           <div
-            className="border-tech-line bg-surface-overlay/95 text-tech-main border border-l-2 px-2 py-1 text-sm leading-snug whitespace-pre-wrap"
+            className="border-border bg-overlay/95 text-muted-foreground border border-l-2 px-2 py-1 text-sm leading-snug whitespace-pre-wrap"
             style={{ borderLeftColor: text.color }}>
             {text.text}
           </div>

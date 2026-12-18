@@ -26,6 +26,34 @@ const BLUR_BLEED = BLUR_STEP * OUTLINE_BLUR_LAYERS.length
 /** How far the backdrop reaches above and below the outline rows. */
 const BLUR_VERTICAL_BLEED = 64
 
+/**
+ * Transfer curves for the veil, as 17 stops from 0 to 1 in sRGB.
+ *
+ * The veil only has to keep the label tones legible, and the labels live at one
+ * end of the scale, so a curve that leaves that end alone everywhere except
+ * where the backdrop approaches it does most of its work in the brightest (or
+ * darkest) fifth of the article — exactly where a plain tint would be most
+ * visible. Both curves are the identity over the surface the article already
+ * sits on, so the pane is pixel-identical over plain text.
+ *
+ * dark: identity below 0.18, then a straight roll-off to 0.35 at white, where
+ * #595959 keeps 6.4 / 5.6 / 5.0 against ink, muted and advanced.
+ * light: identity above 0.75, compressing everything darker into 0.62..0.75;
+ * #9e9e9e keeps 6.8 / 5.1 / 5.2 against the same three tones.
+ */
+const VEIL_CURVES = [
+  {
+    theme: "light",
+    table:
+      "0.62 0.631 0.642 0.653 0.663 0.674 0.685 0.696 0.707 0.718 0.728 0.739 0.75 0.8125 0.875 0.938 1",
+  },
+  {
+    theme: "dark",
+    table:
+      "0 0.0625 0.125 0.182 0.195 0.208 0.22 0.233 0.246 0.259 0.272 0.285 0.298 0.311 0.324 0.337 0.35",
+  },
+] as const
+
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect
 
 export type ProximitySection = {
@@ -203,6 +231,26 @@ export default function ProximitySidebar({
       data-expanded={expanded ? "true" : undefined}
       aria-label={ariaLabel}
       className="reader-proximity pointer-events-none absolute inset-y-0 right-0 flex w-96 [scrollbar-width:none] flex-col overflow-y-auto overscroll-contain">
+      <svg aria-hidden focusable="false" width="0" height="0" className="absolute">
+        <defs>
+          {VEIL_CURVES.map(({ theme, table }) => (
+            <filter
+              key={theme}
+              id={`gtmc-outline-veil-${theme}`}
+              x="0"
+              y="0"
+              width="1"
+              height="1"
+              colorInterpolationFilters="sRGB">
+              <feComponentTransfer>
+                <feFuncR type="table" tableValues={table} />
+                <feFuncG type="table" tableValues={table} />
+                <feFuncB type="table" tableValues={table} />
+              </feComponentTransfer>
+            </filter>
+          ))}
+        </defs>
+      </svg>
       <div
         ref={surfaceRef}
         style={
@@ -216,6 +264,10 @@ export default function ProximitySidebar({
         {OUTLINE_BLUR_LAYERS.map(({ blur, style }) => (
           <span key={blur} aria-hidden className="reader-outline-blur" style={style} />
         ))}
+        {/* Above the blur stack, so the grade lands on the blurred result: below
+            it, the blur's own kernel would sample ungraded pixels past the
+            panel edge and lift the base it is meant to pin. */}
+        <span aria-hidden className="reader-outline-pane" />
         {sections.map((section, index) => (
           <a
             key={section.id}
@@ -230,7 +282,7 @@ export default function ProximitySidebar({
                 "--dash-scale": Math.max(0.25, 1 - section.level * 0.2),
               } as CSSProperties
             }
-            className="focus-visible:outline-tech-signal pointer-events-auto relative z-10 ml-auto flex h-6 w-12 items-center justify-end pr-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+            className="focus-visible:outline-ring pointer-events-auto relative z-10 ml-auto flex h-6 w-12 items-center justify-end pr-1 after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
             onClick={(event) => {
               event.preventDefault()
               section.element.scrollIntoView({
@@ -249,12 +301,12 @@ export default function ProximitySidebar({
             }}>
             <span
               aria-hidden
-              className="reader-outline-label pointer-events-none absolute right-12 max-w-60 truncate text-sm leading-6">
+              className="reader-outline-label type-ui pointer-events-none absolute right-12 max-w-60 truncate leading-6">
               {section.label}
             </span>
             <span
               aria-hidden
-              className="reader-proximity-dash bg-muted-foreground/60 h-px w-8 origin-right"
+              className="reader-proximity-dash bg-border-strong h-px w-8 origin-right"
             />
           </a>
         ))}

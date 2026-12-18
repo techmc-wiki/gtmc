@@ -238,64 +238,61 @@
   }
 }
 
-/* transitions.dev: 21-accordion.md */
+/* transitions.dev: 21-accordion.md — accordion is a reversible motion, not an
+   open/close pair, so open and close share duration and easing. The panel is
+   driven by `data-open` / `data-closed` from the ui-sdk collapsible; its 0fr→1fr
+   grid row animates height with no JS measurement. */
 :root {
-  --acc-expand: 250ms;
-  --acc-collapse: 250ms;
-  --acc-chevron: 250ms;
-  --acc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --acc-dur: var(--duration-fast, 250ms);
+  --acc-ease: var(--ease-smooth-out, cubic-bezier(0.22, 1, 0.36, 1));
+  --acc-blur: var(--blur-small, 2px);
 }
 
-/* grid-template-rows 0fr → 1fr gives a clean height animation
-   with no JS measurement; the inner element clips overflow. */
-.t-acc-panel {
+.t-collapse {
   display: grid;
   grid-template-rows: 0fr;
-  transition: grid-template-rows var(--acc-collapse) var(--acc-ease);
+  transition: grid-template-rows var(--acc-dur) var(--acc-ease);
 }
-.t-acc[data-open="true"] .t-acc-panel {
+
+.t-collapse[data-open] {
   grid-template-rows: 1fr;
-  transition: grid-template-rows var(--acc-expand) var(--acc-ease);
 }
-.t-acc-panel-inner {
+
+/* The panel is `hidden` until it opens, so the closed geometry has to be
+   restated for the first frame or there is nothing to transition from. */
+.t-collapse[data-starting-style] {
+  grid-template-rows: 0fr;
+}
+
+.t-collapse > * {
+  min-height: 0;
   overflow: hidden;
   opacity: 0;
-  filter: blur(2px);
+  filter: blur(var(--acc-blur));
+  translate: 0 0;
   transition:
-    opacity var(--acc-collapse) var(--acc-ease),
-    filter var(--acc-collapse) var(--acc-ease);
+    opacity var(--acc-dur) var(--acc-ease),
+    filter var(--acc-dur) var(--acc-ease),
+    translate var(--acc-dur) var(--acc-ease);
 }
-.t-acc[data-open="true"] .t-acc-panel-inner {
+
+.t-collapse[data-open] > * {
   opacity: 1;
   filter: blur(0);
-  transition:
-    opacity var(--acc-expand) var(--acc-ease),
-    filter var(--acc-expand) var(--acc-ease);
 }
-/* Flip the chevron vertically to turn the "v" into a "^".
-   scaleY(-1) about the centre passes through a flat line at
-   the midpoint (same look as a `d:` path morph) but animates
-   in every browser, unlike CSS `d:` morphing (Chromium only).
-   The chevron path is symmetric about the 16x16 viewBox
-   centre, so the flip lands exactly on the "^"; non-scaling
-   -stroke keeps the stroke width constant through the flip. */
-.t-acc-chevron {
-  display: inline-flex;
-  transform: scaleY(1);
-  transform-origin: center;
-  transition: transform var(--acc-chevron) var(--acc-ease);
-}
-.t-acc-chevron path {
-  vector-effect: non-scaling-stroke;
-}
-.t-acc[data-open="true"] .t-acc-chevron {
-  transform: scaleY(-1);
+
+/* The panel is `display: none` while closed, so a state flip alone would jump
+   the content into place with no transition. The pre-state has to be restated
+   for the frame the panel becomes visible, or only the height animates. */
+.t-collapse[data-starting-style] > * {
+  opacity: 0;
+  filter: blur(var(--acc-blur));
+  translate: 0 calc(-1 * var(--distance-micro, 4px));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .t-acc-panel,
-  .t-acc-panel-inner,
-  .t-acc-chevron {
+  .t-collapse,
+  .t-collapse > * {
     transition: none !important;
   }
 }
@@ -323,14 +320,14 @@
 
 /* Keep the recipe's measured indicator; use the site's square controls. */
 .t-tabs--density {
-  --tabs-text-muted: var(--color-tech-main);
-  --tabs-text-active: var(--color-tech-main-dark);
-  --tabs-bar-bg: color-mix(in srgb, var(--color-tech-accent) 30%, transparent);
-  --tabs-pill-bg: var(--color-surface);
+  --tabs-text-muted: var(--palette-ink-muted);
+  --tabs-text-active: var(--palette-ink);
+  --tabs-bar-bg: color-mix(in srgb, var(--palette-fill) 30%, transparent);
+  --tabs-pill-bg: var(--palette-raised);
   height: 2.75rem;
   padding: 0;
   gap: 0;
-  border: 1px solid var(--color-tech-line);
+  border: 1px solid var(--palette-hairline);
   border-radius: 0;
   box-sizing: border-box;
 }
@@ -347,7 +344,7 @@
   color: var(--tabs-text-active);
 }
 .t-tabs--density .t-tab:has(input:focus-visible) {
-  outline: 2px solid var(--color-tech-signal);
+  outline: 2px solid var(--palette-interactive);
   outline-offset: -2px;
 }
 .t-tabs--density .t-tabs-pill {
@@ -400,7 +397,7 @@
   transition: transform var(--tabs-dur) var(--tabs-ease);
 }
 .reader-proximity [aria-current] .reader-proximity-dash {
-  background: var(--color-tech-signal);
+  background: var(--palette-interactive);
   height: 2px;
 }
 .reader-outline-blur {
@@ -437,9 +434,88 @@
   opacity: 1;
   transition: opacity var(--tt-in-dur) var(--tt-in-ease) var(--tt-delay);
 }
+/* The panel's veil is a transfer curve over the blurred backdrop, not a tint.
+   A tint is affine: it moves every pixel, so it is visible everywhere, which is
+   what made the earlier pane read as a box. A curve can be the identity over
+   the range the page already occupies and only bite where the backdrop
+   approaches the label tone — white in dark theme, black in light — so the
+   pane is pixel-identical over plain text and does its work exactly where the
+   labels would otherwise disappear.
+
+   Tables are in the component (VEIL_CURVES); identity below 0.18 in dark,
+   above 0.75 in light, rolling off to #595959 / #9e9e9e, which holds 6.4/5.6/
+   5.0 and 6.8/5.1/5.2 for the three label tones. The tint below is the
+   fallback for engines without url() backdrops: affine, but bounded. */
+.reader-outline-pane {
+  --pane-fade: 5rem;
+  position: absolute;
+  top: -1.5rem;
+  right: 0;
+  bottom: -1.5rem;
+  width: calc(var(--outline-content-width, 20rem) + var(--outline-blur-bleed, 100px));
+  max-width: 100%;
+  pointer-events: none;
+  background: color-mix(in oklab, var(--palette-overlay) 62%, transparent);
+  mask-image:
+    linear-gradient(
+      to right,
+      transparent 0,
+      currentColor var(--pane-fade),
+      currentColor calc(100% - 1rem),
+      transparent 100%
+    ),
+    linear-gradient(
+      to bottom,
+      transparent 0,
+      currentColor 2.5rem,
+      currentColor calc(100% - 2.5rem),
+      transparent 100%
+    );
+  mask-composite: intersect;
+  opacity: 0;
+  transition: opacity var(--tt-out-dur) var(--tt-out-ease);
+}
+[data-theme="dark"] .reader-outline-pane {
+  background: color-mix(in oklab, var(--palette-canvas) 70%, transparent);
+}
+@supports (backdrop-filter: url(#gtmc-outline-veil-light)) {
+  .reader-outline-pane,
+  [data-theme="dark"] .reader-outline-pane {
+    background: none;
+  }
+  .reader-outline-pane {
+    backdrop-filter: url(#gtmc-outline-veil-light);
+  }
+  [data-theme="dark"] .reader-outline-pane {
+    backdrop-filter: url(#gtmc-outline-veil-dark);
+  }
+}
+.reader-proximity[data-expanded="true"] .reader-outline-pane,
+.reader-proximity:has(:focus-visible) .reader-outline-pane {
+  opacity: 1;
+  transition: opacity var(--tt-in-dur) var(--tt-in-ease) var(--tt-delay);
+}
+/* Palette runs to the ends of the scale, because the pane bounds the backdrop.
+   Worst cases are the pane over black (light) and over white (dark):
+   light #9c9c9a = 6.6 / 4.8 / 5.2, dashes 4.8 / 3.4 / 5.2;
+   dark  #585d67 = 6.2 / 5.1 / 4.5, dashes 3.8 / 3.9 / 4.5. */
+.reader-proximity {
+  --outline-ink: #10151f;
+  --outline-muted: #2a3040;
+  --outline-advanced: #580523;
+  --outline-dash-idle: #2a3040;
+  --outline-dash: #124a66;
+}
+[data-theme="dark"] .reader-proximity {
+  --outline-ink: #f4f7fb;
+  --outline-muted: #dde3ec;
+  --outline-advanced: #ffc6d5;
+  --outline-dash-idle: #b8c6d9;
+  --outline-dash: #8fd0ea;
+}
 .reader-outline-label {
   --outline-indent: 0rem;
-  color: var(--foreground);
+  color: var(--outline-ink);
   width: var(--outline-label-width, auto);
   padding-inline: calc(0.75rem + var(--outline-indent)) 0.75rem;
   text-align: left;
@@ -450,33 +526,52 @@
     opacity var(--tt-out-dur) var(--tt-out-ease),
     scale var(--tt-out-dur) var(--tt-out-ease);
 }
-/* Depth reads through weight and color, so four levels stay distinct. */
+/* Depth reads through indent, weight and size. Never through text alpha: a
+   translucent label composites over whatever it covers, so its contrast can
+   no longer be predicted from the palette alone. */
 .reader-proximity [data-level="1"] .reader-outline-label {
-  color: var(--foreground);
+  color: var(--outline-ink);
   font-weight: 700;
 }
 .reader-proximity [data-level="2"] .reader-outline-label {
   --outline-indent: 0.75rem;
-  color: var(--muted-foreground);
+  color: var(--outline-muted);
   font-weight: 600;
 }
 .reader-proximity [data-level="3"] .reader-outline-label {
   --outline-indent: 1.5rem;
-  color: color-mix(in oklab, var(--muted-foreground) 62%, transparent);
+  color: var(--outline-muted);
 }
 .reader-proximity [data-level="4"] .reader-outline-label {
   --outline-indent: 2.25rem;
-  color: color-mix(in oklab, var(--muted-foreground) 52%, transparent);
+  color: var(--outline-muted);
+  font-size: 0.8125rem;
 }
-/* Advanced sections keep the theme accent reserved for deep dives. */
+/* Advanced sections keep the accent reserved for deep dives, as a plain
+   colour the pane grade cannot wash out. */
 .reader-proximity [data-advanced="true"] .reader-outline-label {
-  color: var(--color-tech-advanced);
+  color: var(--outline-advanced);
 }
-.reader-proximity [data-advanced="true"][data-level="3"] .reader-outline-label {
-  color: color-mix(in oklab, var(--color-tech-advanced) 78%, transparent);
+/* The rail sits on the panel's material while it is open, so its dashes switch
+   to the panel palette; collapsed, they stay on the page theme. */
+.reader-proximity .reader-proximity-dash {
+  transition:
+    transform var(--tabs-dur) var(--tabs-ease),
+    background-color var(--tt-in-dur) var(--tt-in-ease);
 }
-.reader-proximity [data-advanced="true"][data-level="4"] .reader-outline-label {
-  color: color-mix(in oklab, var(--color-tech-advanced) 62%, transparent);
+.reader-proximity:is([data-expanded="true"], :has(:focus-visible)) .reader-proximity-dash {
+  background: var(--outline-dash-idle);
+}
+.reader-proximity:is([data-expanded="true"], :has(:focus-visible))
+  [aria-current]
+  .reader-proximity-dash {
+  background: var(--outline-dash);
+}
+/* Advanced rows colour the rail itself, so the run stays readable while the
+   panel is closed and keeps the same token once it opens. The current row
+   keeps the accent: position outranks kind. */
+.reader-proximity [data-advanced="true"]:not([aria-current]) .reader-proximity-dash {
+  background: var(--outline-advanced);
 }
 /* Approaching the rail shows every title, not just the current row's. */
 .reader-proximity[data-expanded="true"] .reader-outline-label,
@@ -496,6 +591,7 @@
   .reader-hook-rail,
   .reader-proximity-dash,
   .reader-outline-blur,
+  .reader-outline-pane,
   .reader-outline-label {
     transition: none !important;
   }

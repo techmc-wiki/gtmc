@@ -1,3 +1,4 @@
+import { User } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"
@@ -26,8 +27,8 @@ export default async function ProfilePage({ params }: { params: Promise<{ locale
 
   return (
     <div className="page-container mt-4 sm:mt-8">
-      <div className="border-tech-main/40 border-b-2 pb-4">
-        <h1 className="display-title text-tech-main-dark text-3xl md:text-5xl">{t("pageTitle")}</h1>
+      <div className="border-border-strong border-b-2 pb-4">
+        <h1 className="display-title text-foreground text-3xl md:text-5xl">{t("pageTitle")}</h1>
       </div>
 
       <Suspense fallback={<ProfileFormFallback />}>
@@ -55,17 +56,17 @@ async function ProfileForm({ locale }: { locale: string }) {
   )
 
   return (
-    <div className="border-tech-main/40 bg-surface-overlay/60 w-full border">
+    <div className="border-border-strong bg-overlay/60 w-full border">
       <form
         action={updateProfileAction as unknown as (formData: FormData) => void}
         className="space-y-8 p-4 sm:p-6 md:p-8 lg:p-12">
         <div className="flex flex-col items-start gap-4 sm:gap-6 md:gap-8">
-          <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-24 items-center justify-center overflow-hidden rounded-none border-2 p-1 ring-1 sm:size-32 md:size-40">
+          <Avatar className="border-border-strong bg-foreground/10 ring-foreground/20 relative box-border flex aspect-square size-24 items-center justify-center overflow-hidden rounded-none border-2 p-1 ring-1 sm:size-32 md:size-40">
             {user.image ? (
               <AvatarImage src={user.image} alt={user.name || "Avatar"} className="object-cover" />
             ) : (
-              <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
-                {(user.name || "?")[0]}
+              <AvatarFallback className="text-muted-foreground bg-transparent">
+                <User aria-hidden="true" className="size-10 sm:size-12 md:size-14" />
               </AvatarFallback>
             )}
           </Avatar>
@@ -118,7 +119,7 @@ function ProfileFormFallback() {
     <div
       aria-busy="true"
       aria-live="polite"
-      className="border-tech-main/40 bg-surface-overlay/60 w-full border">
+      className="border-border-strong bg-overlay/60 w-full border">
       <div className="space-y-8 p-4 sm:p-6 md:p-8 lg:p-12">
         <div className="flex flex-col items-start gap-4 sm:gap-6 md:gap-8">
           <SegmentedBar opacity="high" className="size-24 sm:size-32 md:size-40" />

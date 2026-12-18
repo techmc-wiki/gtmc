@@ -18,7 +18,7 @@ function DraftRowSkeleton({ compact = false }: { compact?: boolean }) {
       </div>
       <SegmentedBar
         opacity={compact ? "medium" : "high"}
-        className="border-tech-main/30 h-11 w-full border sm:w-40"
+        className="border-border h-11 w-full border sm:w-40"
       />
     </div>
   )
@@ -27,7 +27,7 @@ function DraftRowSkeleton({ compact = false }: { compact?: boolean }) {
 export default function DraftLoading() {
   return (
     <PageSkeleton label="Loading drafts">
-      <div className="border-tech-main-dark relative border-b-2 pb-6">
+      <div className="border-foreground relative border-b-2 pb-6">
         <SegmentedBar opacity="low" className="mb-3 h-3 w-40" />
         <SegmentedBar opacity="high" className="h-12 w-64 max-w-full" />
       </div>
@@ -47,7 +47,7 @@ export default function DraftLoading() {
           </div>
         </section>
         <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <Card className="border-t-tech-signal border-t-2">
+          <Card className="border-t-info border-t-2">
             <SegmentedBar opacity="low" className="h-3 w-24" />
             <SegmentedBar opacity="high" className="mt-3 h-7 w-4/5" />
             <div className="mt-4 space-y-2">
@@ -55,8 +55,8 @@ export default function DraftLoading() {
               <SegmentedBar opacity="low" className="h-4 w-3/4" />
             </div>
             <div className="mt-6 space-y-3">
-              <SegmentedBar opacity="high" className="border-tech-main/30 h-11 w-full border" />
-              <SegmentedBar opacity="medium" className="border-tech-main/30 h-11 w-full border" />
+              <SegmentedBar opacity="high" className="border-border h-11 w-full border" />
+              <SegmentedBar opacity="medium" className="border-border h-11 w-full border" />
             </div>
           </Card>
         </aside>

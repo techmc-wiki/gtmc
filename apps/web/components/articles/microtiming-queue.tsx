@@ -43,12 +43,12 @@ const QUEUE_COLOR: Record<QueueRef["queue"], string> = {
 const QUEUE_LETTER: Record<QueueRef["queue"], string> = { tick: "T", blockEvent: "E" }
 
 const STATUS_PILL: Record<Status, string> = {
-  waiting: "border-tech-line text-tech-main/75",
-  collected: "border-tech-main/40 text-tech-main-dark",
-  running: "border-tech-signal bg-tech-signal text-tech-signal-ink",
-  done: "border-transparent text-tech-main/55",
-  skipped: "border-transparent text-tech-main/55 line-through",
-  cut: "border-transparent text-tech-main/55 line-through",
+  waiting: "border-border text-muted-foreground",
+  collected: "border-border-strong text-foreground",
+  running: "border-info bg-info text-info-foreground",
+  done: "border-transparent text-muted-foreground",
+  skipped: "border-transparent text-muted-foreground line-through",
+  cut: "border-transparent text-muted-foreground line-through",
   failed: "border-ansi-red/50 text-ansi-red",
 }
 
@@ -122,8 +122,8 @@ function RefChip({ target, context }: { target: QueueRef; context: RowContext })
         context.onHover([])
       }}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-sm border px-1 font-mono text-[0.6875rem] leading-4 font-semibold tabular-nums transition-shadow",
-        context.linked === key && "ring-tech-signal ring-2",
+        "inline-flex shrink-0 items-center rounded-none border px-1 font-mono text-[0.6875rem] leading-4 font-semibold tabular-nums transition-shadow",
+        context.linked === key && "ring-info ring-2",
       )}
       style={{
         color,
@@ -143,7 +143,7 @@ function ItemRef({ target, context }: { target: QueueRef; context: RowContext })
     <>
       <RefChip target={target} context={context} />
       {item ? (
-        <span className="text-tech-main-dark [overflow-wrap:anywhere]">
+        <span className="text-foreground [overflow-wrap:anywhere]">
           {blockNameOf(item.block, item.pos, context.manifest)}
         </span>
       ) : null}
@@ -188,12 +188,12 @@ function AddRow({ add, last, context }: { add: QueueAdd; last: boolean; context:
       <span
         aria-hidden
         className={cn(
-          "border-tech-line absolute top-0 left-0 w-3 border-l",
-          last ? "h-3 rounded-bl-sm border-b" : "h-full",
+          "border-border absolute top-0 left-0 w-3 border-l",
+          last ? "h-3 rounded-bl-none border-b" : "h-full",
         )}
       />
       {last ? null : (
-        <span aria-hidden className="border-tech-line absolute top-3 left-0 w-3 border-b" />
+        <span aria-hidden className="border-border absolute top-3 left-0 w-3 border-b" />
       )}
       <button
         type="button"
@@ -201,20 +201,20 @@ function AddRow({ add, last, context }: { add: QueueAdd; last: boolean; context:
         onClick={() => context.onSelectStep(add.step)}
         style={flashColor(add.queue)}
         className={cn(
-          "ml-4 flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-sm px-1 py-0.5 text-left text-xs",
-          context.queue.selectable && "hover:bg-tech-accent/25 cursor-pointer",
+          "ml-4 flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-none px-1 py-0.5 text-left text-xs",
+          context.queue.selectable && "hover:bg-accent/25 cursor-pointer",
           flash && "animate-queue-flash",
         )}>
-        <span className={duplicate ? "text-tech-main/55" : "text-tech-main/80"}>
+        <span className="text-muted-foreground">
           {duplicate ? label("queue.duplicate", "Duplicate add") : label("queue.adds", "Adds")}
         </span>
         <ItemRef target={add} context={context} />
         {duplicate ? (
-          <span className="text-tech-main/50">
+          <span className="text-muted-foreground">
             {label("queue.alreadyQueued", "already queued")}
           </span>
         ) : target ? (
-          <span className="text-tech-main/60 tabular-nums">
+          <span className="text-muted-foreground tabular-nums">
             → {label("queue.atTick", "tick {tick}", { tick: target.runTick })}
           </span>
         ) : null}
@@ -254,11 +254,11 @@ function QueueRow({
       className={cn(
         "animate-queue-in border-l-2 motion-reduce:animate-none",
         status === "running"
-          ? "border-tech-signal bg-tech-signal/8"
+          ? "border-info bg-info/8"
           : status === "collected"
-            ? "border-tech-main/35"
+            ? "border-border"
             : "border-transparent",
-        (duplicate || context.linked === key) && "ring-tech-signal ring-1 ring-inset",
+        (duplicate || context.linked === key) && "ring-info ring-1 ring-inset",
       )}>
       <button
         type="button"
@@ -275,23 +275,23 @@ function QueueRow({
         style={flashColor(self.queue)}
         className={cn(
           "flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2 py-1 text-left",
-          clickable && "hover:bg-tech-accent/20 cursor-pointer",
+          clickable && "hover:bg-accent/20 cursor-pointer",
           finished && "opacity-70",
           flash && "animate-queue-flash",
         )}>
-        <span className="text-tech-main/50 w-4 shrink-0 text-right font-mono text-xs tabular-nums">
+        <span className="text-muted-foreground w-4 shrink-0 text-right font-mono text-xs tabular-nums">
           {rank}
         </span>
         <RefChip target={self} context={context} />
         <span
           className={cn(
-            "text-tech-main-dark min-w-0 flex-1 font-mono text-xs font-medium [overflow-wrap:anywhere]",
+            "text-foreground min-w-0 flex-1 font-mono text-xs font-medium [overflow-wrap:anywhere]",
             (status === "skipped" || status === "cut") && "line-through",
           )}>
           {blockNameOf(item.block, item.pos, context.manifest)}
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          <span className="text-tech-main/60 font-sans text-[0.6875rem] tabular-nums">
+          <span className="text-muted-foreground font-sans text-[0.6875rem] tabular-nums">
             {detail}
           </span>
           <span
@@ -322,15 +322,15 @@ function QueueRow({
 function TickGroupHeader({ tick, context }: { tick: number; context: RowContext }) {
   const ahead = tick - context.queue.tick
   return (
-    <div className="bg-surface-overlay/95 border-tech-line sticky top-0 z-10 flex items-baseline gap-2 border-y px-2 py-0.5 backdrop-blur-sm">
-      <span className="text-tech-main-dark font-sans text-xs font-semibold tabular-nums">
+    <div className="bg-overlay/95 border-border sticky top-0 z-10 flex items-baseline gap-2 border-y px-2 py-0.5 backdrop-blur-sm">
+      <span className="text-foreground font-sans text-xs font-semibold tabular-nums">
         {context.label("stage.tick", "Tick {tick}", { tick })}
       </span>
       {ahead < 0 ? null : (
         <span
           className={cn(
             "font-sans text-[0.6875rem] tabular-nums",
-            ahead === 0 ? "text-tech-signal font-medium" : "text-tech-main/55",
+            ahead === 0 ? "text-info font-medium" : "text-muted-foreground",
           )}>
           {ahead === 0
             ? context.label("queue.now", "this tick")
@@ -385,7 +385,7 @@ function QueueSection<T extends Item>({
   const duplicate = context.queue.state.duplicate
   const departing = useDeparting(items, context.queue.tick)
   const rows = (group: readonly T[]) => (
-    <ol className="divide-tech-line/60 divide-y">
+    <ol className="divide-border/60 divide-y">
       {group.map((item, index) => {
         const self = { queue: queueKind, order: item.order }
         return (
@@ -403,11 +403,11 @@ function QueueSection<T extends Item>({
     </ol>
   )
   return (
-    <section className="bg-surface-overlay flex min-w-0 flex-col">
-      <h3 className="text-tech-main-dark flex items-center gap-1.5 px-2 pt-2 pb-1.5 font-sans text-xs font-semibold">
+    <section className="bg-overlay flex min-w-0 flex-col">
+      <h3 className="text-foreground flex items-center gap-1.5 px-2 pt-2 pb-1.5 font-sans text-xs font-semibold">
         <KindDot color={QUEUE_COLOR[queueKind]} />
         {title}
-        <span className="text-tech-main/50 font-normal tabular-nums">{items.length}</span>
+        <span className="text-muted-foreground font-normal tabular-nums">{items.length}</span>
       </h3>
       <div className="max-h-80 overflow-y-auto pb-1">
         {departing ? (
@@ -422,7 +422,7 @@ function QueueSection<T extends Item>({
           </div>
         ) : null}
         {items.length === 0 ? (
-          <p className="text-tech-main/50 px-2 pb-1 font-sans text-xs">
+          <p className="text-muted-foreground px-2 pb-1 font-sans text-xs">
             {context.label("queue.empty", "Empty")}
           </p>
         ) : (
@@ -476,7 +476,7 @@ export function MicrotimingQueuePanel({
   }
   return (
     // Columns while each fits 20rem, one column below that.
-    <div className="bg-tech-line grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-px">
+    <div className="bg-border grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-px">
       <QueueSection
         title={label("queue.ticks", "Scheduled ticks")}
         queueKind="tick"

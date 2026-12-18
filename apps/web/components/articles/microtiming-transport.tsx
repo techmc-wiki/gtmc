@@ -66,7 +66,7 @@ export function TransportBar(props: TransportBarProps) {
   const { label, cursor, fullscreen, playing } = props
 
   return (
-    <div className="border-tech-line flex flex-wrap items-center gap-1 border-t px-2 py-2">
+    <div className="border-border flex flex-wrap items-center gap-1 border-t px-2 py-2">
       <ModeSwitch mode={props.mode} switchMode={props.switchMode} label={label} />
       <IconButton
         className="size-7"
@@ -101,16 +101,16 @@ export function TransportBar(props: TransportBarProps) {
           ending never changes the bar's height. */}
       <div className="flex h-7 min-w-40 flex-1 items-center gap-2 px-1 font-mono text-xs whitespace-nowrap">
         {cursor.tickLabel === "" ? null : (
-          <span className="text-tech-main-dark shrink-0 font-semibold tabular-nums">
+          <span className="text-foreground shrink-0 font-semibold tabular-nums">
             {cursor.tickLabel}
           </span>
         )}
         {cursor.stage === null ? null : (
-          <span className="text-tech-main/75 max-w-28 shrink truncate">{cursor.stage}</span>
+          <span className="text-muted-foreground max-w-28 shrink truncate">{cursor.stage}</span>
         )}
         <RunTimeline hasRun={props.hasRun} cursor={cursor} label={label} />
         {cursor.position === "" ? null : (
-          <span className="text-tech-main/60 shrink-0 tabular-nums">{cursor.position}</span>
+          <span className="text-muted-foreground shrink-0 tabular-nums">{cursor.position}</span>
         )}
       </div>
 
@@ -148,14 +148,14 @@ function ModeSwitch({
   label,
 }: Pick<PlaybackControlsProps, "mode" | "switchMode" | "label">) {
   return (
-    <fieldset className="border-tech-line m-0 flex shrink-0 border p-0 font-mono text-xs">
+    <fieldset className="border-border m-0 flex shrink-0 border p-0 font-mono text-xs">
       <legend className="sr-only">{label("controls.mode", "Mode")}</legend>
       {MODES.map((entry) => (
         <button
           key={entry.mode}
           type="button"
           aria-pressed={mode === entry.mode}
-          className="text-tech-main/70 hover:text-tech-signal focus-visible:text-tech-signal aria-pressed:bg-tech-signal aria-pressed:text-tech-bg aria-pressed:hover:text-tech-bg px-2 py-1 tracking-[0.06em] whitespace-nowrap uppercase transition-colors outline-none"
+          className="text-muted-foreground hover:text-info focus-visible:text-info aria-pressed:bg-info aria-pressed:text-background aria-pressed:hover:text-background px-2 py-1 tracking-[0.06em] whitespace-nowrap uppercase transition-colors outline-none"
           onClick={() => switchMode(entry.mode)}>
           {label(entry.key, entry.fallback)}
         </button>
@@ -182,7 +182,7 @@ function SpeedSwitch({
           <button
             type="button"
             aria-label={`${speedLabel}: ${speedText(speed)}`}
-            className="border-tech-line text-tech-main/75 hover:text-tech-signal focus-visible:text-tech-signal flex shrink-0 items-center gap-1.5 border px-2 py-1 font-mono text-xs tabular-nums transition-colors outline-none"
+            className="border-border text-muted-foreground hover:text-info focus-visible:text-info flex shrink-0 items-center gap-1.5 border px-2 py-1 font-mono text-xs tabular-nums transition-colors outline-none"
           />
         }>
         <Gauge aria-hidden className="size-3.5" />
@@ -196,7 +196,7 @@ function SpeedSwitch({
               key={entry}
               type="button"
               aria-pressed={speed === entry}
-              className="text-tech-main/75 hover:bg-accent aria-pressed:text-tech-signal px-3 py-1 text-right tabular-nums outline-none aria-pressed:font-semibold"
+              className="text-muted-foreground hover:bg-accent aria-pressed:text-info px-3 py-1 text-right tabular-nums outline-none aria-pressed:font-semibold"
               onClick={() => {
                 setSpeed(entry)
                 setOpen(false)
@@ -223,7 +223,7 @@ function RunTimeline({
   return (
     <div className="flex h-6 min-w-0 flex-1 items-center">
       {!hasRun ? (
-        <div aria-hidden className="bg-tech-line/50 h-1 w-full" />
+        <div aria-hidden className="bg-border/50 h-1 w-full" />
       ) : (
         <PonderTimeline
           time={cursor.ordinal}

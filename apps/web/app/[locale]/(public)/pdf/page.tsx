@@ -69,18 +69,18 @@ export default async function PdfPage({ params }: { params: Promise<{ locale: st
 
   return (
     <div className="page-container-pb flex w-full flex-1 flex-col justify-center">
-      <div className="border-tech-main/40 bg-surface/80 mx-auto w-full max-w-xl border shadow-sm backdrop-blur-sm">
+      <div className="border-border-strong bg-card/80 mx-auto w-full max-w-xl border shadow-sm backdrop-blur-sm">
         <div className="flex flex-col items-center px-6 py-10 text-center sm:px-12 sm:py-12">
-          <h1 className="display-title text-tech-main-dark text-3xl text-balance md:text-4xl">
+          <h1 className="display-title text-foreground text-3xl text-balance md:text-4xl">
             {t("bookTitle")}
           </h1>
-          <p className="text-tech-main mt-2 text-base/relaxed">{t("bookSubtitle")}</p>
+          <p className="text-muted-foreground mt-2 text-base/relaxed">{t("bookSubtitle")}</p>
 
           <div className="mt-8 w-full">
             <PdfCoverPreview filename={filename} />
           </div>
 
-          <p className="text-tech-main/60 mt-6 text-sm">
+          <p className="text-muted-foreground mt-6 text-sm">
             {[
               t("metaArticles", { count: stats.articleCount }),
               lastRevision ? t("metaRevised", { date: lastRevision }) : null,
@@ -91,7 +91,7 @@ export default async function PdfPage({ params }: { params: Promise<{ locale: st
 
           <Link
             href="/articles/preface"
-            className="text-tech-main hover:text-tech-main-dark decoration-tech-main/40 hover:decoration-tech-main-dark mt-3 underline underline-offset-4 transition-colors">
+            className="text-muted-foreground hover:text-foreground decoration-foreground/40 hover:decoration-foreground mt-3 underline underline-offset-4 transition-colors">
             {t("readOnline")}
           </Link>
         </div>

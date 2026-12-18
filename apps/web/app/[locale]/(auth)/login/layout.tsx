@@ -1,5 +1,8 @@
 import type { Metadata } from "next"
-import React from "react"
+import { setRequestLocale } from "next-intl/server"
+import type { ReactNode } from "react"
+
+import Footer from "@/components/layout/footer"
 
 export const metadata: Metadata = {
   title: "Login",
@@ -7,6 +10,20 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default function LoginLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return children
+export default async function LoginLayout({
+  children,
+  params,
+}: {
+  children: ReactNode
+  params: Promise<{ locale: string }>
+}) {
+  const { locale } = await params
+  setRequestLocale(locale)
+
+  return (
+    <>
+      {children}
+      <Footer />
+    </>
+  )
 }

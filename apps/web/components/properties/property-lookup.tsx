@@ -51,7 +51,7 @@ import { PropertyResultsTable } from "./property-results-table"
 function canonicalFilters(filters: PropertyFilter[]): PropertyCondition[] {
   const unique = new Map<string, PropertyCondition>()
   for (const filter of filters) {
-    const values = filter.values === undefined ? undefined : [...new Set(filter.values)].sort()
+    const values = filter.values === undefined ? undefined : [...new Set(filter.values)].toSorted()
     if (!filter.property || !filter.operator || (values ? !values.length : !filter.value.trim())) {
       continue
     }

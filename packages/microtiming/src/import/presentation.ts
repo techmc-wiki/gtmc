@@ -46,23 +46,23 @@ function nonEmpty(v: unknown, pointer: string, message: string): string {
   return typeof v === "string" && v.length > 0 ? v : schema(pointer, message)
 }
 
+const line = (value: unknown, at: string) => {
+  if (typeof value !== "string" || value.length === 0 || value.length > MAX_TEXT) {
+    schema(at, `expected between 1 and ${MAX_TEXT} characters`)
+  }
+  return value
+}
 function localized(v: unknown, pointer: string): LocalizedInline {
   const text = fields(v, pointer, ["en", "zh"])
-  const line = (value: unknown, at: string) => {
-    if (typeof value !== "string" || value.length === 0 || value.length > MAX_TEXT) {
-      schema(at, `expected between 1 and ${MAX_TEXT} characters`)
-    }
-    return value
-  }
   return { en: line(text.en, `${pointer}/en`), zh: line(text.zh, `${pointer}/zh`) }
 }
 
 function camera(v: unknown, pointer: string): CameraCue {
-  const cue = fields(v, pointer, ["yaw", "pitch", "ticks"])
+  const cameraFields = fields(v, pointer, ["yaw", "pitch", "ticks"])
   return {
-    yaw: finite(cue.yaw, `${pointer}/yaw`, -360, 360),
-    pitch: finite(cue.pitch, `${pointer}/pitch`, -360, 360),
-    ticks: intIn(cue.ticks, `${pointer}/ticks`, 1, MAX_TICKS),
+    yaw: finite(cameraFields.yaw, `${pointer}/yaw`, -360, 360),
+    pitch: finite(cameraFields.pitch, `${pointer}/pitch`, -360, 360),
+    ticks: intIn(cameraFields.ticks, `${pointer}/ticks`, 1, MAX_TICKS),
   }
 }
 

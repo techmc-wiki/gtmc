@@ -32,5 +32,7 @@ export class TextWindowElement {
     this.key = key
   }
 
-  tick(_scene: PonderScene): void {}
+  tick(scene: PonderScene): void {
+    void scene
+  }
 }

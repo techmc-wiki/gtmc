@@ -69,7 +69,8 @@ export class WorldSectionElement {
     return this.selection.getCenter()
   }
 
-  tick(_scene: PonderScene): void {
+  tick(scene: PonderScene): void {
+    void scene
     this.prevOffset = this.offset
     this.prevRotation = this.rotation
     this.fade.tickChaser()

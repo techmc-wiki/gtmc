@@ -16,8 +16,12 @@ export abstract class PonderInstruction {
   abstract isComplete(): boolean
   abstract tick(scene: PonderScene): void
 
-  reset(_scene: PonderScene): void {}
-  onScheduled(_scene: PonderScene): void {}
+  reset(scene: PonderScene): void {
+    void scene
+  }
+  onScheduled(scene: PonderScene): void {
+    void scene
+  }
 
   static simple(run: (scene: PonderScene) => void): PonderInstruction {
     return simple(run)
@@ -67,7 +71,9 @@ export class TickingInstruction extends PonderInstruction {
   }
 
   /** Runs on the instruction's first tick, before the tick is counted. */
-  protected firstTick(_scene: PonderScene): void {}
+  protected firstTick(scene: PonderScene): void {
+    void scene
+  }
 }
 
 /** A non-blocking instruction that runs a callback once and completes. */

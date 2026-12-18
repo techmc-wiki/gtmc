@@ -205,10 +205,10 @@ test("keeps PP directions when only NC is unchecked", () => {
     closing: true,
     children: [{ ...base, key: "update.direction", params: { direction: "up" }, effective: true }],
   }
-  const view = [frame(0, [group])]
+  const groupView = [frame(0, [group])]
   const filter = { ...ALL_KINDS, detail: "full", kinds: { ...ALL_KINDS.kinds, nc: false } } as const
-  expect(textOf(buildLogLines(view, [], filter, "en"))).toBe(
-    formatTraceText(view, { lang: "en", mode: "full" }),
+  expect(textOf(buildLogLines(groupView, [], filter, "en"))).toBe(
+    formatTraceText(groupView, { lang: "en", mode: "full" }),
   )
 })
 

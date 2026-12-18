@@ -389,7 +389,6 @@ describe("ponder publication layer", () => {
   })
 
   test("event frames pause longer when the next paced event is on another block", () => {
-    const at = (pos: Pos | null): Step => ({ ...stepAt(0), pos })
     expect(
       eventFrames([at([0, 0, 0]), at([0, 0, 0]), at(null), at([1, 0, 0]), at([1, 0, 0])]),
     ).toEqual([
@@ -452,3 +451,4 @@ describe("ponder branch loaders", () => {
     }
   })
 })
+const at = (pos: Pos | null): Step => ({ ...stepAt(0), pos })

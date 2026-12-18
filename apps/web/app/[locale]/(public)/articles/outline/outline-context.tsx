@@ -1,6 +1,6 @@
 "use client"
 
-import type { ArticleOutlineEntry } from "@gtmc/ssg/markdown/article-outline"
+import type { ArticleOutlineEntry } from "@gtmc/preprocess/markdown/article-outline"
 import * as React from "react"
 
 import { usePathname } from "@/i18n/navigation"

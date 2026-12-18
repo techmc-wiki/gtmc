@@ -1,6 +1,6 @@
 "use client"
 
-import type { ArticleOutlineEntry } from "@gtmc/ssg/markdown/article-outline"
+import type { ArticleOutlineEntry } from "@gtmc/preprocess/markdown/article-outline"
 import { useEffect, useState, type RefObject } from "react"
 
 import type { ProximitySection } from "@/components/ui/shadcn/proximity-sidebar"

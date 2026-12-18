@@ -1,4 +1,4 @@
-import { articleOutlineFromMarkdown } from "@gtmc/ssg/markdown/article-outline"
+import { articleOutlineFromMarkdown } from "@gtmc/preprocess/markdown/article-outline"
 import { describe, expect, test } from "vite-plus/test"
 
 describe("articleOutlineFromMarkdown", () => {

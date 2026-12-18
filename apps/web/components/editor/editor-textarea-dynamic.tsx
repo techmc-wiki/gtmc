@@ -1,6 +1,9 @@
 import dynamic from "next/dynamic"
+import type { ComponentType } from "react"
 
-export const EditorTextareaDynamic = dynamic(
+import type { EditorTextareaProps } from "@/components/editor/editor-textarea"
+
+export const EditorTextareaDynamic: ComponentType<EditorTextareaProps> = dynamic(
   () => import("@/components/editor/editor-textarea").then((mod) => mod.EditorTextarea),
   {
     ssr: false,

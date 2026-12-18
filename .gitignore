@@ -58,6 +58,13 @@ apps/web/public/ponder-assets
 /tools/pdf/work
 /tools/pdf/dist
 
+# generated material dump artifacts (tools/gamedata Fabric/Loom)
+/tools/gamedata/.gradle
+/tools/gamedata/.gradle-bootstrap
+/tools/gamedata/build
+/tools/gamedata/run
+/tools/gamedata/gradle.properties
+
 # lighthouse and playwright
 .lighthouseci
 .playwright-mcp

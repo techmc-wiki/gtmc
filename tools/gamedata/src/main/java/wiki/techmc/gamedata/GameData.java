@@ -1,4 +1,4 @@
-package wiki.techmc.materialdump;
+package wiki.techmc.gamedata;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -74,8 +74,8 @@ import net.minecraft.world.WorldAccess;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-public final class MaterialDump implements DedicatedServerModInitializer {
-    private static final Logger LOGGER = LoggerFactory.getLogger(MaterialDump.class);
+public final class GameData implements DedicatedServerModInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GameData.class);
     private static final Gson GSON = new GsonBuilder().serializeNulls().create();
     private static final Direction[] DIRECTIONS = {
         Direction.DOWN, Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST
@@ -124,9 +124,9 @@ public final class MaterialDump implements DedicatedServerModInitializer {
             if (!FabricLoader.getInstance().isDevelopmentEnvironment()) {
                 throw new IllegalStateException("Run the extractor using Loom's runServer task (named Minecraft)");
             }
-            dump(Path.of(System.getProperty("gtmc.materialDump.output")).toAbsolutePath());
+            dump(Path.of(System.getProperty("gtmc.gamedata.output")).toAbsolutePath());
         } catch (IOException | ReflectiveOperationException | RuntimeException e) {
-            LOGGER.error("Material dump failed", e);
+            LOGGER.error("Game data dump failed", e);
             System.exit(1);
         }
         // This entrypoint runs after vanilla bootstrap, before loading a world or accepting connections.

@@ -4,7 +4,15 @@ import type { SimPublication } from "@gtmc/microtiming/ponder"
 import type { Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { ArrowUpRight, Maximize2, PanelRightOpen } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import {
   ResizableHandle,
@@ -22,7 +30,7 @@ import type { MicrotimingSceneSource } from "@/lib/microtiming/source"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import { useTheme } from "@/lib/theme"
 
-import { MicrotimingActionHints } from "./microtiming-action-hints"
+import { MicrotimingActionHints, useLeavingActions } from "./microtiming-action-hints"
 import { MicrotimingEventHints } from "./microtiming-event-hints"
 import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
 import { PlayerPanel } from "./microtiming-panel"
@@ -129,6 +137,7 @@ function StageView(props: StageViewProps) {
     onAction,
     publication,
   } = props
+  const shownActions = useLeavingActions(actionHint)
   // Every overlay needs a built scene on a live GPU; without one the stage stays empty.
   if (!source || !canRender) return null
   const scene = player?.getScene() ?? null
@@ -143,6 +152,7 @@ function StageView(props: StageViewProps) {
         onCanvas={handleCanvas}
         externalNavigation
         externalTimeline
+        autoPlay={false}
         fill={fill}
       />
       <MicrotimingParticleOverlay
@@ -166,14 +176,15 @@ function StageView(props: StageViewProps) {
       {tickBanner ? (
         <MicrotimingTickBanner canvas={canvas} tick={tickBanner.tick} text={tickBanner.text} />
       ) : null}
-      {canvas && scene && actionHint ? (
+      {canvas && scene && shownActions.actions ? (
         <MicrotimingActionHints
           canvas={canvas}
           scene={scene}
           view={view}
-          actions={actionHint}
+          actions={shownActions.actions}
           boundsMin={boundsMin}
           onAction={onAction}
+          leaving={shownActions.leaving}
         />
       ) : null}
     </>
@@ -265,6 +276,7 @@ function SimulationSession({
   const filled = fullscreen?.active === true || expanded === true
   // The fullscreen trace is a real sidebar: collapsing it hides the column to a rail.
   const [traceOpen, setTraceOpen] = useState(true)
+  const [actionHintsHidden, setActionHintsHidden] = useState(false)
   const tracePanelRef = usePanelRef()
   useEffect(() => {
     if (!filled) return
@@ -306,7 +318,7 @@ function SimulationSession({
           hintFrom={s.hintFrom}
           hintLabels={s.hintLabels}
           tickBanner={tickBanner}
-          actionHint={s.actionHint}
+          actionHint={actionHintsHidden ? null : s.actionHint}
           onAction={s.beginAction}
           publication={s.publication}
         />
@@ -315,6 +327,11 @@ function SimulationSession({
           canvas={s.canvas}
           player={s.player}
           fullscreen={filled}
+          actionHints={
+            s.actionHint?.length
+              ? { hidden: actionHintsHidden, toggle: () => setActionHintsHidden((h) => !h) }
+              : null
+          }
         />
       </div>
     </div>
@@ -396,19 +413,24 @@ function SimulationSession({
     </PlayerPanel>
   )
 
-  const transport = (
+  const transport = (actions?: ReactNode) => (
     <TransportBar
+      label={s.label}
+      mode={s.mode}
+      switchMode={s.switchMode}
+      speed={s.speed}
+      setSpeed={s.setSpeed}
+      portal={shell}
       snapshot={s.snapshot}
       canPlay={s.canPlay}
-      label={s.label}
       playPause={s.playPause}
       reset={s.restart}
       player={s.player}
-      activeRun={live}
-      seekStep={s.seekStep}
-      fullscreen={fullscreen}
-      cursor={s.cursor}
-    />
+      hasRun={live !== null}
+      fullscreen={actions ? null : fullscreen}
+      cursor={s.cursor}>
+      {actions}
+    </TransportBar>
   )
 
   return (
@@ -419,7 +441,7 @@ function SimulationSession({
             <ResizablePanel minSize="22rem" className="min-w-0">
               <div className="flex h-full min-h-0 flex-col">
                 {scenePanel}
-                {transport}
+                {transport()}
                 {routePanel}
               </div>
             </ResizablePanel>
@@ -454,12 +476,12 @@ function SimulationSession({
         ) : (
           <>
             {stage}
-            {standaloneHref || fullscreen ? (
-              <div className="border-tech-line flex flex-wrap items-center justify-end gap-2 border-t px-2 py-2">
+            {transport(
+              <>
                 {standaloneHref ? (
                   <Link href={standaloneHref} className={SHELL_ACTION_CLASS}>
                     <ArrowUpRight aria-hidden className="size-3.5" />
-                    {s.label("controls.openPage", "Open full page")}
+                    {s.label("controls.openPage", "Detail")}
                   </Link>
                 ) : null}
                 {fullscreen ? (
@@ -468,8 +490,8 @@ function SimulationSession({
                     {s.label("controls.fullscreen", "Fullscreen")}
                   </button>
                 ) : null}
-              </div>
-            ) : null}
+              </>,
+            )}
           </>
         )}
       </div>

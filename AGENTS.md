@@ -25,6 +25,7 @@ apps/web/       Next.js site (@gtmc/web)
   proxy.ts      Auth + i18n middleware
 tools/pdf/      Typst book template and PDF build (see tools/pdf/README.md)
 packages/preprocess/   Article generation and shared Markdown transforms (@gtmc/preprocess)
+tools/gamedata/  Fabric/Loom mod that dumps vanilla 1.20.1 block data to packages/microtiming/src/rules/data (see tools/gamedata/README.md)
 content/        Git submodules (articles, glossary, properties)
 ```
 
@@ -117,7 +118,7 @@ Releases use `vX.Y.Z` (semver) from `dev`. Ensure the target commit is on remote
 
 This project is using Vite+, a unified toolchain built on top of Vite, Rolldown, Vitest, tsdown, Oxlint, Oxfmt, and Vite Task. Vite+ wraps runtime management, package management, and frontend tooling in a single global CLI called `vp`. Vite+ is distinct from Vite, and it invokes Vite through `vp dev` and `vp build`. Run `vp help` to print a list of commands and `vp <command> --help` for information about a specific command.
 
-Docs are local at `node_modules/vite-plus/docs` or online at https://viteplus.dev/guide/.
+Docs are local at `node_modules/vite-plus/docs` or online at <https://viteplus.dev/guide/>.
 
 ## Built-in Commands vs Scripts
 

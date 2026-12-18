@@ -24,10 +24,34 @@ jobs:
       - name: Set up pnpm
         uses: pnpm/setup@v3
         with:
-          require-lockfile: true
+          install: false
+
+      # Type-check the whole workspace without installing the CSS toolchain or shadcn CLI.
+      - name: Install check dependencies
+        run: >-
+          pnpm install --frozen-lockfile
+          --filter . --filter './packages/*'
+          --filter '@gtmc/web>:prod'
+          --filter '@gtmc/web>@types/*'
+          --filter '@gtmc/web>@webgpu/types'
+          --filter '@gtmc/web>@next/bundle-analyzer'
+          --filter '@gtmc/web>consola'
+          --filter '@gtmc/web>picocolors'
+          --filter '@gtmc/web>pinyin-pro'
         env:
-          # The checks do not need the generated manifests or contributor stats.
+          # Generate the JSON imports explicitly below, outside the install lifecycle.
           GTMC_SKIP_POSTINSTALL: "1"
+
+      - name: Generate article, search, and glossary data
+        run: |
+          pnpm generate:manifest
+          pnpm generate:content
+          pnpm generate:glossary
+
+      - name: Generate contributor stats
+        run: pnpm generate:contributors
+        env:
+          GITHUB_PUBLIC_REPO_PAT: ${{ github.token }}
 
       - name: Run checks
         run: pnpm check

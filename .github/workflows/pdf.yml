@@ -109,13 +109,32 @@ jobs:
         if: steps.change-check.outputs.should-build == 'true' && (github.ref_name == 'dev' || github.ref_name == 'prod')
         run: git submodule update --remote content/articles
 
-      # Dependency installation only. The postinstall pipeline regenerates the same
-      # data/ artifacts as build:content, but it runs inside the install lifecycle,
-      # where there is no GITHUB_PUBLIC_REPO_PAT for the contributor-stats stage.
       - name: Set up pnpm
         if: steps.change-check.outputs.should-build == 'true'
         uses: pnpm/setup@v3
+        with:
+          install: false
+
+      - name: Install content and PDF dependencies
+        if: steps.change-check.outputs.should-build == 'true'
+        run: >-
+          pnpm install --frozen-lockfile
+          --filter '.>vite-plus' --filter './packages/*'
+          --filter '@gtmc/web>@gtmc/*'
+          --filter '@gtmc/web>@octokit/*'
+          --filter '@gtmc/web>consola'
+          --filter '@gtmc/web>js-yaml'
+          --filter '@gtmc/web>mermaid'
+          --filter '@gtmc/web>next'
+          --filter '@gtmc/web>next-intl'
+          --filter '@gtmc/web>nucleation'
+          --filter '@gtmc/web>papaparse'
+          --filter '@gtmc/web>picocolors'
+          --filter '@gtmc/web>pinyin-pro'
+          --filter '@gtmc/web>sharp'
+          --filter '@gtmc/web>zod'
         env:
+          # Build content once below, with the contributor stats token.
           GTMC_SKIP_POSTINSTALL: "1"
 
       - name: Install Typst

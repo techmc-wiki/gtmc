@@ -270,9 +270,9 @@ export function buildTrace(
         if (particles) sidecarRows.push(row)
         begin.closing = row
         endings.set(row, begin)
-        const effects = particles?.get(begin.event.seq)
-        if (effects) {
-          for (const effect of effects) {
+        const closingEffects = particles?.get(begin.event.seq)
+        if (closingEffects) {
+          for (const effect of closingEffects) {
             const { pos } = effect
             const particle = append(
               effect,

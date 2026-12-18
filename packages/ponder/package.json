@@ -9,7 +9,7 @@
     "./authoring": "./src/authoring/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit --fast",
     "test": "vp test run"
   },
   "dependencies": {

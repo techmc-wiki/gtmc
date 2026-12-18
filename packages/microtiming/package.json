@@ -10,7 +10,7 @@
   },
   "scripts": {
     "test": "vp test run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit --fast"
   },
   "devDependencies": {
     "@gtmc/ponder": "workspace:*",

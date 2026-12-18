@@ -76,7 +76,7 @@ function serializeScene(scene: PonderScene): {
     blocks: scene.level
       .blocks()
       .map((block) => `${block.pos.key()}=${block.state.toString()}`)
-      .sort(),
+      .toSorted(),
     offsets,
     particles: scene.particles.particles.length,
   }

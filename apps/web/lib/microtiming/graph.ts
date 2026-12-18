@@ -90,15 +90,16 @@ export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy
   if (!node) throw new Error(`publication: unknown node ${nodeId}`)
 
   if ("on" in node) {
-    const entries = Object.entries(node.on).sort(([left], [right]) =>
+    const entries = Object.entries(node.on).toSorted(([left], [right]) =>
       left < right ? -1 : left > right ? 1 : 0,
     )
-    const actions = entries.map(([action, branchId]): NodeAction => {
+    const actions: NodeAction[] = []
+    for (const [action, branchId] of entries) {
       const declaration = manifest.actions[action]
       if (!declaration) throw new Error(`publication: unknown action ${action}`)
       const branch = manifest.branches[branchId]
       if (!branch) throw new Error(`publication: unknown branch ${branchId}`)
-      return {
+      actions.push({
         action,
         branchId,
         to: branch.targetNodeId,
@@ -107,8 +108,8 @@ export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy
         ...(declaration.type === "door" && declaration.half !== undefined
           ? { half: declaration.half }
           : {}),
-      }
-    })
+      })
+    }
     return { kind: "actions", actions, ...offerOf(manifest, node) }
   }
 

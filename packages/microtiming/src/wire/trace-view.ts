@@ -163,14 +163,14 @@ export function projectView(
   { mode, effectiveOnly }: ViewSelection,
 ): TraceViewFrame[] {
   const compact = mode === "compact"
-  const result: TraceViewFrame[] = []
+  const projectedFrames: TraceViewFrame[] = []
   for (const frame of frames) {
     const absorbed: EventId[] = []
     const roots: TraceViewNode[] = []
     project(frame.roots, roots, absorbed)
     if (roots.length) {
       const action = frame.action
-      result.push({
+      projectedFrames.push({
         ...frame,
         action:
           compact && action ? { ...action, eventIds: mergeIds(action.eventIds, absorbed) } : action,
@@ -178,27 +178,7 @@ export function projectView(
       })
     }
   }
-  return result
-
-  function absorb(node: TraceViewNode, absorbed: EventId[]) {
-    absorbed.push(...node.eventIds)
-    for (const child of node.children) absorb(child, absorbed)
-  }
-
-  function mergeIds(own: EventId[], absorbed: EventId[]): EventId[] {
-    if (!absorbed.length) return own
-    const ids = new Set(own.map((id) => id.join()))
-    let merged: EventId[] | undefined
-    for (const id of absorbed) {
-      const key = id.join()
-      if (!ids.has(key)) {
-        merged ??= [...own]
-        merged.push(id)
-        ids.add(key)
-      }
-    }
-    return merged ?? own
-  }
+  return projectedFrames
 
   function project(nodes: readonly TraceViewNode[], result: TraceViewNode[], absorbed: EventId[]) {
     for (const node of nodes) {
@@ -611,35 +591,6 @@ export function buildTraceView(
     }
   }
 
-  /** Folds a run of invisible directions into one compact summary node. */
-  function fold(directions: DirectionNode[]): TraceViewNode[] {
-    const result: TraceViewNode[] = []
-    for (const node of directions) {
-      if (visible(node)) {
-        result.push(node)
-        continue
-      }
-      const last = result.at(-1)
-      if (last?.key === "update.run") {
-        last.params.directions.push(node.params.direction)
-        last.eventIds.push(...node.eventIds)
-        last.children.push(node)
-      } else {
-        result.push({
-          key: "update.run",
-          params: { directions: [node.params.direction] },
-          block: null,
-          label: null,
-          effective: false,
-          eventIds: [...node.eventIds],
-          children: [node],
-          summary: true,
-        } satisfies TraceViewNode)
-      }
-    }
-    return result
-  }
-
   function direction(
     row: TraceRow,
     dir: Dir,
@@ -800,4 +751,52 @@ export function buildSteps(frames: readonly TraceFrame[]): Step[] {
     }
   }
   return steps
+}
+function absorb(node: TraceViewNode, absorbed: EventId[]) {
+  absorbed.push(...node.eventIds)
+  for (const child of node.children) absorb(child, absorbed)
+}
+
+function mergeIds(own: EventId[], absorbed: EventId[]): EventId[] {
+  if (!absorbed.length) return own
+  const ids = new Set(own.map((id) => id.join()))
+  let merged: EventId[] | undefined
+  for (const id of absorbed) {
+    const key = id.join()
+    if (!ids.has(key)) {
+      merged ??= [...own]
+      merged.push(id)
+      ids.add(key)
+    }
+  }
+  return merged ?? own
+}
+
+/** Folds a run of invisible directions into one compact summary node. */
+function fold(directions: DirectionNode[]): TraceViewNode[] {
+  const result: TraceViewNode[] = []
+  for (const node of directions) {
+    if (visible(node)) {
+      result.push(node)
+      continue
+    }
+    const last = result.at(-1)
+    if (last?.key === "update.run") {
+      last.params.directions.push(node.params.direction)
+      last.eventIds.push(...node.eventIds)
+      last.children.push(node)
+    } else {
+      result.push({
+        key: "update.run",
+        params: { directions: [node.params.direction] },
+        block: null,
+        label: null,
+        effective: false,
+        eventIds: [...node.eventIds],
+        children: [node],
+        summary: true,
+      } satisfies TraceViewNode)
+    }
+  }
+  return result
 }

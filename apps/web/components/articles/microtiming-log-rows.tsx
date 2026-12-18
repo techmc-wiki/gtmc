@@ -181,7 +181,7 @@ export function TraceRows({
   }, [])
 
   useEffect(() => {
-    if (following && current >= 0) scrollToLine(current)
+    if (following && viewport.height > 0 && current >= 0) scrollToLine(current)
   }, [current, following, scrollToLine, viewport.height])
 
   const start = Math.max(0, Math.floor(viewport.top / ROW_HEIGHT) - OVERSCAN)

@@ -54,9 +54,9 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
       className="h-6 flex-1">
       <SliderTrack className="bg-tech-line h-1">
         <SliderRange className="bg-tech-signal" />
-        {keyframes.map((keyframe, index) => (
+        {[...new Set(keyframes)].map((keyframe) => (
           <span
-            key={`${index}-${keyframe}`}
+            key={keyframe}
             aria-hidden
             className="bg-tech-main absolute top-1/2 h-2.5 w-px -translate-y-1/2"
             style={{ left: `${(keyframe / max) * 100}%` }}

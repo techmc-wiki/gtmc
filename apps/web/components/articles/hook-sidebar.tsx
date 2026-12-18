@@ -114,8 +114,18 @@ function useRowMetrics(
 
   useEffect(() => {
     const measure = () => {
-      setCenters(rows.current.map((row) => (row ? row.offsetTop + row.offsetHeight / 2 : 0)))
-      setTops(rows.current.map((row) => (row ? row.offsetTop : 0)))
+      setCenters(
+        items.map((_, index) => {
+          const row = rows.current[index]
+          return row ? row.offsetTop + row.offsetHeight / 2 : 0
+        }),
+      )
+      setTops(
+        items.map((_, index) => {
+          const row = rows.current[index]
+          return row ? row.offsetTop : 0
+        }),
+      )
     }
     measure()
     const observer = new ResizeObserver(measure)

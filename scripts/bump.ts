@@ -74,9 +74,7 @@ function main(): void {
   const rawArgs = process.argv.slice(2)
 
   const isDryRun = rawArgs.includes("--dry-run")
-  const filteredArgs = rawArgs.filter((arg) => !arg.startsWith("-"))
-
-  const rawType = filteredArgs[0] ?? "patch"
+  const rawType = rawArgs.find((arg) => !arg.startsWith("-")) ?? "patch"
   if (!(rawType in VALID_BUMP_TYPES)) {
     console.error(`Error: Invalid bump type "${rawType}". Expected "patch", "minor", or "major".`)
     process.exit(1)

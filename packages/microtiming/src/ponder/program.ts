@@ -113,7 +113,7 @@ export function emitBranch(
     }
   }
 
-  const ordered = [...presentation].sort((a, b) => a.writes - b.writes)
+  const ordered = presentation.toSorted((a, b) => a.writes - b.writes)
   let nextPresentation = 0
 
   const emitPresentation = (addition: PresentationAddition): void => {

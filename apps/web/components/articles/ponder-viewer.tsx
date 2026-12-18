@@ -90,11 +90,11 @@ export default function PonderViewer({
   usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player)
   const snapshot = usePlayerSnapshot(scene.player)
   const actions = usePlayerActions(scene.player, snapshot)
-  const collectTranscripts = scene.collectTranscripts
+  const getTranscripts = scene.collectTranscripts
   const deviceLost = snapshot?.status === "device-lost"
   const lostTranscripts = useMemo(
-    () => (deviceLost ? collectTranscripts() : null),
-    [deviceLost, collectTranscripts],
+    () => (deviceLost ? getTranscripts() : null),
+    [deviceLost, getTranscripts],
   )
 
   if (scene.mode === "failed") {

@@ -79,9 +79,9 @@ describe("computeCamera, perspective", () => {
     expect(dy).toBeGreaterThan(0)
   })
 
-  test("nearer blocks look bigger", () => {
-    const span = (z: number) => near.sceneToScreen([1, 0, z])[0] - near.sceneToScreen([0, 0, z])[0]
+  const span = (z: number) => near.sceneToScreen([1, 0, z])[0] - near.sceneToScreen([0, 0, z])[0]
 
+  test("nearer blocks look bigger", () => {
     expect(Math.abs(span(4))).toBeGreaterThan(Math.abs(span(0)))
   })
 

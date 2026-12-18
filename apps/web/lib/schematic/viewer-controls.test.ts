@@ -107,19 +107,6 @@ describe("ViewControls touch gestures", () => {
   })
 
   it("turns less per pixel for a finger than for a mouse", () => {
-    function drag(pointerType: string): number {
-      const { canvas, controls } = setup()
-      controls.beginGesture(pointerType, true)
-      const before = controls.azimuth
-      canvas.dispatchEvent(pointer("pointerdown", pointerType, 100, 100))
-      canvas.ownerDocument.dispatchEvent(pointer("pointermove", pointerType, 200, 100))
-      canvas.ownerDocument.dispatchEvent(pointer("pointerup", pointerType, 200, 100))
-      settle(controls)
-      const turned = Math.abs(controls.azimuth - before)
-      controls.dispose()
-      return turned
-    }
-
     const mouseTurn = drag("mouse")
     const touchTurn = drag("touch")
 
@@ -148,3 +135,15 @@ describe("ViewControls look", () => {
     controls.dispose()
   })
 })
+function drag(pointerType: string): number {
+  const { canvas, controls } = setup()
+  controls.beginGesture(pointerType, true)
+  const before = controls.azimuth
+  canvas.dispatchEvent(pointer("pointerdown", pointerType, 100, 100))
+  canvas.ownerDocument.dispatchEvent(pointer("pointermove", pointerType, 200, 100))
+  canvas.ownerDocument.dispatchEvent(pointer("pointerup", pointerType, 200, 100))
+  settle(controls)
+  const turned = Math.abs(controls.azimuth - before)
+  controls.dispose()
+  return turned
+}

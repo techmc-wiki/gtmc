@@ -1,0 +1,33 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+  push:
+    branches: ["dev"]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set up pnpm
+        uses: pnpm/setup@v3
+        with:
+          require-lockfile: true
+        env:
+          # The checks do not need the generated manifests or contributor stats.
+          GTMC_SKIP_POSTINSTALL: "1"
+
+      - name: Run checks
+        run: pnpm check

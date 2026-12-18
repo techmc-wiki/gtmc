@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "pnpm --dir ../.. install --frozen-lockfile --filter '.>vite-plus' --filter '.>typescript' --filter '.>@types/node' --filter '@gtmc/web...'",
   "buildCommand": "pnpm build:vercel",
   "ignoreCommand": "if echo \"$VERCEL_GIT_COMMIT_MESSAGE\" | grep -q '\\[skip vercel\\]'; then exit 0; else exit 1; fi"
 }

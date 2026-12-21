@@ -362,7 +362,6 @@ async function buildLocale(
   fs.mkdirSync(articlesDir, { recursive: true })
   fs.mkdirSync(assetsDir, { recursive: true })
 
-  // Sequential: each renderMermaidSvgs call may launch Chromium for uncached diagrams.
   const ctx: LocaleContext = {
     locale,
     assetsDir,

@@ -165,33 +165,6 @@ jobs:
           path: tools/pdf/fonts
           key: pdf-fonts-${{ hashFiles('tools/pdf/fonts.lock.json') }}
 
-      # Mermaid is the only browser use left in the PDF pipeline; mermaid.ts reads PDF_CHROMIUM.
-      - name: Provision pinned Chromium headless shell for Mermaid
-        if: steps.change-check.outputs.should-build == 'true'
-        id: chromium
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          playwright_version="1.62.1"
-          dry_run="$(npx -y "playwright@${playwright_version}" install --only-shell --dry-run chromium 2>&1)"
-          printf '%s\n' "$dry_run"
-          install_root="$(printf '%s\n' "$dry_run" | sed -n 's/^[[:space:]]*Install location:[[:space:]]*//p' | sed -n '1p')"
-          if [[ -z "$install_root" ]]; then
-            echo "Could not determine the Playwright browser install location." >&2
-            exit 1
-          fi
-
-          npx -y "playwright@${playwright_version}" install --only-shell chromium
-          chromium_path="$install_root/chrome-headless-shell-linux64/chrome-headless-shell"
-          if [[ ! -x "$chromium_path" ]]; then
-            echo "Expected Chromium executable was not installed: $chromium_path" >&2
-            exit 1
-          fi
-
-          echo "executable=$chromium_path" >> "$GITHUB_OUTPUT"
-          echo "Chromium executable: $chromium_path"
-
       - name: Build content artifacts
         if: steps.change-check.outputs.should-build == 'true'
         run: pnpm build:content
@@ -201,8 +174,6 @@ jobs:
       - name: Build PDFs
         if: steps.change-check.outputs.should-build == 'true'
         run: pnpm build:pdf
-        env:
-          PDF_CHROMIUM: ${{ steps.chromium.outputs.executable }}
 
       - name: Upload PDFs to R2
         if: steps.change-check.outputs.should-build == 'true'

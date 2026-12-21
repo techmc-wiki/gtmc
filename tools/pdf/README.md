@@ -119,5 +119,5 @@ pnpm build:pdf              # both locales -> tools/pdf/dist/gtmc-{en,zh}.pdf an
 pnpm build:pdf --locale en  # one locale
 ```
 
-Mermaid diagrams are pre-rendered through a headless Chrome (`PDF_CHROMIUM`, or a Chrome/Chromium
-found on the machine). Fonts download on the first run.
+Node.js renders Mermaid diagrams to SVG using the book’s pinned fonts. Fonts download on the
+first run. No browser installation is required.

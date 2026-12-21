@@ -243,6 +243,8 @@
     "openGithubPr": "Open GitHub PR",
     "openPr": "Submit for review",
     "previewTab": "Preview",
+    "mermaidDiagnostic": "Mermaid reported: {reason}",
+    "mermaidDiagnosticAt": "Check line {line}, column {column} in this Mermaid block: {reason}",
     "contributingGuidance": "Contributing guidance",
     "modifiedFiles": "Modified files",
     "newFiles": "New files",

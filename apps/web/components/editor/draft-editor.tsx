@@ -15,6 +15,7 @@ import { DraftFileNavigator } from "@/components/editor/draft-file-navigator"
 import { EditorTextareaDynamic } from "@/components/editor/editor-textarea-dynamic"
 import { LazyMarkdownPreview } from "@/components/editor/lazy-markdown-preview"
 import { useDraftEditor } from "@/components/editor/use-draft-editor"
+import { MermaidDiagnosticsContext } from "@/components/markdown/mermaid-diagnostics-context"
 import { IconButton } from "@/components/ui/icon-button"
 import { OperationProgress } from "@/components/ui/operation-progress"
 import {
@@ -435,10 +436,12 @@ function DraftEditorSurface({
                       isEmpty={!state.activeFileContent.trim()}
                       emptyState={t("previewEmpty")}
                       className="mx-auto max-w-3xl">
-                      <LazyMarkdownPreview
-                        content={state.activeFileContent}
-                        rawPath={state.activeFile.filePath || ""}
-                      />
+                      <MermaidDiagnosticsContext value>
+                        <LazyMarkdownPreview
+                          content={state.activeFileContent}
+                          rawPath={state.activeFile.filePath || ""}
+                        />
+                      </MermaidDiagnosticsContext>
                     </EditorPreviewFrame>
                   </section>
                 </ResizablePanel>

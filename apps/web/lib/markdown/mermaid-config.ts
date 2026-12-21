@@ -1,4 +1,4 @@
-import type { MermaidConfig } from "mermaid"
+import type { InitializeConfig } from "mermaid"
 
 import type { ResolvedTheme } from "@/lib/theme"
 
@@ -25,10 +25,12 @@ const THEME_VARIABLES = {
   },
 } as const
 
-export function getMermaidConfig(theme: ResolvedTheme): MermaidConfig {
+export function getMermaidConfig(theme: ResolvedTheme): InitializeConfig {
   return {
     startOnLoad: false,
     securityLevel: "strict",
+    // The microtiming viewer removes the root style when sizing the SVG.
+    output: { cssVariables: false },
     suppressErrorRendering: true,
     theme: "base",
     darkMode: theme === "dark",

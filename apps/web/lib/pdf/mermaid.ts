@@ -39,6 +39,8 @@ const MEASURE_FONTS = [
 const MERMAID_CONFIG = {
   startOnLoad: false,
   securityLevel: "strict",
+  // Typst needs literal colours, not references to CSS variables on the SVG root.
+  output: { cssVariables: false },
   theme: "base",
   htmlLabels: false,
   flowchart: { htmlLabels: false },

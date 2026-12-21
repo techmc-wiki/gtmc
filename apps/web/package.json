@@ -43,6 +43,7 @@
     "@gtmc/preprocess": "workspace:*",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
+    "@mermaid-js/diagram-flowchart": "13.0.0",
     "@microsoft/clarity": "^1.0.2",
     "@next/mdx": "16.5.3",
     "@octokit/request-error": "^7.1.2",

@@ -204,7 +204,8 @@ export function MicrotimingGraph({
 
       try {
         // Load the browser renderer only when the viewer has a graph to draw.
-        const { default: mermaid } = await import("mermaid")
+        const { flowchartRenderer } = await import("@/lib/microtiming/flowchart-renderer")
+        const mermaid = await flowchartRenderer
         mermaid.initialize(getMermaidConfig(resolvedTheme))
         const { svg, bindFunctions } = await mermaid.render(diagramId, source)
 

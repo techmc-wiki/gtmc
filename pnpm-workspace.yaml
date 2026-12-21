@@ -11,16 +11,6 @@ allowBuilds:
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
   vite-plus: 1.11.1
-minimumReleaseAgeExclude:
-  - "@tsrs/darwin-arm64@7.1.0"
-  - "@tsrs/darwin-x64@7.1.0"
-  - "@tsrs/linux-arm64-gnu@7.1.0"
-  - "@tsrs/linux-arm64-musl@7.1.0"
-  - "@tsrs/linux-x64-gnu@7.1.0"
-  - "@tsrs/linux-x64-musl@7.1.0"
-  - "@tsrs/win32-arm64@7.1.0"
-  - "@tsrs/win32-x64@7.1.0"
-  - tsrs@7.1.0
 overrides:
   vite@*: "catalog:"
   "@vercel/oidc": "4.0.7"

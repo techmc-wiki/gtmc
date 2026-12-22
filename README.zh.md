@@ -37,7 +37,7 @@
 
 最快的上手方式就是**[访问网站](https://techmc.wiki)**。想参与贡献？在 [github.dev](https://github.dev/techmc-wiki/Articles) 编辑文章，提交到自己的仓库分支，再发起拉取请求。输入拉取请求编号即可[预览文章](https://www.techmc.wiki/zh/preview/pr)。
 
-在[我的贡献](https://www.techmc.wiki/zh/draft)中可以查看自己的文章和术语表拉取请求、编辑术语或导出旧版文章草稿。请用自己的 GitHub 账号提交修改，讨论和审阅都在拉取请求中进行。
+在[我的贡献](https://www.techmc.wiki/zh/draft)中可以编辑术语、查找自己的 Fork 或预览文章拉取请求。请用自己的 GitHub 账号提交修改，讨论和审阅都在拉取请求中进行。
 
 > [!NOTE]
 > 这是一个 monorepo。站点位于 `apps/web`，Go PDF 渲染器位于 `tools/pdfgen`，内容子模块位于 `content/`。其他 GTMC 项目见 [github.com/orgs/techmc-wiki](https://github.com/orgs/techmc-wiki/repositories)。
@@ -50,7 +50,7 @@
 git clone https://github.com/techmc-wiki/gtmc.git
 cd gtmc
 vp install              # 使用项目锁定的 pnpm 版本
-cp apps/web/.env.example apps/web/.env    # 配置 GitHub 登录和私有草稿存储
+cp apps/web/.env.example apps/web/.env    # 配置 GitHub 登录和 Vercel Blob 存储
 pnpm dev                # http://localhost:3000
 ```
 

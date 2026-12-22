@@ -200,6 +200,8 @@ export function MicrotimingGraph({
         const mounted = hostRef.current
         if (cancelled || !mounted) return
         mounted.innerHTML = svg
+        // Mermaid marks the drawing as an image, which hides its node buttons from screen readers.
+        mounted.querySelector("svg")?.setAttribute("role", "group")
         bindFunctions?.(mounted)
         decorateNodes(mounted, nodeIdsRef.current)
 

@@ -403,9 +403,8 @@
 .reader-outline-blur {
   --fade-edge: 1rem;
   position: absolute;
-  top: -4rem;
+  inset-block: 0;
   right: 0;
-  bottom: -4rem;
   width: calc(var(--outline-content-width, 20rem) + var(--outline-blur-bleed, 100px));
   max-width: 100%;
   pointer-events: none;
@@ -449,9 +448,8 @@
 .reader-outline-pane {
   --pane-fade: 5rem;
   position: absolute;
-  top: -1.5rem;
+  inset-block: var(--outline-pane-inset);
   right: 0;
-  bottom: -1.5rem;
   width: calc(var(--outline-content-width, 20rem) + var(--outline-blur-bleed, 100px));
   max-width: 100%;
   pointer-events: none;
@@ -500,6 +498,8 @@
    light #9c9c9a = 6.6 / 4.8 / 5.2, dashes 4.8 / 3.4 / 5.2;
    dark  #585d67 = 6.2 / 5.1 / 4.5, dashes 3.8 / 3.9 / 4.5. */
 .reader-proximity {
+  --outline-pane-inset: 2.5rem;
+  padding-block: var(--outline-pane-inset);
   --outline-ink: #10151f;
   --outline-muted: #2a3040;
   --outline-advanced: #580523;
@@ -512,6 +512,27 @@
   --outline-advanced: #ffc6d5;
   --outline-dash-idle: #b8c6d9;
   --outline-dash: #8fd0ea;
+}
+/* Only the rows scroll. The outer blur and the inset pane stay against the rail. */
+.reader-outline-surface {
+  --row-fade: 1.5rem;
+  padding-block: calc(var(--row-fade) + 0.25rem);
+  scroll-padding-block: var(--row-fade);
+}
+.reader-outline-surface[data-scroll-above] {
+  --fade-top: var(--row-fade);
+}
+.reader-outline-surface[data-scroll-below] {
+  --fade-bottom: var(--row-fade);
+}
+.reader-outline-surface:is([data-scroll-above], [data-scroll-below]) {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    currentColor var(--fade-top, 0px),
+    currentColor calc(100% - var(--fade-bottom, 0px)),
+    transparent
+  );
 }
 .reader-outline-label {
   --outline-indent: 0rem;

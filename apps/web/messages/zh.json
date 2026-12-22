@@ -441,7 +441,7 @@
   "Homepage": {
     "appendixHeading": "附录",
     "continueReading": "书签：继续阅读",
-    "expandSections": "展开《{title}》的小节",
+    "chapterSections": "《{title}》的小节",
     "heroDescription": "社区共建的技术向 Minecraft 在线教科书。从入门教程到机制详解，再到带注释的源码阅读，帮助玩家真正理解这个方块世界。",
     "initializing": "加载中...",
     "joinQqGroup": "加入 QQ 群",

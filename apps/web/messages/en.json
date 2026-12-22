@@ -441,7 +441,7 @@
   "Homepage": {
     "appendixHeading": "Appendices",
     "continueReading": "Bookmark: continue reading",
-    "expandSections": "Expand sections in {title}",
+    "chapterSections": "Sections in {title}",
     "heroDescription": "A community-built online textbook for technical Minecraft. Tutorials, mechanics deep-dives, and annotated source code for players who want to understand how the game really works.",
     "initializing": "Loading...",
     "joinQqGroup": "Join QQ group",

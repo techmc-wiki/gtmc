@@ -14,7 +14,7 @@ interface ChapterDisclosureProps {
   head: ReactNode
   panel: ReactNode
   sectionCountLabel: string
-  expandLabel: string
+  sectionsLabel: string
 }
 
 /**
@@ -25,7 +25,7 @@ export function ChapterDisclosure({
   head,
   panel,
   sectionCountLabel,
-  expandLabel,
+  sectionsLabel,
 }: ChapterDisclosureProps) {
   return (
     <Collapsible>
@@ -36,7 +36,7 @@ export function ChapterDisclosure({
             <Button
               variant="ghost"
               size="sm"
-              aria-label={expandLabel}
+              aria-label={sectionsLabel}
               className="text-muted-foreground min-h-11 shrink-0 gap-1.5 px-2 sm:min-h-0 [&>svg]:transition-transform [&[aria-expanded=true]>svg]:rotate-180"
             />
           }>

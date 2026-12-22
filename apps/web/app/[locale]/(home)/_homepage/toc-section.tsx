@@ -67,11 +67,11 @@ function ChapterHead({ chapter }: { chapter: ChapterNavNode }) {
 function ChapterBlock({
   chapter,
   sectionCountLabel,
-  expandLabel,
+  sectionsLabel,
 }: {
   chapter: ChapterNavNode
   sectionCountLabel: string
-  expandLabel: string
+  sectionsLabel: string
 }) {
   const sections = chapterSections(chapter)
 
@@ -109,7 +109,7 @@ function ChapterBlock({
         head={<ChapterHead chapter={chapter} />}
         panel={panel}
         sectionCountLabel={sectionCountLabel}
-        expandLabel={expandLabel}
+        sectionsLabel={sectionsLabel}
       />
     </li>
   )
@@ -154,7 +154,7 @@ export async function TocSection({ tree, locale }: TocSectionProps) {
               key={chapter.id}
               chapter={chapter}
               sectionCountLabel={t("sectionCount", { count: chapterSections(chapter).length })}
-              expandLabel={t("expandSections", { title: chapter.title })}
+              sectionsLabel={t("chapterSections", { title: chapter.title })}
             />
           ))}
         </ol>
@@ -170,7 +170,7 @@ export async function TocSection({ tree, locale }: TocSectionProps) {
                   key={chapter.id}
                   chapter={chapter}
                   sectionCountLabel={t("sectionCount", { count: chapterSections(chapter).length })}
-                  expandLabel={t("expandSections", { title: chapter.title })}
+                  sectionsLabel={t("chapterSections", { title: chapter.title })}
                 />
               ))}
             </ol>

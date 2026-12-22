@@ -1,12 +1,14 @@
 "use client"
 
 import type { LiveManifest, Pos } from "@gtmc/microtiming/wire"
+import { useCallback } from "react"
 
 import { cn } from "@/lib/cn"
-import { copyAsText, type LogFilter } from "@/lib/microtiming/log"
+import { copyAsText, type LogFilter, type LogLine } from "@/lib/microtiming/log"
 
-import type { LiveEvent, LiveTrack } from "./microtiming-live-track"
-import { MicrotimingLogPanel, TraceControls } from "./microtiming-log-panel"
+import type { LiveTrack } from "./microtiming-live-track"
+import { TraceControls } from "./microtiming-log-panel"
+import { TraceRows } from "./microtiming-log-rows"
 import { PlayerPanel } from "./microtiming-panel"
 import { MicrotimingQueuePanel } from "./microtiming-queue"
 import type { LiveTranslate } from "./use-live-labels"
@@ -73,7 +75,7 @@ interface LiveTracePanelProps {
   traceOpen: boolean
   onTraceOpenChange: (open: boolean) => void
   eventMode: boolean
-  event: LiveEvent | null
+  track: LiveTrack | null
   filter: LogFilter
   onFilterChange: (filter: LogFilter) => void
   lang: "zh" | "en"
@@ -94,7 +96,7 @@ export function LiveTracePanel({
   traceOpen,
   onTraceOpenChange,
   eventMode,
-  event,
+  track,
   filter,
   onFilterChange,
   lang,
@@ -107,6 +109,12 @@ export function LiveTracePanel({
   eventModeHint,
   emptyText,
 }: LiveTracePanelProps) {
+  const onSelectLine = useCallback(
+    (line: LogLine) => {
+      if (line.step !== null) onSelectStep(line.step)
+    },
+    [onSelectStep],
+  )
   return (
     <PlayerPanel
       title={title}
@@ -115,12 +123,14 @@ export function LiveTracePanel({
       onOpenChange={expanded ? onTraceOpenChange : undefined}
       className={expanded ? "border-tech-line flex min-h-0 flex-1 flex-col" : undefined}
       actions={
-        eventMode && event ? (
+        eventMode && track ? (
           <TraceControls
             filter={filter}
             onFilterChange={onFilterChange}
             onCopy={() => {
-              void navigator.clipboard.writeText(copyAsText(event.projection.view, filter, lang))
+              void navigator.clipboard.writeText(
+                copyAsText(track.event.projection.view, filter, lang),
+              )
             }}
             portal={shell}
             label={label}
@@ -129,23 +139,15 @@ export function LiveTracePanel({
       }>
       {!eventMode ? (
         <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">{eventModeHint}</p>
-      ) : event ? (
-        <MicrotimingLogPanel
-          run={{
-            run: event.projection,
-            stepIndex,
-            selectable: true,
-            following: playing,
-            status: "ready",
-            error: null,
-          }}
-          filter={filter}
-          onSelectLine={(line) => {
-            if (line.step !== null) onSelectStep(line.step)
-          }}
+      ) : track ? (
+        <TraceRows
+          lines={track.lines}
+          stepIndex={stepIndex}
+          selectable
+          following={playing}
+          onSelectLine={onSelectLine}
           onHover={onHover}
-          lang={lang}
-          className={expanded ? "h-full min-h-0" : undefined}
+          className={expanded ? "h-full min-h-0" : "h-[min(24rem,50vh)]"}
         />
       ) : (
         <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">{emptyText}</p>

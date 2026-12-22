@@ -10,7 +10,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/shadcn/
 import { cn } from "@/lib/cn"
 import {
   buildLogLines,
-  currentLineIndex,
   DEFAULT_LOG_FILTER,
   LOG_KIND_COLORS,
   type LogFilter,
@@ -189,11 +188,11 @@ export const MicrotimingLogPanel = memo(function MicrotimingLogPanel({
     (key: string, fallback: string) => (t.has(key) ? t(key) : fallback),
     [t],
   )
+  const data = run?.run
   const lines = useMemo(
-    () => (run?.run ? buildLogLines(run.run.view, run.run.steps, filter, lang) : []),
-    [run, filter, lang],
+    () => (data ? buildLogLines(data.view, data.steps, filter, lang) : []),
+    [data, filter, lang],
   )
-  const current = useMemo(() => (run ? currentLineIndex(lines, run.stepIndex) : 0), [lines, run])
 
   return (
     <div className={cn("flex w-full min-w-0 flex-col", className ?? "h-[min(24rem,50vh)]")}>
@@ -212,15 +211,11 @@ export const MicrotimingLogPanel = memo(function MicrotimingLogPanel({
           <TraceRows
             className="h-full"
             lines={lines}
-            current={current}
             stepIndex={run.stepIndex}
             selectable={run.selectable}
             following={run.following}
-            loading={false}
-            hasFrames
             onSelectLine={onSelectLine}
             onHover={onHover}
-            label={label}
           />
         )}
       </div>

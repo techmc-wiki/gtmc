@@ -2,7 +2,7 @@ import { eventFrames } from "@gtmc/microtiming/ponder"
 import { buildQueueTimeline, type QueueTimeline, type Step } from "@gtmc/microtiming/wire"
 
 import { buildHints, type Hint, hintVisible } from "@/lib/microtiming/hints"
-import { type LogFilter, visibleStepIndices } from "@/lib/microtiming/log"
+import { buildLogLines, type LogFilter, type LogLine } from "@/lib/microtiming/log"
 import { STAGE_OF_PHASE } from "@/lib/microtiming/stages"
 
 import type { LiveSession } from "./use-microtiming-live"
@@ -19,6 +19,8 @@ export interface LivePin {
 
 /** The paced scene for one event: frames, hints, and the queue timeline. */
 export interface LiveTrack {
+  event: LiveEvent
+  lines: LogLine[]
   paced: Set<number>
   visible: number[]
   localSteps: Step[]
@@ -30,7 +32,11 @@ export interface LiveTrack {
 /** The paced scene for one event under the current log filter. */
 export function buildLiveTrack(event: LiveEvent, filter: LogFilter, lang: "zh" | "en"): LiveTrack {
   const { steps, view: trace } = event.projection
-  const paced = visibleStepIndices(trace, steps, filter, lang)
+  const lines = buildLogLines(trace, steps, filter, lang)
+  const paced = new Set<number>()
+  for (const { step } of lines) {
+    if (step !== null) paced.add(step)
+  }
   const visible: number[] = []
   // Absolute ticks identify the displayed log rows; pacing only needs the tick within this scene.
   const localSteps = steps.map((step, index) => {
@@ -38,6 +44,8 @@ export function buildLiveTrack(event: LiveEvent, filter: LogFilter, lang: "zh" |
     return { ...step, tick: step.tick - event.projection.tick + 1 }
   })
   return {
+    event,
+    lines,
     paced,
     visible,
     localSteps,
@@ -48,16 +56,12 @@ export function buildLiveTrack(event: LiveEvent, filter: LogFilter, lang: "zh" |
 }
 
 /** The step shown at `time`: the pinned landing step while the scene time matches it. */
-export function liveStepIndex(
-  event: LiveEvent | null,
-  track: LiveTrack | null,
-  time: number,
-  pin: LivePin | null,
-): number {
-  const steps = event?.projection.steps
-  if (!track || !steps) return -1
-  if (pin && pin.event === event && pin.time === time) return pin.step
-  return steps.findLastIndex((step, index) => step.effective && track.frames[index]! <= time)
+export function liveStepIndex(track: LiveTrack | null, time: number, pin: LivePin | null): number {
+  if (!track) return -1
+  if (pin && pin.event === track.event && pin.time === time) return pin.step
+  return track.localSteps.findLastIndex(
+    (step, index) => step.effective && track.frames[index]! <= time,
+  )
 }
 
 /** Where the transport timeline stands: window, neighbours, and the current step's stage. */

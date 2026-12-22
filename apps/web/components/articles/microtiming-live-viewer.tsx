@@ -56,7 +56,7 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
   useLiveEventFinish({ event, track, player, playing: s.playing, finishEvent: s.finishEvent })
   const steps = event?.projection.steps
   const time = snapshot?.time ?? 0
-  const stepIndex = liveStepIndex(event, track, time, pin)
+  const stepIndex = liveStepIndex(track, time, pin)
   const seekStep = useLiveSeekStep({
     player,
     track,
@@ -125,7 +125,7 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       traceOpen={traceOpen}
       onTraceOpenChange={setTraceOpen}
       eventMode={eventMode}
-      event={event}
+      track={track}
       filter={filter}
       onFilterChange={setFilter}
       lang={lang}

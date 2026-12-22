@@ -36,22 +36,6 @@ interface View {
   scale: number
 }
 
-/**
- * Mermaid pins `width: 100%` and an inline `max-width`, so a wide graph collapses into the
- * player's narrow cell and shrinks its labels unreadably. Give the svg its natural size; the
- * cell clips it and the layer pans and zooms it.
- */
-function naturalSize(svg: string): string {
-  const root = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
-  const [, , width, height] = (root.getAttribute("viewBox") ?? "").split(/\s+/).map(Number)
-  if (width > 0 && height > 0) {
-    root.setAttribute("width", String(width))
-    root.setAttribute("height", String(height))
-  }
-  root.removeAttribute("style")
-  return new XMLSerializer().serializeToString(root)
-}
-
 /** How much of the diagram must stay inside the cell, in px, on every axis. */
 const PAN_MARGIN = 32
 /** A pointer that moved further than this is a pan, not a click on a node. */
@@ -206,12 +190,16 @@ export function MicrotimingGraph({
         // Load the browser renderer only when the viewer has a graph to draw.
         const { flowchartRenderer } = await import("@/lib/microtiming/flowchart-renderer")
         const mermaid = await flowchartRenderer
-        mermaid.initialize(getMermaidConfig(resolvedTheme))
+        mermaid.initialize({
+          ...getMermaidConfig(resolvedTheme),
+          // Keep the natural size, so labels stay readable; the cell clips, pans and zooms it.
+          flowchart: { useMaxWidth: false },
+        })
         const { svg, bindFunctions } = await mermaid.render(diagramId, source)
 
         const mounted = hostRef.current
         if (cancelled || !mounted) return
-        mounted.innerHTML = naturalSize(svg)
+        mounted.innerHTML = svg
         bindFunctions?.(mounted)
         decorateNodes(mounted, nodeIdsRef.current)
 

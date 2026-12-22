@@ -29,8 +29,6 @@ export function getMermaidConfig(theme: ResolvedTheme): InitializeConfig {
   return {
     startOnLoad: false,
     securityLevel: "strict",
-    // The microtiming viewer removes the root style when sizing the SVG.
-    output: { cssVariables: false },
     suppressErrorRendering: true,
     theme: "base",
     darkMode: theme === "dark",

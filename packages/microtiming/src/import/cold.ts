@@ -233,6 +233,8 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
     }
     const stack = readStack(item, block, `${path}.Item`)
     if (stack !== null) {
+      const itemAge = ((nbtNumber(nbt.get("Age")) ?? 0) << 16) >> 16
+      const infiniteAge = itemAge === -32768
       world.placeEntity({
         ...base,
         kind: "item",
@@ -240,7 +242,8 @@ function placeEntity(world: World, origin: Pos, nbt: NbtCompound, path: string):
         health: ((nbtNumber(nbt.get("Health")) ?? 5) << 16) >> 16,
         pickupDelay: ((nbtNumber(nbt.get("PickupDelay")) ?? 0) << 16) >> 16,
         ageMod40: 0,
-        infiniteAge: ((nbtNumber(nbt.get("Age")) ?? 0) << 16) >> 16 === -32768,
+        infiniteAge,
+        ...(world.ctx.trackItemAge && !infiniteAge && { itemAge }),
       })
     }
     return

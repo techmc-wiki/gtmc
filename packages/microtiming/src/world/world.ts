@@ -101,6 +101,8 @@ export interface SimContext {
   readonly frameWorkLimit?: number
   /** `RuleWorld.lightLevel`; absent means 15. */
   readonly lightLevel?: number
+  /** Live sessions track despawn time; graph checkpoints retain only periodic item state. */
+  readonly trackItemAge?: boolean
   /** Resolved `Sidecar.bots` in declaration order; absent means none. */
   readonly bots?: readonly BotSpec[]
 }
@@ -1455,7 +1457,10 @@ export class World implements RuleWorld {
         continue
       }
       this.spend()
-      if (entity.kind === "item") entity.ageMod40 = (entity.ageMod40 + 1) % 40
+      if (entity.kind === "item") {
+        entity.ageMod40 = (entity.ageMod40 + 1) % 40
+        if (this.ctx.trackItemAge && !entity.infiniteAge) entity.itemAge ??= 0
+      }
       tickEntity(this, entity)
       if (this.cellOf(entityBlockPos(entity)) < 0) this.removeEntity(entity)
     }

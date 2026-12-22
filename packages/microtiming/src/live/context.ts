@@ -18,6 +18,7 @@ export function prepareLive(blueprint: Blueprint, sidecar: Sidecar) {
     gamerules: sidecar.gamerules,
     frameWorkLimit: sidecar.frameWorkLimit,
     lightLevel: sidecar.lightLevel,
+    trackItemAge: true,
     bots: resolveBots({ ruleset, states }, sidecar.bots),
   }
   const cold = coldWorld(ctx, blueprint, { trace: false })

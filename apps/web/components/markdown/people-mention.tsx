@@ -12,7 +12,7 @@ import { resolveMentionPerson, type GeneratedPerson } from "@/lib/articles/peopl
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
 
 const triggerClassName =
-  "border-border bg-foreground/5 text-muted-foreground group-hover:bg-foreground group-hover:text-background focus-visible:outline-foreground mx-1 inline-flex items-center gap-0.5 border px-1 font-mono text-[0.8em] tracking-wide no-underline transition-colors focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+  "border-border bg-foreground/5 text-muted-foreground group-hover:bg-foreground group-hover:text-background focus-visible:outline-foreground mx-1 inline-flex items-center gap-0.5 border px-1 font-mono text-[0.8em] tracking-wide no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
 
 interface PeopleMentionLabels {
   bilibili: string

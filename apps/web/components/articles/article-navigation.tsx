@@ -44,7 +44,7 @@ function ArticleNavigationLink({
       href={`/${locale}${articleUrl(article.slug)}`}
       className={cn(
         "group flex min-h-20 min-w-0 flex-col justify-center gap-2 px-6 py-5 transition-colors sm:px-8",
-        "hover:bg-foreground/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground focus:outline-none",
+        "hover:bg-foreground/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground",
         isNext && "sm:items-end sm:text-right",
         className,
       )}>

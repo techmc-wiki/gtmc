@@ -58,7 +58,7 @@ export function PonderTimeline({ time, totalTime, keyframes, label, onSeek }: Po
           <span
             key={keyframe}
             aria-hidden
-            className="bg-muted absolute top-1/2 h-2.5 w-px -translate-y-1/2"
+            className="bg-muted-foreground absolute top-1/2 h-2.5 w-px -translate-y-1/2"
             style={{ left: `${(keyframe / max) * 100}%` }}
           />
         ))}

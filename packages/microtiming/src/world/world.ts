@@ -380,11 +380,26 @@ export class World implements RuleWorld {
 
   isCollisionFaceFullSquare(p: Pos, face: Dir): boolean {
     if (this.isFloor(p)) return face === "up"
-    return (
-      (this.states.get(this.getState(p)).material[MaterialField.collisionFullFaces] &
-        faceBit[face]) !==
-      0
-    )
+    const { type, material } = this.states.get(this.getState(p))
+    if (type.id !== MOVING_PISTON) {
+      return (material[MaterialField.collisionFullFaces] & faceBit[face]) !== 0
+    }
+
+    const axis = face === "west" || face === "east" ? 0 : face === "down" || face === "up" ? 1 : 2
+    const positive = face === "east" || face === "up" || face === "south"
+    const slice = p[axis] + (positive ? 1 - 1e-7 : 1e-7)
+    const u = axis === 0 ? 1 : 0
+    const v = axis === 2 ? 1 : 2
+    // VoxelShape#getFace slices just inside the block. Piston grid cells are disjoint.
+    let area = 0
+    for (const box of this.collisionBoxes(p, null)) {
+      if (box[axis] > slice || box[axis + 3]! <= slice) continue
+      const maxU = box[u + 3]!
+      const maxV = box[v + 3]!
+      if (box[u] < p[u] || box[v] < p[v] || maxU > p[u] + 1 || maxV > p[v] + 1) return false
+      area += (maxU - box[u]) * (maxV - box[v])
+    }
+    return area === 1
   }
 
   isSolid(p: Pos): boolean {

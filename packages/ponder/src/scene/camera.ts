@@ -74,6 +74,11 @@ export interface CameraView {
   readonly panX: number
   /** CSS pixels the picture is shifted down. */
   readonly panY: number
+  /**
+   * Perspective only: a free camera standing at this world point, looking along
+   * the rotation, instead of orbiting the bounds' centre. `zoom` does not apply.
+   */
+  readonly eye?: Vec3Tuple
 }
 
 export const IDENTITY_VIEW: CameraView = { yaw: 0, pitch: 0, zoom: 1, panX: 0, panY: 0 }
@@ -146,14 +151,27 @@ export function computeCamera(
 
   if (scene.projection === "perspective") {
     const bounds = scene.level.bounds
-    const pivot: Vec3Tuple = [bounds.x / 2, bounds.y / 2, bounds.z / 2]
-    const radius = Math.hypot(bounds.x, bounds.y, bounds.z) / 2
+    const centre: Vec3Tuple = [bounds.x / 2, bounds.y / 2, bounds.z / 2]
     const halfVertical = (FOV_DEGREES * DEG_TO_RAD) / 2
-    const halfHorizontal = Math.atan(Math.tan(halfVertical) * (width / height))
-    const framed = (radius / Math.sin(Math.min(halfVertical, halfHorizontal))) * FRAME_MARGIN
-    const distance = Math.max(framed / view.zoom, MIN_DISTANCE)
     const focal = height / 2 / Math.tan(halfVertical)
-    const pixelsPerBlock = focal / distance
+    // A free camera is the orbit with its pivot on the eye and no distance.
+    let pivot = centre
+    let distance: number
+    if (view.eye) {
+      pivot = view.eye
+      distance = 0
+    } else {
+      const radius = Math.hypot(bounds.x, bounds.y, bounds.z) / 2
+      const halfHorizontal = Math.atan(Math.tan(halfVertical) * (width / height))
+      const framed = (radius / Math.sin(Math.min(halfVertical, halfHorizontal))) * FRAME_MARGIN
+      distance = Math.max(framed / view.zoom, MIN_DISTANCE)
+    }
+    const centreDepth =
+      distance +
+      viewDir[0] * (pivot[0] - centre[0]) +
+      viewDir[1] * (pivot[1] - centre[1]) +
+      viewDir[2] * (pivot[2] - centre[2])
+    const pixelsPerBlock = focal / Math.max(centreDepth, MIN_DISTANCE)
 
     const t0 = -(a00 * pivot[0] + a01 * pivot[1] + a02 * pivot[2])
     const t1 = -(a10 * pivot[0] + a11 * pivot[1] + a12 * pivot[2])

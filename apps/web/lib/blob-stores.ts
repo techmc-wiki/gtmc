@@ -1,5 +1,5 @@
 /**
- * Vercel Blob store selection shared by drafts and profiles.
+ * Private Vercel Blob storage shared by drafts and profiles.
  *
  * Blob connections authenticate through Vercel OIDC: the SDK reads
  * `VERCEL_OIDC_TOKEN`, which Vercel issues and rotates automatically, and pairs
@@ -12,16 +12,12 @@
  * store lookup and the identifier check are shared here.
  */
 
-function blobStoreOptions(envVar: string, label: string) {
-  const storeId = process.env[envVar]
+export function privateBlobOptions() {
+  const storeId = process.env.DRAFT_BLOB_STORE_ID
   if (!storeId) {
-    throw new Error(`${label} is not configured (${envVar})`)
+    throw new Error("Private draft storage is not configured (DRAFT_BLOB_STORE_ID)")
   }
   return { storeId }
-}
-
-export function privateBlobOptions() {
-  return blobStoreOptions("DRAFT_BLOB_STORE_ID", "Private draft storage")
 }
 
 export function assertPrivateBlobIdentifier(...segments: string[]) {

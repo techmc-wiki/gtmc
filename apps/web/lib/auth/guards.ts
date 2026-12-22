@@ -9,3 +9,9 @@ export async function guardUser(locale: string, callbackUrl: string) {
   }
   return session
 }
+
+export async function requireAuth() {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error("Unauthorized")
+  return session
+}

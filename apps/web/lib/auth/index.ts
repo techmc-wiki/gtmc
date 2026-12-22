@@ -3,7 +3,6 @@ import GitHub from "next-auth/providers/github"
 import { ProxyAgent, setGlobalDispatcher } from "undici"
 
 import { DEV_FIXTURE_USER, isDevFixtureAuthEnabled } from "@/lib/auth/dev-fixture-config"
-import { getGithubEmailVisibility } from "@/lib/github/user"
 
 // Honor configured proxies for NextAuth's undici requests.
 if (process.env.HTTPS_PROXY || process.env.http_proxy) {
@@ -12,6 +11,25 @@ if (process.env.HTTPS_PROXY || process.env.http_proxy) {
     const dispatcher = new ProxyAgent(proxyUrl)
     setGlobalDispatcher(dispatcher)
     console.log(`[NextAuth] Global proxy dispatcher set to: ${proxyUrl}`)
+  }
+}
+
+async function getGithubEmailVisibility(token: string): Promise<"private" | "public"> {
+  if (!token) return "private"
+  try {
+    const response = await fetch("https://api.github.com/user/emails", {
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: "error",
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!response.ok) return "private"
+    const emails: { primary: boolean; visibility: string | null }[] = await response.json()
+    return emails.some((email) => email.primary && email.visibility === "public")
+      ? "public"
+      : "private"
+  } catch {
+    return "private"
   }
 }
 
@@ -28,7 +46,7 @@ export const { handlers, auth } = NextAuth({
     }),
   ],
   callbacks: {
-    async jwt({ token, account, profile, trigger }) {
+    async jwt({ token, account, profile }) {
       if (account?.provider === "github") {
         token.sub = account.providerAccountId
         token.githubLogin = typeof profile?.login === "string" ? profile.login : null
@@ -42,10 +60,6 @@ export const { handlers, auth } = NextAuth({
         return null
       }
 
-      if (trigger === "signIn" || !token.lastAuthAt) {
-        token.lastAuthAt = Date.now()
-      }
-
       return token
     },
     async session({ session, token }) {
@@ -53,7 +67,6 @@ export const { handlers, auth } = NextAuth({
         session.user.id = token.sub ?? ""
         session.user.githubLogin = (token.githubLogin as string) ?? null
         session.user.emailVisibility = token.emailVisibility ?? "private"
-        session.lastAuthAt = token.lastAuthAt
       }
       return session
     },

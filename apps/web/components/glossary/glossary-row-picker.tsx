@@ -1,6 +1,7 @@
 "use client"
 
 import { Plus, Search } from "lucide-react"
+import { useLocale, useTranslations } from "next-intl"
 import * as React from "react"
 import { useCallback, useMemo, useState } from "react"
 
@@ -9,12 +10,12 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/sh
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/shadcn/popover"
 import { Separator } from "@/components/ui/shadcn/separator"
 import { cn } from "@/lib/cn"
-import type { GlossarySummaryEntry } from "@/lib/glossary/manifest"
+import type { GlossaryEntry } from "@/lib/glossary/manifest"
 
 const MAX_RESULTS = 10
 
 export interface GlossaryRowPickerProps {
-  entries: GlossarySummaryEntry[]
+  entries: GlossaryEntry[]
   onPick: (slug: string) => void
   onAddNew: (query: string) => void
   className?: string
@@ -26,6 +27,8 @@ export function GlossaryRowPicker({
   onAddNew,
   className = "",
 }: GlossaryRowPickerProps) {
+  const t = useTranslations("Glossary")
+  const chinese = useLocale() === "zh"
   const [query, setQuery] = useState("")
   const [isOpen, setIsOpen] = useState(false)
 
@@ -34,18 +37,19 @@ export function GlossaryRowPicker({
   const results = useMemo(() => {
     if (!trimmedQuery) return []
     const needle = trimmedQuery.toLowerCase()
-    const matches: GlossarySummaryEntry[] = []
+    const matches: GlossaryEntry[] = []
     for (const entry of entries) {
       if (
         entry.fullFormEn.toLowerCase().includes(needle) ||
-        entry.shortForm.toLowerCase().includes(needle)
+        entry.shortForm.toLowerCase().includes(needle) ||
+        (chinese && entry.translations.zh?.value.toLowerCase().includes(needle))
       ) {
         matches.push(entry)
         if (matches.length >= MAX_RESULTS) break
       }
     }
     return matches
-  }, [entries, trimmedQuery])
+  }, [entries, trimmedQuery, chinese])
 
   const showNoMatch = isOpen && trimmedQuery.length > 0 && results.length === 0
 
@@ -74,14 +78,14 @@ export function GlossaryRowPicker({
           </InputGroupAddon>
           <InputGroupInput
             type="text"
-            aria-label="Search glossary terms"
+            aria-label={t("pickerSearch")}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value)
               setIsOpen(true)
             }}
             onFocus={() => setIsOpen(true)}
-            placeholder="Search existing terms to edit…"
+            placeholder={t("pickerSearch")}
             autoComplete="off"
             spellCheck={false}
             className="text-sm font-normal"
@@ -102,7 +106,11 @@ export function GlossaryRowPicker({
                     onSelect={() => handlePick(entry.slug)}
                     className="cursor-pointer px-3.5 py-2">
                     <div>
-                      <div className="text-foreground text-sm font-medium">{entry.fullFormEn}</div>
+                      <div className="type-ui text-foreground font-medium">
+                        {chinese && entry.translations.zh
+                          ? `${entry.translations.zh.value} (${entry.fullFormEn})`
+                          : entry.fullFormEn}
+                      </div>
                       <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-xs">
                         {entry.shortForm && <span>{entry.shortForm}</span>}
                         {entry.shortForm && entry.categories.length > 0 && (
@@ -124,7 +132,7 @@ export function GlossaryRowPicker({
                   className="border-border cursor-pointer border-t px-3.5 py-3">
                   <div className="text-foreground flex items-center gap-2 text-sm font-medium">
                     <Plus aria-hidden="true" className="text-info size-4" />
-                    <span>Add &ldquo;{trimmedQuery}&rdquo; as new term</span>
+                    <span>{t("pickerAdd", { term: trimmedQuery })}</span>
                   </div>
                 </CommandItem>
               )}

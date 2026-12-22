@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server"
 
 import { PageHeader, SectionTitle } from "@/components/ui/headings"
 import { Separator } from "@/components/ui/shadcn/separator"
+import { ARTICLES_GITHUB_URL } from "@/lib/articles/source"
 import { buildWebPageJsonLd, serializeJsonLd } from "@/lib/seo/json-ld"
 import { toAbsoluteUrl, getSiteUrl } from "@/lib/site-url"
 
@@ -68,19 +69,19 @@ export default async function EditorialPolicyPage({
         <p>{t("sourceNote")}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 font-mono tracking-wider uppercase">
           <a
-            href="https://github.com/techmc-wiki/Articles/blob/main/CONTRIBUTING.md"
+            href={`${ARTICLES_GITHUB_URL}/blob/main/CONTRIBUTING.md`}
             className="hover:text-foreground underline">
             {t("sourceContributing")}
           </a>
           <Separator orientation="vertical" className="bg-foreground/25 h-3" />
           <a
-            href="https://github.com/techmc-wiki/Articles/blob/main/REVIEWERS.md"
+            href={`${ARTICLES_GITHUB_URL}/blob/main/REVIEWERS.md`}
             className="hover:text-foreground underline">
             {t("sourceReviewers")}
           </a>
           <Separator orientation="vertical" className="bg-foreground/25 h-3" />
           <a
-            href="https://github.com/techmc-wiki/Articles/blob/main/CODE_OF_CONDUCT.zh.md"
+            href={`${ARTICLES_GITHUB_URL}/blob/main/CODE_OF_CONDUCT.zh.md`}
             className="hover:text-foreground underline">
             {t("sourceConduct")}
           </a>

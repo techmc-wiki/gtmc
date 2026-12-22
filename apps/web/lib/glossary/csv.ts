@@ -34,17 +34,12 @@ export type GlossaryColumn = (typeof GLOSSARY_COLUMNS)[number]
 
 export type GlossaryRow = Record<GlossaryColumn, string>
 
-export interface ParseGlossaryResult {
+interface ParseGlossaryResult {
   rows: GlossaryRow[]
   headerOrder: GlossaryColumn[]
   hadBom: boolean
   lineEnding: "\n" | "\r\n"
-}
-
-export interface SerializeGlossaryOptions {
-  headerOrder: GlossaryColumn[]
-  hadBom: boolean
-  lineEnding: "\n" | "\r\n"
+  hasFinalNewline: boolean
 }
 
 const BOM = "\ufeff"
@@ -55,6 +50,7 @@ export function parseGlossaryCsv(input: string): ParseGlossaryResult {
   const content = hadBom ? input.slice(1) : input
 
   const result = Papa.parse<Record<string, string>>(content, {
+    delimiter: ",",
     header: true,
     skipEmptyLines: true,
     dynamicTyping: false,
@@ -91,16 +87,13 @@ export function parseGlossaryCsv(input: string): ParseGlossaryResult {
 
   const rows = result.data as GlossaryRow[]
 
-  const lfCount = (content.match(/\n/g) ?? []).length
-  const crlfCount = (content.match(/\r\n/g) ?? []).length
-  const lineEnding: "\n" | "\r\n" = crlfCount >= lfCount / 2 ? "\r\n" : "\n"
-
-  return { rows, headerOrder, hadBom, lineEnding }
+  const lineEnding = result.meta.linebreak === "\r\n" ? "\r\n" : "\n"
+  return { rows, headerOrder, hadBom, lineEnding, hasFinalNewline: content.endsWith(lineEnding) }
 }
 
 /** Minimal quoting preserves the source CSV's diff-friendly style. */
 function escapeCell(value: string): string {
-  if (value.includes(",") || value.includes('"') || value.includes("\n")) {
+  if (/[",\r\n]/.test(value)) {
     return `"${value.replaceAll('"', '""')}"`
   }
   return value
@@ -111,18 +104,14 @@ function escapeCell(value: string): string {
  * would create unnecessary CSV diffs. Preserve the parsed header order,
  * line endings, BOM, and minimal quoting instead.
  */
-export function serializeGlossaryCsv(rows: GlossaryRow[], opts: SerializeGlossaryOptions): string {
-  const { headerOrder, hadBom, lineEnding } = opts
-
-  const headerLine = headerOrder.join(",")
-
-  const dataLines = rows.map((row) => headerOrder.map((col) => escapeCell(row[col])).join(","))
-
-  let csv = headerLine + lineEnding + dataLines.join(lineEnding)
-
-  if (!csv.endsWith(lineEnding)) {
-    csv += lineEnding
+export function serializeGlossaryCsv(rows: GlossaryRow[], opts: Omit<ParseGlossaryResult, "rows">) {
+  const { headerOrder, hadBom, lineEnding, hasFinalNewline } = opts
+  const lines = [headerOrder.join(",")]
+  for (const row of rows) {
+    lines.push(headerOrder.map((col) => escapeCell(row[col])).join(","))
   }
+  if (hasFinalNewline) lines.push("")
+  const csv = lines.join(lineEnding)
 
   return hadBom ? BOM + csv : csv
 }

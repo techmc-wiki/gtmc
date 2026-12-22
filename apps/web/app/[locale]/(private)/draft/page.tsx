@@ -1,169 +1,24 @@
-import { ArrowRight, ArrowUpRight, Trash2 } from "lucide-react"
+import { BlobError } from "@vercel/blob"
+import { ArrowRight, ArrowUpRight, GitFork, GitPullRequest } from "lucide-react"
 import type { Metadata } from "next"
+import { useFormatter, useTranslations } from "next-intl"
 import { getTranslations } from "next-intl/server"
 import { Suspense } from "react"
 
-import { deleteDraftAction } from "@/actions/article-draft"
-import { deleteGlossaryDraftAction } from "@/actions/glossary-draft"
-import { DraftStatusBadge } from "@/components/editor/draft-status-badge"
-import { EmptyState } from "@/components/ui/empty-state"
 import { PageHeader, SectionTitle } from "@/components/ui/headings"
-import { IconButton } from "@/components/ui/icon-button"
 import { SegmentedBar } from "@/components/ui/loading-shell-primitives"
-import { Badge } from "@/components/ui/shadcn/badge"
 import { Button } from "@/components/ui/shadcn/button"
 import { Card } from "@/components/ui/shadcn/card"
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsiblePanel,
-} from "@/components/ui/shadcn/collapsible"
 import { Link } from "@/i18n/navigation"
-import { ARTICLES_GITHUB_DEV_URL } from "@/lib/articles/github-dev"
+import { ARTICLES_GITHUB_DEV_URL, ARTICLES_GITHUB_URL } from "@/lib/articles/source"
 import { guardUser } from "@/lib/auth/guards"
-import {
-  canContinueDraft,
-  canDeleteArticleDraft,
-  canDeleteDraft,
-  isArchivedDraftStatus,
-} from "@/lib/drafts/lifecycle"
-import {
-  listDrafts,
-  type DraftStatus,
-  type GlossaryDraft,
-  type ArticleDraft,
-} from "@/lib/drafts/store"
+import { type DraftSummary, listDrafts } from "@/lib/drafts/store"
+import { GLOSSARY_EDIT_URL, GLOSSARY_GITHUB_URL } from "@/lib/glossary/source"
 
-import { getArticleDraftStatus } from "./article-status"
-
-const dateFormatters: Record<string, Intl.DateTimeFormat> = {
-  en: new Intl.DateTimeFormat("en", { dateStyle: "medium" }),
-  zh: new Intl.DateTimeFormat("zh", { dateStyle: "medium" }),
-}
+import { DeletePrivateCopy } from "./delete-private-copy"
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
-}
-
-interface DraftItem {
-  draft: ArticleDraft | GlossaryDraft
-  status: DraftStatus
-}
-
-interface DraftRecordProps {
-  actionLabel: string
-  deleteAction?: () => Promise<void>
-  deleteLabel: string
-  deleteWarning: string
-  detail: string
-  history?: boolean
-  href: `/draft/${string}` | `/glossary/edit/${string}`
-  kindLabel: string
-  moreActionsLabel: string
-  moreActionsLabelForDraft: string
-  prLabel: string
-  prUrl?: string | null
-  status: DraftStatus
-  title: string
-  updatedLabel: string
-}
-
-function DraftRecord({
-  actionLabel,
-  deleteAction,
-  deleteLabel,
-  deleteWarning,
-  detail,
-  history = false,
-  href,
-  kindLabel,
-  moreActionsLabel,
-  moreActionsLabelForDraft,
-  prLabel,
-  prUrl,
-  status,
-  title,
-  updatedLabel,
-}: DraftRecordProps) {
-  const content = (
-    <div
-      className={`grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${
-        history ? "p-4 sm:px-5 sm:py-4" : "p-5 sm:p-6"
-      }`}>
-      <div className="min-w-0">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Badge className="border-border bg-foreground/5 text-muted-foreground">
-            [{kindLabel}]
-          </Badge>
-          <DraftStatusBadge status={status} />
-          <span className="text-muted-foreground font-mono text-xs tracking-wider uppercase sm:ml-1">
-            {updatedLabel}
-          </span>
-        </div>
-
-        <h3
-          className={`display-title text-foreground text-balance break-words ${
-            history ? "text-lg sm:text-xl" : "text-xl sm:text-2xl"
-          }`}>
-          {title}
-        </h3>
-
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className="text-muted-foreground text-sm">{detail}</span>
-          {prUrl ? (
-            <a
-              href={prUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-muted-foreground hover:text-foreground focus-visible:outline-foreground inline-flex items-center gap-1 font-mono text-xs tracking-wider uppercase underline decoration-1 underline-offset-4 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2">
-              {prLabel}
-              <ArrowUpRight aria-hidden="true" className="size-3.5" />
-            </a>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:min-w-40 sm:items-end">
-        <Button
-          render={<Link href={href} />}
-          variant={history ? "outline" : "default"}
-          className="w-full justify-between sm:w-auto">
-          <span>{actionLabel}</span>
-          <ArrowRight aria-hidden="true" />
-        </Button>
-        {deleteAction ? (
-          <Collapsible className="w-full text-left sm:w-auto sm:text-right">
-            <CollapsibleTrigger
-              render={<IconButton label={moreActionsLabelForDraft} title={moreActionsLabel} />}>
-              <Trash2 aria-hidden="true" />
-            </CollapsibleTrigger>
-            <CollapsiblePanel className="border-border mt-1 space-y-2 border-t pt-3 sm:w-52">
-              <p className="text-muted-foreground text-xs leading-relaxed">{deleteWarning}</p>
-              <form action={deleteAction}>
-                <Button
-                  type="submit"
-                  variant="destructive"
-                  size="sm"
-                  className="min-h-11 w-full uppercase">
-                  {deleteLabel}
-                </Button>
-              </form>
-            </CollapsiblePanel>
-          </Collapsible>
-        ) : null}
-      </div>
-    </div>
-  )
-
-  if (history) {
-    return <li>{content}</li>
-  }
-
-  return (
-    <article>
-      <Card className="hover:border-ring p-0 transition-colors sm:p-0">{content}</Card>
-    </article>
-  )
 }
 
 export default async function DraftDashboardPage({
@@ -172,212 +27,181 @@ export default async function DraftDashboardPage({
   params: Promise<{ locale: string }>
 }) {
   const { locale } = await params
-  const t = await getTranslations({ locale, namespace: "Drafts" })
+  const [{ user }, t] = await Promise.all([
+    guardUser(locale, `/${locale}/draft`),
+    getTranslations({ locale, namespace: "Drafts" }),
+  ])
+  const query = new URLSearchParams({
+    q: `is:pr author:${user.githubLogin ?? "@me"} sort:updated-desc`,
+  })
+  const hasStorage = Boolean(process.env.DRAFT_BLOB_STORE_ID)
 
   return (
     <div className="page-container">
       <PageHeader title={t("pageTitle")} />
-
-      <p className="text-muted-foreground max-w-2xl text-base leading-relaxed">
-        {t("pageDescription")}
-      </p>
-
-      <Suspense fallback={<DraftDashboardFallback />}>
-        <DraftDashboard locale={locale} />
-      </Suspense>
-    </div>
-  )
-}
-
-async function DraftDashboard({ locale }: { locale: string }) {
-  const session = await guardUser(locale, `/${locale}/draft`)
-  const t = await getTranslations({ locale, namespace: "Drafts" })
-  const dateFormatter = dateFormatters[locale] ?? dateFormatters.en
-  const authorId = session.user.id
-  const newArticleLabel = t("newArticle")
-
-  const drafts = await listDrafts(authorId)
-  const allItems: DraftItem[] = await Promise.all(
-    drafts.map(async (draft) => ({
-      draft,
-      status: draft.kind === "article" ? await getArticleDraftStatus(draft) : draft.status,
-    })),
-  )
-  allItems.sort((a, b) => Date.parse(b.draft.updatedAt) - Date.parse(a.draft.updatedAt))
-
-  const activeItems: DraftItem[] = []
-  const archivedItems: DraftItem[] = []
-  for (const item of allItems) {
-    if (
-      isArchivedDraftStatus(item.status) ||
-      (item.draft.kind === "glossary" && item.status === "SUBMITTED")
-    ) {
-      archivedItems.push(item)
-    } else {
-      activeItems.push(item)
-    }
-  }
-
-  const renderRecord = ({ draft: item, status }: DraftItem, history = false) => {
-    const isArticle = item.kind === "article"
-    const title = isArticle
-      ? item.title || t("untitledArticle")
-      : item.title || t("untitledGlossary")
-    const actionLabel = isArticle
-      ? t("exportArticle")
-      : canContinueDraft(status)
-        ? t("continueDraft")
-        : t("viewDraft")
-    const detail = isArticle
-      ? t("filesCount", { count: item.files.length })
-      : t("changesCount", {
-          count: Array.isArray(item.operations) ? item.operations.length : 0,
-        })
-    const { id } = item
-    const href = isArticle ? (`/draft/${id}` as const) : (`/glossary/edit/${id}` as const)
-    const canDelete = isArticle ? canDeleteArticleDraft(item, status) : canDeleteDraft(item)
-
-    const deleteAction =
-      !history && canDelete
-        ? async () => {
-            "use server"
-            if (isArticle) {
-              await deleteDraftAction(id)
-            } else {
-              await deleteGlossaryDraftAction(id)
-            }
-          }
-        : undefined
-
-    return (
-      <DraftRecord
-        key={`${item.kind}:${item.id}`}
-        actionLabel={actionLabel}
-        deleteAction={deleteAction}
-        deleteLabel={t("deleteDraft")}
-        deleteWarning={t("deleteWarning")}
-        detail={detail}
-        history={history}
-        href={href}
-        kindLabel={isArticle ? t("articleType") : t("glossaryType")}
-        moreActionsLabel={t("moreActions")}
-        moreActionsLabelForDraft={t("moreActionsFor", { title })}
-        prLabel={t("openPullRequest")}
-        prUrl={item.githubPrUrl}
-        status={status}
-        title={title}
-        updatedLabel={t("updatedAt", {
-          date: dateFormatter.format(new Date(item.updatedAt)),
-        })}
-      />
-    )
-  }
-
-  return (
-    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <section className="min-w-0 lg:col-start-1 lg:row-start-1">
-        <SectionTitle className="mb-4">
-          <span>{t("inProgress")}</span>
-          <span className="text-muted-foreground ml-auto font-mono text-xs font-normal tracking-widest">
-            {activeItems.length}
-          </span>
-        </SectionTitle>
-
-        {activeItems.length === 0 ? (
-          <EmptyState message={t("noActiveTitle")} className="py-12" />
-        ) : (
-          <div className="space-y-4">{activeItems.map((item) => renderRecord(item))}</div>
-        )}
-      </section>
-
-      <aside className="lg:sticky lg:top-[calc(var(--site-header-height)+2rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <Card className="border-t-info border-t-2">
-          <p className="text-muted-foreground text-xs font-medium">{t("newDraftLabel")}</p>
-          <h2 className="display-title text-foreground mt-2 text-2xl">{t("newDraftTitle")}</h2>
-          <p className="text-muted-foreground mt-3 text-sm leading-relaxed">
-            {t("newDraftDescription")}
-          </p>
-
-          <div className="mt-6 space-y-3">
+      <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="min-w-0 space-y-8">
+          <section>
+            <SectionTitle className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              {t("continue")}
+              {user.githubLogin && (
+                <bdi className="mono-label text-muted-foreground wrap-anywhere" translate="no">
+                  @{user.githubLogin}
+                </bdi>
+              )}
+            </SectionTitle>
+            <div className="flex flex-wrap items-center gap-x-6">
+              <PullRequestLink
+                href={`${ARTICLES_GITHUB_URL}/pulls?${query}`}
+                label={t("articlePrs")}
+              />
+              <PullRequestLink
+                href={`${GLOSSARY_GITHUB_URL}/pulls?${query}`}
+                label={t("glossaryPrs")}
+              />
+              {user.githubLogin && (
+                <a
+                  className={linkClass}
+                  href={`https://github.com/${encodeURIComponent(user.githubLogin)}?tab=repositories&type=fork`}
+                  target="_blank"
+                  rel="noopener noreferrer">
+                  <GitFork aria-hidden="true" className="size-4" />
+                  {t("forks")}
+                  <ArrowUpRight aria-hidden="true" className="size-4" />
+                </a>
+              )}
+            </div>
+            <p className="type-ui text-muted-foreground mt-2 max-w-prose leading-relaxed">
+              {t("resume")}
+            </p>
+            <Button className="mt-4" variant="outline" render={<Link href="/preview/pr" />}>
+              {t("previewPullRequest")} <ArrowRight aria-hidden="true" />
+            </Button>
+          </section>
+          <section>
+            <SectionTitle className="mb-3">{t("privateDrafts")}</SectionTitle>
+            <Suspense fallback={<SegmentedBar opacity="low" className="h-11 w-full" />}>
+              {hasStorage ? (
+                <PrivateDrafts authorId={user.id} locale={locale} />
+              ) : (
+                <p className="type-body text-muted-foreground">{t("unavailable")}</p>
+              )}
+            </Suspense>
+          </section>
+        </div>
+        <Card className="border-t-info min-w-0 space-y-5 border-t-2">
+          <h2 className="type-section">{t("start")}</h2>
+          <div className="space-y-3">
             <Button
+              className="w-full justify-between"
               render={
                 <a
                   href={ARTICLES_GITHUB_DEV_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={newArticleLabel}
+                  aria-label={t("newArticle")}
                 />
-              }
-              className="w-full justify-between">
-              <span>{newArticleLabel}</span>
-              <ArrowUpRight aria-hidden="true" />
+              }>
+              {t("newArticle")} <ArrowUpRight aria-hidden="true" />
             </Button>
-            <Button
-              render={<Link href="/preview/pr" />}
-              variant="outline"
-              className="w-full justify-between">
-              <span>{t("previewPullRequest")}</span>
-              <ArrowRight aria-hidden="true" />
-            </Button>
-            <Button
-              render={<Link href="/glossary/edit/new" />}
-              variant="outline"
-              className="w-full justify-between">
-              <span>{t("newGlossary")}</span>
-              <ArrowRight aria-hidden="true" />
-            </Button>
+            <p className="type-ui text-muted-foreground leading-relaxed">{t("articleWorkflow")}</p>
+            <Link className={linkClass} href="/preview/pr#contribute">
+              {t("guide")} <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="space-y-3 border-t pt-5">
+            {hasStorage ? (
+              <Button
+                variant="outline"
+                className="w-full justify-between"
+                render={<Link href="/glossary/edit/new" />}>
+                {t("newGlossary")} <ArrowRight aria-hidden="true" />
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                className="w-full justify-between"
+                render={
+                  <a
+                    href={GLOSSARY_EDIT_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={t("editGlossary")}
+                  />
+                }>
+                {t("editGlossary")} <ArrowUpRight aria-hidden="true" />
+              </Button>
+            )}
+            <p className="type-ui text-muted-foreground leading-relaxed">
+              {hasStorage ? t("glossaryWorkflow") : t("glossaryDirect")}
+            </p>
           </div>
         </Card>
-      </aside>
-
-      {archivedItems.length > 0 ? (
-        <section className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <SectionTitle className="mb-4">
-            <span>{t("pastWork")}</span>
-            <span className="text-muted-foreground ml-auto font-mono text-xs font-normal tracking-widest">
-              {archivedItems.length}
-            </span>
-          </SectionTitle>
-          <Card className="p-0 sm:p-0">
-            <ul className="divide-border-strong/15 divide-y">
-              {archivedItems.map((item) => renderRecord(item, true))}
-            </ul>
-          </Card>
-        </section>
-      ) : null}
+      </div>
     </div>
   )
 }
 
-function DraftDashboardFallback() {
-  return (
-    <div
-      aria-busy="true"
-      aria-live="polite"
-      className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <section className="min-w-0 lg:col-start-1 lg:row-start-1">
-        <SegmentedBar opacity="low" className="mb-4 h-4 w-28" />
-        <div className="space-y-4">
-          {[0, 1].map((row) => (
-            <Card key={row} className="p-5 sm:p-6">
-              <SegmentedBar opacity="medium" className="h-6 w-20" />
-              <SegmentedBar opacity="high" className="mt-4 h-7 w-3/5" />
-              <SegmentedBar opacity="medium" className="mt-3 h-4 w-24" />
-            </Card>
-          ))}
-        </div>
-      </section>
+const linkClass =
+  "focus-ring type-ui text-foreground hover:text-info inline-flex min-h-11 items-center gap-2 underline underline-offset-4"
 
-      <aside className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <Card className="border-t-info border-t-2">
-          <SegmentedBar opacity="low" className="h-3 w-24" />
-          <SegmentedBar opacity="high" className="mt-3 h-7 w-4/5" />
-          <SegmentedBar opacity="medium" className="mt-4 h-4 w-full" />
-          <SegmentedBar opacity="low" className="mt-2 h-4 w-3/4" />
-          <SegmentedBar opacity="high" showBorder className="mt-6 h-11 w-full" />
-          <SegmentedBar opacity="medium" showBorder className="mt-3 h-11 w-full" />
-        </Card>
-      </aside>
-    </div>
+function PullRequestLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={linkClass}>
+      <GitPullRequest className="size-4" aria-hidden="true" />
+      {label}
+      <ArrowUpRight className="size-4" aria-hidden="true" />
+    </a>
+  )
+}
+
+async function PrivateDrafts({ authorId, locale }: { authorId: string; locale: string }) {
+  const t = await getTranslations({ locale, namespace: "Drafts" })
+  const drafts = await listDrafts(authorId).catch((error: unknown) => {
+    if (!(error instanceof BlobError)) throw error
+    return null
+  })
+  if (!drafts || !drafts.length) {
+    return (
+      <p className="type-body text-muted-foreground">{drafts ? t("empty") : t("unavailable")}</p>
+    )
+  }
+  return (
+    <ul className="divide-border divide-y">
+      {drafts.map((draft) => (
+        <DraftRow key={draft.id} draft={draft} />
+      ))}
+    </ul>
+  )
+}
+
+function DraftRow({ draft }: { draft: DraftSummary }) {
+  const format = useFormatter()
+  const date = format.dateTime(new Date(draft.updatedAt), { dateStyle: "medium" })
+  const t = useTranslations("Drafts")
+  const { kind, id, count, githubPrUrl } = draft
+  const article = kind === "article"
+  const title = draft.title || (article ? t("untitledArticle") : t("untitledGlossary"))
+  return (
+    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 space-y-2">
+        <h3 className="type-title text-foreground leading-snug wrap-anywhere">
+          <bdi>{title}</bdi>
+        </h3>
+        <p className="type-ui text-muted-foreground flex flex-wrap gap-x-4 gap-y-1">
+          <span>{article ? t("filesCount", { count }) : t("changesCount", { count })}</span>
+          <time dateTime={draft.updatedAt}>{t("updatedAt", { date })}</time>
+        </p>
+        {githubPrUrl && <PullRequestLink href={githubPrUrl} label={t("openPullRequest")} />}
+      </div>
+      <div className="flex flex-wrap items-start gap-2 sm:justify-end">
+        <Button
+          variant="outline"
+          render={<Link href={article ? `/draft/${id}` : `/glossary/edit/${id}`} />}>
+          {article ? t("exportArticle") : t("continueDraft")} <ArrowRight aria-hidden="true" />
+        </Button>
+        <DeletePrivateCopy kind={kind} id={id} title={title} />
+      </div>
+    </li>
   )
 }

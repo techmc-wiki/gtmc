@@ -1,14 +1,13 @@
 import type { Metadata } from "next"
-import { getLocale } from "next-intl/server"
 import { notFound, redirect } from "next/navigation"
 import { Suspense } from "react"
 
 import { GlossaryEditor } from "@/components/glossary/glossary-editor"
 import { SegmentedBar } from "@/components/ui/loading-shell-primitives"
 import { auth } from "@/lib/auth"
-import { getAuthorIdentity, requireAuth } from "@/lib/auth/context"
 import { readDraft } from "@/lib/drafts/store"
-import { loadGlossaryManifest, loadGlossarySummary } from "@/lib/glossary/manifest"
+import { loadGlossaryManifest } from "@/lib/glossary/manifest"
+import { GLOSSARY_EDIT_URL } from "@/lib/glossary/source"
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -49,38 +48,26 @@ async function EditGlossaryDraft({
     redirect("/login")
   }
 
-  const { id } = await params
+  const { id, locale } = await params
   const { prefill } = await searchParams
   const prefillSlug = typeof prefill === "string" ? prefill : undefined
 
   const record = await readDraft(session.user.id, id)
   if (!record || record.draft.kind !== "glossary") notFound()
   const draft = record.draft
-  const identity = await getAuthorIdentity(await requireAuth())
-  const noreplyEmail = identity.email
-  const realEmail = session.user.email ?? null
-  const authorName = identity.name
-
   const manifest = await loadGlossaryManifest()
-  const summary = loadGlossarySummary()
-  const locale = await getLocale()
 
   return (
     <GlossaryEditor
+      key={`${draft.id}:${prefillSlug ?? ""}`}
       draftId={draft.id}
       initialEtag={record.etag}
-      initialTitle={draft.title ?? ""}
+      initialTitle={draft.title}
       initialOperations={draft.operations}
       prefillSlug={prefillSlug}
       manifestEntries={manifest.entries}
-      summaryEntries={summary}
       locale={locale}
-      authorName={authorName}
-      noreplyEmail={noreplyEmail}
-      realEmail={realEmail}
-      status={draft.status}
-      githubPrUrl={draft.githubPrUrl}
-      githubPrNum={draft.githubPrNum}
+      editUrl={GLOSSARY_EDIT_URL}
     />
   )
 }

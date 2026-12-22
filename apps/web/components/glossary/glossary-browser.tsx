@@ -89,6 +89,7 @@ export interface GlossaryBrowserProps {
   categories: GlossaryCategoryOption[]
   locale: string
   totalCount: number
+  directEditUrl?: string
   children?: React.ReactNode
   className?: string
 }
@@ -103,6 +104,7 @@ export function GlossaryBrowser({
   categories,
   locale,
   totalCount,
+  directEditUrl,
   children,
   className,
 }: GlossaryBrowserProps) {
@@ -223,9 +225,20 @@ export function GlossaryBrowser({
             <Button
               size="sm"
               className="ml-auto min-h-11"
-              render={<Link href="/glossary/edit/new" locale={locale as "en" | "zh"} />}>
+              render={
+                directEditUrl ? (
+                  <a
+                    href={directEditUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={t("editOnGitHub")}
+                  />
+                ) : (
+                  <Link href="/glossary/edit/new" locale={locale as "en" | "zh"} />
+                )
+              }>
               <Plus aria-hidden="true" />
-              {t("proposeEditsCta")}
+              {directEditUrl ? t("editOnGitHub") : t("proposeEditsCta")}
             </Button>
           </div>
 
@@ -309,6 +322,7 @@ export function GlossaryBrowser({
       <GlossaryDetailPanel
         entry={selectedEntry}
         locale={locale}
+        directEditUrl={directEditUrl}
         onClose={closeDetailPanel}
         onOpenRelated={openDetailBySlug}
       />

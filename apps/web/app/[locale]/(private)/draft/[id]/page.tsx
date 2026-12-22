@@ -5,17 +5,13 @@ import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
 import { ArticleContributionGuide } from "@/components/articles/article-contribution-guide"
-import { DraftStatusBadge } from "@/components/editor/draft-status-badge"
 import { PageHeader } from "@/components/ui/headings"
 import { SegmentedBar } from "@/components/ui/loading-shell-primitives"
 import { Button } from "@/components/ui/shadcn/button"
 import { Card } from "@/components/ui/shadcn/card"
 import { Link } from "@/i18n/navigation"
 import { guardUser } from "@/lib/auth/guards"
-import { isArchivedDraftStatus } from "@/lib/drafts/lifecycle"
-import { readDraft } from "@/lib/drafts/store"
-
-import { getArticleDraftStatus } from "../article-status"
+import { draftPullRequestUrl, readDraft } from "@/lib/drafts/store"
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -43,12 +39,10 @@ async function DraftExport({ params }: DraftExportProps) {
   if (!record || record.draft.kind !== "article") notFound()
 
   const draft = record.draft
-  const status = await getArticleDraftStatus(draft)
+  const { status } = draft
   const prNumber = draft.githubPrNum
-  const prUrl =
-    draft.githubPrUrl ??
-    (prNumber ? `https://github.com/techmc-wiki/Articles/pull/${prNumber}` : null)
-  const submitted = Boolean(prUrl) || status === "SUBMITTED" || isArchivedDraftStatus(status)
+  const prUrl = draftPullRequestUrl(draft)
+  const submitted = Boolean(prUrl) || (status !== "DRAFT" && status !== "PENDING")
   const downloadLabel = t("downloadZip")
   const pullRequestLabel = prUrl ? t("openPullRequest") : undefined
 
@@ -64,13 +58,10 @@ async function DraftExport({ params }: DraftExportProps) {
         }
       />
       <Card className="border-t-info max-w-3xl space-y-4 border-t-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <DraftStatusBadge status={status} />
-          <span className="text-muted-foreground text-sm">
-            {t("filesCount", { count: draft.files.length })}
-          </span>
-        </div>
-        <h2 className="display-title text-foreground text-2xl wrap-anywhere">
+        <p className="mono-label text-muted-foreground">
+          {t("filesCount", { count: draft.files.length })}
+        </p>
+        <h2 className="type-section text-foreground wrap-anywhere">
           {draft.title || t("untitledArticle")}
         </h2>
         <p className="leading-relaxed">{t("exportDescription")}</p>

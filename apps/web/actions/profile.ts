@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 import { redirect } from "next/navigation"
 
-import { requireAuth } from "@/lib/auth/context"
+import { requireAuth } from "@/lib/auth/guards"
 import { profileSchema, writeProfile } from "@/lib/auth/profile"
 
 export async function updateProfileAction(formData: FormData) {

@@ -9,14 +9,12 @@ declare module "next-auth" {
       githubLogin: string | null
       emailVisibility: "private" | "public"
     } & DefaultSession["user"]
-    lastAuthAt?: number
   }
 }
 
 declare module "next-auth/jwt" {
   interface JWT {
     sub: string
-    lastAuthAt?: number
     githubLogin?: string | null
     emailVisibility?: "private" | "public"
   }

@@ -74,8 +74,6 @@ const GENERATOR_ENVIRONMENT_VARIABLES = [
   "GITHUB_ARTICLES_REPO_NAME",
   "GITHUB_GLOSSARY_REPO_OWNER",
   "GITHUB_GLOSSARY_REPO_NAME",
-  "GITHUB_GLOSSARY_FORK_REPO_OWNER",
-  "GITHUB_GLOSSARY_FORK_REPO_NAME",
 ] as const
 
 // Every script is hashed, including this cache module, so a change to how
@@ -88,7 +86,6 @@ const CONTENT_GENERATOR_DIRECTORIES: string[] = [
   "../../packages/preprocess/src",
   "lib/articles",
   "lib/content",
-  "lib/github",
   "lib/glossary",
   "lib/git",
   "lib/markdown",

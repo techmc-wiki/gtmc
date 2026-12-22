@@ -1,8 +1,10 @@
 import { strFromU8, unzipSync } from "fflate"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test"
 
+import { deleteDraftAction } from "@/actions/delete-draft"
+import { updateGlossaryDraftAction } from "@/actions/glossary-draft"
 import { GET } from "@/app/api/draft/[id]/export/route"
-import { type ArticleDraft, newDraftFields } from "@/lib/drafts/store"
+import { type ArticleDraft, listDrafts, readDraft } from "@/lib/drafts/store"
 
 const store = vi.hoisted(() => ({
   user: "owner",
@@ -10,10 +12,23 @@ const store = vi.hoisted(() => ({
   reads: new Array<string>(),
 }))
 
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("@/lib/auth", () => ({
   auth: () => (store.user ? { user: { id: store.user } } : null),
 }))
 vi.mock("@vercel/blob", () => ({
+  BlobPreconditionFailedError: class extends Error {},
+  async put(key: string, body: string) {
+    store.blobs.set(key, body)
+    return { etag: "updated" }
+  },
+  async list({ prefix }: { prefix: string }) {
+    const blobs = [...store.blobs.keys()].filter((key) => key.startsWith(prefix))
+    return { blobs: blobs.map((pathname) => ({ pathname })), hasMore: false }
+  },
+  async del(keys: string | string[]) {
+    for (const key of [keys].flat()) store.blobs.delete(key)
+  },
   async get(key: string) {
     store.reads.push(key)
     const body = store.blobs.get(key)
@@ -25,16 +40,21 @@ vi.mock("@vercel/blob", () => ({
 const draftKey = "drafts/owner/article.json"
 const origin = "https://www.techmc.wiki"
 const prefix = "draft-assets/owner/article/"
+const draftFields = {
+  id: "article",
+  authorId: "owner",
+  title: "",
+  status: "DRAFT",
+  githubPrUrl: null,
+  githubPrNum: null,
+  updatedAt: "2020-01-01T00:00:00.000Z",
+} as const
 
 function save(...files: [string, string][]) {
   const draft: ArticleDraft = {
-    ...newDraftFields("owner"),
-    id: "article",
+    ...draftFields,
     kind: "article",
-    baseMainSha: null,
-    activeFileId: "0",
-    files: files.map(([filePath, content], i) => ({ id: String(i), filePath, content })),
-    folders: [],
+    files: files.map(([filePath, content]) => ({ filePath, content })),
   }
   store.blobs.set(draftKey, JSON.stringify(draft))
 }
@@ -64,6 +84,58 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+test("discarding an article removes only its own assets and cannot run as a glossary discard", async () => {
+  const image = `${prefix}chart.png`
+  const other = "draft-assets/owner/article-2/chart.png"
+  store.blobs.set(image, "private chart")
+  store.blobs.set(other, "unrelated chart")
+  save(["article.md", `![chart](/api/${image})`])
+
+  expect((await deleteDraftAction("glossary", "article")).error).toBeDefined()
+  expect(strFromU8((await extract())["img/chart.png"])).toBe("private chart")
+
+  expect((await deleteDraftAction("article", "article")).success).toBe(true)
+  expect((await download()).status).toBe(404)
+  expect(store.blobs.has(image)).toBe(false)
+  expect(store.blobs.get(other)).toBe("unrelated chart")
+})
+
+test("an interrupted glossary submission remains editable without publishing or losing its PR link", async () => {
+  const network = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected request"))
+  const githubPrUrl = "https://github.com/TechMC-Glossary/TechMC-Glossary/pull/12"
+  const key = "drafts/owner/terms.json"
+  store.blobs.set(
+    key,
+    JSON.stringify({
+      ...draftFields,
+      kind: "glossary",
+      id: "terms",
+      status: "PENDING",
+      branchName: "legacy",
+      githubPrUrl,
+      githubPrNum: 12,
+      operations: [],
+    }),
+  )
+  const changes = [{ kind: "delete", slug: "old-name" }]
+  expect(await updateGlossaryDraftAction("terms", changes, "Rename", "stale")).toMatchObject({
+    success: false,
+  })
+  expect((await readDraft("owner", "terms"))?.draft.title).toBe("")
+  expect(await updateGlossaryDraftAction("terms", changes, "Rename", "etag")).toMatchObject({
+    success: true,
+  })
+  expect((await readDraft("owner", "terms"))?.draft).toMatchObject({ operations: changes })
+  expect(await listDrafts("owner")).toMatchObject([{ title: "Rename", githubPrUrl, count: 1 }])
+  store.user = "other"
+  expect(await listDrafts("other")).toEqual([])
+  expect((await deleteDraftAction("glossary", "terms")).error).toBeDefined()
+  store.user = "owner"
+  expect((await deleteDraftAction("glossary", "terms")).success).toBe(true)
+  expect(await listDrafts("owner")).toEqual([])
+  expect(network).not.toHaveBeenCalled()
+})
+
 describe("private article export", () => {
   test("only looks up the authenticated user's article, never a glossary or an arbitrary key", async () => {
     save(["secret.md", "private"])
@@ -80,8 +152,10 @@ describe("private article export", () => {
     store.blobs.set(
       draftKey,
       JSON.stringify({
-        ...newDraftFields("owner"),
-        id: "article",
+        ...draftFields,
+        branchName: null,
+        createdAt: draftFields.updatedAt,
+        submittedAt: null,
         kind: "glossary",
         operations: [],
       }),

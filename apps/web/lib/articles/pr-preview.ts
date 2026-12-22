@@ -5,9 +5,19 @@ import { isReservedArticlePath } from "@gtmc/preprocess/articles/source-files"
 import { z } from "zod"
 
 import { encodeSlug } from "@/lib/articles/slug-resolver"
-import { resolveGithubToken } from "@/lib/github/tokens"
+import { ARTICLES_GITHUB_URL, ARTICLES_REPOSITORY } from "@/lib/articles/source"
 
-const repository = "techmc-wiki/Articles"
+const PR_NUMBER_PATTERN = /^[1-9]\d{0,9}$/
+const PR_LINK_PREFIX = `${ARTICLES_GITHUB_URL}/pull/`.toLowerCase()
+
+export function parseArticlePullRequest(input: string): number | null {
+  const value = input.trim()
+  const number = value.toLowerCase().startsWith(PR_LINK_PREFIX)
+    ? value.slice(PR_LINK_PREFIX.length).split(/[/?#]/, 1)[0]
+    : value.replace(/^#/, "")
+  return PR_NUMBER_PATTERN.test(number) ? Number(number) : null
+}
+
 const sha = z.string().regex(/^[a-f0-9]{40}$/)
 const pull = z.object({
   number: z.number(),
@@ -15,7 +25,9 @@ const pull = z.object({
   changed_files: z.number().int().nonnegative(),
   base: z.object({
     repo: z.object({
-      full_name: z.string().regex(new RegExp(`^${repository}$`, "i")),
+      full_name: z
+        .string()
+        .refine((name) => name.toLowerCase() === ARTICLES_REPOSITORY.toLowerCase()),
       private: z.literal(false),
     }),
   }),
@@ -61,7 +73,7 @@ async function github<T>(
   path: string,
   schema: z.ZodType<T>,
 ): Promise<T | "missing" | "unavailable"> {
-  const token = resolveGithubToken()
+  const token = process.env.GITHUB_PUBLIC_REPO_PAT
   try {
     const response = await fetch(`https://api.github.com/repos/${path}`, {
       redirect: "error",
@@ -100,7 +112,7 @@ export async function getPullRequestPreview(
   number: string,
   path?: string[],
 ): Promise<PullRequestPreview | Failure> {
-  if (!/^[1-9]\d{0,9}$/.test(number)) return "missing"
+  if (!PR_NUMBER_PATTERN.test(number)) return "missing"
 
   // Next can leave catch-all segments encoded. Keep their boundaries so %2F cannot add a directory.
   let segments = path
@@ -114,7 +126,7 @@ export async function getPullRequestPreview(
   const requested = segments?.join("/")
   if (segments && (!requested || !isArticle(requested, segments))) return "missing"
 
-  const endpoint = `${repository}/pulls/${number}`
+  const endpoint = `${ARTICLES_REPOSITORY}/pulls/${number}`
   const pr = await github(endpoint, pull)
   if (typeof pr === "string") return pr
   if (pr.number !== Number(number)) return "missing"

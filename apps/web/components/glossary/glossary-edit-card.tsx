@@ -17,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/shadcn
 import { Textarea } from "@/components/ui/shadcn/textarea"
 import { cn } from "@/lib/cn"
 import type { GlossaryRow, GlossaryColumn } from "@/lib/glossary/csv"
+import type { GlossaryEditOperation } from "@/lib/glossary/export"
 import {
   LANGUAGE_CODES,
   LANGUAGE_DISPLAY,
@@ -24,29 +25,17 @@ import {
   isGlossaryLocale,
   type GlossaryLocale,
 } from "@/lib/glossary/locales"
+import type { GlossaryDanglingRef } from "@/lib/glossary/rows"
 
-export type GlossaryEditOperationKind = "edit" | "add" | "delete"
+type GlossaryEditOperationKind = GlossaryEditOperation["kind"]
 
-export interface GlossaryEditOperation {
-  kind: GlossaryEditOperationKind
-  slug: string
-  before?: GlossaryRow
-  after?: GlossaryRow
-}
-
-export interface GlossaryEditCardDanglingRef {
-  slug: string
-  fullFormEn: string
-}
-
-export interface GlossaryEditCardProps {
+interface GlossaryEditCardProps {
   operation: GlossaryEditOperation
   locale: string
   onChange: (updated: { slug: string; after: GlossaryRow }) => void
   onRemove: (slug: string) => void
-  onMarkDelete?: (slug: string) => void
-  danglingRefs?: ReadonlyArray<GlossaryEditCardDanglingRef>
-  isReadOnly?: boolean
+  onMarkDelete: (slug: string) => void
+  danglingRefs?: ReadonlyArray<GlossaryDanglingRef>
 }
 
 interface EnglishFieldDef {
@@ -66,7 +55,7 @@ const ENGLISH_FIELDS: ReadonlyArray<EnglishFieldDef> = [
 
 type TabValue = "active" | "english" | "other"
 
-const EMPTY_DANGLING_REFS: ReadonlyArray<GlossaryEditCardDanglingRef> = []
+const EMPTY_DANGLING_REFS: ReadonlyArray<GlossaryDanglingRef> = []
 
 function getOperationBadge(kind: GlossaryEditOperationKind) {
   if (kind === "add") {
@@ -81,16 +70,14 @@ function getOperationBadge(kind: GlossaryEditOperationKind) {
 function GlossaryEditCardHeader({
   headerTerm,
   isDelete,
-  isReadOnly,
   kind,
   onMarkDelete,
   onRemove,
 }: {
   headerTerm: string
   isDelete: boolean
-  isReadOnly: boolean
   kind: GlossaryEditOperationKind
-  onMarkDelete?: () => void
+  onMarkDelete: () => void
   onRemove: () => void
 }) {
   const badge = getOperationBadge(kind)
@@ -110,55 +97,36 @@ function GlossaryEditCardHeader({
           {headerTerm}
         </CardTitle>
       </div>
-      {!isReadOnly && (
-        <div className="flex shrink-0 items-center gap-1">
-          {kind === "edit" ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                onClick={onRemove}
-                aria-label="Revert change"
-                className="text-muted-foreground hover:bg-overlay hover:text-foreground">
-                <RotateCcw aria-hidden="true" />
-              </Button>
-              {onMarkDelete && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={onMarkDelete}
-                  aria-label="Mark for deletion"
-                  className="text-muted-foreground hover:bg-red-500/10 hover:text-red-600">
-                  <Trash2 aria-hidden="true" />
-                </Button>
-              )}
-            </>
-          ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              onClick={onRemove}
-              aria-label="Remove term edit"
-              className="text-muted-foreground hover:bg-red-500/10 hover:text-red-600">
-              <Trash2 aria-hidden="true" />
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="flex shrink-0 items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={onRemove}
+          aria-label={kind === "edit" ? "Revert change" : "Remove term edit"}>
+          <RotateCcw aria-hidden="true" />
+        </Button>
+        {kind === "edit" && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onMarkDelete}
+            aria-label="Mark for deletion"
+            className="hover:bg-destructive/10 hover:text-destructive">
+            <Trash2 aria-hidden="true" />
+          </Button>
+        )}
+      </div>
     </CardHeader>
   )
 }
 
 interface GlossaryEditCardBodyProps {
   activeLocale: GlossaryLocale | null
-  danglingRefs: ReadonlyArray<GlossaryEditCardDanglingRef>
+  danglingRefs: ReadonlyArray<GlossaryDanglingRef>
   englishMissing: boolean
-  isAdd: boolean
   isDelete: boolean
-  isReadOnly: boolean
   onTabChange: (value: TabValue) => void
   onUpdateField: (column: GlossaryColumn, value: string) => void
   operation: GlossaryEditOperation
@@ -172,9 +140,7 @@ function GlossaryEditCardBody({
   activeLocale,
   danglingRefs,
   englishMissing,
-  isAdd,
   isDelete,
-  isReadOnly,
   onTabChange,
   onUpdateField,
   operation,
@@ -210,32 +176,16 @@ function GlossaryEditCardBody({
 
           {activeLocale && (
             <TabsContent value="active" className="mt-0 space-y-3">
-              <ActiveLocaleFields
-                row={row}
-                code={activeLocale}
-                onChange={onUpdateField}
-                disabled={isReadOnly}
-              />
+              <LanguageFields row={row} code={activeLocale} onChange={onUpdateField} />
             </TabsContent>
           )}
 
           <TabsContent value="english" className="mt-0 space-y-3">
-            <EnglishFields
-              row={row}
-              onChange={onUpdateField}
-              missing={englishMissing}
-              showRequired={isAdd}
-              disabled={isReadOnly}
-            />
+            <EnglishFields row={row} onChange={onUpdateField} missing={englishMissing} />
           </TabsContent>
 
           <TabsContent value="other" className="mt-0 space-y-3">
-            <OtherLanguagesFields
-              row={row}
-              codes={otherLanguageCodes}
-              onChange={onUpdateField}
-              disabled={isReadOnly}
-            />
+            <OtherLanguagesFields row={row} codes={otherLanguageCodes} onChange={onUpdateField} />
           </TabsContent>
         </Tabs>
       ) : null}
@@ -250,16 +200,9 @@ export function GlossaryEditCard({
   onMarkDelete,
   onRemove,
   danglingRefs = EMPTY_DANGLING_REFS,
-  isReadOnly = false,
 }: GlossaryEditCardProps) {
   const isDelete = operation.kind === "delete"
-  const isAdd = operation.kind === "add"
-
-  const seed = operation.after ?? operation.before ?? null
-  const [row, setRow] = React.useState<GlossaryRow | null>(
-    seed ? ({ ...seed } as GlossaryRow) : null,
-  )
-  const rowRef = React.useRef(row)
+  const row = operation.after ?? operation.before ?? null
 
   const activeLocale: GlossaryLocale | null = isGlossaryLocale(locale) ? locale : null
 
@@ -267,15 +210,9 @@ export function GlossaryEditCard({
 
   const updateField = React.useCallback(
     (column: GlossaryColumn, value: string) => {
-      if (isReadOnly) return
-      const current = rowRef.current
-      if (!current) return
-      const next: GlossaryRow = { ...current, [column]: value }
-      rowRef.current = next
-      setRow(next)
-      onChange({ slug: operation.slug, after: next })
+      if (row) onChange({ slug: operation.slug, after: { ...row, [column]: value } })
     },
-    [onChange, operation.slug, isReadOnly],
+    [onChange, operation.slug, row],
   )
 
   const handleRemove = React.useCallback(() => {
@@ -283,7 +220,7 @@ export function GlossaryEditCard({
   }, [onRemove, operation.slug])
 
   const handleMarkDelete = React.useCallback(() => {
-    onMarkDelete?.(operation.slug)
+    onMarkDelete(operation.slug)
   }, [onMarkDelete, operation.slug])
 
   const headerTerm = isDelete
@@ -292,7 +229,7 @@ export function GlossaryEditCard({
       ? row["Full Form (English)"]
       : operation.slug
 
-  const englishMissing = isAdd && !(row?.["Full Form (English)"] ?? "").trim()
+  const englishMissing = !isDelete && !row?.["Full Form (English)"]?.trim()
 
   const otherLanguageCodes = React.useMemo(
     () => LANGUAGE_CODES.filter((code) => code !== activeLocale),
@@ -321,18 +258,15 @@ export function GlossaryEditCard({
       <GlossaryEditCardHeader
         headerTerm={headerTerm}
         isDelete={isDelete}
-        isReadOnly={isReadOnly}
         kind={operation.kind}
-        onMarkDelete={onMarkDelete ? handleMarkDelete : undefined}
+        onMarkDelete={handleMarkDelete}
         onRemove={handleRemove}
       />
       <GlossaryEditCardBody
         activeLocale={activeLocale}
         danglingRefs={danglingRefs}
         englishMissing={englishMissing}
-        isAdd={isAdd}
         isDelete={isDelete}
-        isReadOnly={isReadOnly}
         onTabChange={setTab}
         onUpdateField={updateField}
         operation={operation}
@@ -350,7 +284,7 @@ function DeleteSummary({
   danglingRefs,
 }: {
   before: GlossaryRow | null
-  danglingRefs: ReadonlyArray<GlossaryEditCardDanglingRef>
+  danglingRefs: ReadonlyArray<GlossaryDanglingRef>
 }) {
   const summaryRows = before
     ? (
@@ -399,19 +333,10 @@ interface EnglishFieldItemProps {
   field: EnglishFieldDef
   row: GlossaryRow
   onChange: (column: GlossaryColumn, value: string) => void
-  showRequired: boolean
   missing: boolean
-  disabled?: boolean
 }
 
-function EnglishFieldItem({
-  field,
-  row,
-  onChange,
-  showRequired,
-  missing,
-  disabled = false,
-}: EnglishFieldItemProps) {
+function EnglishFieldItem({ field, row, onChange, missing }: EnglishFieldItemProps) {
   const isEnglishTerm = field.column === "Full Form (English)"
   const fieldError = isEnglishTerm && missing
 
@@ -426,11 +351,10 @@ function EnglishFieldItem({
     <Field
       column={field.column}
       label={field.label}
-      required={showRequired && isEnglishTerm}
+      required={isEnglishTerm}
       value={row[field.column] || ""}
       multiline={field.multiline}
       error={fieldError}
-      disabled={disabled}
       onValueChange={handleValueChange}
       errorMessage={fieldError ? "English term is required." : undefined}
     />
@@ -441,14 +365,10 @@ function EnglishFields({
   row,
   onChange,
   missing,
-  showRequired,
-  disabled = false,
 }: {
   row: GlossaryRow
   onChange: (column: GlossaryColumn, value: string) => void
   missing: boolean
-  showRequired: boolean
-  disabled?: boolean
 }) {
   return (
     <div className="flex flex-col gap-3">
@@ -458,55 +378,25 @@ function EnglishFields({
           field={field}
           row={row}
           onChange={onChange}
-          showRequired={showRequired}
           missing={missing}
-          disabled={disabled}
         />
       ))}
     </div>
   )
 }
 
-function ActiveLocaleFields({
-  row,
-  code,
-  onChange,
-  disabled = false,
-}: {
-  row: GlossaryRow
-  code: GlossaryLocale
-  onChange: (column: GlossaryColumn, value: string) => void
-  disabled?: boolean
-}) {
-  return <LanguageFields row={row} code={code} onChange={onChange} disabled={disabled} />
-}
-
 interface LanguagePairFieldsProps {
   row: GlossaryRow
   code: GlossaryLocale
   onChange: (column: GlossaryColumn, value: string) => void
-  disabled?: boolean
-}
-
-function LanguagePairFields({ row, code, onChange, disabled = false }: LanguagePairFieldsProps) {
-  return (
-    <LanguageFields
-      row={row}
-      code={code}
-      onChange={onChange}
-      disabled={disabled}
-      className="border-border border-l-2 pl-3"
-    />
-  )
 }
 
 function LanguageFields({
   row,
   code,
   onChange,
-  disabled = false,
   className,
-}: LanguagePairFieldsProps & { className?: string; disabled?: boolean }) {
+}: LanguagePairFieldsProps & { className?: string }) {
   const { termColumn, descColumn } = LOCALE_TO_COLUMN[code]
   const display = LANGUAGE_DISPLAY[code]
   const termCol = termColumn as GlossaryColumn
@@ -527,7 +417,6 @@ function LanguageFields({
         column={termCol}
         label={display}
         value={row[termCol] || ""}
-        disabled={disabled}
         onValueChange={handleTermChange}
       />
       <Field
@@ -535,7 +424,6 @@ function LanguageFields({
         label={`Description (${display})`}
         value={row[descCol] || ""}
         multiline
-        disabled={disabled}
         onValueChange={handleDescChange}
       />
     </div>
@@ -546,12 +434,10 @@ function OtherLanguagesFields({
   row,
   codes,
   onChange,
-  disabled = false,
 }: {
   row: GlossaryRow
   codes: GlossaryLocale[]
   onChange: (column: GlossaryColumn, value: string) => void
-  disabled?: boolean
 }) {
   return (
     <Collapsible className="border-border bg-overlay/30 group border">
@@ -574,12 +460,12 @@ function OtherLanguagesFields({
       </CollapsibleTrigger>
       <CollapsiblePanel className="flex flex-col gap-4 p-3.5 pt-1">
         {codes.map((code) => (
-          <LanguagePairFields
+          <LanguageFields
             key={code}
             row={row}
             code={code}
             onChange={onChange}
-            disabled={disabled}
+            className="border-border border-l-2 pl-3"
           />
         ))}
       </CollapsiblePanel>
@@ -595,7 +481,6 @@ interface FieldProps {
   required?: boolean
   error?: boolean
   errorMessage?: string
-  disabled?: boolean
   onValueChange: (value: string) => void
 }
 
@@ -607,7 +492,6 @@ function Field({
   required,
   error,
   errorMessage,
-  disabled = false,
   onValueChange,
 }: FieldProps) {
   const id = React.useId()
@@ -630,7 +514,6 @@ function Field({
         <Textarea
           id={fieldId}
           value={value}
-          disabled={disabled}
           aria-invalid={error || undefined}
           aria-describedby={error && errorMessage ? `${fieldId}-error` : undefined}
           className="leading-relaxed"
@@ -641,7 +524,6 @@ function Field({
         <Input
           id={fieldId}
           value={value}
-          disabled={disabled}
           aria-invalid={error || undefined}
           aria-describedby={error && errorMessage ? `${fieldId}-error` : undefined}
           onChange={handleChange}

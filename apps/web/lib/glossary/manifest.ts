@@ -1,6 +1,5 @@
 import { cacheLife, cacheTag } from "next/cache"
 
-import summaryData from "@/data/glossary-summary.json" with { type: "json" }
 import fullData from "@/data/glossary.json" with { type: "json" }
 import type { GlossaryLocale, GlossarySiteLocale } from "@/lib/glossary/locales"
 
@@ -45,8 +44,6 @@ export interface GlossarySummaryEntry {
 
 const glossaryEntries = fullData as GlossaryEntry[]
 
-let summaryCache: GlossarySummaryEntry[] | null = null
-
 export async function loadGlossaryManifest(): Promise<{
   entries: GlossaryEntry[]
 }> {
@@ -54,11 +51,4 @@ export async function loadGlossaryManifest(): Promise<{
   cacheLife("max")
   cacheTag("glossary-manifest")
   return { entries: glossaryEntries }
-}
-
-export function loadGlossarySummary(): GlossarySummaryEntry[] {
-  if (!summaryCache) {
-    summaryCache = summaryData as GlossarySummaryEntry[]
-  }
-  return summaryCache
 }

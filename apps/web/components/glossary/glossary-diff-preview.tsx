@@ -1,466 +1,193 @@
 "use client"
 
-import { diffWords } from "diff"
-import { CircleAlert, CircleCheck, GitPullRequest, LoaderCircle, X } from "lucide-react"
+import { diffWordsWithSpace } from "diff"
+import { Copy, Download, ExternalLink, FileDiff, RefreshCw } from "lucide-react"
 import { useTranslations } from "next-intl"
-import * as React from "react"
+import { Suspense, use, useState } from "react"
 
+import { prepareGlossaryCsvAction } from "@/actions/glossary-draft"
 import { IconButton } from "@/components/ui/icon-button"
 import { Badge } from "@/components/ui/shadcn/badge"
 import { Button } from "@/components/ui/shadcn/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/shadcn/card"
-import { ScrollArea } from "@/components/ui/shadcn/scroll-area"
-import { Separator } from "@/components/ui/shadcn/separator"
-import { cn } from "@/lib/cn"
-import { GLOSSARY_COLUMNS, type GlossaryRow } from "@/lib/glossary/csv"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/shadcn/dialog"
+import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard"
+import { GLOSSARY_COLUMNS } from "@/lib/glossary/csv"
+import type { GlossaryEditOperation, GlossaryExport } from "@/lib/glossary/export"
+import { GLOSSARY_SOURCE_FILENAME } from "@/lib/glossary/source"
 
-export interface GlossaryDiffOperation {
-  kind: "edit" | "add" | "delete"
-  slug: string
-  before?: GlossaryRow
-  after?: GlossaryRow
-}
-
-export interface GlossaryDiffPreviewProps {
-  operations: GlossaryDiffOperation[]
-  onClose: () => void
-  onSubmit: (opts: { useRealEmail: boolean }) => Promise<void>
-  isSubmitting: boolean
-  useRealEmail: boolean
-  onUseRealEmailChange: (value: boolean) => void
-  canSubmit?: boolean
-  validationMessage?: string
-  className?: string
-  authorName?: string
-  noreplyEmail?: string
-  realEmail?: string | null
-  submitState?: "idle" | "running" | "success" | "error"
-  submitResult?: { prUrl: string; prNumber: number } | null
-  onDismissSuccess?: () => void
-}
-
-function renderInlineDiff(oldText: string, newText: string): React.ReactNode {
-  const changes = diffWords(oldText, newText)
-  let keyCounter = 0
-  return changes.map((part) => {
-    const key = `${part.added ? "a" : part.removed ? "r" : "s"}-${keyCounter++}`
-    if (part.added) {
-      return (
-        <ins
-          key={key}
-          className="rounded-none bg-green-500/15 px-1 py-0.5 font-medium text-green-700 no-underline dark:text-green-400">
-          {part.value}
-        </ins>
-      )
-    }
-    if (part.removed) {
-      return (
-        <del
-          key={key}
-          className="rounded-none bg-red-500/15 px-1 py-0.5 text-red-700 line-through opacity-80 dark:text-red-400">
-          {part.value}
-        </del>
-      )
-    }
-    return <span key={key}>{part.value}</span>
-  })
-}
-
-function changedColumns(
-  before: GlossaryRow,
-  after: GlossaryRow,
-): readonly (typeof GLOSSARY_COLUMNS)[number][] {
-  return GLOSSARY_COLUMNS.filter((col) => before[col] !== after[col])
-}
-
-function populatedColumns(row: GlossaryRow): readonly (typeof GLOSSARY_COLUMNS)[number][] {
-  return GLOSSARY_COLUMNS.filter((col) => row[col]?.trim() !== "")
-}
-
-interface OperationCardProps {
-  operation: GlossaryDiffOperation
-}
-
-function EditOperationCard({ operation }: OperationCardProps) {
-  const before = operation.before ?? ({} as GlossaryRow)
-  const after = operation.after ?? ({} as GlossaryRow)
-  const fields = changedColumns(before, after)
-
+function OperationCard({ operation }: { operation: GlossaryEditOperation }) {
+  const t = useTranslations("Glossary")
+  const { before, after, kind } = operation
+  const term = after?.["Full Form (English)"] || before?.["Full Form (English)"] || operation.slug
   return (
-    <Card className="border-border/40 sm:p-4">
-      <CardHeader className="p-0 pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-foreground text-sm font-semibold">
-            {operation.after?.["Full Form (English)"] ||
-              operation.before?.["Full Form (English)"] ||
-              operation.slug}
-          </CardTitle>
-          <Badge variant="secondary">Edited</Badge>
-        </div>
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="break-words">{term}</CardTitle>
+        {kind === "edit" && <Badge variant="secondary">{t("edited")}</Badge>}
+        {kind === "add" && <Badge variant="success">{t("added")}</Badge>}
+        {kind === "delete" && <Badge variant="destructive">{t("deleted")}</Badge>}
       </CardHeader>
-      <CardContent className="p-0">
-        {fields.length === 0 ? (
-          <p className="text-muted-foreground text-xs italic">No field changes detected.</p>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {fields.map((field) => (
-              <div
-                key={field}
-                className="bg-overlay/50 border-border/50 rounded-none border p-2.5 text-xs">
-                <div className="text-muted-foreground mb-1 text-[11px]">{field}</div>
-                <div className="text-foreground leading-relaxed break-words whitespace-pre-wrap">
-                  {renderInlineDiff(before[field] || "", after[field] || "")}
-                </div>
+      <CardContent>
+        <dl className="space-y-3">
+          {GLOSSARY_COLUMNS.map((column) => {
+            const original = before?.[column] ?? ""
+            const proposed = after?.[column] ?? ""
+            if (original === proposed) return null
+            let offset = 0
+            return (
+              <div key={column}>
+                <dt className="mono-label text-muted-foreground">{column}</dt>
+                <dd className="type-ui wrap-anywhere whitespace-pre-wrap">
+                  {diffWordsWithSpace(original, proposed).map((part) => {
+                    offset += part.value.length
+                    if (part.added) {
+                      return (
+                        <ins key={offset} className="bg-success/10 text-success">
+                          {part.value}
+                        </ins>
+                      )
+                    }
+                    if (part.removed) {
+                      return (
+                        <del key={offset} className="bg-destructive/10 text-destructive">
+                          {part.value}
+                        </del>
+                      )
+                    }
+                    return <span key={offset}>{part.value}</span>
+                  })}
+                </dd>
               </div>
-            ))}
-          </div>
-        )}
+            )
+          })}
+        </dl>
       </CardContent>
     </Card>
   )
 }
 
-function AddOperationCard({ operation }: OperationCardProps) {
-  const after = operation.after ?? ({} as GlossaryRow)
-  const fields = populatedColumns(after)
-
-  return (
-    <Card className="border-border/40 sm:p-4">
-      <CardHeader className="p-0 pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-foreground text-sm font-semibold">
-            {after["Full Form (English)"] || operation.slug}
-          </CardTitle>
-          <Badge variant="success">New Term</Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        {fields.length === 0 ? (
-          <p className="text-muted-foreground text-xs italic">Empty term.</p>
-        ) : (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {fields.map((field) => (
-              <div
-                key={field}
-                className="bg-overlay/50 border-border/50 rounded-none border p-2 text-xs">
-                <span className="text-muted-foreground block text-[10px]">{field}</span>
-                <span className="text-foreground mt-0.5 block break-words whitespace-pre-wrap">
-                  {after[field]}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
+function downloadCsv(csv: string) {
+  const file = new Blob([csv], { type: "text/csv;charset=utf-8" })
+  const link = document.createElement("a")
+  const url = URL.createObjectURL(file)
+  link.href = url
+  link.download = GLOSSARY_SOURCE_FILENAME
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function DeleteOperationCard({ operation }: OperationCardProps) {
-  const before = operation.before ?? ({} as GlossaryRow)
-  const fields = populatedColumns(before)
+type ExportRequest = Promise<GlossaryExport | null>
 
-  return (
-    <Card className="border-destructive/30 bg-destructive/5 text-destructive border-red-500/30 sm:p-4">
-      <CardHeader className="p-0 pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-sm font-semibold text-red-700 line-through dark:text-red-400">
-            {before["Full Form (English)"] || operation.slug}
-          </CardTitle>
-          <Badge variant="destructive">To be deleted</Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="p-0">
-        {fields.length > 0 && (
-          <div className="flex flex-col gap-1 text-xs opacity-75">
-            {fields.map((field) => (
-              <div key={field} className="flex gap-2">
-                <span className="text-muted-foreground shrink-0 text-[10px] sm:w-32">{field}:</span>
-                <span className="text-foreground break-words line-through">{before[field]}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  )
-}
-
-interface OperationCounts {
-  add: number
-  delete: number
-  edit: number
-}
-
-function SubmissionSuccess({
-  className,
-  onReturn,
-  ownershipBody,
-  submitResult,
+function ExportActions({
+  request,
+  editUrl,
+  refresh,
 }: {
-  className?: string
-  onReturn: () => void
-  ownershipBody: string
-  submitResult: NonNullable<GlossaryDiffPreviewProps["submitResult"]>
+  request: ExportRequest
+  editUrl: string
+  refresh: () => void
 }) {
-  return (
-    <div className={cn("flex flex-col p-6 sm:p-8", className)}>
-      <div className="flex flex-col items-center justify-center gap-4 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-green-500/15 text-green-600">
-          <CircleCheck className="size-6" aria-hidden="true" />
-        </div>
-        <div className="space-y-1.5">
-          <h3 className="text-foreground text-lg font-semibold">
-            Pull Request #{submitResult.prNumber} Opened
-          </h3>
-          <p className="text-muted-foreground max-w-lg text-xs leading-relaxed sm:text-sm">
-            {ownershipBody}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-          <a
-            href={submitResult.prUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="border-border hover:bg-accent inline-flex items-center gap-1.5 border px-4 py-2 text-xs font-bold transition-colors">
-            View on GitHub <GitPullRequest className="size-3.5" aria-hidden="true" />
-          </a>
-          <Button type="button" variant="default" size="sm" onClick={onReturn}>
-            Return to drafts
-          </Button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function OperationSummary({
-  counts,
-  operationCount,
-}: {
-  counts: OperationCounts
-  operationCount: number
-}) {
-  return (
-    <div className="border-border bg-card flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
-      <div className="flex items-center gap-2">
-        <span className="text-foreground font-mono text-xs font-medium">
-          {operationCount} {operationCount === 1 ? "change" : "changes"}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {counts.edit > 0 && (
-            <Badge variant="secondary" className="text-[10px]">
-              {counts.edit} Edited
-            </Badge>
-          )}
-          {counts.add > 0 && (
-            <Badge variant="success" className="text-[10px]">
-              {counts.add} Added
-            </Badge>
-          )}
-          {counts.delete > 0 && (
-            <Badge variant="destructive" className="text-[10px]">
-              {counts.delete} Deleted
-            </Badge>
-          )}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function OperationList({ operations }: Pick<GlossaryDiffPreviewProps, "operations">) {
-  return (
-    <ScrollArea className="min-h-0 flex-1 px-4 py-4 sm:px-6">
-      <div className="flex flex-col gap-3 pr-3">
-        {operations.length === 0 ? (
-          <p className="text-muted-foreground py-4 text-center text-sm italic">
-            No staged operations.
-          </p>
-        ) : (
-          operations.map((operation) => {
-            const key = `${operation.kind}:${operation.slug}`
-            if (operation.kind === "edit") {
-              return <EditOperationCard key={key} operation={operation} />
-            }
-            if (operation.kind === "add") {
-              return <AddOperationCard key={key} operation={operation} />
-            }
-            return <DeleteOperationCard key={key} operation={operation} />
-          })
-        )}
-      </div>
-    </ScrollArea>
-  )
-}
-
-function CommitAuthorToggle({
-  authorName,
-  isSubmitting,
-  noreplyEmail,
-  onChange,
-  realEmail,
-  toggleLabel,
-  useRealEmail,
-}: Pick<GlossaryDiffPreviewProps, "authorName" | "isSubmitting" | "noreplyEmail" | "realEmail"> & {
-  onChange: (checked: boolean) => void
-  toggleLabel: string
-  useRealEmail: boolean
-}) {
-  const canToggle = Boolean(realEmail && noreplyEmail && realEmail !== noreplyEmail)
-
-  if (!canToggle) return null
+  const t = useTranslations("Glossary")
+  const { state, copy } = useCopyToClipboard()
+  const result = use(request)
+  const copyLabel =
+    state === "copied" ? t("csvCopied") : state === "failed" ? t("copyFailed") : t("copyCsv")
 
   return (
-    <div className="bg-overlay/50 border-border border-b px-4 py-3 sm:px-6">
-      <label
-        htmlFor="diff-preview-real-email-toggle"
-        aria-label={toggleLabel}
-        className="flex cursor-pointer items-start gap-2.5 text-xs">
-        <input
-          id="diff-preview-real-email-toggle"
-          type="checkbox"
-          checked={useRealEmail}
-          onChange={(event) => onChange(event.target.checked)}
-          disabled={isSubmitting}
-          aria-label={toggleLabel}
-          className="accent-info mt-0.5 size-4 cursor-pointer"
-        />
-        <span className="flex flex-col gap-0.5">
-          <span className="text-foreground font-medium">{toggleLabel}</span>
-          <span className="text-muted-foreground text-[11px]">
-            {useRealEmail
-              ? `Commit will be authored by ${authorName} <${realEmail}>`
-              : `Default commit author: ${authorName} <${noreplyEmail}>`}
-          </span>
-        </span>
-      </label>
-    </div>
-  )
-}
-
-function DiffValidationMessage({ message }: { message?: string }) {
-  if (!message) return null
-
-  return (
-    <div className="flex items-center gap-2 border-b border-red-500/20 bg-red-500/10 px-4 py-2.5 text-xs text-red-700 sm:px-6 dark:text-red-400">
-      <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-      <span className="leading-snug">{message}</span>
-    </div>
-  )
-}
-
-function SubmitActions({
-  isSubmitting,
-  onClose,
-  onSubmit,
-  submitDisabled,
-}: {
-  isSubmitting: boolean
-  onClose: () => void
-  onSubmit: () => void
-  submitDisabled: boolean
-}) {
-  return (
-    <div className="bg-card flex flex-col-reverse gap-2 p-4 sm:flex-row sm:items-center sm:justify-end sm:px-6">
-      <IconButton
-        type="button"
-        variant="outline"
-        onClick={onClose}
-        disabled={isSubmitting}
-        label="Cancel">
-        <X aria-hidden="true" />
-      </IconButton>
-      <Button
-        type="button"
-        variant="default"
-        size="sm"
-        onClick={onSubmit}
-        disabled={submitDisabled}>
-        {isSubmitting ? (
+    <div className="type-ui space-y-3">
+      {!result && (
+        <p role="alert" className="text-destructive">
+          {t("csvUnavailable")}
+        </p>
+      )}
+      {result?.status === "invalid" && <p role="alert">{t("invalidOperations")}</p>}
+      {result?.status === "unchanged" && <output>{t("csvUnchanged")}</output>}
+      {result?.status === "conflict" && (
+        <p role="alert" className="text-warning wrap-anywhere">
+          {t("csvConflict", { term: result.term })}
+        </p>
+      )}
+      {result?.status === "ready" && <p>{t("csvInstructions")}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {result?.status === "ready" && (
           <>
-            <LoaderCircle className="size-3.5 animate-spin" aria-hidden="true" />
-            Submitting Pull Request…
-          </>
-        ) : (
-          <>
-            <GitPullRequest className="size-3.5" aria-hidden="true" />
-            Submit Pull Request
+            <Button
+              variant={state === "copied" ? "outline" : "default"}
+              onClick={() => copy(() => result.csv)}>
+              <Copy aria-hidden="true" />
+              <span aria-live="polite">{copyLabel}</span>
+            </Button>
+            <Button variant="outline" onClick={() => downloadCsv(result.csv)}>
+              <Download aria-hidden="true" />
+              {t("downloadCsv")}
+            </Button>
           </>
         )}
-      </Button>
+        <IconButton variant="outline" onClick={refresh} label={t("refreshCsv")}>
+          <RefreshCw aria-hidden="true" />
+        </IconButton>
+        <Button
+          variant={result?.status === "ready" && state !== "copied" ? "outline" : "default"}
+          render={
+            <a
+              href={editUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t("editOnGitHub")}
+            />
+          }>
+          {t("editOnGitHub")}
+          <ExternalLink aria-hidden="true" />
+        </Button>
+      </div>
     </div>
   )
 }
 
 export function GlossaryDiffPreview({
   operations,
-  onClose,
-  onSubmit,
-  isSubmitting,
-  useRealEmail,
-  onUseRealEmailChange,
-  canSubmit = true,
-  validationMessage,
-  className,
-  authorName,
-  noreplyEmail,
-  realEmail,
-  submitState = "idle",
-  submitResult,
-  onDismissSuccess,
-}: GlossaryDiffPreviewProps) {
+  editUrl,
+  disabled,
+}: {
+  operations: GlossaryEditOperation[]
+  editUrl: string
+  disabled: boolean
+}) {
   const t = useTranslations("Glossary")
+  const [request, setRequest] = useState<ExportRequest | null>(null)
 
-  const counts = React.useMemo(() => {
-    let edit = 0
-    let add = 0
-    let del = 0
-    for (const operation of operations) {
-      if (operation.kind === "edit") edit++
-      else if (operation.kind === "add") add++
-      else if (operation.kind === "delete") del++
-    }
-    return { edit, add, delete: del }
-  }, [operations])
-
-  const handleSubmit = React.useCallback(async () => {
-    if (isSubmitting || !canSubmit) return
-    await onSubmit({ useRealEmail })
-  }, [isSubmitting, canSubmit, onSubmit, useRealEmail])
-
-  if (submitState === "success" && submitResult) {
-    return (
-      <SubmissionSuccess
-        className={className}
-        onReturn={onDismissSuccess || onClose}
-        ownershipBody={t("editorPrOwnershipBody")}
-        submitResult={submitResult}
-      />
-    )
+  function prepare() {
+    setRequest(prepareGlossaryCsvAction(operations).catch(() => null))
   }
 
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", className)}>
-      <OperationSummary counts={counts} operationCount={operations.length} />
-      <OperationList operations={operations} />
-      <Separator />
-      <CommitAuthorToggle
-        authorName={authorName}
-        isSubmitting={isSubmitting}
-        noreplyEmail={noreplyEmail}
-        onChange={onUseRealEmailChange}
-        realEmail={realEmail}
-        toggleLabel={t("editorRealEmailToggleLabel")}
-        useRealEmail={useRealEmail}
-      />
-      <DiffValidationMessage message={validationMessage} />
-      <SubmitActions
-        isSubmitting={isSubmitting}
-        onClose={onClose}
-        onSubmit={handleSubmit}
-        submitDisabled={isSubmitting || !canSubmit || operations.length === 0}
-      />
-    </div>
+    <Dialog onOpenChange={(open) => (open ? prepare() : setRequest(null))}>
+      <DialogTrigger disabled={disabled || !operations.length} render={<Button />}>
+        <FileDiff aria-hidden="true" />
+        {t("editorPreviewDiff")}
+      </DialogTrigger>
+      <DialogContent className="bg-overlay border-border top-1/2 left-1/2 max-h-[85dvh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto p-4 sm:p-6">
+        <DialogHeader className="pr-10">
+          <DialogTitle>{t("editorPreviewDiff")}</DialogTitle>
+          <DialogDescription>{t("editorHandoff")}</DialogDescription>
+        </DialogHeader>
+        {request && (
+          <Suspense fallback={<output className="type-ui">{t("preparingCsv")}</output>}>
+            <ExportActions request={request} editUrl={editUrl} refresh={prepare} />
+          </Suspense>
+        )}
+        {operations.map((operation) => (
+          <OperationCard key={operation.slug} operation={operation} />
+        ))}
+      </DialogContent>
+    </Dialog>
   )
 }

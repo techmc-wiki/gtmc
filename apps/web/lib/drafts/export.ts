@@ -2,9 +2,7 @@ import { posix as path } from "node:path"
 
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from "fflate"
 
-import { parseImageRefs, rewriteImageUrls } from "@/lib/drafts/markdown"
-import { downloadDraftAsset, draftAssetPrefix } from "@/lib/drafts/storage"
-import type { ArticleDraft } from "@/lib/drafts/store"
+import { type ArticleDraft, downloadDraftAsset, draftAssetPrefix } from "@/lib/drafts/store"
 
 function safeSegment(value: string) {
   const name = value
@@ -61,9 +59,10 @@ function archivePaths() {
 }
 
 const PRIVATE_ASSET = "/api/draft-assets/"
-// Other references include Markdown links and definitions, HTML attributes and banner metadata.
-const OTHER_ASSET_URL =
-  /(^|[\s"'<(])((?:https?:\/\/[^/\s"'<>]+)?\/api\/draft-assets\/[^\s"'<>)`]+)/gm
+// Inline images, link definitions, HTML attributes and frontmatter all use
+// the same private URLs. Leave delimiters and optional Markdown titles intact.
+const ASSET_URL =
+  /<((?:https?:\/\/[^/\s"'<>]+)?\/api\/draft-assets\/[^<>\r\n]+)>|(^|[\s"'<(])((?:https?:\/\/[^/\s"'<>]+)?\/api\/draft-assets\/[^\s"'<>)`]+)/gm
 
 export async function exportArticleDraft(draft: ArticleDraft, origin: string) {
   const prefix = draftAssetPrefix(draft.authorId, draft.id)
@@ -81,44 +80,39 @@ export async function exportArticleDraft(draft: ArticleDraft, origin: string) {
   for (const file of files) {
     if (!file.content.includes(PRIVATE_ASSET)) continue
     const directory = file.name.slice(0, file.name.lastIndexOf("/") + 1)
-    function localUrl(url: string) {
-      const local = url.startsWith(`${origin}/`) ? url.slice(origin.length) : url
-      if (!local.startsWith(PRIVATE_ASSET)) return url
-      const [pathname] = local.split(/[?#]/, 1)
-      if (!pathname.startsWith(`/api/${prefix}`)) {
-        throw new Error("Asset belongs to another draft")
-      }
-      const filename = decodeURIComponent(pathname.slice(`/api/${prefix}`.length))
-      if (!filename || filename === "." || filename === ".." || /[/\\%\p{Cc}]/u.test(filename)) {
-        throw new Error("Invalid draft asset filename")
-      }
-      const storagePath = prefix + filename
-      let target = assets.get(storagePath)
-      if (!target) {
-        target = allocate(`img/${filename.replace(/^[a-f0-9-]{36}-/i, "")}`, directory)
-        assets.set(storagePath, target)
-      }
-      const relative = path.relative(directory || ".", target)
-      // encodeURIComponent leaves parentheses and apostrophes unescaped. They
-      // can terminate Markdown destinations and quoted HTML attributes.
-      const encoded = relative
-        .split("/")
-        .map(encodeURIComponent)
-        .join("/")
-        .replaceAll("(", "%28")
-        .replaceAll(")", "%29")
-        .replaceAll("'", "%27")
-      return encoded + local.slice(pathname.length)
-    }
-
-    const replacements = new Map<string, string>()
-    for (const { url } of parseImageRefs(file.content, "api/draft-assets")) {
-      const target = localUrl(url)
-      if (target !== url) replacements.set(url, target)
-    }
-    file.content = rewriteImageUrls(file.content, replacements).replaceAll(
-      OTHER_ASSET_URL,
-      (_, before: string, url: string) => before + localUrl(url),
+    file.content = file.content.replaceAll(
+      ASSET_URL,
+      (match, wrapped: string | undefined, before: string, bare: string) => {
+        const url = wrapped ?? bare
+        const local = url.startsWith(`${origin}/`) ? url.slice(origin.length) : url
+        if (!local.startsWith(PRIVATE_ASSET)) return match
+        const [pathname] = local.split(/[?#]/, 1)
+        if (!pathname.startsWith(`/api/${prefix}`)) {
+          throw new Error("Asset belongs to another draft")
+        }
+        const filename = decodeURIComponent(pathname.slice(`/api/${prefix}`.length))
+        if (!filename || filename === "." || filename === ".." || /[/\\%\p{Cc}]/u.test(filename)) {
+          throw new Error("Invalid draft asset filename")
+        }
+        const storagePath = prefix + filename
+        let target = assets.get(storagePath)
+        if (!target) {
+          target = allocate(`img/${filename.replace(/^[a-f0-9-]{36}-/i, "")}`, directory)
+          assets.set(storagePath, target)
+        }
+        const relative = path.relative(directory || ".", target)
+        // encodeURIComponent leaves parentheses and apostrophes unescaped. They
+        // can terminate Markdown destinations and quoted HTML attributes.
+        const encoded = relative
+          .split("/")
+          .map(encodeURIComponent)
+          .join("/")
+          .replaceAll("(", "%28")
+          .replaceAll(")", "%29")
+          .replaceAll("'", "%27")
+        const destination = encoded + local.slice(pathname.length)
+        return wrapped ? `<${destination}>` : before + destination
+      },
     )
   }
 

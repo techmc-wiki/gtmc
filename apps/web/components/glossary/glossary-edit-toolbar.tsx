@@ -1,76 +1,51 @@
 "use client"
 
-import { GitPullRequest, Undo2 } from "lucide-react"
+import { Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
-import * as React from "react"
+import type { ReactNode } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
 import { Badge } from "@/components/ui/shadcn/badge"
-import { Button } from "@/components/ui/shadcn/button"
 import { Input } from "@/components/ui/shadcn/input"
 
-export interface GlossaryEditToolbarProps {
+interface GlossaryEditToolbarProps {
   title: string
   onTitleChange: (title: string) => void
-  onDiscard: () => void
-  onSubmit: () => void
-  canSubmit: boolean
+  onDiscard: () => Promise<void>
   isSaving: boolean
-  isReadOnly?: boolean
+  children: ReactNode
 }
 
 export function GlossaryEditToolbar({
   title,
   onTitleChange,
   onDiscard,
-  onSubmit,
-  canSubmit,
   isSaving,
-  isReadOnly = false,
+  children,
 }: GlossaryEditToolbarProps) {
   const t = useTranslations("Glossary")
 
-  const handleTitleChange = React.useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      onTitleChange(event.target.value)
-    },
-    [onTitleChange],
-  )
-
   return (
-    <div className="border-border bg-card flex flex-col gap-3 rounded-none border p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+    <div className="border-border bg-card flex flex-col gap-3 border p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
       <div className="flex flex-1 items-center gap-3">
         <Input
           type="text"
           value={title}
-          onChange={handleTitleChange}
-          disabled={isReadOnly}
+          onChange={(event) => onTitleChange(event.target.value)}
           placeholder={t("editorTitlePlaceholder")}
           aria-label={t("editorTitlePlaceholder")}
-          className="max-w-xs sm:max-w-md"
         />
-        {isSaving && <Badge variant="pending">Saving…</Badge>}
+        {isSaving && <Badge variant="pending">{t("saving")}</Badge>}
       </div>
-
       <div className="flex items-center gap-2 self-end sm:self-auto">
-        {!isReadOnly && (
-          <IconButton
-            type="button"
-            variant="outline"
-            onClick={onDiscard}
-            label={t("editorToolbarDiscard")}>
-            <Undo2 aria-hidden="true" />
-          </IconButton>
-        )}
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          onClick={onSubmit}
-          disabled={!canSubmit || isReadOnly}>
-          <GitPullRequest className="size-3.5" aria-hidden="true" />
-          {t("editorToolbarSubmit")}
-        </Button>
+        <IconButton
+          variant="outline"
+          onClick={onDiscard}
+          data-agent-confirm={t("editorDiscardConfirm")}
+          label={t("editorToolbarDiscard")}>
+          <Trash2 aria-hidden="true" />
+        </IconButton>
+        {children}
       </div>
     </div>
   )

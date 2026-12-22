@@ -67,7 +67,7 @@ function useVisibleNavLinks(navLinks: NavLink[], includeDrafts: boolean) {
   )
 }
 
-/** Longest href wins so `/draft/123` keeps MY DRAFTS active over partials. */
+/** Longest href wins so nested routes keep their parent navigation item active. */
 function resolveActiveHref(pathname: string, navLinks: NavLink[]) {
   const matches = navLinks.filter((link) => {
     if (pathname === link.href || pathname.startsWith(`${link.href}/`)) return true

@@ -33,7 +33,6 @@ export async function GET(request: NextRequest) {
       name: DEV_FIXTURE_USER.name,
       email: DEV_FIXTURE_USER.email,
       githubLogin: DEV_FIXTURE_USER.githubLogin,
-      lastAuthAt: Date.now(),
     },
   })
   const response = NextResponse.redirect(getSafeCallbackUrl(request))

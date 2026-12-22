@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/tes
 
 import { PreviewArticle } from "@/components/preview/preview-article"
 
-import { getPullRequestPreview, previewUrl, type PullRequestPreview } from "./pr-preview"
+import {
+  getPullRequestPreview,
+  parseArticlePullRequest,
+  previewUrl,
+  type PullRequestPreview,
+} from "./pr-preview"
 
 const revision = "1".repeat(40)
 const blob = "2".repeat(40)
@@ -40,6 +45,27 @@ function render(text: string) {
     createElement(PreviewArticle, { preview, article: { path, text }, locale: "en" }),
   )
 }
+
+test("accepts copied article PR links and numbers, but not issues or other repositories", () => {
+  for (const value of [
+    " 42 ",
+    "#42",
+    "https://github.com/techmc-wiki/articles/pull/42/files#diff-a",
+  ]) {
+    expect(parseArticlePullRequest(value)).toBe(42)
+  }
+  for (const value of [
+    "https://github.com/techmc-wiki/Articles/issues/42",
+    "https://github.com/other/Articles/pull/42",
+    "https://github.com/techmc-wiki/Articles/pull/42extra",
+    "https://example.org/techmc-wiki/Articles/pull/42",
+    "0",
+    "#12345678901",
+    "4e2",
+  ]) {
+    expect(parseArticlePullRequest(value)).toBeNull()
+  }
+})
 
 describe("Articles pull request preview", () => {
   const fetch = vi.fn<typeof globalThis.fetch>()

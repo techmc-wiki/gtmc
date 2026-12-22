@@ -7,7 +7,7 @@ import { useCallback } from "react"
 
 import { CopyButton } from "@/components/ui/copy-button"
 import { IconButton } from "@/components/ui/icon-button"
-import { githubDevArticleUrl } from "@/lib/articles/github-dev"
+import { githubDevArticleUrl } from "@/lib/articles/source"
 import { cn } from "@/lib/cn"
 
 export interface ArticleHeadingActionsProps {

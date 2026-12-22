@@ -81,7 +81,7 @@ Six utilities carry every size, family, leading, and tracking decision. The rule
 | `type-title` | `font-sans text-base leading-none font-semibold` | `CardTitle`, `DialogTitle`, `SheetTitle` |
 | `type-body` | `font-sans text-base leading-relaxed` | `Input`, `Textarea`, `EmptyState` message, body copy |
 | `type-ui` | `font-sans text-sm` | `Button`, `CardDescription`, `TabsTrigger`, menu and select items, dialog and sheet descriptions |
-| `mono-label` | `font-mono text-xs` | `Badge`, `Kbd`, `InputGroupText`, `SelectLabel`, `DropdownMenuShortcut`, `TooltipContent`, `Toaster`, `OperationProgress`, apparatus labels |
+| `mono-label` | `font-mono text-xs` | `Badge`, `Kbd`, `InputGroupText`, `SelectLabel`, `DropdownMenuShortcut`, `TooltipContent`, `Toaster`, apparatus labels |
 
 `mono-label` is also the apparatus register: uppercase belongs to it and nowhere else. Every other string is sentence case.
 
@@ -115,7 +115,7 @@ The page ground is `bg-background`. Above it there are two tiers, not three: `bg
 |---|---|---|
 | Page | `bg-background` | Page ground |
 | Card | `bg-card`, `text-card-foreground` | Cards |
-| Overlay | `bg-overlay`, `text-foreground` | Panels (`panel`), `Toaster`, `OperationProgress` |
+| Overlay | `bg-overlay`, `text-foreground` | Panels (`panel`), `Toaster` |
 | Popover | `bg-popover`, `text-popover-foreground` | Popovers, menus, select content |
 
 ## Status
@@ -163,7 +163,7 @@ Primitives compose the recipes below; call sites add layout classes only.
 | `Tabs` | Root `group/tabs flex`; `TabsList`: `inline-flex items-center gap-2 rounded-none bg-transparent p-0 text-muted-foreground`; `TabsTrigger`: `type-ui flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-none border px-3 py-2 font-medium transition-colors duration-200 select-none focus-ring disabled:pointer-events-none disabled:opacity-50 border-border bg-accent/25 text-muted-foreground hover:border-border-strong hover:bg-accent/40 data-[selected]:border-foreground data-[selected]:bg-foreground data-[selected]:text-background`; `TabsContent`: `flex-1 focus-ring` | Motion per Motion |
 | `Dialog` | `DialogContent`: `t-modal overscroll-contain fixed flex flex-col border shadow-lg outline-none`; overlay: `t-overlay fixed inset-0 bg-foreground/25` | Surface and padding from call site; `DialogTitle`: `type-title`; `DialogDescription`: `type-ui text-muted-foreground`; close is `Button` `ghost`/`icon` |
 | `Sheet` | `SheetContent`: `t-sheet overscroll-contain fixed flex flex-col bg-background shadow-lg` plus per-side `border-l`/`border-r`/`border-t`/`border-b` and `w-3/4 sm:max-w-sm` (left/right); overlay: `t-overlay fixed inset-0 bg-foreground/25` | `SheetHeader`/`SheetFooter`: `p-4`; `SheetTitle`: `type-title`; `SheetDescription`: `type-ui text-muted-foreground` |
-| `DropdownMenu` | `DropdownMenuContent`/`DropdownMenuSubContent`: `t-menu z-50 overflow-hidden rounded-none border bg-popover p-1 text-popover-foreground shadow-md` (content adds scroll containment); items: `type-ui relative flex cursor-default items-center gap-2 rounded-none px-2 py-1.5 outline-hidden select-none focus:bg-accent focus:text-accent-foreground` | Destructive item: `text-destructive focus:bg-destructive/10`; `DropdownMenuSeparator`: `bg-border`; `DropdownMenuShortcut`: `mono-label text-muted-foreground` |
+| `DropdownMenu` | `DropdownMenuContent`/`DropdownMenuSubContent`: `t-menu z-50 overflow-hidden rounded-none border bg-popover p-1 text-popover-foreground shadow-md` (content adds scroll containment); items: `type-ui relative flex cursor-default items-center gap-2 rounded-none px-2 py-1.5 outline-hidden select-none focus:bg-accent focus:text-accent-foreground` | Destructive item: `text-destructive focus:bg-destructive/10`; `DropdownMenuShortcut`: `mono-label text-muted-foreground` |
 | `Select` | `SelectTrigger`: `flex w-fit items-center justify-between gap-2 rounded-none border border-border-control bg-transparent px-3 py-2 type-ui whitespace-nowrap shadow-xs transition-[color,box-shadow] focus-ring disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-muted-foreground`; `SelectContent`: `rounded-none border bg-popover p-1 text-popover-foreground shadow-md`; `SelectItem`: `type-ui rounded-none py-1.5 pr-8 pl-2 outline-hidden select-none focus:bg-accent focus:text-accent-foreground` | `aria-invalid:border-destructive`; `SelectLabel`: `mono-label text-muted-foreground`; `SelectSeparator`: `bg-border` |
 | `Popover` | `PopoverContent`: `t-menu w-72 origin-(--transform-origin) rounded-none border bg-popover p-4 text-popover-foreground shadow-md outline-hidden` | `PopoverHeader`: `type-ui`; `PopoverDescription`: `text-muted-foreground` |
 | `Tooltip` | `TooltipContent`: `t-tooltip bg-foreground text-background max-w-64 px-2.5 py-1.5 mono-label leading-relaxed shadow-sm` | Default delay `350` |
@@ -172,7 +172,6 @@ Primitives compose the recipes below; call sites add layout classes only.
 | `PageHeader` | Wrapper `relative border-b-2 border-foreground pb-6` (+ `flex flex-col items-start justify-between gap-4 md:flex-row md:items-end` with action); title `type-display text-foreground text-balance` | Action slot `w-full md:w-auto` |
 | `SectionTitle` | `type-section text-foreground border-border mb-6 border-b pb-2` | Optional `className` only |
 | `SectionFrame` | `panel p-6 sm:p-8` | `showBrackets` adds `CornerBrackets size="size-2" color="border-border-strong"`; `SectionRail`: `mono-label text-muted-foreground` |
-| `OperationProgress` | `border-border bg-overlay/85 relative block overflow-hidden border backdrop-blur-sm` + `p-3` compact / `p-4`; error: `border-destructive/30 bg-destructive/5`; bar `bg-muted` with value `bg-primary` / `bg-success` / `bg-destructive` | Title, status, stages, percent chip are `mono-label`; percent chip `tabular-nums`; markers `size-2.5 border` (`bg-foreground`, `bg-destructive`, or pulse `bg-foreground/50`) |
 
 ## Layout utilities
 
@@ -221,5 +220,5 @@ Motion is CSS only: no libraries, no JS orchestration, and every recipe honours 
 |---|---|
 | Tokens, type, layout utilities | `app/globals.css` |
 | Motion | `app/transitions.css`, `app/overlay-transitions.css`, `app/homepage-transitions.css` |
-| Primitives | `components/ui/shadcn/`, `components/ui/icon-button.tsx`, `components/ui/empty-state.tsx`, `components/ui/headings.tsx`, `components/ui/loading-shell-primitives.tsx`, `components/ui/operation-progress.tsx` |
+| Primitives | `components/ui/shadcn/`, `components/ui/icon-button.tsx`, `components/ui/empty-state.tsx`, `components/ui/headings.tsx`, `components/ui/loading-shell-primitives.tsx` |
 | Layout | `components/layout/` |

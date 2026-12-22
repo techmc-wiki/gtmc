@@ -1,13 +1,12 @@
-import { randomUUID } from "node:crypto"
-
 import { BlobPreconditionFailedError, del, get, list, put } from "@vercel/blob"
 import { z } from "zod"
 
+import { ARTICLES_GITHUB_URL } from "@/lib/articles/source"
 import { assertPrivateBlobIdentifier, privateBlobOptions } from "@/lib/blob-stores"
 import { GLOSSARY_COLUMNS } from "@/lib/glossary/csv"
+import { GLOSSARY_GITHUB_URL } from "@/lib/glossary/source"
 
 const fileSchema = z.object({
-  id: z.string(),
   filePath: z.string(),
   content: z.string(),
 })
@@ -24,35 +23,41 @@ const common = {
   id: z.string(),
   authorId: z.string(),
   title: z.string(),
-  status: z.enum(["DRAFT", "PENDING", "SUBMITTED", "MERGED", "CLOSED", "ARCHIVED"]),
-  githubPrUrl: z.string().nullable(),
-  githubPrNum: z.number().int().nullable(),
-  branchName: z.string().nullable(),
-  createdAt: z.string().datetime(),
+  // Older copies can link to an existing PR. GitHub owns its current state.
+  githubPrUrl: z.string().nullish(),
+  githubPrNum: z.number().int().positive().nullish(),
   updatedAt: z.string().datetime(),
-  submittedAt: z.string().datetime().nullable(),
 }
-export const draftSchema = z.discriminatedUnion("kind", [
+const glossaryDraftSchema = z.object({
+  ...common,
+  kind: z.literal("glossary"),
+  operations: glossaryOperationsSchema,
+})
+const draftSchema = z.discriminatedUnion("kind", [
+  // Historical articles are read for export and PR history, never rewritten.
   z.object({
     ...common,
     kind: z.literal("article"),
-    baseMainSha: z.string().nullable(),
-    activeFileId: z.string(),
-    folders: z.array(z.string()),
+    status: z.enum(["DRAFT", "PENDING", "SUBMITTED", "MERGED", "CLOSED", "ARCHIVED"]),
     files: z.array(fileSchema),
   }),
-  z.object({
-    ...common,
-    kind: z.literal("glossary"),
-    operations: glossaryOperationsSchema,
-  }),
+  glossaryDraftSchema,
 ])
 export type Draft = z.infer<typeof draftSchema>
-export type DraftStatus = Draft["status"]
 export type ArticleDraft = Extract<Draft, { kind: "article" }>
 export type GlossaryDraft = Extract<Draft, { kind: "glossary" }>
+export type DraftSummary = Pick<Draft, "id" | "kind" | "title" | "updatedAt"> & {
+  count: number
+  githubPrUrl: string | null
+}
 
-export function draftPath(authorId: string, id: string) {
+export function draftPullRequestUrl({ kind, githubPrNum, githubPrUrl }: Draft) {
+  if (!githubPrNum) return githubPrUrl ?? null
+  const repo = kind === "article" ? ARTICLES_GITHUB_URL : GLOSSARY_GITHUB_URL
+  return `${repo}/pull/${githubPrNum}`
+}
+
+function draftPath(authorId: string, id: string) {
   assertPrivateBlobIdentifier(authorId, id)
   return `drafts/${authorId}/${id}.json`
 }
@@ -72,10 +77,10 @@ export async function readDraft(authorId: string, id: string) {
   return { draft, etag: result.blob.etag.replace(/^W\//, "") }
 }
 
-export async function writeDraft(draft: Draft, etag?: string) {
+export async function writeDraft(draft: GlossaryDraft, etag?: string) {
   const blob = await put(
     draftPath(draft.authorId, draft.id),
-    JSON.stringify(draftSchema.parse(draft)),
+    JSON.stringify(glossaryDraftSchema.parse(draft)),
     {
       ...privateBlobOptions(),
       access: "private",
@@ -87,20 +92,51 @@ export async function writeDraft(draft: Draft, etag?: string) {
   return blob.etag
 }
 
-export async function listDrafts(authorId: string) {
-  const prefix = draftPath(authorId, "prefix").replace("prefix.json", "")
-  const paths: string[] = []
+export function draftAssetPrefix(authorId: string, draftId: string) {
+  assertPrivateBlobIdentifier(authorId, draftId)
+  return `draft-assets/${authorId}/${draftId}/`
+}
+
+export async function downloadDraftAsset(storagePath: string) {
+  const blob = await get(storagePath, {
+    ...privateBlobOptions(),
+    access: "private",
+    useCache: false,
+  })
+  if (!blob) throw new Error("Draft asset not found")
+  return new Uint8Array(await new Response(blob.stream).arrayBuffer())
+}
+
+async function* listPages(prefix: string) {
   let cursor: string | undefined
   do {
     // oxlint-disable-next-line no-await-in-loop -- each page needs the previous cursor
     const page = await list({ ...privateBlobOptions(), prefix, cursor })
-    paths.push(...page.blobs.map((blob) => blob.pathname))
+    yield page.blobs
     cursor = page.hasMore ? page.cursor : undefined
   } while (cursor)
+}
+
+export async function listDrafts(authorId: string): Promise<DraftSummary[]> {
+  assertPrivateBlobIdentifier(authorId)
+  const prefix = `drafts/${authorId}/`
+  const paths: string[] = []
+  for await (const blobs of listPages(prefix)) {
+    for (const blob of blobs) paths.push(blob.pathname)
+  }
   const drafts = await Promise.all(
-    paths.map((pathname) => readDraft(authorId, pathname.slice(prefix.length, -5))),
+    paths.map(async (pathname) => {
+      const record = await readDraft(authorId, pathname.slice(prefix.length, -5))
+      if (!record) return null
+      const { draft } = record
+      const { id, kind, title, updatedAt } = draft
+      const count = kind === "article" ? draft.files.length : draft.operations.length
+      return { id, kind, title, githubPrUrl: draftPullRequestUrl(draft), updatedAt, count }
+    }),
   )
-  return drafts.flatMap((record) => (record ? [record.draft] : []))
+  return drafts
+    .filter((draft) => draft !== null)
+    .toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 }
 
 export async function deleteDraft(draft: Draft, etag: string) {
@@ -108,21 +144,14 @@ export async function deleteDraft(draft: Draft, etag: string) {
     ...privateBlobOptions(),
     ifMatch: etag,
   })
-}
-
-export function newDraftFields(authorId: string) {
-  const now = new Date().toISOString()
-  return {
-    id: randomUUID(),
-    authorId,
-    title: "",
-    status: "DRAFT" as const,
-    githubPrUrl: null,
-    githubPrNum: null,
-    branchName: null,
-    createdAt: now,
-    updatedAt: now,
-    submittedAt: null,
+  if (draft.kind !== "article") return
+  for await (const blobs of listPages(draftAssetPrefix(draft.authorId, draft.id))) {
+    if (blobs.length) {
+      await del(
+        blobs.map((blob) => blob.pathname),
+        privateBlobOptions(),
+      )
+    }
   }
 }
 

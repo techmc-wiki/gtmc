@@ -9,14 +9,13 @@ import { PageHeader } from "@/components/ui/headings"
 import { Button } from "@/components/ui/shadcn/button"
 import { Card } from "@/components/ui/shadcn/card"
 import { Input } from "@/components/ui/shadcn/input"
+import { parseArticlePullRequest, previewUrl } from "@/lib/articles/pr-preview"
+import { ARTICLES_GITHUB_URL } from "@/lib/articles/source"
 
 interface PreviewGuideProps {
   params: Promise<{ locale: string }>
   searchParams: Promise<{ number?: string | string[] }>
 }
-
-const numberPattern = "[1-9][0-9]{0,9}"
-const validNumber = new RegExp(`^${numberPattern}$`)
 
 export async function generateMetadata({ params }: PreviewGuideProps): Promise<Metadata> {
   const { locale } = await params
@@ -41,9 +40,10 @@ export default async function PreviewGuidePage({ params, searchParams }: Preview
             <Input
               id="pr-number"
               name="number"
-              inputMode="numeric"
-              pattern={numberPattern}
-              title={t("numberHint")}
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              placeholder="https://github.com/techmc-wiki/Articles/pull/42"
               required
             />
             <Button type="submit">
@@ -56,10 +56,10 @@ export default async function PreviewGuidePage({ params, searchParams }: Preview
           </Suspense>
         </form>
         <a
-          href="https://github.com/techmc-wiki/Articles/pulls"
+          href={`${ARTICLES_GITHUB_URL}/pulls`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-sm underline underline-offset-4">
+          className="focus-ring type-ui inline-flex min-h-11 items-center gap-1 underline underline-offset-4">
           {t("findNumber")}
           <ArrowUpRight aria-hidden="true" className="size-4" />
         </a>
@@ -79,9 +79,8 @@ async function PreviewLookup({
 }) {
   const { number } = await searchParams
   if (number === undefined) return null
-  if (typeof number === "string" && validNumber.test(number)) {
-    redirect(`/${locale}/preview/pr/${number}`)
-  }
+  const parsed = typeof number === "string" ? parseArticlePullRequest(number) : null
+  if (parsed !== null) redirect(previewUrl(locale, parsed))
 
   const t = await getTranslations({ locale, namespace: "ArticleAuthoring" })
   return (

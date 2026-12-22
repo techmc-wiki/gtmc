@@ -1,7 +1,6 @@
 "use client"
 
 import { ArrowRight, X } from "lucide-react"
-import { useSession } from "next-auth/react"
 import { useTranslations } from "next-intl"
 import * as React from "react"
 
@@ -19,7 +18,7 @@ import { parseRelated } from "@/lib/glossary/related"
 interface TermDetailProps {
   entry: GlossaryEntryBase
   locale: string
-  slug: string
+  directEditUrl?: string
   onOpenRelated: (slug: string) => void
 }
 
@@ -27,31 +26,7 @@ function ControversyBadge({ label }: { label: string }) {
   return <Badge variant="pending">{label}</Badge>
 }
 
-function EditTermCta({ locale, slug }: { locale: string; slug: string }) {
-  const t = useTranslations("Glossary")
-  const { status } = useSession()
-
-  if (status !== "authenticated") return null
-
-  return (
-    <div className="border-border/20 border-t pt-5">
-      <Button
-        variant="outline"
-        className="w-full justify-between"
-        render={
-          <Link
-            href={`/glossary/edit/new?prefill=${encodeURIComponent(slug)}`}
-            locale={locale as "en" | "zh"}
-          />
-        }>
-        <span>{t("detailEditCta")}</span>
-        <ArrowRight aria-hidden="true" />
-      </Button>
-    </div>
-  )
-}
-
-function TermDetail({ entry, locale, slug, onOpenRelated }: TermDetailProps) {
+function TermDetail({ entry, locale, directEditUrl, onOpenRelated }: TermDetailProps) {
   const t = useTranslations("Glossary")
   const parsedRelated = React.useMemo(() => parseRelated(entry.related), [entry.related])
 
@@ -95,7 +70,29 @@ function TermDetail({ entry, locale, slug, onOpenRelated }: TermDetailProps) {
         <TranslationsList translations={entry.translations} activeLocale={locale} />
       </section>
 
-      <EditTermCta locale={locale} slug={slug} />
+      <div className="border-border/20 border-t pt-5">
+        <Button
+          variant="outline"
+          className="w-full justify-between"
+          render={
+            directEditUrl ? (
+              <a
+                href={directEditUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={t("editOnGitHub")}
+              />
+            ) : (
+              <Link
+                href={`/glossary/edit/new?prefill=${encodeURIComponent(entry.slug)}`}
+                locale={locale as "en" | "zh"}
+              />
+            )
+          }>
+          <span>{directEditUrl ? t("editOnGitHub") : t("detailEditCta")}</span>
+          <ArrowRight aria-hidden="true" />
+        </Button>
+      </div>
     </div>
   )
 }
@@ -103,6 +100,7 @@ function TermDetail({ entry, locale, slug, onOpenRelated }: TermDetailProps) {
 interface GlossaryDetailPanelProps {
   entry: GlossaryIndexEntry | null
   locale: string
+  directEditUrl?: string
   onClose: () => void
   onOpenRelated: (slug: string) => void
 }
@@ -110,6 +108,7 @@ interface GlossaryDetailPanelProps {
 export function GlossaryDetailPanel({
   entry,
   locale,
+  directEditUrl,
   onClose,
   onOpenRelated,
 }: GlossaryDetailPanelProps) {
@@ -164,7 +163,7 @@ export function GlossaryDetailPanel({
           <TermDetail
             entry={entry}
             locale={locale}
-            slug={entry.slug}
+            directEditUrl={directEditUrl}
             onOpenRelated={onOpenRelated}
           />
         </div>

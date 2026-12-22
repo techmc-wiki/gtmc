@@ -1,6 +1,8 @@
 // eslint-disable-next-line import/no-unassigned-import
 import "@gtmc/preprocess/katex.css"
 import type { Metadata } from "next"
+import { hasLocale } from "next-intl"
+import { getTranslations } from "next-intl/server"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { connection } from "next/server"
@@ -9,8 +11,10 @@ import { Suspense } from "react"
 import { PageSkeleton } from "@/components/layout/page-skeleton"
 import { PreviewArticle } from "@/components/preview/preview-article"
 import { SegmentedBar } from "@/components/ui/loading-shell-primitives"
+import { routing } from "@/i18n/routing"
 import { getPullRequestPreview, previewUrl } from "@/lib/articles/pr-preview"
 import { encodeSlug } from "@/lib/articles/slug-resolver"
+import { ARTICLES_GITHUB_DEV_URL, ARTICLES_GITHUB_URL } from "@/lib/articles/source"
 
 interface Props {
   params: Promise<{ locale: string; number: string; path?: string[] }>
@@ -18,25 +22,12 @@ interface Props {
 
 const linkClass =
   "focus-ring text-info inline-flex min-h-11 items-center underline underline-offset-4"
-const errors = {
-  unavailable: {
-    zh: "暂时无法从 GitHub 读取此拉取请求。请稍后重试。",
-    en: "This pull request is temporarily unavailable from GitHub. Try again later.",
-  },
-  "too-large": {
-    zh: "此文件超过 1 MiB，无法在线预览。请在 GitHub 上查看。",
-    en: "This file exceeds the 1 MiB preview limit. View it on GitHub instead.",
-  },
-  changed: {
-    zh: "文件版本与变更列表不一致。请刷新页面以获取最新提交。",
-    en: "The file does not match the revision in the change list. Reload for the latest commit.",
-  },
-}
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await params
+  const t = await getTranslations({ locale, namespace: "ArticleAuthoring" })
   return {
-    title: locale === "zh" ? "拉取请求预览" : "Pull request preview",
+    title: t("reviewTitle"),
     robots: { index: false, follow: false, noarchive: true },
     alternates: null,
   }
@@ -59,18 +50,20 @@ export default function PreviewPage({ params }: Props) {
 
 async function Preview({ params }: Props) {
   const { locale, number, path } = await params
-  if (locale !== "zh" && locale !== "en") notFound()
-  const zh = locale === "zh"
+  if (!hasLocale(routing.locales, locale)) notFound()
   await connection()
-  const preview = await getPullRequestPreview(number, path)
+  const [preview, t] = await Promise.all([
+    getPullRequestPreview(number, path),
+    getTranslations({ locale, namespace: "ArticleAuthoring" }),
+  ])
   if (preview === "missing") notFound()
 
-  const pullUrl = `https://github.com/techmc-wiki/Articles/pull/${number}`
+  const pullUrl = `${ARTICLES_GITHUB_URL}/pull/${number}`
   if (typeof preview === "string") {
     return (
       <div className="page-container-pb">
-        <h1 className="type-section text-foreground">{zh ? "无法预览" : "Preview unavailable"}</h1>
-        <p className="type-body">{errors[preview][locale]}</p>
+        <h1 className="type-section text-foreground">{t("previewUnavailable")}</h1>
+        <p className="type-body">{t(`errors.${preview}`)}</p>
         <a className={linkClass} href={pullUrl}>
           GitHub PR #{number}
         </a>
@@ -79,7 +72,7 @@ async function Preview({ params }: Props) {
   }
 
   const { article, repository, revision } = preview
-  const heading = zh ? "变更的文章" : "Changed articles"
+  const heading = t("changedArticles")
   return (
     <div className="page-container-pb max-w-4xl wrap-anywhere">
       <header className="text-foreground space-y-3 border-b pb-6">
@@ -90,7 +83,10 @@ async function Preview({ params }: Props) {
             </Link>
           ) : null}
           <a className={linkClass} href={pullUrl}>
-            techmc-wiki/Articles #{number}
+            {t("discuss", { number })}
+          </a>
+          <a className={linkClass} href={`${ARTICLES_GITHUB_DEV_URL}/pull/${number}`}>
+            {t("editPr")}
           </a>
           <a
             className={linkClass}
@@ -100,13 +96,11 @@ async function Preview({ params }: Props) {
           </a>
         </div>
         <h1 className="type-section">
-          {zh ? "拉取请求预览：" : "Pull request preview: "}
+          {t("reviewHeading")}
           <bdi>{preview.title}</bdi>
         </h1>
         <p className="type-ui border-warning/40 bg-warning/10 border-l-2 p-4">
-          {zh
-            ? "这是贡献者提交的内容，不代表已发布的文章。预览仅显示仓库中的位图，不运行交互式演示或嵌入内容。"
-            : "This is a contributor’s revision, not the published article. Only raster images from the repository are shown. Interactive demos and embeds are disabled."}
+          {t("reviewNotice")}
         </p>
       </header>
       {article ? (
@@ -121,13 +115,7 @@ async function Preview({ params }: Props) {
       ) : (
         <section>
           <h2 className="type-section text-foreground mb-4">{heading}</h2>
-          {preview.truncated ? (
-            <p className="type-ui text-warning mb-4">
-              {zh
-                ? "GitHub 仅返回前 3,000 个变更文件。"
-                : "GitHub lists only the first 3,000 changed files."}
-            </p>
-          ) : null}
+          {preview.truncated ? <p className="type-ui text-warning mb-4">{t("truncated")}</p> : null}
           {preview.paths.size ? (
             <ul className="bg-card divide-y border">
               {Array.from(preview.paths, (file) => (
@@ -142,11 +130,7 @@ async function Preview({ params }: Props) {
               ))}
             </ul>
           ) : (
-            <p className="type-body">
-              {zh
-                ? "没有可预览的 Markdown 文章。"
-                : "No changed Markdown articles are available to preview."}
-            </p>
+            <p className="type-body">{t("noArticles")}</p>
           )}
         </section>
       )}

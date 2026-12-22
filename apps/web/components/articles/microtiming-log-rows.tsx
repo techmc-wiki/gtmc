@@ -2,10 +2,17 @@
 
 import type { Pos, TraceViewNode } from "@gtmc/microtiming/wire"
 import { MousePointerClick } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useTranslations } from "next-intl"
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
 import { cn } from "@/lib/cn"
-import { eventKey, kindOf, LOG_KIND_COLORS, type LogLine } from "@/lib/microtiming/log"
+import {
+  currentLineIndex,
+  eventKey,
+  kindOf,
+  LOG_KIND_COLORS,
+  type LogLine,
+} from "@/lib/microtiming/log"
 
 const ROW_HEIGHT = 24
 const OVERSCAN = 8
@@ -34,7 +41,7 @@ function rowPositions(node: TraceViewNode): Pos[] {
 }
 
 /** The styled content of one row; `line.text` stays the copyable plain form. */
-function LineContent({
+const LineContent = memo(function LineContent({
   line,
   tickLabel,
   ineffectiveLabel,
@@ -82,33 +89,29 @@ function LineContent({
       )}
     </>
   )
-}
+})
 
-export function TraceRows({
+export const TraceRows = memo(function TraceRows({
   lines,
-  current,
   stepIndex,
   selectable,
   following,
-  loading,
-  hasFrames,
   onSelectLine,
   onHover,
-  label,
   className,
 }: {
   lines: readonly LogLine[]
-  current: number
   stepIndex: number
   selectable: boolean
   following: boolean
-  loading: boolean
-  hasFrames: boolean
   onSelectLine: (line: LogLine) => void
   onHover: (positions: readonly Pos[]) => void
-  label: (key: string, fallback: string) => string
-  className?: string
+  className: string
 }) {
+  const t = useTranslations("ponderPlayback")
+  const current = useMemo(() => currentLineIndex(lines, stepIndex), [lines, stepIndex])
+  const tickLabel = t("controls.tick")
+  const ineffectiveLabel = t("ineffective")
   const indexByEvent = useMemo(() => {
     const index = new Map<string, number>()
     for (const [at, { line }] of lines.entries()) {
@@ -194,24 +197,10 @@ export function TraceRows({
   return (
     <div
       ref={scrollerRef}
-      className={
-        className === undefined
-          ? "relative h-[min(24rem,50vh)] overflow-auto overscroll-contain @2xl:h-auto @2xl:min-h-0 @2xl:flex-1"
-          : cn("relative overflow-auto overscroll-contain", className)
-      }
+      className={cn("relative overflow-auto overscroll-contain", className)}
       onMouseLeave={() => sendHover([])}>
-      {loading ? (
-        <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">
-          {label("loading", "loading events…")}
-        </p>
-      ) : !hasFrames ? (
-        <p className="text-tech-main/55 px-2 py-3 font-mono text-xs">
-          {label("idle", "Choose an action")}
-        </p>
-      ) : lines.length === 0 ? (
-        <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">
-          {label("empty", "no matching events")}
-        </p>
+      {lines.length === 0 ? (
+        <p className="text-tech-main/60 px-2 py-3 font-mono text-xs">{t("empty")}</p>
       ) : (
         <div className="relative" style={{ height: lines.length * ROW_HEIGHT }}>
           {mounted.map((entry, offset) => {
@@ -229,14 +218,14 @@ export function TraceRows({
             const body = (
               <>
                 {line.kind !== "node" ? null : kind ? (
-                  <KindDot color={LOG_KIND_COLORS[kind]} title={label(`kinds.${kind}`, kind)} />
+                  <KindDot color={LOG_KIND_COLORS[kind]} title={t(`kinds.${kind}`)} />
                 ) : (
                   <KindDot color="var(--color-tech-accent)" />
                 )}
                 <LineContent
                   line={line}
-                  tickLabel={label("controls.tick", "Tick")}
-                  ineffectiveLabel={label("ineffective", "ineffective")}
+                  tickLabel={tickLabel}
+                  ineffectiveLabel={ineffectiveLabel}
                 />
               </>
             )
@@ -286,7 +275,7 @@ export function TraceRows({
                   <button
                     type="button"
                     className="text-tech-signal hover:bg-tech-signal/10 shrink-0 rounded-[3px] px-1"
-                    aria-label={label("jumpToParent", "jump to the parent event")}
+                    aria-label={t("jumpToParent")}
                     onClick={() => scrollToLine(originIndex)}>
                     ↩
                   </button>
@@ -298,4 +287,4 @@ export function TraceRows({
       )}
     </div>
   )
-}
+})

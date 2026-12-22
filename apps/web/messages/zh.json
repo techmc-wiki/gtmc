@@ -684,6 +684,21 @@
     "loadFailed": "Ponder 场景加载失败"
   },
   "ponderPlayback": {
+    "live": {
+      "opening": "正在启动仿真…",
+      "running": "实时仿真",
+      "waiting": "已静止，等待交互",
+      "failure": "第 {tick} 刻 · {code}：{message}",
+      "tps": "{tps, number, ::.0} TPS",
+      "speed": "播放倍速",
+      "tickMode": "按刻模式",
+      "eventMode": "事件模式",
+      "eventModeHint": "切到事件模式查看这一刻的事件。",
+      "previousTick": "上一刻",
+      "nextTick": "下一刻",
+      "backToLatest": "回到最新",
+      "noEvents": "这一刻没有可查看的事件。"
+    },
     "randomTick": "随机刻（约 {gt} gt）",
     "route": {
       "label": "路线",
@@ -741,6 +756,8 @@
       "resetView": "重置视角",
       "hideActionHints": "隐藏交互提示",
       "showActionHints": "显示交互提示",
+      "doorLower": "{action}（下半部）",
+      "doorUpper": "{action}（上半部）",
       "enterFreeCamera": "旁观者视角",
       "exitFreeCamera": "退出旁观者视角",
       "tick": "游戏刻",

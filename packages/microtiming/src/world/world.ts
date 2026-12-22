@@ -97,6 +97,12 @@ export interface SimContext {
   /** Absent means vanilla (every rule off). */
   readonly carpet?: CarpetRules
   readonly gamerules?: GameRules
+  /** Work items allowed per frame; absent means `FRAME_WORK_LIMIT`. */
+  readonly frameWorkLimit?: number
+  /** `RuleWorld.lightLevel`; absent means 15. */
+  readonly lightLevel?: number
+  /** Live sessions track despawn time; graph checkpoints retain only periodic item state. */
+  readonly trackItemAge?: boolean
   /** Resolved `Sidecar.bots` in declaration order; absent means none. */
   readonly bots?: readonly BotSpec[]
 }
@@ -267,6 +273,7 @@ export class World implements RuleWorld {
   readonly states: StateTable
   readonly carpet: CarpetRules
   readonly gamerules: GameRules
+  readonly lightLevel: number
   private readonly min: Pos
   private readonly size: Pos
   private readonly grid: Uint32Array
@@ -284,13 +291,14 @@ export class World implements RuleWorld {
     depth: 0,
     current: null as { entry: Entry; dir: Dir | null } | null,
   }
-  private readonly rec = new Recorder()
+  private readonly rec: Recorder
   private readonly touched = new Map<number, string>()
   private writes: Change[] = []
   /** The write precedes registration, which supplies the state to replay. */
   private readonly pendingPistonWrites = new Map<number, Change>()
   private effects: Effect[] = []
   private work = 0
+  private readonly workLimit: number
   /** Comparator `OutputSignal`, kept while the cell stays a comparator; absent reads as 0. */
   private readonly outputs = new Map<number, number>()
   /** Copy on write: checkpoints can share immutable inventory versions. */
@@ -317,10 +325,14 @@ export class World implements RuleWorld {
   constructor(
     readonly ctx: SimContext,
     private readonly randomness?: Randomness,
+    options?: { trace?: boolean },
   ) {
+    this.rec = new Recorder(options?.trace ?? true)
     this.states = ctx.states
     this.carpet = ctx.carpet ?? VANILLA_CARPET
     this.gamerules = ctx.gamerules ?? DEFAULT_GAME_RULES
+    this.lightLevel = ctx.lightLevel ?? 15
+    this.workLimit = ctx.frameWorkLimit ?? FRAME_WORK_LIMIT
     this.min = ctx.bounds.min
     this.size = ctx.bounds.max.map((c, a) => c - this.min[a]! + 1) as Pos
     this.grid = new Uint32Array(this.size[0] * this.size[1] * this.size[2])
@@ -368,7 +380,32 @@ export class World implements RuleWorld {
     return this.supportsFace(p, face, MaterialField.fullFaces, FaceSupport.full, state)
   }
 
+  isCollisionFaceFullSquare(p: Pos, face: Dir): boolean {
+    if (this.isFloor(p)) return face === "up"
+    const { type, material } = this.states.get(this.getState(p))
+    if (type.id !== MOVING_PISTON) {
+      return (material[MaterialField.collisionFullFaces] & faceBit[face]) !== 0
+    }
+
+    const axis = face === "west" || face === "east" ? 0 : face === "down" || face === "up" ? 1 : 2
+    const positive = face === "east" || face === "up" || face === "south"
+    const slice = p[axis] + (positive ? 1 - 1e-7 : 1e-7)
+    const u = axis === 0 ? 1 : 0
+    const v = axis === 2 ? 1 : 2
+    // VoxelShape#getFace slices just inside the block. Piston grid cells are disjoint.
+    let area = 0
+    for (const box of this.collisionBoxes(p, null)) {
+      if (box[axis] > slice || box[axis + 3]! <= slice) continue
+      const maxU = box[u + 3]!
+      const maxV = box[v + 3]!
+      if (box[u] < p[u] || box[v] < p[v] || maxU > p[u] + 1 || maxV > p[v] + 1) return false
+      area += (maxU - box[u]) * (maxV - box[v])
+    }
+    return area === 1
+  }
+
   isSolid(p: Pos): boolean {
+    if (this.isFloor(p)) return true
     return (
       (this.states.get(this.getState(p)).material[MaterialField.flags] & MaterialFlag.solid) !== 0
     )
@@ -1338,13 +1375,18 @@ export class World implements RuleWorld {
 
   // ---- advancing ----
 
-  /** Frame 0 of a track: a seed run's `random.seed` first, then at most one author action between ticks. */
-  entry(action: ActionInput | null, seed?: { seed: number; seeds: number }): Frame {
-    this.rec.tick = 0
+  /** Enable or disable event recording between frames. */
+  setTrace(on: boolean): void {
+    this.rec.trace = on
+  }
+
+  /** Between-ticks action frame. A seeded graph track also records its seed here. */
+  entry(action: ActionInput | null, source?: "live" | { seed: number; seeds: number }): Frame {
+    this.rec.tick = this.gameTime
     this.rec.phase = "between_ticks"
-    if (seed) {
+    if (source && source !== "live") {
       this.rec.emit(
-        { kind: "random.seed", ...seed },
+        { kind: "random.seed", ...source },
         { parent: null, sourcePos: null, targetPos: null },
       )
     }
@@ -1362,13 +1404,14 @@ export class World implements RuleWorld {
       }
       this.rec.end({ kind: "action.end", actionId: action.id, result: "CONSUME" })
     }
-    this.tickPlayerActionBots()
+    // Graph tracks include the initial bot turn. Live turns belong to step alone.
+    if (source !== "live") this.tickPlayerActionBots()
     this.cutUnpress(this.settled)
     return this.commit()
   }
 
   /** One full game tick: scheduled ticks, random ticks, block events, entities, block entities. */
-  step(randomTick?: Pos): Frame {
+  step(randomTicks: Iterable<Pos> = []): Frame {
     this.changed = false
     this.gameTime++
     this.rec.tick = this.gameTime
@@ -1376,7 +1419,7 @@ export class World implements RuleWorld {
     this.runBlockTicks()
     this.runFluidTicks()
     this.rec.phase = "randomTicks"
-    if (randomTick !== undefined) {
+    for (const randomTick of randomTicks) {
       this.spend()
       const state = this.getState(randomTick)
       const { name, type } = this.states.get(state)
@@ -1415,7 +1458,10 @@ export class World implements RuleWorld {
         continue
       }
       this.spend()
-      if (entity.kind === "item") entity.ageMod40 = (entity.ageMod40 + 1) % 40
+      if (entity.kind === "item") {
+        entity.ageMod40 = (entity.ageMod40 + 1) % 40
+        if (this.ctx.trackItemAge && !entity.infiniteAge) entity.itemAge ??= 0
+      }
       tickEntity(this, entity)
       if (this.cellOf(entityBlockPos(entity)) < 0) this.removeEntity(entity)
     }
@@ -1495,6 +1541,16 @@ export class World implements RuleWorld {
 
   isQuiet(): boolean {
     return this.ticks.size === 0 && this.isOtherwiseQuiet(this.settled)
+  }
+
+  /**
+   * Quiet with nothing a random tick could change: every later tick is a no-op until
+   * an interaction. Scans every block for random ticks once the world is quiet.
+   */
+  isFrozen(): boolean {
+    // A bot can place a block every tick without changing its counters.
+    if (this.gameTime > 0 && !this.settled) return false
+    return this.isQuiet() && this.randomTickCandidates().length === 0
   }
 
   private isOtherwiseQuiet(settled: boolean): boolean {
@@ -1742,12 +1798,12 @@ export class World implements RuleWorld {
   }
 
   private spend() {
-    if (++this.work > FRAME_WORK_LIMIT) {
+    if (++this.work > this.workLimit) {
       throw new SimError("E_TICK_WORK_LIMIT", "too much work in one frame", {
         tick: this.rec.tick,
         phase: this.rec.phase,
-        completed: FRAME_WORK_LIMIT,
-        limit: FRAME_WORK_LIMIT,
+        completed: this.workLimit,
+        limit: this.workLimit,
       })
     }
   }
@@ -1810,6 +1866,22 @@ export class World implements RuleWorld {
     return cells
   }
 
+  queueSeed(baseTick: number): Pick<CheckpointRecord, "blockTicks" | "blockEvents"> {
+    return {
+      // Renumbering keeps relative order; new requests still sort after every stored one.
+      blockTicks: this.ticks.sorted().map((item, i) => {
+        const s = this.scheduled(item)
+        return [s.pos, s.block, s.triggerTick - baseTick, s.priority, i]
+      }),
+      blockEvents: this.blockEvents.map((e) => [
+        this.posOf(e.cell),
+        e.type.id,
+        e.eventType,
+        e.data,
+      ]),
+    }
+  }
+
   /** Only valid between ticks, when no callback or updater drain is running. */
   record(): CheckpointRecord {
     const t = this.gameTime
@@ -1862,22 +1934,12 @@ export class World implements RuleWorld {
       placementOffset: this.ctx.placementOffset,
       gameTime: 0,
       cells,
-      // Renumbering keeps relative order; new requests still sort after every stored one.
-      blockTicks: this.ticks.sorted().map((item, i) => {
-        const s = this.scheduled(item)
-        return [s.pos, s.block, s.triggerTick - t, s.priority, i]
-      }),
+      ...this.queueSeed(t),
       fluidTicks: this.fluidTicks.sorted().map((item, i) => {
         const s = this.scheduledFluid(item)
         return [s.pos, s.fluid, s.triggerTick - t, i]
       }),
       nextSubTickOrder: Math.max(this.ticks.size, this.fluidTicks.size),
-      blockEvents: this.blockEvents.map((e) => [
-        this.posOf(e.cell),
-        e.type.id,
-        e.eventType,
-        e.data,
-      ]),
       tickerActive: this.liveTickerPositions(this.tickers.active),
       tickerPending: this.liveTickerPositions(this.tickers.pending),
       // Entries already past the window can never be read again; boundary age 60 is kept.
@@ -1894,8 +1956,33 @@ export class World implements RuleWorld {
     return positions
   }
 
-  static restore(ctx: SimContext, record: CheckpointRecord, randomness?: Randomness): World {
-    const w = new World(ctx, randomness)
+  /** Live state at a tick boundary that is not part of the graph checkpoint identity. */
+  transient(): WorldTransient {
+    return {
+      nextEventId: this.rec.nextId(),
+      cutTarget: this.cutTarget,
+      settled: this.settled,
+      entitiesSettled: this.entitiesSettled,
+    }
+  }
+
+  static restore(
+    ctx: SimContext,
+    record: CheckpointRecord,
+    randomness?: Randomness,
+    options?: { trace?: boolean; gameTime?: number; transient?: WorldTransient },
+  ): World {
+    const w = new World(ctx, randomness, options)
+    const gameTime = options?.gameTime ?? 0
+    w.gameTime = gameTime
+    w.rec.tick = gameTime
+    if (options?.transient) {
+      const { nextEventId, cutTarget, settled, entitiesSettled } = options.transient
+      w.rec.restoreNextId(nextEventId)
+      w.cutTarget = cutTarget
+      w.settled = settled
+      w.entitiesSettled = entitiesSettled
+    }
     w.entities.restore(record)
     for (const [p, name, data] of record.cells) {
       const cell = w.cellOf(p)
@@ -1903,7 +1990,13 @@ export class World implements RuleWorld {
       if (data?.[0] === "comparator") w.outputs.set(cell, data[1])
       if (data?.[0] === "inventory" || data?.[0] === "hopper" || data?.[0] === "furnace") {
         w.inventories.set(cell, data[1])
-        if (data[0] === "hopper") w.hopperTimers.set(cell, data[2])
+        if (data[0] === "hopper") {
+          const { cooldown, lastTickTime } = data[2]
+          w.hopperTimers.set(cell, {
+            cooldown,
+            lastTickTime: lastTickTime === null ? null : gameTime + lastTickTime,
+          })
+        }
         if (data[0] === "furnace") w.furnaceTimers.set(cell, data[2])
       }
       if (data?.[0] === "piston") {
@@ -1913,6 +2006,7 @@ export class World implements RuleWorld {
           pushed: ctx.states.parse(motion.pushed),
           progress: (motion.progress * 2) as PistonMotion["progress"],
           lastProgress: (motion.lastProgress * 2) as PistonMotion["lastProgress"],
+          savedWorldTime: motion.savedWorldTime === null ? null : gameTime + motion.savedWorldTime,
         })
       }
     }
@@ -1921,7 +2015,7 @@ export class World implements RuleWorld {
       w.ticks.schedule({
         cell: w.cellOf(p),
         type: type.index,
-        triggerTick,
+        triggerTick: gameTime + triggerTick,
         priority,
         subTickOrder,
         origin: { origin: "checkpoint" },
@@ -1931,7 +2025,7 @@ export class World implements RuleWorld {
       w.fluidTicks.schedule({
         cell: w.cellOf(p),
         type: FLUIDS.indexOf(fluid),
-        triggerTick,
+        triggerTick: gameTime + triggerTick,
         priority: 0,
         subTickOrder,
         origin: { origin: "checkpoint" },
@@ -1944,7 +2038,7 @@ export class World implements RuleWorld {
       w.blockEventKeys.add(`${cell},${type.index},${eventType},${data}`)
       w.blockEvents.push({ cell, type, eventType, data, origin: { origin: "checkpoint" } })
     }
-    w.burnouts = record.burnout.map(([pos, time]) => ({ pos, time }))
+    w.burnouts = record.burnout.map(([pos, time]) => ({ pos, time: gameTime + time }))
     for (const [list, positions] of [
       ["active", record.tickerActive],
       ["pending", record.tickerPending],
@@ -1957,4 +2051,11 @@ export class World implements RuleWorld {
     }
     return w
   }
+}
+
+export interface WorldTransient {
+  readonly nextEventId: EventId
+  readonly cutTarget: Pos | undefined
+  readonly settled: boolean
+  readonly entitiesSettled: boolean
 }

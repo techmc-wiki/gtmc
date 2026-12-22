@@ -4,6 +4,7 @@ import { checkpointIdentity } from "../src/graph/identity"
 import { coldWorld, resolveBots } from "../src/import/cold"
 import { decodeLitematic } from "../src/import/litematic"
 import { parseSidecar } from "../src/import/sidecar"
+import { LiveSession } from "../src/live"
 import { createRuleset, StateTable } from "../src/rules"
 import { buildTrace, buildTraceView, formatTraceText, type Pos } from "../src/wire"
 import { FORCE_STATE, World } from "../src/world/world"
@@ -243,6 +244,33 @@ it("runs player-action bots after the click at tick zero and after the next tick
     expect(placement).toMatchObject({ tick, phase: "between_ticks", targetPos: positions[tick] })
     expect(childrenOf(frame, placement)[0].kind).toBe("world.write")
   }
+})
+
+it("keeps live bots running while placements change the world but their counters repeat", () => {
+  const world = cold("interval 1", "minecraft:dirt", { stage: "playerAction" })
+  const ctx = { ...world.ctx, gamerules: { randomTickSpeed: 0, doTileDrops: false } }
+  const session = new LiveSession(ctx, world.record(), 42)
+  for (const pos of positions) {
+    expect(session.waiting).toBe(false)
+    expect(session.advance().frame.core.delta).toEqual([{ pos, state: sapling }])
+  }
+  expect(session.waiting).toBe(false)
+  session.advance()
+  session.advance()
+  expect(session.waiting).toBe(true)
+  session.click({ id: "click", ...action })
+  expect(session.waiting).toBe(false)
+})
+
+it("does not count a live click as an extra player-action bot turn", () => {
+  const world = cold("interval 2", "minecraft:dirt", { stage: "playerAction" })
+  const session = new LiveSession(world.ctx, world.record(), 42)
+  session.advance()
+  session.click({ id: "click", ...action })
+  const tick = session.advance()
+  expect(tick.click?.core.delta.map(({ pos }) => pos)).toEqual([action.at])
+  expect(tick.frame.core.delta).toEqual([{ pos: positions[0], state: sapling }])
+  expect(session.replay(2, 2, false)).toEqual([tick])
 })
 
 it("records and restores cooldown as part of checkpoint identity", () => {

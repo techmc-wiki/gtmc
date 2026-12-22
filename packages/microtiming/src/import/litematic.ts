@@ -1,9 +1,9 @@
-import { gunzipSync } from "node:zlib"
+import { Gunzip, ZipPassThrough } from "fflate"
 
 import { SimError } from "../errors"
 import type { Pos } from "../wire"
 import { isLongArray, type NbtCompound, nbtNumber, type NbtValue, readNbt } from "./nbt"
-import { downgradeToBaseline } from "./versions"
+import { convertToBaseline } from "./versions"
 
 export const LIMITS = {
   sidecarBytes: 128 * 1024,
@@ -15,6 +15,8 @@ export const LIMITS = {
 } as const
 
 const LITEMATIC_VERSIONS = new Set([5, 6])
+const GZIP_HEADER = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0])
+const EMPTY = new Uint8Array(0)
 
 export interface PaletteEntry {
   name: string
@@ -32,7 +34,6 @@ export interface BlueprintRegion {
   paletteIndex(x: number, y: number, z: number): number
   tileEntities: { pos: Pos; nbt: NbtCompound; nbtPath: string }[]
   entities: { nbt: NbtCompound; nbtPath: string }[]
-  pendingTicks: number
 }
 
 export interface Blueprint {
@@ -96,15 +97,60 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
         limit: LIMITS.blueprintBytes,
       })
     }
-    try {
-      raw = gunzipSync(bytes, { maxOutputLength: LIMITS.nbtBytes })
-    } catch (error) {
-      if (error instanceof RangeError) {
+    const chunks: Uint8Array[] = []
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    // ZipPassThrough exposes fflate's streaming CRC32 without recompressing the data.
+    const newMember = () => {
+      const member = new ZipPassThrough("")
+      member.ondata = (_error, chunk) => {
+        if (chunk.length) chunks.push(chunk)
+      }
+      return member
+    }
+    let member = newMember()
+    let memberStart = 0
+    let length = 0
+    const stream = new Gunzip((chunk) => {
+      length += chunk.length
+      if (length > LIMITS.nbtBytes) {
         throw new SimError("E_IMPORT_INPUT_LIMIT", "decompressed NBT too large", {
           limit: LIMITS.nbtBytes,
         })
       }
+      if (chunk.length) member.push(chunk)
+    })
+    stream.onmember = (offset) => {
+      member.push(EMPTY, true)
+      if (
+        view.getUint32(offset - 8, true) !== member.crc >>> 0 ||
+        view.getUint32(offset - 4, true) !== member.size >>> 0
+      ) {
+        fmt("invalid gzip trailer")
+      }
+      memberStart = offset
+      if (offset < bytes.length) member = newMember()
+    }
+    try {
+      // Bound each push so a small compressed file cannot inflate all at once.
+      const chunkSize = 4096
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        const end = Math.min(offset + chunkSize, bytes.length)
+        stream.push(bytes.subarray(offset, end))
+      }
+      // Gunzip reports the preceding trailer's end only when it sees the next header.
+      stream.push(GZIP_HEADER)
+      if (memberStart !== bytes.length) fmt("truncated gzip data")
+    } catch (error) {
+      if (error instanceof SimError) throw error
       throw new SimError("E_IMPORT_FORMAT", "blueprint is not gzip data")
+    }
+    raw = chunks.length === 1 ? chunks[0]! : new Uint8Array(length)
+    if (chunks.length > 1) {
+      let offset = 0
+      for (const chunk of chunks) {
+        raw.set(chunk, offset)
+        offset += chunk.length
+      }
     }
   } else if (bytes.length > LIMITS.nbtBytes) {
     throw new SimError("E_IMPORT_INPUT_LIMIT", "decompressed NBT too large", {
@@ -148,7 +194,7 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
     regions.push(region)
   }
   const blueprint: Blueprint = { regions }
-  downgradeToBaseline(blueprint, dataVersion)
+  convertToBaseline(blueprint, dataVersion)
   return blueprint
 }
 
@@ -218,7 +264,6 @@ function readRegion(name: string, tag: NbtCompound, path: string): BlueprintRegi
     if (!(nbt instanceof Map)) return fmt("entity is not a compound", nbtPath)
     return { nbt, nbtPath }
   })
-  const pendingTicks =
-    list(tag, "PendingBlockTicks", path).length + list(tag, "PendingFluidTicks", path).length
-  return { name, min, position, size, palette, paletteIndex, tileEntities, entities, pendingTicks }
+  // Pending block and fluid ticks are dropped: the world starts with empty tick queues.
+  return { name, min, position, size, palette, paletteIndex, tileEntities, entities }
 }

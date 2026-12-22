@@ -1,15 +1,15 @@
 "use client"
 
-import type { Pos } from "@gtmc/microtiming/wire"
+import type { DoorHalf, Pos } from "@gtmc/microtiming/wire"
 import { type CameraView, computeCamera, type PonderScene } from "@gtmc/ponder"
 import { MousePointerClick } from "lucide-react"
+import { useTranslations } from "next-intl"
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 
 import { layoutCallouts, type Rect } from "@/lib/microtiming/callout-layout"
-import type { NodeAction } from "@/lib/microtiming/graph"
 import { convexHull, CUBE_EDGES } from "@/lib/microtiming/outline"
-import { boxesOf } from "@/lib/microtiming/pick"
+import { boxesOf, type PickableAction } from "@/lib/microtiming/pick"
 
 import { OVERLAY_CLASS } from "./use-mirrored-canvas"
 
@@ -25,22 +25,23 @@ const LEAVE_CLASS = "motion-safe:animate-hint-out motion-reduce:hidden"
 
 type Point = [number, number]
 
-interface Pin {
-  readonly action: NodeAction
+interface Pin<A extends PickableAction> {
+  readonly key: string
+  readonly action: A
   /** Centre of the box's top face, where the leader line starts. */
   readonly anchor: Point
   readonly hull: readonly Point[]
   readonly edges: string
 }
 
-export interface MicrotimingActionHintsProps {
+export interface MicrotimingActionHintsProps<A extends PickableAction> {
   /** The Ponder WebGPU canvas to align with. */
   canvas: HTMLCanvasElement
   scene: PonderScene
   view: CameraView
-  actions: readonly NodeAction[]
+  actions: readonly A[]
   boundsMin: Pos
-  onAction: (action: NodeAction) => void
+  onAction: (action: A, half?: DoorHalf) => void
   /** The actions just went away; fade out and take no clicks. */
   leaving: boolean
 }
@@ -67,12 +68,12 @@ function useElementSize(element: HTMLElement): { width: number; height: number }
  * The actions to draw: the current ones, else for `LEAVE_MS` the ones that just went
  * away, so they can fade out instead of vanishing when a run starts.
  */
-export function useLeavingActions(actions: readonly NodeAction[] | null): {
-  actions: readonly NodeAction[] | null
+export function useLeavingActions<A>(actions: readonly A[] | null): {
+  actions: readonly A[] | null
   leaving: boolean
 } {
   const [previous, setPrevious] = useState(actions)
-  const [lingering, setLingering] = useState<readonly NodeAction[] | null>(null)
+  const [lingering, setLingering] = useState<readonly A[] | null>(null)
   if (actions !== previous) {
     setPrevious(actions)
     setLingering(actions === null ? previous : null)
@@ -85,17 +86,17 @@ export function useLeavingActions(actions: readonly NodeAction[] | null): {
   return actions ? { actions, leaving: false } : { actions: lingering, leaving: lingering !== null }
 }
 
-function pinsOf(
+function pinsOf<A extends PickableAction>(
   scene: PonderScene,
   width: number,
   height: number,
   view: CameraView,
-  actions: readonly NodeAction[],
+  actions: readonly A[],
   boundsMin: Pos,
-): Pin[] {
+): Pin<A>[] {
   if (width <= 0 || height <= 0) return []
   const camera = computeCamera(scene, width, height, 1, view)
-  const pins: Pin[] = []
+  const pins: Pin<A>[] = []
   for (const action of actions) {
     // A door without a declared half spans two cells; one box and one label cover both.
     const boxes = boxesOf(action, boundsMin)
@@ -113,6 +114,7 @@ function pinsOf(
     }
     const corners = points.map((point) => camera.sceneToScreen(point))
     pins.push({
+      key: `${action.half ?? ""}:${action.action}`,
       action,
       anchor: camera.sceneToScreen([(min[0]! + max[0]!) / 2, max[1]!, (min[2]! + max[2]!) / 2]),
       hull: convexHull(corners),
@@ -136,7 +138,7 @@ const boundsOf = (points: readonly Point[]): Rect => ({
  * clickable label at it with a leader line. Each label's side, direction and
  * leader length are searched so labels stay clear of one another and of the boxes.
  */
-export function MicrotimingActionHints({
+export function MicrotimingActionHints<A extends PickableAction>({
   canvas,
   scene,
   view,
@@ -144,7 +146,8 @@ export function MicrotimingActionHints({
   boundsMin,
   onAction,
   leaving,
-}: MicrotimingActionHintsProps): ReactNode {
+}: MicrotimingActionHintsProps<A>): ReactNode {
+  const t = useTranslations("ponderPlayback.controls")
   const { width, height } = useElementSize(canvas)
   const labelRefs = useRef<(HTMLButtonElement | null)[]>([])
   const leaderRefs = useRef<(SVGPathElement | null)[]>([])
@@ -152,8 +155,8 @@ export function MicrotimingActionHints({
   /** Per label: elbow, leader end and label corner, relative to the anchor; shown and goal. */
   const shown = useRef(new Map<string, number[]>())
   const lastFrame = useRef<number | null>(null)
-  const drawn = useRef<readonly Pin[]>([])
-  const [hovered, setHovered] = useState<NodeAction | null>(null)
+  const drawn = useRef<readonly Pin<A>[]>([])
+  const [hovered, setHovered] = useState<A | null>(null)
   const pins = pinsOf(scene, width, height, view, actions, boundsMin)
 
   // Label sizes are only known after layout, so placements are set straight on the DOM.
@@ -161,7 +164,7 @@ export function MicrotimingActionHints({
   // offsets from its anchor animate.
   const draw = useCallback(() => {
     for (const [index, pin] of drawn.current.entries()) {
-      const o = shown.current.get(pin.action.action)
+      const o = shown.current.get(pin.key)
       if (!o) continue
       const [x, y] = pin.anchor
       const element = labelRefs.current[index]
@@ -178,7 +181,7 @@ export function MicrotimingActionHints({
     const callouts = pins.map((pin, index) => {
       const label = labelRefs.current[index]
       return {
-        key: pin.action.action,
+        key: pin.key,
         anchor: pin.anchor,
         width: label?.offsetWidth ?? 0,
         height: label?.offsetHeight ?? 0,
@@ -254,7 +257,7 @@ export function MicrotimingActionHints({
         aria-hidden
         className={`${OVERLAY_CLASS} ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}>
         {pins.map((pin) => (
-          <g key={pin.action.action} className="fill-tech-signal stroke-tech-signal">
+          <g key={pin.key} className="fill-tech-signal stroke-tech-signal">
             <polygon
               points={pin.hull.map((point) => point.join(",")).join(" ")}
               fillOpacity={pin.action === hovered ? 0.3 : 0.15}
@@ -265,7 +268,7 @@ export function MicrotimingActionHints({
         ))}
         {pins.map((pin, index) => (
           <path
-            key={pin.action.action}
+            key={pin.key}
             ref={(element) => {
               leaderRefs.current[index] = element
             }}
@@ -277,20 +280,24 @@ export function MicrotimingActionHints({
       </svg>
       {pins.map((pin, index) => (
         <button
-          key={pin.action.action}
+          key={pin.key}
           ref={(element) => {
             labelRefs.current[index] = element
           }}
           type="button"
           disabled={leaving}
-          className={`border-tech-signal bg-tech-bg/95 text-tech-signal hover:bg-tech-signal hover:text-tech-signal-ink focus-visible:bg-tech-signal focus-visible:text-tech-signal-ink pointer-events-auto absolute flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[11px] leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
-          onClick={() => onAction(pin.action)}
+          className={`border-tech-signal bg-tech-bg/95 text-tech-signal hover:bg-tech-signal hover:text-tech-signal-ink focus-visible:bg-tech-signal focus-visible:text-tech-signal-ink pointer-events-auto absolute flex min-h-11 min-w-11 items-center gap-1 border px-1.5 py-0.5 font-mono text-xs leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none sm:min-h-0 sm:min-w-0 ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
+          onClick={() => onAction(pin.action, pin.action.half)}
           onPointerEnter={() => setHovered(pin.action)}
           onPointerLeave={() => setHovered(null)}
           onFocus={() => setHovered(pin.action)}
           onBlur={() => setHovered(null)}>
           <MousePointerClick aria-hidden className="size-3" />
-          {pin.action.action}
+          {pin.action.type === "door" && pin.action.half
+            ? t(pin.action.half === "upper" ? "doorUpper" : "doorLower", {
+                action: pin.action.action,
+              })
+            : pin.action.action}
         </button>
       ))}
     </>,

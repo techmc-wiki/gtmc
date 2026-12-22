@@ -69,11 +69,6 @@ function stairShape(w: RuleWorld, pos: Pos, state: StateId): string {
 }
 
 const stairs: BlockBehavior = {
-  checkCold(w, pos, state) {
-    return w.states.prop(state, "shape") === stairShape(w, pos, state)
-      ? null
-      : "stair shape does not match its neighbors"
-  },
   getStateForNeighborUpdate(w, pos, state, dir) {
     scheduleWaterloggedTick(w, pos, state)
     return dir === "up" || dir === "down"
@@ -119,16 +114,6 @@ function connects(
 
 function connectedSides(kind: "fence" | "pane"): BlockBehavior {
   return {
-    checkCold(w, pos, state) {
-      const { type, props } = w.states.get(state)
-      for (const dir of HORIZONTAL) {
-        const p = offset(pos, dir)
-        if (props[dir] !== String(connects(w, kind, type.id, w.getState(p), p, OPPOSITE[dir]))) {
-          return `${kind} connections do not match its neighbors`
-        }
-      }
-      return null
-    },
     getStateForNeighborUpdate(w, pos, state, dir, neighbor, neighborPos) {
       scheduleWaterloggedTick(w, pos, state)
       if (dir === "up" || dir === "down") return state
@@ -204,8 +189,6 @@ function wallState(
 }
 
 const wall: BlockBehavior = {
-  checkCold: (w, pos, state) =>
-    wallState(w, pos, state) === state ? null : "wall shape does not match its neighbors",
   getStateForNeighborUpdate(w, pos, state, dir, neighbor, neighborPos) {
     scheduleWaterloggedTick(w, pos, state)
     return dir === "down"
@@ -227,10 +210,6 @@ function leafDistance(w: RuleWorld, pos: Pos): string {
 }
 
 const leaves: BlockBehavior = {
-  checkCold: (w, pos, state) =>
-    w.states.prop(state, "distance") === leafDistance(w, pos)
-      ? null
-      : "leaf distance does not match its neighbors",
   getStateForNeighborUpdate(w, pos, state, _dir, neighbor) {
     scheduleWaterloggedTick(w, pos, state)
     const type = w.states.typeOf(state)

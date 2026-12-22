@@ -14,6 +14,7 @@ const EPS = 1e-7
 const WATER_THRESHOLD = f(f(f(ENTITY_SIZE.item[1]) * f(0.85)) - f(0.11111111))
 const ESCAPE = ["north", "south", "west", "east", "up"] as const
 const ITEMS = ["item"] as const
+const DESPAWN_AGE = 6000
 const noclipItems = new WeakSet<EntityState>()
 
 export function isNoClip(entity: EntityState): boolean {
@@ -62,6 +63,7 @@ function canMerge(item: Item): boolean {
   return (
     item.stack.count > 0 &&
     !item.infiniteAge &&
+    (item.itemAge ?? 0) < DESPAWN_AGE &&
     item.pickupDelay !== 32767 &&
     item.stack.count < itemMaxCounts[item.stack.id]
   )
@@ -90,6 +92,8 @@ function tryMerge(w: RuleWorld, item: Item): void {
     target.stack = { ...target.stack, count: target.stack.count + count }
     source.stack = { ...source.stack, count: source.stack.count - count }
     target.pickupDelay = Math.max(target.pickupDelay, source.pickupDelay)
+    // A newly spawned peer may not have taken its first tick yet.
+    if (item.itemAge !== undefined) target.itemAge = Math.min(item.itemAge, other.itemAge ?? 0)
     w.logEntityMerge(target, source, count)
     if (source.stack.count === 0) {
       w.removeEntity(source)
@@ -178,6 +182,7 @@ export function tickItem(w: RuleWorld, item: Item): void {
   if (item.ageMod40 % (movedCell ? 2 : 40) === 0 && !w.isRemoved(item) && canMerge(item)) {
     tryMerge(w, item)
   }
+  if (item.itemAge !== undefined && ++item.itemAge >= DESPAWN_AGE) w.removeEntity(item)
   item.touchingWater = updateWaterState(w, item)
   if (item.touchingWater) item.fireTicks = 0
 }

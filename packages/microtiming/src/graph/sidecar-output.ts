@@ -1,8 +1,8 @@
 import { SimError } from "../errors"
-import type { EdgeDecl, Sidecar } from "../import/sidecar"
+import type { EdgeDecl, GraphSidecar } from "../import/sidecar"
 import type { Graph } from "./build"
 
-export function expandedSidecar(graph: Graph, sidecar: Sidecar): string {
+export function expandedSidecar(graph: Graph, sidecar: GraphSidecar): string {
   const { explore: _, nodes: _oldNodes, ...source } = sidecar.source
   const nodes: Record<
     string,

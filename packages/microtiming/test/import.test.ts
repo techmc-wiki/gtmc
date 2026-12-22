@@ -5,8 +5,11 @@ import { describe, expect, it } from "vite-plus/test"
 import { SimError } from "../src/errors"
 import { coldWorld } from "../src/import/cold"
 import { decodeLitematic, LIMITS } from "../src/import/litematic"
-import { parseSidecar, parseStrictJson } from "../src/import/sidecar"
+import { parseGraphSidecar, parseSidecar, parseStrictJson } from "../src/import/sidecar"
+import { prepareLive } from "../src/live/context"
+import { LiveSession, type LiveTick } from "../src/live/session"
 import { createRuleset, Ruleset, StateTable } from "../src/rules"
+import { LIVE_CHECKPOINT_EVERY } from "../src/wire/live"
 import { expectCode } from "./helpers"
 import { type FixtureRegion, json, litematic } from "./litematic"
 
@@ -115,6 +118,8 @@ function load(bytes: Uint8Array, ruleset = createRuleset()) {
   )
 }
 
+const counts = ({ frame }: LiveTick) => frame.core.entities?.map((e) => e.item?.count)
+
 describe("litematic decoding", () => {
   it.each([
     { dataVersion: 3465, fuseKey: "Fuse", stackId: "minecraft:grass", fuse: 37 },
@@ -175,6 +180,27 @@ describe("litematic decoding", () => {
     },
   )
 
+  it("keeps the younger imported age through a live merge, checkpoint and rewind", () => {
+    const blueprint = decodeLitematic(entityFixture(3465, "Fuse", "minecraft:stone"))
+    const source = blueprint.regions[0]!
+    const drop = source.entities.find(({ nbt }) => nbt.get("id") === "minecraft:item")!
+    const age = 6000 - LIVE_CHECKPOINT_EVERY - 1
+    source.entities = [age, age + 1, -32768].map((value) =>
+      Object.assign({}, drop, { nbt: new Map(drop.nbt).set("Age", { type: 2, value }) }),
+    )
+    const bounds = { min: [10, 63, 12], max: [11, 65, 13] }
+    const { ctx, cold } = prepareLive(blueprint, parseSidecar(json({ mode: "live", bounds })))
+    cold.place([10, 63, 12], ctx.states.parse("minecraft:stone"))
+    const session = new LiveSession(ctx, cold.record(), 0)
+    for (let tick = 1; tick < LIVE_CHECKPOINT_EVERY; tick++) session.advance()
+    expect(counts(session.advance())).toEqual([6, 3])
+    const expired = session.advance()
+    expect(counts(expired)).toEqual([3])
+    expect(session.replay(expired.tick, expired.tick, false).map(counts)).toEqual([[3]])
+    session.rewind(expired.tick - 1)
+    expect(counts(session.advance())).toEqual([3])
+  })
+
   it("unpacks indices that straddle long boundaries", () => {
     // 5 palette entries → 3 bits per index, so index 21 spans bits 63..65.
     const palette = [
@@ -219,6 +245,21 @@ describe("litematic decoding", () => {
     expect(load(gunzipSync(bytes)).record()).toEqual(world.record())
   })
 
+  it("validates the CRC and length of every gzip member and rejects truncation", () => {
+    const raw = gunzipSync(litematic([region]))
+    const first = gzipSync(raw.subarray(0, 32))
+    const bytes = Buffer.concat([first, gzipSync(raw.subarray(32))])
+    expect(load(bytes).record()).toEqual(load(raw).record())
+    for (const end of [first.length, bytes.length]) {
+      for (const offset of [end - 8, end - 4]) {
+        const corrupt = Buffer.from(bytes)
+        corrupt[offset] = corrupt[offset]! ^ 1
+        expectCode(() => decodeLitematic(corrupt), "E_IMPORT_FORMAT")
+      }
+    }
+    expectCode(() => decodeLitematic(bytes.subarray(0, -1)), "E_IMPORT_FORMAT")
+  })
+
   it("rejects raw NBT above the decompressed size limit", () => {
     const bytes = new Uint8Array(LIMITS.nbtBytes + 1)
     expect(expectCode(() => decodeLitematic(bytes), "E_IMPORT_INPUT_LIMIT")).toMatchObject({
@@ -227,13 +268,41 @@ describe("litematic decoding", () => {
     })
   })
 
-  it.each([3464, 3701])("rejects data version %i at MinecraftDataVersion", (dataVersion) => {
+  it("rejects gzip NBT that inflates beyond the decompressed size limit", () => {
+    const bytes = gzipSync(new Uint8Array(LIMITS.nbtBytes + 1))
+    expect(expectCode(() => decodeLitematic(bytes), "E_IMPORT_INPUT_LIMIT")).toMatchObject({
+      details: { limit: LIMITS.nbtBytes },
+    })
+  })
+
+  it.each([2565, 3701])("rejects data version %i at MinecraftDataVersion", (dataVersion) => {
     expect(
       expectCode(() => decodeLitematic(litematic([region], { dataVersion })), "E_IMPORT_FORMAT"),
     ).toMatchObject({
-      message: `E_IMPORT_FORMAT: MinecraftDataVersion ${dataVersion} is not 1.20.1–1.20.4`,
+      message: `E_IMPORT_FORMAT: MinecraftDataVersion ${dataVersion} is not 1.16–1.20.4`,
       details: { nbtPath: ".MinecraftDataVersion" },
     })
+  })
+
+  it.each([
+    { dataVersion: 2586, level: "0", name: "minecraft:cauldron", properties: {} },
+    { dataVersion: 2586, level: "2", name: "minecraft:water_cauldron", properties: { level: "2" } },
+    { dataVersion: 2730, level: "2", name: "minecraft:cauldron", properties: { level: "2" } },
+  ])(
+    "reads cauldron level $level at data version $dataVersion as $name",
+    ({ dataVersion, level, name, properties }) => {
+      const palette = [`minecraft:cauldron[level=${level}]`]
+      const bytes = litematic([{ ...region, palette }], { dataVersion })
+      expect(decodeLitematic(bytes).regions[0]?.palette).toEqual([{ name, properties }])
+    },
+  )
+
+  it("fills block properties a 1.17 save lacks from the default state", () => {
+    const palette = ["minecraft:oak_leaves[distance=7,persistent=true]"]
+    const world = load(litematic([{ ...region, palette }], { dataVersion: 2730 }))
+    expect(world.states.get(world.getState([0, 0, 0])).name).toBe(
+      "minecraft:oak_leaves[distance=7,persistent=true,waterlogged=false]",
+    )
   })
 
   it.each([
@@ -344,13 +413,13 @@ describe("sidecar parsing", () => {
   })
 
   it("defaults to vanilla rules and four samples", () => {
-    const sidecar = parseSidecar(json(valid))
+    const sidecar = parseGraphSidecar(json(valid))
     expect(Object.values(sidecar.carpet).every((enabled) => !enabled)).toBe(true)
     expect(sidecar.random).toEqual({ kind: "enumerate", samples: 4 })
   })
 
   it("preserves explicit rule switches and the sample count", () => {
-    const sidecar = parseSidecar(
+    const sidecar = parseGraphSidecar(
       json({ ...valid, rules: { hopperCounters: true }, randomSamples: 16 }),
     )
     expect(sidecar.carpet).toMatchObject({ hopperCounters: true, hopperNoItemCost: false })
@@ -360,7 +429,7 @@ describe("sidecar parsing", () => {
   const { nodes: _nodes, ...explored } = valid
 
   it.each([1, 8])("accepts %i exploration seeds", (seeds) => {
-    expect(parseSidecar(json({ ...explored, explore: { seeds } })).random).toEqual({
+    expect(parseGraphSidecar(json({ ...explored, explore: { seeds } })).random).toEqual({
       kind: "seeds",
       seeds,
     })
@@ -430,9 +499,37 @@ describe("sidecar parsing", () => {
 
   it("accepts a manual edge with zero ticks", () => {
     expect(
-      parseSidecar(
+      parseGraphSidecar(
         json({ ...valid, nodes: { a: { on: { p: { to: "a", ticks: 0 } } } } }),
       ).nodes.get("a"),
     ).toMatchObject({ kind: "root" })
+  })
+})
+
+describe("live sidecar parsing", () => {
+  const bounds = { min: [0, 0, 0], max: [3, 3, 3] }
+  const live = { mode: "live", bounds }
+
+  it("defaults the seed and accepts the largest seed", () => {
+    expect(parseSidecar(json(live))).toMatchObject({ mode: "live", seed: 0 })
+    expect(parseSidecar(json({ ...live, seed: 2 ** 31 - 1 }))).toMatchObject({
+      mode: "live",
+      seed: 2 ** 31 - 1,
+    })
+  })
+
+  it.each([
+    [{ ...live, nodes: {} }, "/nodes"],
+    [{ ...live, explore: {} }, "/explore"],
+    [{ ...live, randomSamples: 2 }, "/randomSamples"],
+    [{ ...live, seeds: 2 }, "/seeds"],
+    [{ bounds, defaultRoot: "cold", explore: {}, seed: 0 }, "/seed"],
+    [{ ...live, seed: -1 }, "/seed"],
+    [{ ...live, seed: 1.5 }, "/seed"],
+    [{ ...live, seed: 2 ** 31 }, "/seed"],
+  ])("rejects %j at %s", (value, pointer) => {
+    expect(
+      expectCode(() => parseSidecar(json(value)), "E_INTERACTION_SCHEMA").details.pointer,
+    ).toBe(pointer)
   })
 })

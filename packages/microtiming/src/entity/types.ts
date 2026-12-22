@@ -58,7 +58,9 @@ export type EntityState =
       pickupDelay: number
       /** Base `Entity#age` modulo 40 (merge cadence 2/40, move cadence `(age + id) % 4`). */
       ageMod40: number
-      /** `itemAge == -32768` (never despawns, never merges); other item ages are not tracked. */
+      /** Finite despawn clock, present only in live sessions. */
+      itemAge?: number
+      /** `itemAge == -32768` (never despawns, never merges). */
       infiniteAge: boolean
     })
   | (Moving & {

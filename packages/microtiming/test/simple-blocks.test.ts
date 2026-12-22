@@ -94,6 +94,17 @@ it.each([BANNER, SIGN])("drops %s when its base becomes non-solid", (state) => {
   expect(world.getState(WALL)).toBe(AIR)
 })
 
+it("keeps carpet on the virtual floor but not over air inside the domain", () => {
+  const floor: Pos = [5, BOUNDS.min[1], 5]
+  const world = loadWorld([[floor, "minecraft:white_carpet"]])
+  const carpet = world.getState(floor)
+  const { canPlaceAt } = world.states.typeOf(carpet).behavior
+  expect(canPlaceAt?.(world, floor, carpet)).toBe(true)
+  world.setBlockState([6, floor[1], 5], world.states.parse(STONE), NOTIFY_ALL)
+  expect(world.getState(floor)).toBe(carpet)
+  expect(canPlaceAt?.(world, BASE, carpet)).toBe(false)
+})
+
 it.each([
   [STONE, SNOW_LAYER],
   ["minecraft:packed_ice", "minecraft:air"],

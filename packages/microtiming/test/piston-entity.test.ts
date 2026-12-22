@@ -6,7 +6,7 @@ import type { Vec3 } from "../src/entity/types"
 import { createRuleset, StateTable } from "../src/rules"
 import type { PistonMotion } from "../src/rules/registry"
 import type { Dir, Pos } from "../src/wire"
-import { World } from "../src/world/world"
+import { NOTIFY_ALL, World } from "../src/world/world"
 
 function world(): World {
   const ruleset = createRuleset()
@@ -181,6 +181,21 @@ it("lands an item on the half-extended block before it reaches its destination c
   // At progress 0.5 the stone occupies x=0.5..1.5 and its top is at y=1.
   expect(entity.pos).toEqual([0.75, 1, 0.5])
   expect(entity.onGround).toBe(true)
+})
+
+it("supports snow once a moving block fills the destination's top face", () => {
+  const w = world()
+  const above: Pos = [1, 1, 0]
+  const snow = w.states.parse("minecraft:snow[layers=1]")
+  const { canPlaceAt } = w.states.typeOf(snow).behavior
+  movingPiston(w, [1, 0, 0], "minecraft:stone", "east")
+  w.step()
+  expect(canPlaceAt?.(w, above, snow)).toBe(false)
+  w.step()
+  expect(canPlaceAt?.(w, above, snow)).toBe(true)
+  w.place(above, snow)
+  w.setBlockState([2, 1, 0], w.states.parse("minecraft:stone"), NOTIFY_ALL)
+  expect(w.getState(above)).toBe(snow)
 })
 
 it("keeps the retracting source's stationary base and shifted head solid", () => {

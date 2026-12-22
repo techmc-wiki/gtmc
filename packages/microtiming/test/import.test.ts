@@ -6,7 +6,10 @@ import { SimError } from "../src/errors"
 import { coldWorld } from "../src/import/cold"
 import { decodeLitematic, LIMITS } from "../src/import/litematic"
 import { parseGraphSidecar, parseSidecar, parseStrictJson } from "../src/import/sidecar"
+import { prepareLive } from "../src/live/context"
+import { LiveSession, type LiveTick } from "../src/live/session"
 import { createRuleset, Ruleset, StateTable } from "../src/rules"
+import { LIVE_CHECKPOINT_EVERY } from "../src/wire/live"
 import { expectCode } from "./helpers"
 import { type FixtureRegion, json, litematic } from "./litematic"
 
@@ -115,6 +118,8 @@ function load(bytes: Uint8Array, ruleset = createRuleset()) {
   )
 }
 
+const counts = ({ frame }: LiveTick) => frame.core.entities?.map((e) => e.item?.count)
+
 describe("litematic decoding", () => {
   it.each([
     { dataVersion: 3465, fuseKey: "Fuse", stackId: "minecraft:grass", fuse: 37 },
@@ -175,6 +180,27 @@ describe("litematic decoding", () => {
     },
   )
 
+  it("keeps the younger imported age through a live merge, checkpoint and rewind", () => {
+    const blueprint = decodeLitematic(entityFixture(3465, "Fuse", "minecraft:stone"))
+    const source = blueprint.regions[0]!
+    const drop = source.entities.find(({ nbt }) => nbt.get("id") === "minecraft:item")!
+    const age = 6000 - LIVE_CHECKPOINT_EVERY - 1
+    source.entities = [age, age + 1, -32768].map((value) =>
+      Object.assign({}, drop, { nbt: new Map(drop.nbt).set("Age", { type: 2, value }) }),
+    )
+    const bounds = { min: [10, 63, 12], max: [11, 65, 13] }
+    const { ctx, cold } = prepareLive(blueprint, parseSidecar(json({ mode: "live", bounds })))
+    cold.place([10, 63, 12], ctx.states.parse("minecraft:stone"))
+    const session = new LiveSession(ctx, cold.record(), 0)
+    for (let tick = 1; tick < LIVE_CHECKPOINT_EVERY; tick++) session.advance()
+    expect(counts(session.advance())).toEqual([6, 3])
+    const expired = session.advance()
+    expect(counts(expired)).toEqual([3])
+    expect(session.replay(expired.tick, expired.tick, false).map(counts)).toEqual([[3]])
+    session.rewind(expired.tick - 1)
+    expect(counts(session.advance())).toEqual([3])
+  })
+
   it("unpacks indices that straddle long boundaries", () => {
     // 5 palette entries → 3 bits per index, so index 21 spans bits 63..65.
     const palette = [
@@ -217,6 +243,21 @@ describe("litematic decoding", () => {
     const world = load(bytes)
     expect(world.states.get(world.getState([0, 0, 0])).name).toBe("minecraft:stone")
     expect(load(gunzipSync(bytes)).record()).toEqual(world.record())
+  })
+
+  it("validates the CRC and length of every gzip member and rejects truncation", () => {
+    const raw = gunzipSync(litematic([region]))
+    const first = gzipSync(raw.subarray(0, 32))
+    const bytes = Buffer.concat([first, gzipSync(raw.subarray(32))])
+    expect(load(bytes).record()).toEqual(load(raw).record())
+    for (const end of [first.length, bytes.length]) {
+      for (const offset of [end - 8, end - 4]) {
+        const corrupt = Buffer.from(bytes)
+        corrupt[offset] = corrupt[offset]! ^ 1
+        expectCode(() => decodeLitematic(corrupt), "E_IMPORT_FORMAT")
+      }
+    }
+    expectCode(() => decodeLitematic(bytes.subarray(0, -1)), "E_IMPORT_FORMAT")
   })
 
   it("rejects raw NBT above the decompressed size limit", () => {

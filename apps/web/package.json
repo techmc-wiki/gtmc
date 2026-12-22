@@ -37,7 +37,6 @@
     "@mermaid-js/diagram-flowchart": "13.0.0",
     "@microsoft/clarity": "^1.0.2",
     "@next/mdx": "16.5.3",
-    "@octokit/rest": "^22.0.1",
     "@ui-sdk/core": "0.1.0-beta.26",
     "@ui-sdk/react": "0.1.0-beta.26",
     "@vercel/analytics": "^2.0.1",
@@ -52,7 +51,6 @@
     "js-yaml": "^5.6.1",
     "lucide-react": "^1.94.0",
     "mermaid": "^13.0.0",
-    "mime-types": "^3.0.2",
     "minisearch": "^7.2.0",
     "motion": "^15.0.3",
     "next": "16.5.3",
@@ -75,7 +73,6 @@
     "undici": "^8.14.1",
     "unist-util-visit": "^5.2.0",
     "vgpu": "0.6.0",
-    "xstate": "^5.33.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -84,7 +81,6 @@
     "@types/hast": "^3.0.5",
     "@types/mdast": "^4.0.4",
     "@types/mdx": "^2.0.14",
-    "@types/mime-types": "^3.0.1",
     "@types/papaparse": "^5.5.3",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19",

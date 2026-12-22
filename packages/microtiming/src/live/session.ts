@@ -83,7 +83,7 @@ export class LiveSession {
     const tick = this.tick + 1
     let item: LiveTick
     try {
-      item = this.compute(this.world, this.randomness, tick)
+      item = advanceLive(this.world, this.randomness, tick, this.clicks.get(tick))
     } catch (error) {
       if (error instanceof SimError) this.error = error
       throw error
@@ -119,7 +119,7 @@ export class LiveSession {
     const world = this.worldAt(from - 1, randomness, detail)
     seed?.(world.queueSeed(0))
     for (let tick = from; tick <= to; tick++) {
-      items.push(this.compute(world, randomness, tick))
+      items.push(advanceLive(world, randomness, tick, this.clicks.get(tick)))
     }
     return items
   }
@@ -153,7 +153,9 @@ export class LiveSession {
   private worldAt(tick: number, randomness: TickRandomness, detail: boolean): World {
     const checkpoint = this.checkpoints.findLast((point) => point.tick <= tick)!
     const world = this.restore(checkpoint, randomness, detail)
-    for (let t = checkpoint.tick + 1; t <= tick; t++) this.compute(world, randomness, t)
+    for (let t = checkpoint.tick + 1; t <= tick; t++) {
+      advanceLive(world, randomness, t, this.clicks.get(t))
+    }
     return world
   }
 
@@ -164,21 +166,25 @@ export class LiveSession {
       transient: checkpoint.transient,
     })
   }
+}
 
-  private compute(world: World, randomness: TickRandomness, tick: number): LiveTick {
-    let click: Frame | null = null
-    const action = this.clicks.get(tick)
-    if (action && !actionTargetReason(world, action)) {
-      randomness.begin(tick, "entry")
-      click = world.entry(action, "live")
-    }
-    const speed = world.gamerules.randomTickSpeed
-    let positions: Iterable<Pos> | undefined
-    if (speed > 0) {
-      randomness.begin(tick, "randomTicks")
-      positions = sampleRandomTicks(world, randomness.stream(), speed)
-    }
-    randomness.begin(tick, "step")
-    return { tick, click, frame: world.step(positions) }
+export function advanceLive(
+  world: World,
+  randomness: TickRandomness,
+  tick: number,
+  action?: ActionInput,
+): LiveTick {
+  let click: Frame | null = null
+  if (action && !actionTargetReason(world, action)) {
+    randomness.begin(tick, "entry")
+    click = world.entry(action, "live")
   }
+  const speed = world.gamerules.randomTickSpeed
+  let positions: Iterable<Pos> | undefined
+  if (speed > 0) {
+    randomness.begin(tick, "randomTicks")
+    positions = sampleRandomTicks(world, randomness.stream(), speed)
+  }
+  randomness.begin(tick, "step")
+  return { tick, click, frame: world.step(positions) }
 }

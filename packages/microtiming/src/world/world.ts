@@ -388,6 +388,7 @@ export class World implements RuleWorld {
   }
 
   isSolid(p: Pos): boolean {
+    if (this.isFloor(p)) return true
     return (
       (this.states.get(this.getState(p)).material[MaterialField.flags] & MaterialFlag.solid) !== 0
     )

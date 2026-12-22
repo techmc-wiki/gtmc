@@ -59,9 +59,15 @@ const standing: BlockBehavior = {
 }
 
 // `CarpetBlock#canPlaceAt`: anything but air below, checked on every neighbor update.
+function canPlaceCarpetAt(w: RuleWorld, pos: Pos): boolean {
+  const below = offset(pos, "down")
+  return w.getState(below) !== AIR || w.isSolid(below)
+}
+
 const carpet: BlockBehavior = {
+  canPlaceAt: canPlaceCarpetAt,
   getStateForNeighborUpdate(w, pos, state) {
-    return w.getState(offset(pos, "down")) === AIR ? AIR : state
+    return canPlaceCarpetAt(w, pos) ? state : AIR
   },
 }
 

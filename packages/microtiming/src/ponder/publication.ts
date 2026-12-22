@@ -176,7 +176,7 @@ export async function loadBranchView(
 /** What a player needs of one run. */
 export type RunPayload = { core: Core; steps: Step[]; view: TraceViewFrame[] }
 
-/** Where a player gets a graph simulation from. */
+/** Where a player gets a graph simulation: published files, or objects already in memory. */
 export interface GraphSource {
   load(): Promise<SimPublication>
   run(branchId: Sha, half: CoreHalf): Promise<RunPayload>
@@ -194,6 +194,24 @@ export function publishedSource(root: string, manifest: InteractionManifest): Gr
         loadBranchView(root, branch, half),
       ])
       return { core, steps, view }
+    },
+  }
+}
+
+/** A graph simulated on this device, as posted by the simulation worker. */
+export type LocalGraph = {
+  manifest: GraphManifest
+  snapshots: ReadonlyMap<Sha, NodeSnapshot>
+  runs: ReadonlyMap<Sha, BranchHalves<RunPayload>>
+}
+
+export function localSource(name: string, { manifest, snapshots, runs }: LocalGraph): GraphSource {
+  return {
+    load: async () => withSnapshots(name, manifest, snapshots),
+    async run(branchId, half) {
+      const run = runs.get(branchId)?.[half]
+      if (!run) throw missing(name, `${half} run of branch ${branchId}`)
+      return run
     },
   }
 }

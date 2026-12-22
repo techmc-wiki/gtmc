@@ -618,56 +618,6 @@ code .line {
   display: block;
 }
 
-[data-litematica-layer-slider] {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 2px;
-  background: color-mix(in oklab, var(--palette-ink-muted) 28%, transparent);
-  outline-offset: 4px;
-}
-
-[data-litematica-layer-slider]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 8px;
-  height: 16px;
-  background: var(--palette-ink-muted);
-  cursor: ew-resize;
-  border-radius: 0;
-}
-
-[data-litematica-layer-slider]::-moz-range-thumb {
-  width: 8px;
-  height: 16px;
-  background: var(--palette-ink-muted);
-  cursor: ew-resize;
-  border-radius: 0;
-  border: none;
-}
-
-/* A 2px track is impossible to grab with a finger: give it a thumb-sized hit area. */
-@media (pointer: coarse) {
-  [data-litematica-layer-slider] {
-    height: 32px;
-    background: linear-gradient(
-      to bottom,
-      transparent 15px,
-      color-mix(in oklab, var(--palette-ink-muted) 28%, transparent) 15px,
-      color-mix(in oklab, var(--palette-ink-muted) 28%, transparent) 17px,
-      transparent 17px
-    );
-  }
-
-  [data-litematica-layer-slider]::-webkit-slider-thumb {
-    width: 20px;
-    height: 28px;
-  }
-
-  [data-litematica-layer-slider]::-moz-range-thumb {
-    width: 20px;
-    height: 28px;
-  }
-}
-
 .code-block-pre .line {
   display: block;
   position: relative;

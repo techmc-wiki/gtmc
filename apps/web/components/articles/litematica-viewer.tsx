@@ -3,8 +3,6 @@
 import {
   ArrowRight,
   Focus,
-  Layers,
-  Layers2,
   ListFilter,
   Maximize,
   Minimize,
@@ -14,19 +12,17 @@ import {
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import type * as Nucleation from "nucleation"
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type RefObject,
-} from "react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react"
 
 import { IconButton } from "@/components/ui/icon-button"
-import { Kbd } from "@/components/ui/shadcn/kbd"
-import { Separator } from "@/components/ui/shadcn/separator"
+import { Button } from "@/components/ui/shadcn/button"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/shadcn/popover"
+import { Slider, SliderRange, SliderThumb, SliderTrack } from "@/components/ui/shadcn/slider"
 import { cn } from "@/lib/cn"
 import { getSharedGpu, onGpuLost } from "@/lib/gpu/shared"
 import { resolveSchematicAsset } from "@/lib/schematic/assets"
@@ -45,6 +41,8 @@ import {
 import { SchematicMesher, schematicBox } from "@/lib/schematic/viewer-mesh"
 import { useTheme } from "@/lib/theme"
 
+import { useTouchPrimary, ViewerLegend } from "./viewer-hud"
+
 type NucleationModule = typeof Nucleation
 
 const FOV = 50
@@ -57,15 +55,6 @@ const SWIPE_HINT_PX = 24
 /** A touch counts as a tap, not a drag, within this distance and duration. */
 const TAP_SLOP_PX = 10
 const TAP_MAX_MS = 400
-const COARSE_POINTER_QUERY = "(pointer: coarse)"
-/**
- * Hint bar when a gesture moved nothing: the border takes the colour the
- * viewer's own border turns when active (`data-[active]:border-border-strong`),
- * with a 1px halo and a soft outer bloom in the same colour. Text stays
- * muted foreground at full strength.
- */
-const HINT_NOTICE_CLASS =
-  "border-border-strong bg-overlay text-muted-foreground shadow-[0_0_0_1px_color-mix(in_oklab,var(--palette-ink-muted)_40%,transparent),0_0_14px_color-mix(in_oklab,var(--palette-ink-muted)_50%,transparent)]"
 
 type LoadState =
   | { status: "loading" }
@@ -220,18 +209,6 @@ function useStage(
   return { stageRef, ready }
 }
 
-function useTouchPrimary() {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(COARSE_POINTER_QUERY)
-      query.addEventListener("change", onChange)
-      return () => query.removeEventListener("change", onChange)
-    },
-    () => window.matchMedia(COARSE_POINTER_QUERY).matches,
-    () => false,
-  )
-}
-
 function frameStage(stage: Stage, box: BlockBox, canvas: HTMLCanvasElement | null) {
   const aspect = canvas && canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : 1
   const { target, position, distance } = frameBox(box, FOV, aspect)
@@ -239,7 +216,7 @@ function frameStage(stage: Stage, box: BlockBox, canvas: HTMLCanvasElement | nul
 }
 
 function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null)
+  const containerRef = useRef<HTMLElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const mesherRef = useRef<SchematicMesher | null>(null)
   const boxRef = useRef<BlockBox | null>(null)
@@ -499,18 +476,15 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
   }, [flyEnabled, stageRef])
 
   useEffect(() => {
-    if (!active && !panelOpen) return
+    if (!active) return
     const container = containerRef.current
     const onPointerDown = (event: PointerEvent) => {
       if (container && event.target instanceof Node && container.contains(event.target)) return
       setActive(false)
-      setPanelOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      // While locked, Escape belongs to the browser's pointer-lock exit.
-      if (event.key !== "Escape" || document.pointerLockElement) return
-      if (panelOpen) setPanelOpen(false)
-      else setActive(false)
+      // Escape dismisses the layer popover or releases pointer lock first.
+      if (event.key === "Escape" && !panelOpen && !document.pointerLockElement) setActive(false)
     }
     document.addEventListener("pointerdown", onPointerDown)
     document.addEventListener("keydown", onKeyDown)
@@ -582,17 +556,20 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     [box, mode],
   )
 
-  const commitDraftLayer = useCallback(() => {
-    if (!box) return
-    setFilter((current) =>
-      current?.y === draftY && current.mode === mode ? current : { mode, y: draftY },
-    )
-  }, [box, draftY, mode])
+  const commitDraftLayer = useCallback(
+    (y: number) => {
+      setFilter((current) => (current?.y === y && current.mode === mode ? current : { mode, y }))
+    },
+    [mode],
+  )
 
-  const changeMode = useCallback((next: LayerMode) => {
-    setMode(next)
-    setFilter((current) => (current ? { mode: next, y: current.y } : current))
-  }, [])
+  const changeMode = useCallback(
+    (next: LayerMode) => {
+      setMode(next)
+      setFilter((current) => (current?.mode === next ? current : { mode: next, y: draftY }))
+    },
+    [draftY],
+  )
 
   const showAllLayers = useCallback(() => {
     setFilter(null)
@@ -660,8 +637,10 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     swipeHint,
     wheelHint,
   } = useSchematicViewer(props)
-  const hints = useTranslations("LitematicaViewer")
+  const t = useTranslations("LitematicaViewer")
+  const actions = useTranslations("IconActions")
   const layerCount = box ? box.maxY - box.minY + 1 : 0
+  const unavailable = load.status === "unsupported" || load.status === "device-lost"
   const [fullscreen, setFullscreen] = useState(false)
 
   useEffect(() => {
@@ -680,10 +659,32 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     }
   }, [containerRef, exitFly])
 
+  // On phones without element fullscreen, expand in the page instead.
+  useEffect(() => {
+    if (unavailable || !fullscreen || document.fullscreenEnabled) return
+    const root = document.documentElement
+    const overflow = root.style.overflow
+    root.style.overflow = "hidden"
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || panelOpen || document.pointerLockElement) return
+      setFullscreen(false)
+      exitFly()
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("keydown", onKeyDown)
+      root.style.overflow = overflow
+    }
+  }, [unavailable, fullscreen, panelOpen, exitFly])
+
   const toggleFullscreen = useCallback(() => {
     const container = containerRef.current
     if (!container) return
-    // A rejected request (iframe permissions, iOS) leaves the inline view untouched.
+    if (!document.fullscreenEnabled) {
+      if (fullscreen) exitFly()
+      setFullscreen(!fullscreen)
+      return
+    }
     if (document.fullscreenElement === container) {
       void document.exitFullscreen()
       return
@@ -691,33 +692,34 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
     container.requestFullscreen().catch((error: unknown) => {
       console.error("Litematica viewer: fullscreen failed:", error)
     })
-  }, [containerRef])
+  }, [containerRef, fullscreen, exitFly])
 
-  if (load.status === "unsupported" || load.status === "device-lost") {
+  if (unavailable) {
     return (
-      <figure className="border-border my-8 w-full border px-4 py-6">
-        <p className="text-muted-foreground text-sm">
-          {hints(load.status === "unsupported" ? "webgpuUnavailable" : "deviceLost")}
+      <figure key="unavailable" className="border-border bg-overlay my-8 w-full border px-4 py-6">
+        <p className="type-ui text-muted-foreground" role="alert">
+          {t(load.status === "unsupported" ? "webgpuUnavailable" : "deviceLost")}
         </p>
       </figure>
     )
   }
 
   return (
-    <div
+    <figure
       ref={containerRef}
       data-active={active || undefined}
       data-fullscreen={fullscreen || undefined}
-      className="group guide-line bg-background data-[active]:border-border-strong relative my-8 w-full rounded-none border-2 font-mono transition-colors data-[fullscreen]:my-0 data-[fullscreen]:rounded-none data-[fullscreen]:border-0">
-      <div className="relative w-full group-data-[fullscreen]:h-full">
+      className="border-border bg-overlay data-[active]:border-border-strong my-8 flex w-full flex-col border data-[fullscreen]:fixed data-[fullscreen]:inset-0 data-[fullscreen]:z-50 data-[fullscreen]:my-0">
+      <div className={cn("relative w-full", fullscreen && "min-h-0 flex-1")}>
         <canvas
           ref={canvasRef}
-          aria-label="Litematica schematic 3D viewer"
+          aria-label={t("canvas")}
           className={cn(
-            "block w-full outline-none",
+            "focus-ring bg-background block w-full",
+            fullscreen && "h-full",
             flyEnabled ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing",
           )}
-          style={fullscreen ? { height: "100%" } : canvasStyle}
+          style={fullscreen ? undefined : canvasStyle}
           tabIndex={0}
           onClick={onCanvasClick}
           onKeyDown={(event) => {
@@ -727,149 +729,90 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           }}
           onContextMenu={(event) => event.preventDefault()}
         />
+        <ViewerStatus load={load} />
+      </div>
 
+      <figcaption className="border-border @container flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2">
         {box ? (
-          <span className="text-muted-foreground pointer-events-none absolute top-3 left-3 font-mono text-xs tracking-wide uppercase">
-            {box.maxX - box.minX + 1}×{layerCount}×{box.maxZ - box.minZ + 1}
+          <span className="mono-label text-muted-foreground tabular-nums">
+            {t("dimensions", {
+              width: box.maxX - box.minX + 1,
+              height: layerCount,
+              depth: box.maxZ - box.minZ + 1,
+            })}
           </span>
         ) : null}
-
-        <ViewerActions
-          box={box}
-          filter={filter}
-          flyEnabled={flyEnabled}
-          fullscreen={fullscreen}
-          isTouch={isTouch}
-          layerCount={layerCount}
-          panelOpen={panelOpen}
-          onReset={resetView}
-          onToggleFly={toggleFly}
-          onToggleFullscreen={toggleFullscreen}
-          onTogglePanel={() => setPanelOpen(!panelOpen)}
-        />
-
-        {panelOpen && box && !flyEnabled ? (
-          <div className="absolute top-14 right-3 z-20">
-            <LayerPanel
-              box={box}
-              draftY={draftY}
-              filter={filter}
-              isTouch={isTouch}
-              mode={mode}
-              onCommit={commitDraftLayer}
-              onDraftChange={changeDraftLayer}
-              onModeChange={changeMode}
-              onShowAll={showAllLayers}
-            />
-          </div>
+        {box || (isTouch && active) ? (
+          <ViewerLegend
+            className="order-last basis-full @xl:order-none @xl:flex-1"
+            active={active}
+            isTouch={isTouch}
+            notice={wheelHint || swipeHint}
+            flight={flyEnabled ? { locked, descend: "downC" } : null}
+            onDone={exitInteraction}
+          />
         ) : null}
-
-        <ViewerStatus load={load} />
-
-        {wheelHint ? (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="bg-overlay/90 text-muted-foreground border-border-strong border px-3 py-1.5 text-xs shadow-sm backdrop-blur-md">
-              {hints("wheelHint")}
-            </div>
-          </div>
-        ) : null}
-
-        <ControlsHint
-          active={active}
-          flyEnabled={flyEnabled}
-          isTouch={isTouch}
-          locked={locked}
-          notice={swipeHint}
-          onExit={exitInteraction}
-        />
-      </div>
-    </div>
+        <div className="ml-auto flex max-w-full flex-wrap justify-end">
+          <IconButton label={actions("resetView")} onClick={resetView} disabled={!box}>
+            <Focus aria-hidden />
+          </IconButton>
+          {box && layerCount > 1 ? (
+            <Popover open={panelOpen} onOpenChange={setPanelOpen}>
+              <PopoverTrigger
+                disabled={flyEnabled}
+                render={
+                  <IconButton label={actions("layerFilter")} aria-pressed={filter !== null} />
+                }>
+                <ListFilter aria-hidden />
+              </PopoverTrigger>
+              <LayerPanel
+                box={box}
+                draftY={draftY}
+                filter={filter}
+                mode={mode}
+                onCommit={commitDraftLayer}
+                onDraftChange={changeDraftLayer}
+                onModeChange={changeMode}
+                onShowAll={showAllLayers}
+              />
+            </Popover>
+          ) : null}
+          {isTouch ? null : (
+            <IconButton
+              label={flyEnabled ? actions("exitFly") : actions("enterFly")}
+              aria-pressed={flyEnabled}
+              onClick={toggleFly}
+              disabled={!box}>
+              {flyEnabled ? <X aria-hidden /> : <ScanEye aria-hidden />}
+            </IconButton>
+          )}
+          <IconButton
+            label={fullscreen ? actions("exitFullscreen") : actions("enterFullscreen")}
+            onClick={toggleFullscreen}>
+            {fullscreen ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
+          </IconButton>
+        </div>
+      </figcaption>
+    </figure>
   )
 }
 
 type VisibleLoadState = Exclude<LoadState, { status: "unsupported" } | { status: "device-lost" }>
 
-function statusLabel(load: Exclude<VisibleLoadState, { status: "ready" }>): string {
-  if (load.status === "loading") return "LOADING_SCHEMATIC_"
-  if (load.reason === "TOO_DETAILED") return "SCHEMATIC TOO DETAILED — MESH LIMIT REACHED"
-  if (load.reason === "EMPTY") return "SCHEMATIC IS EMPTY"
-  return "SCHEMATIC LOAD FAILED"
-}
+const errorMessages = {
+  FAILED: "failed",
+  TOO_DETAILED: "tooDetailed",
+  EMPTY: "empty",
+} as const
 
 function ViewerStatus({ load }: { load: VisibleLoadState }) {
+  const t = useTranslations("LitematicaViewer")
   if (load.status === "ready") return null
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-      <div
-        className={cn(
-          "border-border-strong bg-overlay/90 text-muted-foreground border px-3 py-1.5 text-xs font-bold tracking-wider shadow-sm backdrop-blur-md",
-          load.status === "loading" && "animate-pulse",
-        )}>
-        {statusLabel(load)}
-      </div>
-    </div>
-  )
-}
-
-interface ViewerActionsProps {
-  box: BlockBox | null
-  filter: LayerFilter
-  flyEnabled: boolean
-  fullscreen: boolean
-  isTouch: boolean
-  layerCount: number
-  panelOpen: boolean
-  onReset: () => void
-  onToggleFly: () => void
-  onToggleFullscreen: () => void
-  onTogglePanel: () => void
-}
-
-function ViewerActions({
-  box,
-  filter,
-  flyEnabled,
-  fullscreen,
-  isTouch,
-  layerCount,
-  panelOpen,
-  onReset,
-  onToggleFly,
-  onToggleFullscreen,
-  onTogglePanel,
-}: ViewerActionsProps) {
-  const t = useTranslations("IconActions")
-  return (
-    <div className="border-border-strong bg-overlay/80 absolute top-3 right-3 z-20 hidden items-center border backdrop-blur-md md:flex">
-      <IconButton label={t("resetView")} onClick={onReset} disabled={!box}>
-        <Focus aria-hidden />
-      </IconButton>
-      {layerCount > 1 ? (
-        <IconButton
-          label={t("layerFilter")}
-          aria-expanded={panelOpen}
-          aria-pressed={filter !== null}
-          onClick={onTogglePanel}
-          disabled={flyEnabled}>
-          <ListFilter aria-hidden />
-        </IconButton>
-      ) : null}
-      {/* First-person flight needs pointer lock, which touch browsers do not provide. */}
-      {isTouch ? null : (
-        <IconButton
-          label={flyEnabled ? t("exitFly") : t("enterFly")}
-          aria-pressed={flyEnabled}
-          onClick={onToggleFly}
-          disabled={!box}>
-          {flyEnabled ? <X aria-hidden /> : <ScanEye aria-hidden />}
-        </IconButton>
-      )}
-      <IconButton
-        label={fullscreen ? t("exitFullscreen") : t("enterFullscreen")}
-        aria-pressed={fullscreen}
-        onClick={onToggleFullscreen}>
-        {fullscreen ? <Minimize aria-hidden /> : <Maximize aria-hidden />}
-      </IconButton>
+    <div
+      role={load.status === "loading" ? "status" : "alert"}
+      className="type-ui text-muted-foreground pointer-events-none absolute inset-0 flex items-center justify-center p-4 text-center">
+      {load.status === "loading" ? t("loading") : t(errorMessages[load.reason])}
     </div>
   )
 }
@@ -878,9 +821,8 @@ interface LayerPanelProps {
   box: BlockBox
   draftY: number
   filter: LayerFilter
-  isTouch: boolean
   mode: LayerMode
-  onCommit: () => void
+  onCommit: (y: number) => void
   onDraftChange: (y: number) => void
   onModeChange: (mode: LayerMode) => void
   onShowAll: () => void
@@ -890,162 +832,65 @@ function LayerPanel({
   box,
   draftY,
   filter,
-  isTouch,
   mode,
   onCommit,
   onDraftChange,
   onModeChange,
   onShowAll,
 }: LayerPanelProps) {
-  const t = useTranslations("IconActions")
+  const t = useTranslations("LitematicaViewer")
+  const actions = useTranslations("IconActions")
   const layerCount = box.maxY - box.minY + 1
   const pending = filter?.y !== draftY && (filter !== null || draftY !== box.maxY)
+  const layerLabel = (y: number) => t("layer", { layer: y - box.minY + 1, count: layerCount })
 
   return (
-    <div className="border-border-strong bg-overlay/90 text-muted-foreground w-[240px] border p-3 shadow-sm backdrop-blur-md">
-      <div className="mb-3 flex items-center justify-between text-xs font-bold">
+    <PopoverContent
+      side="top"
+      align="end"
+      className="border-border max-h-(--available-height) max-w-(--available-width) overflow-auto p-3 shadow-none">
+      <PopoverTitle className="sr-only">{actions("layerFilter")}</PopoverTitle>
+      <div className="mono-label flex items-center justify-between gap-2 tabular-nums">
         <span>
-          {filter ? `LAYER ${filter.y - box.minY + 1} / ${layerCount}` : `ALL ${layerCount} LAYERS`}
+          {filter ? layerLabel(filter.y) : t("allLayers", { count: layerCount })}
           {pending ? (
-            <span className="ml-2 inline-flex items-center gap-1 text-[10px] opacity-70">
+            <span className="text-muted-foreground ml-2 inline-flex items-center gap-1">
               <ArrowRight aria-hidden="true" className="size-3 shrink-0" />
               {draftY - box.minY + 1}
             </span>
           ) : null}
         </span>
-        <IconButton label={t("resetLayers")} onClick={onShowAll} disabled={filter === null}>
+        <IconButton label={actions("resetLayers")} onClick={onShowAll} disabled={!filter}>
           <RotateCcw aria-hidden />
         </IconButton>
       </div>
-      {/* Tooltips never show under a finger, so touch gets the mode names spelled out. */}
-      <div className="border-border-strong mb-3 flex border">
-        <IconButton
-          label={t("singleLayer")}
-          aria-pressed={mode === "single"}
-          onClick={() => onModeChange("single")}
-          className="flex-1 gap-1.5">
-          <Layers aria-hidden />
-          {isTouch ? <span className="text-xs">{t("singleLayerShort")}</span> : null}
-        </IconButton>
-        <IconButton
-          label={t("layersBelow")}
-          aria-pressed={mode === "below"}
-          onClick={() => onModeChange("below")}
-          className="flex-1 gap-1.5">
-          <Layers2 aria-hidden />
-          {isTouch ? <span className="text-xs">{t("layersBelowShort")}</span> : null}
-        </IconButton>
+      <div className="flex flex-wrap gap-2">
+        {(["single", "below"] as const).map((value) => (
+          <Button
+            key={value}
+            variant={mode === value ? "default" : "outline"}
+            size="sm"
+            className="min-h-11 flex-1 whitespace-normal"
+            aria-pressed={mode === value}
+            onClick={() => onModeChange(value)}>
+            {actions(value === "single" ? "singleLayer" : "layersBelow")}
+          </Button>
+        ))}
       </div>
-      <input
-        type="range"
+      <Slider
         min={box.minY}
         max={box.maxY}
         step={1}
         value={draftY}
-        aria-label={t("layerFilter")}
-        aria-valuetext={`${draftY - box.minY + 1} / ${layerCount}`}
-        onChange={(event) => onDraftChange(Number(event.target.value))}
-        onPointerUp={onCommit}
-        onKeyUp={onCommit}
-        onBlur={onCommit}
-        data-litematica-layer-slider
-        className="w-full cursor-ew-resize"
-      />
-    </div>
-  )
-}
-
-function ControlsHint({
-  active,
-  flyEnabled,
-  isTouch,
-  locked,
-  notice,
-  onExit,
-}: {
-  active: boolean
-  flyEnabled: boolean
-  isTouch: boolean
-  locked: boolean
-  /** Something moved nothing, so the legend steps forward instead of a second message. */
-  notice: boolean
-  onExit: () => void
-}) {
-  const hints = useTranslations("LitematicaViewer")
-
-  // Mouse and keyboard legends mean nothing under a finger; name the gestures instead.
-  if (isTouch) {
-    const boxed = cn(
-      "border-border bg-overlay/80 text-muted-foreground rounded-none border px-3 py-1.5 text-center text-xs shadow-sm backdrop-blur-md transition-[color,background-color,border-color,box-shadow] duration-300",
-      // Same box, same copy: only colour changes, and it fades both ways.
-      notice && HINT_NOTICE_CLASS,
-    )
-    return (
-      <div className="pointer-events-none absolute inset-x-4 bottom-4 flex justify-center">
-        {active ? (
-          // A canvas that fills the screen leaves no outside to tap, so the hint is the exit.
-          <button
-            type="button"
-            className={cn(boxed, "pointer-events-auto cursor-pointer")}
-            onClick={onExit}>
-            {hints("touchActiveHint")}
-            <span className="text-muted-foreground"> · </span>
-            {hints("touchExitHint")}
-          </button>
-        ) : (
-          <div className={boxed}>{hints("touchHint")}</div>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <div
-      className={cn(
-        "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 transition-opacity duration-300",
-        active || flyEnabled ? "opacity-90" : "opacity-60 group-hover:opacity-90",
-      )}>
-      <div className="guide-line bg-overlay/80 text-muted-foreground flex items-center gap-4 rounded-none border px-3 py-1.5 text-xs whitespace-nowrap shadow-sm backdrop-blur-md">
-        {flyEnabled ? (
-          locked ? (
-            <>
-              <ControlKey label="WASD" instruction="Move" />
-              <ControlDivider />
-              <ControlKey label="SPACE" instruction="Up" />
-              <ControlDivider />
-              <ControlKey label="C" instruction="Down" />
-              <ControlDivider />
-              <ControlKey label="ESC" instruction="Unlock" />
-            </>
-          ) : (
-            <ControlKey label="Click" instruction="Lock mouse" />
-          )
-        ) : (
-          <>
-            <ControlKey label="Left" instruction="Rotate" />
-            <ControlDivider />
-            <ControlKey label="Right" instruction="Pan" />
-            <ControlDivider />
-            {active ? (
-              <ControlKey label="Wheel" instruction="Zoom" />
-            ) : (
-              <ControlKey label="Click" instruction="Enable zoom" />
-            )}
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function ControlDivider() {
-  return <Separator orientation="vertical" className="bg-foreground/30 h-3 opacity-60" />
-}
-
-function ControlKey({ instruction, label }: { instruction: string; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <Kbd>{label}</Kbd> {instruction}
-    </span>
+        format={layerLabel}
+        onValueChange={onDraftChange}
+        onValueCommit={onCommit}
+        className="cursor-ew-resize [&>[data-slot=slider-control]]:min-h-11">
+        <SliderTrack className="bg-border-control h-1">
+          <SliderRange className="bg-info" />
+          <SliderThumb aria-label={actions("layerFilter")} className="bg-info size-4" />
+        </SliderTrack>
+      </Slider>
+    </PopoverContent>
   )
 }

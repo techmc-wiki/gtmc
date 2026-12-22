@@ -2,6 +2,7 @@
 
 import { loadManifest } from "@gtmc/microtiming/ponder"
 import type { Manifest } from "@gtmc/microtiming/wire"
+import { useTranslations } from "next-intl"
 import dynamic from "next/dynamic"
 import { type JSX, useEffect, useState } from "react"
 
@@ -13,14 +14,15 @@ const loadMicrotimingLiveViewer = () => import("@/components/articles/microtimin
 
 /** The frame the viewer replaces once its chunk lands: a figure inline, the workspace on a page. */
 function ViewerPlaceholder({ expanded = false }: { expanded?: boolean }): JSX.Element {
+  const t = useTranslations("ponderPlayback.live")
   return (
-    <div
+    <output
       className={cn(
-        "border-border bg-overlay/70 text-muted-foreground flex items-center justify-center rounded-none border text-sm tracking-[0.18em] uppercase",
+        "type-ui border-border bg-overlay text-muted-foreground flex items-center justify-center border",
         expanded ? "h-full w-full" : "aspect-video w-full",
       )}>
-      LOADING_PONDER_
-    </div>
+      {t("opening")}
+    </output>
   )
 }
 

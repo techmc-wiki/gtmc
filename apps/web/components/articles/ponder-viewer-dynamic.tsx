@@ -1,5 +1,6 @@
 "use client"
 
+import { useTranslations } from "next-intl"
 import dynamic from "next/dynamic"
 
 import type { PonderViewerProps } from "@/components/articles/ponder-viewer"
@@ -10,10 +11,11 @@ const PonderViewer = dynamic(() => import("@/components/articles/ponder-viewer")
 })
 
 function PonderViewerFallback() {
+  const t = useTranslations("PonderViewer")
   return (
-    <div className="border-border bg-overlay/70 text-muted-foreground flex aspect-video items-center justify-center rounded-none border text-sm tracking-[0.18em] uppercase">
-      LOADING_PONDER_
-    </div>
+    <output className="type-ui border-border bg-overlay text-muted-foreground flex aspect-video items-center justify-center border">
+      {t("loading")}
+    </output>
   )
 }
 

@@ -32,15 +32,8 @@ function takeFenceMeta(node: Element): string | undefined {
   return typeof value === "string" ? value : undefined
 }
 
-function attachProvenance(
-  node: Element,
-  provenance: ResolvedJavaCodeProvenance,
-  id: string,
-  blockIndex: number,
-): void {
+function attachProvenance(node: Element, provenance: ResolvedJavaCodeProvenance, id: string): void {
   node.properties.id = id
-  node.properties["data-code-reference"] = "true"
-  node.properties["data-code-reference-index"] = String(blockIndex)
   node.properties["data-mc"] = provenance.minecraftVersion
   node.properties["data-mapping"] = formatToolReference(provenance.mapping)
   node.properties["data-code-label"] = formatCodeProvenanceLabel(provenance)
@@ -71,16 +64,15 @@ export function rehypeCodeProvenance(options: RehypeCodeProvenanceOptions = {}) 
       const generatedReference = options.references?.[blockIndex]
 
       if (generatedReference) {
-        attachProvenance(node, generatedReference, generatedReference.id, blockIndex)
+        attachProvenance(node, generatedReference, generatedReference.id)
         return
       }
 
       try {
         const provenance = parseJavaCodeProvenance(fenceMeta)
-        attachProvenance(node, provenance, `code-java-${blockIndex + 1}`, blockIndex)
+        attachProvenance(node, provenance, `code-java-${blockIndex + 1}`)
       } catch {
-        // Draft preview keeps malformed blocks readable; CodeMirror reports
-        // the structured syntax diagnostic at the opening fence.
+        // Previews can render unvalidated Markdown. Keep the code visible without a label.
       }
     })
   }

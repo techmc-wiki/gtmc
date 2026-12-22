@@ -1,7 +1,6 @@
 import Link from "next/link"
 
 import { ArticleLinkLabel } from "@/components/articles/article-link-label"
-import { Link as LocalizedLink } from "@/i18n/navigation"
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
 
 const linkStyles = {
@@ -11,7 +10,7 @@ const linkStyles = {
   text: "text-muted-foreground hover:bg-foreground hover:text-background cursor-pointer px-0.5 font-sans underline underline-offset-4 transition-colors hover:no-underline",
 }
 
-export function createAComponent(resolveHref: (href: string) => string, locale?: string) {
+export function createAComponent(resolveHref: (href: string) => string, locale: string) {
   function AComponent({
     href = "",
     children,
@@ -29,21 +28,12 @@ export function createAComponent(resolveHref: (href: string) => string, locale?:
           : linkStyles.text
 
     const localized = /^\/(?:en|zh)\//.test(path)
-    const target = locale && !localized && /^\/(?!\/)/.test(path) ? `/${locale}${path}` : path
+    const target = !localized && /^\/(?!\/)/.test(path) ? `/${locale}${path}` : path
     if (/^\/(?:(?:en|zh)\/)?articles\//.test(path)) {
-      const ArticleLink = locale ? Link : LocalizedLink
       return (
-        <ArticleLink href={target} className={className} {...props}>
+        <Link href={target} className={className} {...props}>
           <ArticleLinkLabel>{children}</ArticleLinkLabel>
-        </ArticleLink>
-      )
-    }
-
-    if (!locale) {
-      return (
-        <LocalizedLink href={path} className={className} {...props}>
-          {children}
-        </LocalizedLink>
+        </Link>
       )
     }
 

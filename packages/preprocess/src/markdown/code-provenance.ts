@@ -33,7 +33,7 @@ export interface CodeReference extends ResolvedJavaCodeProvenance {
   markdownLine: number
 }
 
-export type CodeProvenanceErrorCode =
+type CodeProvenanceErrorCode =
   | "expected-field"
   | "unknown-field"
   | "duplicate-field"
@@ -45,13 +45,11 @@ export type CodeProvenanceErrorCode =
 
 export class CodeProvenanceSyntaxError extends Error {
   readonly code: CodeProvenanceErrorCode
-  readonly field?: string
 
-  constructor(code: CodeProvenanceErrorCode, message: string, field?: string) {
+  constructor(code: CodeProvenanceErrorCode, message: string) {
     super(message)
     this.name = "CodeProvenanceSyntaxError"
     this.code = code
-    this.field = field
   }
 }
 
@@ -66,11 +64,7 @@ function parseToolReference(value: string, field: "mapping" | "decompiler"): Cod
     !TOOL_NAME_RE.test(name) ||
     (version !== undefined && (!version || !TOOL_VERSION_RE.test(version)))
   ) {
-    throw new CodeProvenanceSyntaxError(
-      "invalid-tool",
-      `${field} must use name or name@version`,
-      field,
-    )
+    throw new CodeProvenanceSyntaxError("invalid-tool", `${field} must use name or name@version`)
   }
 
   return {
@@ -85,18 +79,13 @@ function parseLineRange(value: string): CodeLineRange {
     throw new CodeProvenanceSyntaxError(
       "invalid-lines",
       "lines must be a positive line number or start-end range",
-      "lines",
     )
   }
 
   const start = Number.parseInt(match[1], 10)
   const end = match[2] ? Number.parseInt(match[2], 10) : undefined
   if (start < 1 || (end !== undefined && end < start)) {
-    throw new CodeProvenanceSyntaxError(
-      "invalid-lines",
-      "lines must be a positive ascending range",
-      "lines",
-    )
+    throw new CodeProvenanceSyntaxError("invalid-lines", "lines must be a positive ascending range")
   }
 
   return { start, ...(end !== undefined ? { end } : {}) }
@@ -124,21 +113,18 @@ export function parseJavaCodeProvenance(
         throw new CodeProvenanceSyntaxError(
           "unknown-field",
           `unknown Java provenance field "${key}"`,
-          key,
         )
       }
       if (values.has(key)) {
         throw new CodeProvenanceSyntaxError(
           "duplicate-field",
           `duplicate Java provenance field "${key}"`,
-          key,
         )
       }
       if (!value) {
         throw new CodeProvenanceSyntaxError(
           "empty-value",
           `Java provenance field "${key}" cannot be empty`,
-          key,
         )
       }
       values.set(key, value)
@@ -150,7 +136,6 @@ export function parseJavaCodeProvenance(
     throw new CodeProvenanceSyntaxError(
       "invalid-minecraft-version",
       "mc must be a Minecraft version without whitespace",
-      "mc",
     )
   }
 
@@ -161,7 +146,6 @@ export function parseJavaCodeProvenance(
     throw new CodeProvenanceSyntaxError(
       "invalid-file",
       "file must be a printable path without backticks",
-      "file",
     )
   }
 
@@ -202,44 +186,4 @@ export function formatCodeProvenanceLabel(provenance: ResolvedJavaCodeProvenance
     parts.push(`L${formatLineRange(provenance.lines)}`)
   }
   return parts.join(" / ")
-}
-
-export interface JavaFenceDiagnostic {
-  code: CodeProvenanceErrorCode
-  field?: string
-  line: number
-  from: number
-  to: number
-  message: string
-}
-
-export function getJavaFenceDiagnostics(markdown: string): JavaFenceDiagnostic[] {
-  const diagnostics: JavaFenceDiagnostic[] = []
-  let offset = 0
-
-  for (const [index, rawLine] of markdown.split("\n").entries()) {
-    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine
-    const match = /^( {0,3})(?:`{3,}|~{3,})java(?:[ \t]+(.*?))?[ \t]*$/i.exec(line)
-    if (match) {
-      try {
-        parseJavaCodeProvenance(match[2])
-      } catch (error) {
-        if (error instanceof CodeProvenanceSyntaxError) {
-          diagnostics.push({
-            code: error.code,
-            field: error.field,
-            line: index + 1,
-            from: offset,
-            to: offset + line.length,
-            message: error.message,
-          })
-        } else {
-          throw error
-        }
-      }
-    }
-    offset += rawLine.length + 1
-  }
-
-  return diagnostics
 }

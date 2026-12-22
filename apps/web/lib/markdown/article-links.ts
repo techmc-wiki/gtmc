@@ -9,10 +9,7 @@ function sourceKey(file: string) {
   return file.replaceAll("\\", "/").replace(/(?:\.(?:en|zh))?\.md$/i, "")
 }
 
-export function createArticleLinkResolver(
-  rawPath: string,
-  manifest?: Record<string, ArticleFiles>,
-) {
+export function createArticleLinkResolver(rawPath: string, manifest: Record<string, ArticleFiles>) {
   let slugs: Map<string, string> | undefined
 
   return (href: string) => {
@@ -33,7 +30,7 @@ export function createArticleLinkResolver(
       return href
     }
 
-    if (!slugs && manifest) {
+    if (!slugs) {
       slugs = new Map()
       for (const entry of Object.values(manifest)) {
         slugs.set(sourceKey(entry.filePath), entry.slug)
@@ -46,7 +43,7 @@ export function createArticleLinkResolver(
     const file = rooted ? decoded.slice(1) : resolveRelativeArticlePath(rawPath, decoded)
     const key = sourceKey(file)
     // Older references include the section number even when the source no longer does.
-    const slug = slugs?.get(key) ?? slugs?.get(key.replace(/(^|\/)\d+-(?=[^/]+$)/, "$1"))
+    const slug = slugs.get(key) ?? slugs.get(key.replace(/(^|\/)\d+-(?=[^/]+$)/, "$1"))
     if (slug) return articleUrl(slug) + suffix
     return rooted ? href : articleUrl(file) + suffix
   }

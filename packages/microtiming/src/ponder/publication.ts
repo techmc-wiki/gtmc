@@ -1,8 +1,10 @@
 import { isRecord, objectPath } from "../wire"
 import type {
   Branch,
+  BranchHalves,
   Change,
   Core,
+  GraphManifest,
   InteractionManifest,
   Manifest,
   NodeSnapshot,
@@ -14,7 +16,7 @@ import type {
 } from "../wire"
 
 /** Both runs of a door branch; non-door branches have no upper half. */
-export type BranchCores = { lower: Core; upper: Core | null }
+export type BranchCores = BranchHalves<Core>
 
 /** A branch half that can be played. */
 export type CoreHalf = "lower" | "upper"
@@ -29,7 +31,7 @@ export type CoreHalf = "lower" | "upper"
 export interface SimPublication {
   /** Publication base URL without a trailing slash. */
   root: string
-  manifest: InteractionManifest
+  manifest: GraphManifest
   /** Display cells of each node that was published as a snapshot, by node ID. */
   nodeCells: Map<string, Change[]>
   /** Scheduled ticks and block events waiting at each node, by node ID. */
@@ -40,7 +42,7 @@ export interface SimPublication {
 
 export function publicationOf(
   root: string,
-  manifest: InteractionManifest,
+  manifest: GraphManifest,
   nodeCells: Map<string, Change[]>,
   nodeQueues: Map<string, QueueSeed>,
   branchCores: Map<Sha, BranchCores>,
@@ -88,6 +90,20 @@ export async function loadManifest(root: string, sha256: Sha): Promise<Manifest>
   return value as unknown as InteractionManifest
 }
 
+function withSnapshots(
+  root: string,
+  manifest: GraphManifest,
+  snapshots: Iterable<readonly [Sha, NodeSnapshot]>,
+): SimPublication {
+  const nodeCells = new Map<string, Change[]>()
+  const nodeQueues = new Map<string, QueueSeed>()
+  for (const [id, { cells, blockTicks = [], blockEvents = [] }] of snapshots) {
+    nodeCells.set(id, cells)
+    nodeQueues.set(id, { blockTicks, blockEvents })
+  }
+  return publicationOf(root, manifest, nodeCells, nodeQueues, new Map())
+}
+
 /** Loads every node snapshot belonging to the graph manifest. */
 export async function loadSimPublication(
   root: string,
@@ -105,15 +121,7 @@ export async function loadSimPublication(
       return [nodeId, raw as unknown as NodeSnapshot]
     }),
   )
-
-  const nodeCells = new Map(nodeEntries.map(([id, snapshot]) => [id, snapshot.cells]))
-  const nodeQueues = new Map(
-    nodeEntries.map(([id, snapshot]): [string, QueueSeed] => [
-      id,
-      { blockTicks: snapshot.blockTicks ?? [], blockEvents: snapshot.blockEvents ?? [] },
-    ]),
-  )
-  return publicationOf(root, manifest, nodeCells, nodeQueues, new Map())
+  return withSnapshots(root, manifest, nodeEntries)
 }
 
 /** The track carrying the half being played; single-track branches only have a lower half. */
@@ -163,4 +171,29 @@ export async function loadBranchView(
   const raw = await fetchUnknown(root, `${root}/${track.view.sha256}/view.json`, what)
   if (!Array.isArray(raw)) throw missing(root, what)
   return raw as TraceViewFrame[]
+}
+
+/** What a player needs of one run. */
+export type RunPayload = { core: Core; steps: Step[]; view: TraceViewFrame[] }
+
+/** Where a player gets a graph simulation from. */
+export interface GraphSource {
+  load(): Promise<SimPublication>
+  run(branchId: Sha, half: CoreHalf): Promise<RunPayload>
+}
+
+export function publishedSource(root: string, manifest: InteractionManifest): GraphSource {
+  return {
+    load: () => loadSimPublication(root, manifest),
+    async run(branchId, half) {
+      const branch = manifest.branches[branchId]
+      if (!branch) throw missing(root, `branch ${branchId}`)
+      const [core, steps, view] = await Promise.all([
+        loadBranchCore(root, branch, half),
+        loadBranchSteps(root, branch, half),
+        loadBranchView(root, branch, half),
+      ])
+      return { core, steps, view }
+    },
+  }
 }

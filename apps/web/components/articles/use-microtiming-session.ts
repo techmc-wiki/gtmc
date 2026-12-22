@@ -2,17 +2,13 @@
 
 import {
   type CoreHalf,
+  type GraphSource,
   LEAD_TICKS,
-  loadBranchCore,
-  loadBranchSteps,
-  loadBranchView,
-  loadSimPublication,
   type PlayMode,
   type SimPublication,
 } from "@gtmc/microtiming/ponder"
 import {
   buildQueueTimeline,
-  type InteractionManifest,
   type Pos,
   type QueueSeed,
   type Sha,
@@ -165,8 +161,12 @@ function actionHintOf(phase: Phase, policy: NodePolicy | null): readonly NodeAct
   return phase === "waiting" && policy?.kind === "actions" ? policy.actions : null
 }
 
-/** Plays one published simulation: publication, playback machine, scenes, cursor and log. */
-export function useMicrotimingSession(root: string, manifest: InteractionManifest) {
+/**
+ * Plays one graph simulation: publication, playback machine, scenes, cursor and log.
+ * Keep `graph` stable between renders, and remount with a new `key` to play another one: loaded
+ * runs are cached for the life of the component.
+ */
+export function useMicrotimingSession(graph: GraphSource) {
   const t = useTranslations("ponderPlayback")
   const locale = useLocale()
   const lang: "zh" | "en" = locale === "zh" ? "zh" : "en"
@@ -184,7 +184,8 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
   const [publication, setPublication] = useState<Publication>({ kind: "loading" })
   useEffect(() => {
     let cancelled = false
-    void loadSimPublication(root, manifest)
+    void graph
+      .load()
       .then((loaded) => {
         if (!cancelled) setPublication({ kind: "ready", publication: loaded })
       })
@@ -194,7 +195,7 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
     return () => {
       cancelled = true
     }
-  }, [root, manifest])
+  }, [graph])
   const ready = publication.kind === "ready" ? publication.publication : null
   const [playback, dispatch] = useReducer(reduce, initialPlayback(""))
   const attemptRef = useRef(0)
@@ -233,14 +234,14 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
     (attempt: number, index: number, time: number, run: ActiveRun, play: boolean): boolean => {
       if (attemptRef.current !== attempt) return false
       const current = playerRef.current
-      if (!current) throw new Error(`publication at ${root}: viewer is not ready`)
+      if (!current) throw new Error("viewer is not ready")
       current.setIndex(index, { keepCamera: true })
       current.seek(time)
       if (play) current.play()
       dispatch({ type: "built", attempt, run })
       return true
     },
-    [root],
+    [],
   )
   const fail = useCallback((attempt: number, error: unknown) => {
     if (attemptRef.current === attempt) {
@@ -249,7 +250,6 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
   }, [])
   const loadRun = useCallback(
     async (branchId: Sha, half: CoreHalf): Promise<RunData> => {
-      if (!ready) throw new Error(`publication at ${root}: manifest is not loaded`)
       const key = `${branchId}:${half}`
       const cache = runsRef.current
       const cached = cache.get(key)
@@ -260,14 +260,8 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
       }
       const pending = inflightRef.current.get(key)
       if (pending) return pending
-      const branch = ready.manifest.branches[branchId]
-      if (!branch) throw new Error(`publication at ${root}: unknown branch ${branchId}`)
-      const task = Promise.all([
-        loadBranchCore(root, branch, half),
-        loadBranchSteps(root, branch, half),
-        loadBranchView(root, branch, half),
-      ]).then(([core, steps, view]): RunData => {
-        const run: RunData = { branchId, half, core, steps, view }
+      const task = graph.run(branchId, half).then((payload): RunData => {
+        const run: RunData = { branchId, half, ...payload }
         cache.set(key, run)
         while (cache.size > MAX_CACHED_RUNS) {
           const oldest = cache.keys().next()
@@ -283,7 +277,7 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
         inflightRef.current.delete(key)
       }
     },
-    [ready, root],
+    [graph],
   )
   const ensureScene = useCallback(
     async (
@@ -294,7 +288,7 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
     ): Promise<{ index: number; run: ActiveRun }> => {
       const current = playerRef.current
       if (!current || !source || !ready) {
-        throw new Error(`publication at ${root}: viewer is not ready`)
+        throw new Error("viewer is not ready")
       }
       const loaded = await loadRun(branchId, half)
       const run = paceRun(loaded, logFilter, lang)
@@ -308,7 +302,7 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
       const existing = cache.scenes.get(key)
       if (existing !== undefined) return { index: existing, run }
       const branch = ready.manifest.branches[branchId]
-      if (!branch) throw new Error(`publication at ${root}: unknown branch ${branchId}`)
+      if (!branch) throw new Error(`publication at ${ready.root}: unknown branch ${branchId}`)
       const built = source.branchScene(
         branch,
         loaded.core,
@@ -322,7 +316,7 @@ export function useMicrotimingSession(root: string, manifest: InteractionManifes
       cache.scenes.set(key, index)
       return { index, run }
     },
-    [lang, loadRun, locale, ready, root, source],
+    [lang, loadRun, locale, ready, source],
   )
   const snapshot: PonderPlayerSnapshot | null = useSyncExternalStore(
     player ? player.subscribe : NO_SUBSCRIBE,

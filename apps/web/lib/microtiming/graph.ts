@@ -1,7 +1,7 @@
 import type {
   ActionType,
   DoorHalf,
-  InteractionManifest,
+  GraphManifest,
   Pos,
   Sha,
   WeightedBranch,
@@ -47,7 +47,7 @@ export type NodePolicy =
   | { readonly kind: "random"; readonly choices: WeightedChoice[] }
   | { readonly kind: "stop"; readonly randomTicks?: RandomTickOffer }
 
-function choicesOf(manifest: InteractionManifest, weighted: readonly WeightedBranch[]) {
+function choicesOf(manifest: GraphManifest, weighted: readonly WeightedBranch[]) {
   return weighted.map(({ branch, weight }): WeightedChoice => {
     const target = manifest.branches[branch]
     if (!target) throw new Error(`publication: unknown branch ${branch}`)
@@ -56,7 +56,7 @@ function choicesOf(manifest: InteractionManifest, weighted: readonly WeightedBra
 }
 
 function offerOf(
-  manifest: InteractionManifest,
+  manifest: GraphManifest,
   node: { randomTicks?: { waitGt: number; branches: WeightedBranch[] } },
 ): { randomTicks?: RandomTickOffer } {
   if (!node.randomTicks) return {}
@@ -85,7 +85,7 @@ export function pickChoice(choices: readonly WeightedChoice[], roll: number): We
  * Action entries are ordered by action id so the waiting-state hint and the
  * click targets are deterministic for a given publication.
  */
-export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy {
+export function policyOf(manifest: GraphManifest, nodeId: Sha): NodePolicy {
   const node = manifest.nodes[nodeId]
   if (!node) throw new Error(`publication: unknown node ${nodeId}`)
 

@@ -11,9 +11,9 @@
 name: Release
 
 on:
-  # Version tags only: `v*.*.*` skips the legacy `v1` tag and non-release tags.
+  # The website glob also matches vscode-vX.Y.Z. Only vscode.yml handles those tags.
   push:
-    tags: ["v*.*.*"]
+    tags: ["v*.*.*", "!vscode-v*"]
 
 permissions:
   contents: write

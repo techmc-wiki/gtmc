@@ -2,11 +2,24 @@
 
 import { ChevronRight } from "lucide-react"
 import { useTranslations } from "next-intl"
+import type { ReactNode } from "react"
 
 import { booleanBranches, summarizeEntries, summarizeLabels } from "@/lib/properties/summarize"
 import type { PropertyValue } from "@/lib/properties/types"
 
 type Entry = { labels: string[]; value: PropertyValue }
+
+function PropertySummary({ children }: { children: ReactNode }) {
+  return (
+    <summary className="focus-ring flex cursor-pointer list-none items-center gap-1.5 rounded-none [&::-webkit-details-marker]:hidden">
+      <ChevronRight
+        aria-hidden="true"
+        className="size-3.5 shrink-0 transition-transform [[open]>summary>&]:rotate-90"
+      />
+      {children}
+    </summary>
+  )
+}
 
 function StateLabels({ labels }: { labels: string[] }) {
   const t = useTranslations("Properties")
@@ -15,19 +28,15 @@ function StateLabels({ labels }: { labels: string[] }) {
     return <span className="whitespace-pre-line">{labels.join(", ")}</span>
   }
   return (
-    <details className="group">
-      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-        <ChevronRight
-          aria-hidden="true"
-          className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
-        />
+    <details>
+      <PropertySummary>
         {pattern && (
           <span>
             {pattern.prefix}…{pattern.suffix}{" "}
           </span>
         )}
         {t("labelCount", { count: labels.length })}
-      </summary>
+      </PropertySummary>
       <span className="block whitespace-pre-line">{labels.join("\n")}</span>
     </details>
   )
@@ -81,14 +90,8 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
   if (Array.isArray(value)) {
     if (value.length > 4) {
       return (
-        <details className="group">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-            <ChevronRight
-              aria-hidden="true"
-              className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
-            />
-            {t("valueCount", { count: value.length })}
-          </summary>
+        <details>
+          <PropertySummary>{t("valueCount", { count: value.length })}</PropertySummary>
           <ValueList items={value} dense={dense} />
         </details>
       )
@@ -118,14 +121,8 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
       return (
         <div className="space-y-1">
           <StateEntries entries={entries.slice(0, 3)} dense={dense} />
-          <details className="group">
-            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-              <ChevronRight
-                aria-hidden="true"
-                className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
-              />
-              {t("moreStates", { count: entries.length - 3 })}
-            </summary>
+          <details>
+            <PropertySummary>{t("moreStates", { count: entries.length - 3 })}</PropertySummary>
             <StateEntries entries={entries.slice(3)} dense={dense} />
           </details>
         </div>
@@ -135,14 +132,8 @@ function ValueContent({ value, dense }: { value: PropertyValue; dense: boolean }
   }
   if (typeof value === "string" && value.length > 220) {
     return (
-      <details className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
-          <ChevronRight
-            aria-hidden="true"
-            className="size-3.5 shrink-0 transition-transform group-open:rotate-90"
-          />
-          {value.slice(0, 120)}…
-        </summary>
+      <details>
+        <PropertySummary>{value.slice(0, 120)}…</PropertySummary>
         <span className="whitespace-pre-line">{value}</span>
       </details>
     )

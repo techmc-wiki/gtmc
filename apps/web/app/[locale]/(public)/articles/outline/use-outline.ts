@@ -13,7 +13,7 @@ export function useOutline(
   root: RefObject<HTMLElement | null>,
   entries: ArticleOutlineEntry[],
 ): OutlineItem[] {
-  const [outline, setOutline] = useState<OutlineItem[]>(EMPTY_OUTLINE)
+  const [resolved, setResolved] = useState(() => ({ entries, outline: EMPTY_OUTLINE }))
 
   useEffect(() => {
     const container = root.current
@@ -38,17 +38,19 @@ export function useOutline(
         return element ? [{ ...entry, element }] : []
       })
 
-      setOutline((previous) =>
-        previous.length === next.length &&
-        previous.every(
+      setResolved((previous) =>
+        previous.entries === entries &&
+        previous.outline.length === next.length &&
+        previous.outline.every(
           (item, index) =>
+            item.id === next[index].id &&
             item.element === next[index].element &&
             item.label === next[index].label &&
             item.level === next[index].level &&
             item.advanced === next[index].advanced,
         )
           ? previous
-          : next,
+          : { entries, outline: next.length ? next : EMPTY_OUTLINE },
       )
     }
 
@@ -64,5 +66,5 @@ export function useOutline(
     }
   }, [entries, root])
 
-  return outline
+  return resolved.entries === entries ? resolved.outline : EMPTY_OUTLINE
 }

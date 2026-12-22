@@ -27,7 +27,7 @@ export async function createGlossaryDraftAction(): Promise<{ id: string }> {
     updatedAt: now,
     operations: [],
   })
-  revalidatePath("/[locale]/draft", "page")
+  revalidatePath("/[locale]/profile", "page")
   return { id }
 }
 
@@ -60,7 +60,7 @@ export async function updateGlossaryDraftAction(
       },
       record.etag,
     )
-    revalidatePath("/[locale]/draft", "page")
+    revalidatePath("/[locale]/profile", "page")
     return { success: true, etag: nextEtag }
   } catch (error) {
     return { success: false, errors: { general: draftErrorMessage(error) } }

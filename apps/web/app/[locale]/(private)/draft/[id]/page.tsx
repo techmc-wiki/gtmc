@@ -51,9 +51,9 @@ async function DraftExport({ params }: DraftExportProps) {
       <PageHeader
         title={t("exportArticle")}
         action={
-          <Button variant="ghost" render={<Link href="/draft" />}>
+          <Button variant="ghost" render={<Link href="/profile#saved-work" />}>
             <ArrowLeft aria-hidden="true" />
-            {t("backToDrafts")}
+            {t("backToSavedWork")}
           </Button>
         }
       />

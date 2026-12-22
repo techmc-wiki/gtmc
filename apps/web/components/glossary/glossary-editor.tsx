@@ -43,7 +43,7 @@ export function GlossaryEditor(props: GlossaryEditorProps) {
             variant="ghost"
             render={
               <Link
-                href="/draft"
+                href="/profile#saved-work"
                 onNavigate={(event) => {
                   if (editor.isSaving || editor.saveError) event.preventDefault()
                 }}
@@ -51,7 +51,7 @@ export function GlossaryEditor(props: GlossaryEditorProps) {
             }
             disabled={editor.isSaving || Boolean(editor.saveError)}>
             <ArrowLeft aria-hidden="true" />
-            {drafts("backToDrafts")}
+            {drafts("backToSavedWork")}
           </Button>
         }
       />

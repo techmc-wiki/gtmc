@@ -1,5 +1,7 @@
+import { BlobError } from "@vercel/blob"
 import { User } from "lucide-react"
 import type { Metadata } from "next"
+import type { Session } from "next-auth"
 import { getTranslations } from "next-intl/server"
 import { Suspense, type ReactNode } from "react"
 
@@ -14,6 +16,8 @@ import { Label } from "@/components/ui/shadcn/label"
 import { guardUser } from "@/lib/auth/guards"
 import { readProfile } from "@/lib/auth/profile"
 import { cn } from "@/lib/cn"
+
+import { SavedWork } from "./saved-work"
 
 export const metadata: Metadata = {
   title: "User Profile",
@@ -32,19 +36,65 @@ export default async function ProfilePage({ params }: { params: Promise<{ locale
       </div>
 
       <Suspense fallback={<ProfileFormFallback />}>
-        <ProfileForm locale={locale} />
+        <ProfileContent locale={locale} />
       </Suspense>
     </div>
   )
 }
 
-async function ProfileForm({ locale }: { locale: string }) {
-  const session = await guardUser(locale, `/${locale}/profile`)
+async function ProfileContent({ locale }: { locale: string }) {
+  const { user } = await guardUser(locale, `/${locale}/profile`)
+  if (!process.env.DRAFT_BLOB_STORE_ID) return <AccountSummary user={user} />
 
-  const profile = await readProfile(session.user.id)
-  const user = { ...session.user, ...profile }
+  return (
+    <>
+      <ProfileForm account={user} locale={locale} />
+      <Suspense fallback={null}>
+        <SavedWork authorId={user.id} />
+      </Suspense>
+    </>
+  )
+}
+
+function ProfileAvatar({ user }: { user: Session["user"] }) {
+  return (
+    <Avatar className="border-border-strong bg-foreground/10 ring-foreground/20 relative box-border flex aspect-square size-24 items-center justify-center overflow-hidden rounded-none border-2 p-1 ring-1 sm:size-32 md:size-40">
+      {user.image && (
+        <AvatarImage
+          src={user.image}
+          alt={user.name || user.githubLogin || ""}
+          className="object-cover"
+        />
+      )}
+      <AvatarFallback className="text-muted-foreground bg-transparent">
+        <User aria-hidden="true" className="size-10 sm:size-12 md:size-14" />
+      </AvatarFallback>
+    </Avatar>
+  )
+}
+
+function AccountSummary({ user }: { user: Session["user"] }) {
+  return (
+    <div className="border-border-strong bg-overlay/60 flex flex-wrap items-center gap-4 border p-4 sm:gap-6 sm:p-6">
+      <ProfileAvatar user={user} />
+      <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
+        <p className="type-title">{user.name || user.githubLogin}</p>
+        {user.email && <p className="type-ui text-muted-foreground">{user.email}</p>}
+      </div>
+      <SignOutButton />
+    </div>
+  )
+}
+
+async function ProfileForm({ account, locale }: { account: Session["user"]; locale: string }) {
+  const profile = await readProfile(account.id).catch((error: unknown) => {
+    if (!(error instanceof BlobError)) throw error
+    return undefined
+  })
+  if (profile === undefined) return <AccountSummary user={account} />
+  const user = { ...account, ...profile }
   const t = await getTranslations({ locale, namespace: "Profile" })
-  const emailVisibility = session.user.emailVisibility
+  const emailVisibility = user.emailVisibility
 
   const emailLabel = (
     <EmailLabel
@@ -61,15 +111,7 @@ async function ProfileForm({ locale }: { locale: string }) {
         action={updateProfileAction as unknown as (formData: FormData) => void}
         className="space-y-8 p-4 sm:p-6 md:p-8 lg:p-12">
         <div className="flex flex-col items-start gap-4 sm:gap-6 md:gap-8">
-          <Avatar className="border-border-strong bg-foreground/10 ring-foreground/20 relative box-border flex aspect-square size-24 items-center justify-center overflow-hidden rounded-none border-2 p-1 ring-1 sm:size-32 md:size-40">
-            {user.image ? (
-              <AvatarImage src={user.image} alt={user.name || "Avatar"} className="object-cover" />
-            ) : (
-              <AvatarFallback className="text-muted-foreground bg-transparent">
-                <User aria-hidden="true" className="size-10 sm:size-12 md:size-14" />
-              </AvatarFallback>
-            )}
-          </Avatar>
+          <ProfileAvatar user={user} />
 
           <FormField htmlFor="profile-image" label={t("avatarUrlLabel")} className="w-full flex-1">
             <Input

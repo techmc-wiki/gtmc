@@ -35,8 +35,8 @@ and settings, and `scripts/generate-pdf.ts` drives the PDF build.
 loading, Next.js caching, React Markdown components, and overall build
 orchestration stay in `apps/web`.
 
-`pnpm build:content` runs contributors, manifest, glossary, and guide staging
-concurrently; article artifacts start as soon as the manifest is ready. Contributor
+`pnpm build:content` starts contributor statistics, the article manifest, and
+the glossary concurrently. Article generation starts once the manifest is ready. Contributor
 totals persist in `apps/web/.next/cache/repository-contributors/stats.json`.
 An unchanged default-branch revision fetches only one commit. On a cache miss,
 lightweight requests discover GitHub's opaque pagination cursors without computing

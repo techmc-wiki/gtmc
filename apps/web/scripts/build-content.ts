@@ -2,41 +2,40 @@ import { createLogger, describeError, runBuildStep } from "./lib/logger"
 import { runScriptAsync } from "./lib/run"
 
 const logger = createLogger("content")
+
+// Each pipeline runs in order. Independent pipelines can start together.
+const pipelines = [
+  [["repository-contributors", "generate-repository-contributor-stats"]],
+  [
+    ["manifest", "generate-article-manifest"],
+    ["article-content", "generate-article-content"],
+    ["schematic-assets", "generate-schematic-assets"],
+    ["ponder-assets", "generate-ponder-assets"],
+    ["microtiming-assets", "generate-microtiming-assets"],
+  ],
+  [["glossary", "generate-glossary-manifest"]],
+] as const
+
 async function main(): Promise<void> {
   const startedAt = performance.now()
-  logger.event("content.started", { stage_count: 8 })
+  const stageCount = pipelines.reduce((count, pipeline) => count + pipeline.length, 0)
+  logger.event("content.started", { stage_count: stageCount })
 
-  await Promise.all([
-    runBuildStep(logger, "repository-contributors", () =>
-      runScriptAsync("scripts/generate-repository-contributor-stats.ts"),
-    ),
-    runBuildStep(logger, "manifest", () => runScriptAsync("scripts/generate-article-manifest.ts"))
-      .then(() =>
-        runBuildStep(logger, "article-content", () =>
-          runScriptAsync("scripts/generate-article-content.ts"),
-        ),
-      )
-      .then(() =>
-        runBuildStep(logger, "schematic-assets", () =>
-          runScriptAsync("scripts/generate-schematic-assets.ts"),
-        ),
-      )
-      .then(() =>
-        runBuildStep(logger, "ponder-assets", () =>
-          runScriptAsync("scripts/generate-ponder-assets.ts"),
-        ),
-      )
-      .then(() =>
-        runBuildStep(logger, "microtiming-assets", () =>
-          runScriptAsync("scripts/generate-microtiming-assets.ts"),
-        ),
+  await Promise.all(
+    pipelines.map((pipeline) =>
+      pipeline.reduce<Promise<void>>(
+        (previous, [name, script]) =>
+          previous.then(() =>
+            runBuildStep(logger, name, () => runScriptAsync(`scripts/${script}.ts`)),
+          ),
+        Promise.resolve(),
       ),
-    runBuildStep(logger, "glossary", () => runScriptAsync("scripts/generate-glossary-manifest.ts")),
-  ])
+    ),
+  )
 
   logger.event("content.completed", {
     duration_ms: Math.round(performance.now() - startedAt),
-    stage_count: 7,
+    stage_count: stageCount,
   })
 }
 

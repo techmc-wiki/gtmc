@@ -3,11 +3,10 @@
 import type { LiveProjection } from "@gtmc/microtiming/live"
 import { LEAD_TICKS } from "@gtmc/microtiming/ponder"
 import {
-  type Dispatch,
   type RefObject,
-  type SetStateAction,
   useCallback,
-  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -15,35 +14,51 @@ import {
 import type { LiveStage } from "@/lib/ponder/live-stage"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 
-import type { LiveEvent, LivePin, LiveTrack } from "./microtiming-live-track"
+import {
+  type LiveEvent,
+  type LivePin,
+  type LiveTrack,
+  liveStepIndex,
+} from "./microtiming-live-track"
+import type { LiveSession } from "./use-microtiming-live"
 
 interface LiveEventBoardProps {
-  event: LiveEvent | null
   track: LiveTrack | null
   player: PonderPlayer | null
   stage: RefObject<LiveStage | null>
   locale: string
+  seekEvent: LiveSession["seekEvent"]
 }
 
 /** Shows each new event on the stage and pins the step the reader lands on. */
-export function useLiveEventBoard({ event, track, player, stage, locale }: LiveEventBoardProps) {
+export function useLiveEventBoard({
+  track,
+  player,
+  stage,
+  locale,
+  seekEvent,
+}: LiveEventBoardProps) {
   const [pin, setPin] = useState<LivePin | null>(null)
-  const eventBoard = useRef<LiveEvent | null>(null)
-  useEffect(() => {
-    if (!event || !track || !player || !stage.current) return
-    const { landing } = event
-    const sameEvent = eventBoard.current === event
-    const landingIndex =
-      sameEvent || !landing
-        ? undefined
-        : landing === "end"
-          ? track.visible.at(-1)
-          : track.visible[0]
-    const time = sameEvent
-      ? player.getSnapshot().time
-      : landingIndex === undefined
-        ? LEAD_TICKS
-        : track.frames[landingIndex]!
+  const board = useRef<LiveTrack | null>(null)
+  const selectedStep = useEffectEvent((previous: LiveTrack, time: number) =>
+    liveStepIndex(previous, time, pin),
+  )
+  useLayoutEffect(() => {
+    if (!track || !player || !stage.current) {
+      board.current = null
+      return
+    }
+    const { event } = track
+    const previous = board.current
+    let step: number | undefined
+    if (previous?.event === event) {
+      // The filter changes frame times, so carry the step across, not the old scene time.
+      const selected = selectedStep(previous, player.getSnapshot().time)
+      step = track.visible.findLast((index) => index <= selected)
+    } else if (event.landing) {
+      step = event.landing === "end" ? track.visible.at(-1) : track.visible[0]
+    }
+    const time = step === undefined ? LEAD_TICKS : track.frames[step]!
     stage.current.showEvent(
       event.cells,
       event.projection.core,
@@ -51,41 +66,21 @@ export function useLiveEventBoard({ event, track, player, stage, locale }: LiveE
       track.paced,
       locale,
     )
-    if (time > LEAD_TICKS) player.seek(time)
-    if (landingIndex !== undefined) setPin({ event, step: landingIndex, time })
-    eventBoard.current = event
-  }, [event, locale, player, stage, track])
-  return { pin, setPin }
-}
+    seekEvent(time, false)
+    setPin(step === undefined ? null : { event, step, time })
+    board.current = track
+  }, [locale, player, seekEvent, stage, track])
 
-interface LiveSeekStepProps {
-  player: PonderPlayer | null
-  track: LiveTrack | null
-  event: LiveEvent | null
-  playing: boolean
-  togglePlaying: () => void
-  setPin: Dispatch<SetStateAction<LivePin | null>>
-}
-
-/** Jumps the player to a paced step, pausing live playback first. */
-export function useLiveSeekStep({
-  player,
-  track,
-  event,
-  playing,
-  togglePlaying,
-  setPin,
-}: LiveSeekStepProps) {
-  return useCallback(
-    (index: number) => {
-      if (!player || !track || !event) return
-      if (playing) togglePlaying()
-      const target = track.frames[index]!
-      player.seek(target)
-      setPin({ event, step: index, time: target })
+  const seekStep = useCallback(
+    (step: number) => {
+      if (!player || !track) return
+      const time = track.frames[step]!
+      seekEvent(time, true)
+      setPin({ event: track.event, step, time })
     },
-    [event, player, playing, setPin, togglePlaying, track],
+    [player, seekEvent, track],
   )
+  return { pin, seekStep }
 }
 
 interface LiveEventFinishProps {
@@ -103,7 +98,7 @@ export function useLiveEventFinish({
   playing,
   finishEvent,
 }: LiveEventFinishProps) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!event || !track || !player || !playing) return
     // A pause publishes synchronously, before React commits the paused session.
     // Start only once per scene so that notification cannot undo a user pause.

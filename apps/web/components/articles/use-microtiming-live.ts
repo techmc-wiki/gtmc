@@ -2,10 +2,19 @@
 
 import type { LiveProjection, LiveTick, PageMessage, WorkerMessage } from "@gtmc/microtiming/live"
 import { type Change, type DoorHalf, LIVE_LEAD, type LiveManifest } from "@gtmc/microtiming/wire"
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
 
 import { type LiveStage, liveStage, liveStageSource } from "@/lib/ponder/live-stage"
-import type { PonderPlayer } from "@/lib/ponder/render/player"
+import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import type { PonderSceneSource } from "@/lib/ponder/render/source"
 
 import { loadLiveWorkerObjects } from "./microtiming-live-loader"
@@ -15,12 +24,12 @@ import type { PlaybackSpeed } from "./use-microtiming-session"
 type Mode = "tick" | "event"
 type Ready = Extract<WorkerMessage, { type: "ready" }>
 type Failure = { kind: "failed"; code: string; message: string; tick: number }
-type Status = { kind: "opening" } | { kind: "running" } | Failure
+type Status = { kind: "opening" } | { kind: "running" } | { kind: "device-lost" } | Failure
 type Landing = "start" | "end"
 type BufferedTick = Extract<WorkerMessage, { type: "ticks" }>["items"][number]
 type EventTick = NonNullable<BufferedTick["detail"]> & { landing?: Landing }
 
-export type LiveClock = {
+type ClockState = {
   status: Status
   playing: boolean
   mode: Mode
@@ -30,6 +39,19 @@ export type LiveClock = {
   /** The worker stopped at `newest` because the world froze; it resumes on a click. */
   waiting: boolean
   history: boolean
+}
+
+type Pending =
+  | { kind: "seek"; tick: number }
+  | { kind: "event"; tick: number; cells: Change[] | null; landing?: Landing }
+  | { kind: "rewind"; tick: number; click: ClickMessage }
+  | { kind: "reset" }
+
+export type LiveClock = ClockState & {
+  pending: Pending | null
+  replayFrom: number | null
+  acknowledged: number
+  eventFinished: boolean
   buffer: Map<number, BufferedTick>
 }
 
@@ -39,6 +61,7 @@ export function consumeTick(clock: LiveClock): LiveTick | undefined {
   if (!item) return
   clock.buffer.delete(item.tick)
   clock.tick = item.tick
+  if (item.tick >= clock.newest - LIVE_LEAD) clock.history = false
   return item
 }
 
@@ -57,7 +80,7 @@ export function clickAtCursor(
   return [{ type: "rewind", tick: clock.tick }, click]
 }
 
-const initialClock = (): LiveClock => ({
+const OPENING: ClockState = {
   status: { kind: "opening" },
   playing: true,
   mode: "tick",
@@ -66,10 +89,31 @@ const initialClock = (): LiveClock => ({
   newest: 0,
   waiting: false,
   history: false,
-  buffer: new Map(),
-})
+}
 
-type LiveView = Omit<LiveClock, "buffer"> & { target: number | null }
+export function initialClock(): LiveClock {
+  return {
+    ...OPENING,
+    buffer: new Map(),
+    pending: null,
+    replayFrom: null,
+    acknowledged: 0,
+    eventFinished: false,
+  }
+}
+
+export function seekCursor(clock: LiveClock, tick: number): number {
+  const target = Math.max(clock.oldest, Math.min(clock.newest, tick))
+  clock.playing = false
+  // Only an explicit seek makes the worker's normal lead part of the reader's history.
+  clock.history = target < clock.newest
+  return target
+}
+
+type LiveView = ClockState & { target: number | null }
+const OPENING_VIEW: LiveView = { ...OPENING, target: null }
+const NO_SUBSCRIBE = () => () => {}
+const NO_SNAPSHOT = () => null
 
 export interface LiveSession extends LiveView {
   ready: Ready | null
@@ -77,6 +121,7 @@ export interface LiveSession extends LiveView {
   source: PonderSceneSource | null
   stage: RefObject<LiveStage | null>
   player: PonderPlayer | null
+  snapshot: PonderPlayerSnapshot | null
   canvas: HTMLCanvasElement | null
   speed: PlaybackSpeed
   tps: number | null
@@ -86,6 +131,7 @@ export interface LiveSession extends LiveView {
   setSpeed: (speed: PlaybackSpeed) => void
   switchMode: () => void
   seek: (tick: number, landing?: Landing) => void
+  seekEvent: (time: number, pause: boolean) => void
   togglePlaying: () => void
   click: (actionId: string, half?: DoorHalf) => void
   reset: () => void
@@ -94,11 +140,18 @@ export interface LiveSession extends LiveView {
 
 export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSession {
   const clockRef = useRef<LiveClock | null>(null)
-  const clock = useCallback(() => (clockRef.current ??= initialClock()), [])
+  const clock = useCallback(() => clockRef.current!, [])
   const worker = useRef<Worker | null>(null)
   const stage = useRef<LiveStage | null>(null)
   const playerRef = useRef<PonderPlayer | null>(null)
-  const [player, setPlayer] = useState<PonderPlayer | null>(null)
+  const [attachedPlayer, setPlayer] = useState<PonderPlayer | null>(null)
+  const snapshot = useSyncExternalStore(
+    attachedPlayer?.subscribe ?? NO_SUBSCRIBE,
+    attachedPlayer?.getSnapshot ?? NO_SNAPSHOT,
+    NO_SNAPSHOT,
+  )
+  const deviceLost = snapshot?.status === "device-lost"
+  const player = deviceLost ? null : attachedPlayer
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   const [ready, setReady] = useState<Ready | null>(null)
   const [speed, setSpeed] = useState<PlaybackSpeed>(1)
@@ -106,38 +159,17 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
   useEffect(() => player?.setSpeed(speed), [player, speed])
   const [tps, setTps] = useState<number | null>(null)
   const [event, setEvent] = useState<EventTick | null>(null)
-  const [view, setView] = useState<LiveView>(() => ({
-    status: { kind: "opening" },
-    playing: true,
-    mode: "tick",
-    tick: 0,
-    oldest: 0,
-    newest: 0,
-    waiting: false,
-    history: false,
-    target: null,
-  }))
+  const [view, setView] = useState<LiveView>(OPENING_VIEW)
   const particles = useRef<MicrotimingParticleHandle>(null)
   const cells = useRef<Change[] | null>(null)
-  const pending = useRef<
-    | { kind: "seek"; tick: number }
-    | { kind: "event"; tick: number; cells: Change[] | null; landing?: Landing }
-    | { kind: "rewind"; tick: number; click: ClickMessage }
-    | { kind: "reset" }
-    | null
-  >(null)
-  const replayFrom = useRef<number | null>(null)
-  const acknowledged = useRef(0)
-  const eventFinished = useRef(false)
   const source = useMemo(
     () => (ready ? liveStageSource(root, ready.cells, ready.bounds) : null),
     [ready, root],
   )
 
   const publish = useCallback(() => {
-    const { status, playing, mode, tick, oldest, newest, waiting, history } = clock()
-    const request = pending.current
-    const target = request && "tick" in request ? request.tick : null
+    const { status, playing, mode, tick, oldest, newest, waiting, history, pending } = clock()
+    const target = pending && "tick" in pending ? pending.tick : null
     setView({ status, playing, mode, tick, oldest, newest, waiting, history, target })
   }, [clock])
 
@@ -147,16 +179,17 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
 
   const played = useCallback(
     (tick: number) => {
-      if (tick <= acknowledged.current) return
-      acknowledged.current = tick
+      const state = clock()
+      if (tick <= state.acknowledged) return
+      state.acknowledged = tick
       send({ type: "played", tick })
     },
-    [send],
+    [clock, send],
   )
 
-  const load = useCallback((snapshot: Change[]) => {
-    cells.current = snapshot
-    stage.current?.load(snapshot)
+  const load = useCallback((next: Change[]) => {
+    cells.current = next
+    stage.current?.load(next)
     particles.current?.clear()
   }, [])
 
@@ -165,8 +198,8 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
       const state = clock()
       state.status = { kind: "failed", ...error }
       state.playing = false
-      pending.current = null
-      replayFrom.current = null
+      state.pending = null
+      state.replayFrom = null
       playerRef.current?.pause()
       publish()
     },
@@ -177,22 +210,24 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
     (detail: EventTick) => {
       const state = clock()
       state.tick = detail.projection.tick
-      pending.current = null
+      state.pending = null
       for (const buffered of state.buffer.keys()) {
         if (buffered <= state.tick) state.buffer.delete(buffered)
       }
       setEvent(detail)
+      played(state.tick)
       publish()
     },
-    [clock, publish],
+    [clock, played, publish],
   )
 
   const seekTo = useCallback(
     (tick: number, continuing = false, landing?: Landing) => {
       const state = clock()
-      replayFrom.current = null
+      state.replayFrom = null
       playerRef.current?.pause()
-      eventFinished.current = false
+      state.eventFinished = false
+      if (continuing && tick >= state.newest - LIVE_LEAD) state.history = false
       if (!continuing) particles.current?.clear()
       if (state.mode === "event" && tick > state.oldest) {
         const detail = state.buffer.get(tick)?.detail
@@ -200,11 +235,11 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
           showEvent({ ...detail, landing })
           return
         }
-        pending.current = { kind: "event", tick, cells: null, landing }
+        state.pending = { kind: "event", tick, cells: null, landing }
         send({ type: "snapshot", tick: tick - 1 })
         send({ type: "replay", from: tick, to: tick, detail: true })
       } else {
-        pending.current = { kind: "seek", tick }
+        state.pending = { kind: "seek", tick }
         send({ type: "snapshot", tick })
       }
       setEvent(null)
@@ -219,15 +254,26 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
       state.status.kind !== "running" ||
       state.mode !== "event" ||
       !state.playing ||
-      pending.current ||
-      !eventFinished.current
+      state.pending ||
+      !state.eventFinished
     ) {
       return
     }
     if (state.tick < state.newest) seekTo(Math.max(state.tick + 1, state.oldest + 1), true)
   }, [clock, seekTo])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (deviceLost) return
+    // Activity keeps refs and state while the worker is gone. Each worker starts at tick zero.
+    if (clockRef.current) {
+      cells.current = null
+      setReady(null)
+      setEvent(null)
+      setTps(null)
+      setView(OPENING_VIEW)
+    }
+    const state = initialClock()
+    clockRef.current = state
     const controller = new AbortController()
     const { signal } = controller
     const host = new Worker(new URL("../../lib/microtiming/live.worker.ts", import.meta.url), {
@@ -235,10 +281,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
     })
     worker.current = host
     const onError = (error: ErrorEvent) =>
-      fail({ code: "WORKER", message: error.message, tick: clock().tick })
+      fail({ code: "WORKER", message: error.message, tick: state.tick })
     const onMessage = ({ data }: MessageEvent<WorkerMessage>) => {
-      const state = clock()
-      const request = pending.current
+      const request = state.pending
       if (
         request?.kind === "rewind" &&
         data.type !== "rewound" &&
@@ -283,7 +328,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
               request.tick === data.tick) ||
             (request?.kind === "event" &&
               request.tick === data.tick + (data.request === "snapshot" ? 1 : 0)) ||
-            (data.request === "replay" && replayFrom.current === data.tick)
+            (data.request === "replay" && state.replayFrom === data.tick)
           ) {
             seekTo(state.oldest)
           }
@@ -296,14 +341,13 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
             request.cells = data.cells
           } else if (request?.kind === "seek" && data.tick === request.tick) {
             state.tick = data.tick
-            state.history = data.tick < state.newest - LIVE_LEAD
-            pending.current = null
+            state.pending = null
             load(data.cells)
             for (const buffered of state.buffer.keys()) {
               if (buffered <= state.tick) state.buffer.delete(buffered)
             }
             played(state.tick)
-            eventFinished.current = state.mode === "event"
+            state.eventFinished = state.mode === "event"
             publish()
             advanceEvent()
           }
@@ -317,8 +361,8 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
               queueSeed: data.queueSeed,
               landing: request.landing,
             })
-          } else if (replayFrom.current === data.from) {
-            replayFrom.current = null
+          } else if (state.replayFrom === data.from) {
+            state.replayFrom = null
             for (const item of data.items) {
               if (item.tick > state.tick) state.buffer.set(item.tick, item)
             }
@@ -326,9 +370,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
           break
         case "rewound":
           if (request?.kind !== "rewind") break
-          pending.current = null
+          state.pending = null
           state.newest = data.tick
-          acknowledged.current = data.tick
+          state.acknowledged = data.tick
           load(data.cells)
           publish()
           send(request.click)
@@ -336,11 +380,11 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
           if (state.mode === "event") seekTo(data.tick)
           break
         case "reset":
-          pending.current = null
+          state.pending = null
           state.status = { kind: "running" }
-          state.tick = state.oldest = state.newest = acknowledged.current = 0
-          eventFinished.current = state.mode === "event"
-          if (eventFinished.current) send({ type: "detail", on: true })
+          state.tick = state.oldest = state.newest = state.acknowledged = 0
+          state.eventFinished = state.mode === "event"
+          if (state.eventFinished) send({ type: "detail", on: true })
           state.history = false
           state.playing = true
           load(data.cells)
@@ -376,14 +420,26 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
       host.terminate()
       worker.current = null
     }
-  }, [advanceEvent, clock, fail, load, manifest, played, publish, root, seekTo, send, showEvent])
+  }, [
+    advanceEvent,
+    deviceLost,
+    fail,
+    load,
+    manifest,
+    played,
+    publish,
+    root,
+    seekTo,
+    send,
+    showEvent,
+  ])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!player || view.status.kind !== "running" || !view.playing || view.mode !== "tick") return
     const timer = setInterval(() => {
       const state = clock()
       const target = stage.current
-      if (!target || pending.current) return
+      if (!target || state.pending) return
       const item = consumeTick(state)
       if (!item) {
         const from = state.tick + 1
@@ -392,9 +448,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
           state.playing &&
           state.mode === "tick" &&
           from <= state.newest &&
-          replayFrom.current === null
+          state.replayFrom === null
         ) {
-          replayFrom.current = from
+          state.replayFrom = from
           send({ type: "replay", from, to: Math.min(from + 19, state.newest), detail: false })
         }
         return
@@ -405,7 +461,6 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
       }
       target.apply(item.frame.core.delta)
       particles.current?.spawn(item.frame.core.effects)
-      if (item.tick >= state.newest - LIVE_LEAD) state.history = false
       played(item.tick)
       publish()
     }, 50 / speed)
@@ -424,20 +479,33 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
 
   const switchMode = () => {
     const state = clock()
-    if (state.status.kind !== "running" || pending.current?.kind === "rewind") return
+    if (state.status.kind !== "running" || state.pending?.kind === "rewind") return
     state.mode = state.mode === "tick" ? "event" : "tick"
     send({ type: "detail", on: state.mode === "event" })
     state.playing = state.mode === "tick"
-    seekTo(pending.current && "tick" in pending.current ? pending.current.tick : state.tick)
+    seekTo(state.pending && "tick" in state.pending ? state.pending.tick : state.tick)
   }
 
   const seek = (tick: number, landing?: Landing) => {
-    if (pending.current?.kind === "rewind") return
     const state = clock()
-    state.playing = false
-    state.history = tick < state.newest - LIVE_LEAD
-    seekTo(Math.max(state.oldest, Math.min(state.newest, tick)), false, landing)
+    if (state.pending?.kind === "rewind") return
+    seekTo(seekCursor(state, tick), false, landing)
   }
+
+  const seekEvent = useCallback(
+    (time: number, pause: boolean) => {
+      const state = clock()
+      const current = playerRef.current
+      if (pause && state.playing) {
+        state.playing = false
+        current?.pause()
+        publish()
+      }
+      state.eventFinished = false
+      if (current && current.getSnapshot().time !== time) current.seek(time)
+    },
+    [clock, publish],
+  )
 
   const togglePlaying = () => {
     const state = clock()
@@ -450,12 +518,12 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
   const click = useCallback(
     (actionId: string, half?: DoorHalf) => {
       const state = clock()
-      if (state.status.kind !== "running" || pending.current) return
+      if (state.status.kind !== "running" || state.pending) return
       const messages = clickAtCursor(state, actionId, half)
       const first = messages[0]
       if (messages.length === 2) {
-        pending.current = { kind: "rewind", tick: messages[0].tick, click: messages[1] }
-        replayFrom.current = null
+        state.pending = { kind: "rewind", tick: messages[0].tick, click: messages[1] }
+        state.replayFrom = null
         playerRef.current?.pause()
         publish()
       }
@@ -466,10 +534,10 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
 
   const reset = () => {
     if (!ready) return
-    pending.current = { kind: "reset" }
-    replayFrom.current = null
-    eventFinished.current = false
     const state = clock()
+    state.pending = { kind: "reset" }
+    state.replayFrom = null
+    state.eventFinished = false
     state.buffer.clear()
     state.status = { kind: "opening" }
     playerRef.current?.pause()
@@ -482,32 +550,28 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
     (projection: LiveProjection) => {
       const { tick, core } = projection
       const state = clock()
-      if (
-        state.mode !== "event" ||
-        state.tick !== tick ||
-        pending.current ||
-        eventFinished.current
-      ) {
+      if (state.mode !== "event" || state.tick !== tick || state.pending || state.eventFinished) {
         return
       }
-      eventFinished.current = true
+      state.eventFinished = true
       particles.current?.spawn(core.entryFrame.effects)
       for (const frame of core.frames) particles.current?.spawn(frame.effects)
-      if (tick >= state.newest - LIVE_LEAD) state.history = false
-      played(tick)
       advanceEvent()
     },
-    [advanceEvent, clock, played],
+    [advanceEvent, clock],
   )
 
   return {
     ...view,
+    status: deviceLost ? { kind: "device-lost" } : view.status,
+    playing: !deviceLost && view.playing,
     ready,
     event,
     source,
     stage,
     player,
-    canvas,
+    snapshot,
+    canvas: deviceLost ? null : canvas,
     speed,
     tps,
     particles,
@@ -516,6 +580,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
     setSpeed,
     switchMode,
     seek,
+    seekEvent,
     togglePlaying,
     click,
     reset,

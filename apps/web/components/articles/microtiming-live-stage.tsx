@@ -78,17 +78,19 @@ export function LiveStage({
       ) : (
         <div className="aspect-[4/3] w-full" />
       )}
-      <MicrotimingViewControls
-        containerRef={container}
-        player={player}
-        canvas={canvas}
-        fullscreen={expanded}
-        actionHints={
-          offered
-            ? { hidden: actionHintsHidden, toggle: () => setActionHintsHidden((h) => !h) }
-            : null
-        }
-      />
+      {session.status.kind !== "device-lost" ? (
+        <MicrotimingViewControls
+          containerRef={container}
+          player={player}
+          canvas={canvas}
+          fullscreen={expanded}
+          actionHints={
+            offered
+              ? { hidden: actionHintsHidden, toggle: () => setActionHintsHidden((h) => !h) }
+              : null
+          }
+        />
+      ) : null}
       <MicrotimingParticleOverlay
         canvas={canvas}
         scene={scene}

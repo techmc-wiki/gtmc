@@ -7,7 +7,7 @@ import {
 } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { useLocale, useTranslations } from "next-intl"
-import { useMemo, useState, useSyncExternalStore } from "react"
+import { useMemo, useState } from "react"
 
 import { DEFAULT_LOG_FILTER } from "@/lib/microtiming/log"
 
@@ -20,13 +20,11 @@ import { buildLiveTrack, liveStepIndex, liveTimeline } from "./microtiming-live-
 import { LiveTransport } from "./microtiming-live-transport"
 import type { MicrotimingPonderViewerProps } from "./microtiming-ponder-viewer"
 import { useLiveLogHover } from "./use-live-canvas-interactions"
-import { useLiveEventBoard, useLiveEventFinish, useLiveSeekStep } from "./use-live-event-playback"
+import { useLiveEventBoard, useLiveEventFinish } from "./use-live-event-playback"
 import { useLiveLabels } from "./use-live-labels"
 import { useLiveTracePanel } from "./use-live-trace-panel"
 import { useMicrotimingLive } from "./use-microtiming-live"
 
-const NO_SUBSCRIBE = () => () => {}
-const NO_SNAPSHOT = () => null
 const TIMELINE_TICKS = (LIVE_MAX_CHECKPOINTS - 1) * LIVE_CHECKPOINT_EVERY
 
 type Props = Omit<MicrotimingPonderViewerProps, "manifest"> & { manifest: LiveManifest }
@@ -36,12 +34,8 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
   const locale = useLocale()
   const lang = locale === "zh" ? "zh" : "en"
   const s = useMicrotimingLive(root, manifest)
-  const { player, event, stage } = s
-  const snapshot = useSyncExternalStore(
-    player?.subscribe ?? NO_SUBSCRIBE,
-    player?.getSnapshot ?? NO_SNAPSHOT,
-    NO_SNAPSHOT,
-  )
+  const { player, event, stage, snapshot, seekEvent } = s
+  const deviceLost = s.status.kind === "device-lost"
   const [filter, setFilter] = useState(DEFAULT_LOG_FILTER)
   const { traceOpen, setTraceOpen, tracePanelRef } = useLiveTracePanel(expanded)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
@@ -52,19 +46,11 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
     () => (event ? buildLiveTrack(event, filter, lang) : null),
     [event, filter, lang],
   )
-  const { pin, setPin } = useLiveEventBoard({ event, track, player, stage, locale })
+  const { pin, seekStep } = useLiveEventBoard({ track, player, stage, locale, seekEvent })
   useLiveEventFinish({ event, track, player, playing: s.playing, finishEvent: s.finishEvent })
   const steps = event?.projection.steps
   const time = snapshot?.time ?? 0
   const stepIndex = liveStepIndex(track, time, pin)
-  const seekStep = useLiveSeekStep({
-    player,
-    track,
-    event,
-    playing: s.playing,
-    togglePlaying: s.togglePlaying,
-    setPin,
-  })
   const onHover = useLiveLogHover(scene, player, boundsMin)
   const { label, hintLabels } = useLiveLabels()
   const eventMode = s.mode === "event"
@@ -94,7 +80,7 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       stepIndex={stepIndex}
     />
   )
-  const transport = (
+  const transport = deviceLost ? null : (
     <LiveTransport
       label={label}
       shell={shell}
@@ -103,7 +89,7 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       seekStep={seekStep}
     />
   )
-  const status = <LiveStatus session={s} standaloneHref={standaloneHref} />
+  const status = deviceLost ? null : <LiveStatus session={s} standaloneHref={standaloneHref} />
   const queuePanel = (
     <LiveQueuePanel
       title={t("panels.queue")}

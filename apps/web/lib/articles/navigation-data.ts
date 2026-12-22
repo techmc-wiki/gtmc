@@ -100,16 +100,19 @@ function firstReadableSlug(node: ChapterNavNode): string | undefined {
 export function getNavigationBreadcrumbs(
   tree: ChapterNavNode[],
   currentSlug: string,
-): Pick<ChapterNavNode, "title" | "slug">[] {
+): { title: string; slug: string; isCurrentPage: boolean }[] {
   const path = findNavigationPath(tree, currentSlug)
   if (!path) {
     return []
   }
 
+  // An introduction shares its folder's slug, so the path ends at the folder.
+  const currentPage = path.at(-1)
   const chapters = path.filter((node) => node.isFolder)
   return (chapters.length > 0 ? chapters : path).map((node) => ({
     title: node.title,
     slug: firstReadableSlug(node) ?? node.slug,
+    isCurrentPage: node === currentPage,
   }))
 }
 

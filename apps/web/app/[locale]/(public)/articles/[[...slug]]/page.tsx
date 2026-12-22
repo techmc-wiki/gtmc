@@ -318,7 +318,6 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     canonicalUrl,
     chapterTitle,
     createdAt,
-    effectiveSlug,
     isAdvanced,
     lastModified,
     locale,
@@ -619,7 +618,6 @@ function buildArticleStructuredData({
   chapterTitle,
   createdAt,
   description,
-  effectiveSlug,
   isAdvanced,
   lastModified,
   locale,
@@ -635,7 +633,6 @@ function buildArticleStructuredData({
   chapterTitle: string | undefined
   createdAt: string | undefined
   description: string
-  effectiveSlug: string
   isAdvanced: boolean
   lastModified: string | undefined
   locale: ArticleLocale
@@ -680,7 +677,7 @@ function buildArticleStructuredData({
   ]
 
   for (const chapter of runningHeadChapters) {
-    if (chapter.slug !== effectiveSlug) {
+    if (!chapter.isCurrentPage) {
       itemListElement.push({
         "@type": "ListItem",
         position: itemListElement.length + 1,

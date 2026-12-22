@@ -369,6 +369,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
         if (cancelled || !stage) return
         meshedFilterRef.current = filter
         stage.renderer.setMesh(mesh)
+        stage.invalidate()
         setLoad({ status: "ready" })
       })()
     })

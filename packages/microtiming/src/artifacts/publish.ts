@@ -1,5 +1,7 @@
+import { sha256 } from "#sha256"
+
 import { SimError } from "../errors"
-import { type Graph, sha256, type TrackResult } from "../graph/build"
+import type { Graph, TrackResult } from "../graph/build"
 import type { Blueprint } from "../import/litematic"
 import { matchAt, type PresentationCue, type PresentationFile } from "../import/presentation"
 import type { GraphSidecar, LiveSidecar, Sidecar } from "../import/sidecar"

@@ -1,7 +1,9 @@
 import { expect, it } from "vite-plus/test"
 
+import { sha256 } from "#sha256"
+
 import { publish } from "../src/artifacts/publish"
-import { buildGraph, sha256 } from "../src/graph/build"
+import { buildGraph } from "../src/graph/build"
 import { loadGraph } from "../src/graph/load"
 import { decodeLitematic } from "../src/import/litematic"
 import { parseGraphSidecar } from "../src/import/sidecar"

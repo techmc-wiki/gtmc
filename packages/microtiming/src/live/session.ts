@@ -170,7 +170,7 @@ export class LiveSession {
     const action = this.clicks.get(tick)
     if (action && !actionTargetReason(world, action)) {
       randomness.begin(tick, "entry")
-      click = world.entry(action)
+      click = world.entry(action, "live")
     }
     randomness.begin(tick, "randomTicks")
     const positions = sampleRandomTicks(world, randomness.stream(), world.gamerules.randomTickSpeed)

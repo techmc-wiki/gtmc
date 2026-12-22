@@ -1381,12 +1381,12 @@ export class World implements RuleWorld {
   }
 
   /** Between-ticks action frame. A seeded graph track also records its seed here. */
-  entry(action: ActionInput | null, seed?: { seed: number; seeds: number }): Frame {
+  entry(action: ActionInput | null, source?: "live" | { seed: number; seeds: number }): Frame {
     this.rec.tick = this.gameTime
     this.rec.phase = "between_ticks"
-    if (seed) {
+    if (source && source !== "live") {
       this.rec.emit(
-        { kind: "random.seed", ...seed },
+        { kind: "random.seed", ...source },
         { parent: null, sourcePos: null, targetPos: null },
       )
     }
@@ -1404,7 +1404,8 @@ export class World implements RuleWorld {
       }
       this.rec.end({ kind: "action.end", actionId: action.id, result: "CONSUME" })
     }
-    this.tickPlayerActionBots()
+    // Graph tracks include the initial bot turn. Live turns belong to step alone.
+    if (source !== "live") this.tickPlayerActionBots()
     this.cutUnpress(this.settled)
     return this.commit()
   }

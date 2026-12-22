@@ -32,7 +32,7 @@ export function InputGroup({
   return (
     <div
       className={cn(
-        "border-border-control bg-field relative inline-flex min-h-11 w-full min-w-0 items-center border text-foreground transition-colors has-[input:focus-visible,textarea:focus-visible]:border-border-strong has-data-[slot=input-group-addon][data-align=block-end]:flex-wrap",
+        "border-border-control bg-field relative inline-flex min-h-11 w-full min-w-0 items-center border text-foreground transition-colors has-[input:focus-visible,textarea:focus-visible]:border-ring has-[input[aria-invalid=true],textarea[aria-invalid=true]]:border-destructive has-data-[slot=input-group-addon][data-align=block-end]:flex-wrap",
         className,
       )}
       data-slot="input-group"

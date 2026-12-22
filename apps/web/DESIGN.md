@@ -15,7 +15,7 @@ Primitives name a colour's job, not its lightness, because the light and dark va
 | `--palette-ink-muted` | `#4a5468` | `#9aa7bd` | Muted ink |
 | `--palette-fill` | `#c9cfdd` | `#2a3852` | Neutral fill |
 | `--palette-hairline` | `#d6d3c8` | `#243248` | Decorative hairline |
-| `--palette-hairline-strong` | `#8f8a79` | `#5a7291` | Control and focus hairline |
+| `--palette-hairline-strong` | `#8f8a79` | `#5a7291` | Control and emphasis hairline |
 | `--palette-interactive` | `#1d6a96` | `#5fb0d4` | Interactive hue; also info |
 | `--palette-deep-dive` | `#823f5a` | `#d479a4` | Advanced / deep-dive accent |
 | `--palette-success` | `#175a3c` | `#7fc9a0` | Success |
@@ -48,10 +48,10 @@ The `--color-ansi-*` family is the exception: 16 hues per theme for Shiki and te
 | `--color-accent` | `bg-accent` | `--palette-fill` | Hover and selected fill |
 | `--color-accent-foreground` | `text-accent-foreground` | `--palette-ink` | Text on accent |
 | `--color-border` | `border-border` | `--palette-hairline` | Decorative border |
-| `--color-border-strong` | `border-border-strong` | `--palette-hairline-strong` | Focus border |
+| `--color-border-strong` | `border-border-strong` | `--palette-hairline-strong` | Emphasized border |
 | `--color-border-control` | `border-border-control` | `--palette-hairline-strong` | Control border at rest |
 | `--color-input` | `border-input` | `--palette-hairline` | shadcn border alias |
-| `--color-ring` | `outline-ring` | `--palette-interactive` | Focus outline |
+| `--color-ring` | `outline-ring` | `--palette-interactive` | Focus outline and focused field border |
 | `--color-info` | `bg-info` | `--palette-interactive` | Info fill |
 | `--color-info-foreground` | `text-info-foreground` | `--palette-canvas` | Text on info |
 | `--color-success` | `bg-success` | `--palette-success` | Success fill |
@@ -101,7 +101,7 @@ Touch targets are `min-h-11` (44px) or `size-11` for icon controls. `Button` siz
 
 ## Borders
 
-Borders carry three roles and nothing else. Decorative rules use `border-border`; any control at rest uses `border-border-control`, which is the same palette entry as the focus hairline precisely because a resting control has to clear 3:1 against its fill (WCAG 1.4.11) while a divider does not. Focus moves the border to `border-border-strong`. A bare `border` utility already resolves to the decorative hairline through the base layer, so components never set a border colour just to get the default.
+Decorative rules use `border-border`, the default for a bare `border`. Controls at rest use `border-border-control` for 3:1 contrast against their fill (WCAG 1.4.11). `border-border-strong` uses the same colour for emphasis, so it cannot signal focus on a control. Focused text fields use `border-ring`; invalid fields keep `border-destructive`.
 
 ## Surfaces
 
@@ -136,10 +136,10 @@ Alpha belongs to the semantic layer and only there: `bg-info/10`, `border-info/4
 Every focusable primitive carries `focus-ring`, which is a single outline recipe:
 
 ```css
-outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
+focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring
 ```
 
-Text inputs and textareas are the one allowed alternative: they keep `outline-none` with `transition-colors` and move the border to `border-border-strong` on focus (`InputGroup` does it on the group via `has-[input:focus-visible,textarea:focus-visible]`). Everything else is banned: `ring-*` recipes including `ring-[3px]` with alpha, the legacy main-token outline, and `outline-none` with no visible replacement.
+Text inputs and textareas are the one allowed alternative: they keep `outline-none` with `transition-colors` and move the border to `border-ring` on focus (`InputGroup` does it on the group via `has-[input:focus-visible,textarea:focus-visible]`). Invalid fields keep their destructive border on focus. Everything else is banned: `ring-*` recipes including `ring-[3px]` with alpha, the legacy main-token outline, and `outline-none` with no visible replacement.
 
 ## Component contract
 
@@ -151,9 +151,9 @@ Primitives compose the recipes below; call sites add layout classes only.
 | `IconButton` | `Button` `variant="ghost" size="icon"` + `hover:bg-accent hover:no-underline aria-pressed:bg-accent` | Wrapped in `Tooltip`; `label` supplies `aria-label` and tooltip text |
 | `Badge` | `inline-flex mono-label w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-none border px-2 py-0.5 whitespace-nowrap transition-colors` | Variants per Status; `default`/`ghost`: `border-transparent bg-transparent text-foreground` |
 | `Card` | `rounded-none border bg-card p-4 text-card-foreground sm:p-6` | `CardTitle`: `type-title`; `CardDescription`: `type-ui text-muted-foreground`; subparts carry no horizontal padding |
-| `Input` | `type-body w-full min-w-0 rounded-none border border-border-control bg-field px-3 py-2.5 text-foreground outline-none transition-colors focus:border-border-strong placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-3 min-h-11` | `aria-invalid:border-destructive` |
-| `Textarea` | `type-body w-full min-w-0 rounded-none border border-border-control bg-field px-3 py-2.5 text-foreground outline-none transition-colors focus:border-border-strong placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-3 min-h-[88px] resize-y` | `aria-invalid:border-destructive` |
-| `InputGroup` | `border-border-control bg-field relative inline-flex min-h-11 w-full min-w-0 items-center border text-foreground transition-colors has-[input:focus-visible,textarea:focus-visible]:border-border-strong` | Group owns border and focus; `InputGroupInput` derives from `Input` with `border-0 bg-transparent`; `InputGroupText`: `mono-label text-muted-foreground` |
+| `Input` | `type-body w-full min-w-0 rounded-none border border-border-control bg-field px-3 py-2.5 text-foreground outline-none transition-colors focus:border-ring placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-3 min-h-11` | `aria-invalid:border-destructive` |
+| `Textarea` | `type-body w-full min-w-0 rounded-none border border-border-control bg-field px-3 py-2.5 text-foreground outline-none transition-colors focus:border-ring placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-3 min-h-[88px] resize-y` | `aria-invalid:border-destructive` |
+| `InputGroup` | `border-border-control bg-field relative inline-flex min-h-11 w-full min-w-0 items-center border text-foreground transition-colors has-[input:focus-visible,textarea:focus-visible]:border-ring has-[input[aria-invalid=true],textarea[aria-invalid=true]]:border-destructive` | Group owns border and focus; `InputGroupInput` derives from `Input` with `border-0 bg-transparent`; `InputGroupText`: `mono-label text-muted-foreground` |
 | `Checkbox` | `peer size-4 shrink-0 rounded-none border border-border-control shadow-xs transition-shadow focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground` | Indicator `grid place-content-center text-current transition-none`, icon `size-3.5` |
 | `Kbd` | `mono-label inline-flex h-5 min-w-5 shrink-0 items-center justify-center gap-1 overflow-hidden rounded-none border border-border px-1 leading-none text-muted-foreground whitespace-nowrap select-none` | `KbdGroup`: `inline-flex items-center gap-1 whitespace-nowrap` |
 | `Tabs` | Root `group/tabs flex`; `TabsList`: `inline-flex items-center gap-2 rounded-none bg-transparent p-0 text-muted-foreground`; `TabsTrigger`: `type-ui flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-none border px-3 py-2 font-medium transition-colors duration-200 select-none focus-ring disabled:pointer-events-none disabled:opacity-50 border-border bg-accent/25 text-muted-foreground hover:border-border-strong hover:bg-accent/40 data-[selected]:border-foreground data-[selected]:bg-foreground data-[selected]:text-background`; `TabsContent`: `flex-1 focus-ring` | Motion per Motion |

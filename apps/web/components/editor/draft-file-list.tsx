@@ -65,7 +65,7 @@ export function DraftFileList({
           placeholder={t("searchFiles")}
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          className="hover:border-border focus:border-border-strong min-h-11 border-transparent bg-transparent px-2 font-sans text-sm shadow-none"
+          className="hover:border-border min-h-11 border-transparent bg-transparent px-2 font-sans text-sm shadow-none"
         />
       </div>
       <nav aria-label={t("filesAria")} className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">

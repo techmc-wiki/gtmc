@@ -59,7 +59,7 @@ export function DraftEditorHeader({
           id="draft-title"
           required
           placeholder={t("titlePlaceholder")}
-          className="hover:border-border focus:border-border-strong border-transparent bg-transparent px-0 py-1 font-sans text-xl font-semibold shadow-none sm:px-0 sm:py-1 sm:text-2xl"
+          className="hover:border-border border-transparent bg-transparent px-0 py-1 font-sans text-xl font-semibold shadow-none sm:px-0 sm:py-1 sm:text-2xl"
           value={title}
           onChange={(event) => onTitleChange(event.target.value)}
           readOnly={isReadOnly}

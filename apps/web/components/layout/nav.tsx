@@ -223,8 +223,8 @@ export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
         render={
           <Button
             variant="ghost"
-            size="icon-sm"
-            className="hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10 xl:hidden"
+            size="icon"
+            className="hover:bg-foreground/10 hover:text-foreground hover:no-underline xl:hidden"
             aria-label={t("toggleNavigationMenu")}
             aria-expanded={isDrawerOpen}
           />
@@ -246,9 +246,9 @@ export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
               render={
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   aria-label={t("closeNavigationMenu")}
-                  className="hover:bg-foreground/10 hover:text-foreground hover:no-underline md:size-10"
+                  className="hover:bg-foreground/10 hover:text-foreground hover:no-underline"
                 />
               }>
               <XIcon className="size-4" aria-hidden="true" />

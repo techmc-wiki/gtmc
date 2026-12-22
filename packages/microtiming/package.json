@@ -11,7 +11,7 @@
   },
   "scripts": {
     "test": "vp test run",
-    "typecheck": "tsrs --noEmit --fast"
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast --project tsconfig.browser.json"
   },
   "dependencies": {
     "fflate": "^0.8.4"

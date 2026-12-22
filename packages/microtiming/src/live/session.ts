@@ -1,5 +1,5 @@
 import { SimError } from "../errors"
-import type { Change, QueueSeed } from "../wire"
+import type { Change, Pos, QueueSeed } from "../wire"
 import { LIVE_CHECKPOINT_EVERY, LIVE_MAX_CHECKPOINTS } from "../wire/live"
 import { actionTargetReason } from "../world/action"
 import {
@@ -172,8 +172,12 @@ export class LiveSession {
       randomness.begin(tick, "entry")
       click = world.entry(action, "live")
     }
-    randomness.begin(tick, "randomTicks")
-    const positions = sampleRandomTicks(world, randomness.stream(), world.gamerules.randomTickSpeed)
+    const speed = world.gamerules.randomTickSpeed
+    let positions: Iterable<Pos> | undefined
+    if (speed > 0) {
+      randomness.begin(tick, "randomTicks")
+      positions = sampleRandomTicks(world, randomness.stream(), speed)
+    }
     randomness.begin(tick, "step")
     return { tick, click, frame: world.step(positions) }
   }

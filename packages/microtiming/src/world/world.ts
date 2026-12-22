@@ -1411,7 +1411,7 @@ export class World implements RuleWorld {
   }
 
   /** One full game tick: scheduled ticks, random ticks, block events, entities, block entities. */
-  step(randomTicks: readonly Pos[] = []): Frame {
+  step(randomTicks: Iterable<Pos> = []): Frame {
     this.changed = false
     this.gameTime++
     this.rec.tick = this.gameTime

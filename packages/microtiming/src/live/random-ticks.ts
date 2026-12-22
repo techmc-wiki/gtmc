@@ -2,9 +2,12 @@ import type { JavaRandom } from "../rules/registry"
 import type { Pos } from "../wire"
 import type { World } from "../world/world"
 
-export function sampleRandomTicks(world: World, random: JavaRandom, speed: number): Pos[] {
-  const picked: Pos[] = []
-  if (speed === 0) return picked
+export function* sampleRandomTicks(
+  world: World,
+  random: JavaRandom,
+  speed: number,
+): Generator<Pos> {
+  if (speed === 0) return
 
   const { min, max } = world.ctx.bounds
   const minX = Math.floor(min[0] / 16)
@@ -52,9 +55,8 @@ export function sampleRandomTicks(world: World, random: JavaRandom, speed: numbe
         if (world.cellOf(pos) < 0) continue
         const state = world.getState(pos)
         const chance = world.states.typeOf(state).behavior.randomTickChance?.(world, pos, state)
-        if (chance !== undefined && chance > 0 && random.nextFloat() < chance) picked.push(pos)
+        if (chance !== undefined && chance > 0 && random.nextFloat() < chance) yield pos
       }
     }
   }
-  return picked
 }

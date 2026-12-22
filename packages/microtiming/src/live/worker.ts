@@ -34,11 +34,13 @@ function project(
     placementOffset,
   )
   const trace = buildTrace(core, events, { placementOffset, blockIndexes })
+  // Only the frame indices are local. Event IDs, origins and scheduled ticks use game time.
+  for (const header of trace) header.tick += tick - 1
   return {
     tick,
     core,
     steps: buildSteps(trace),
-    view: buildTraceView(trace, { baseTick: tick - 1 }),
+    view: buildTraceView(trace),
   }
 }
 

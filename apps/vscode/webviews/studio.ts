@@ -1,6 +1,5 @@
-import { mountStudio } from "@gtmc/microtiming-studio"
-
 import type { StudioRequest, StudioUpdate } from "../src/studio/protocol"
+import { mountStudio } from "./studio/index"
 
 declare function acquireVsCodeApi(): { postMessage(message: StudioRequest): void }
 

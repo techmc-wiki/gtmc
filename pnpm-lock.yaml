@@ -221,9 +221,6 @@ importers:
       '@gtmc/microtiming':
         specifier: workspace:*
         version: link:../../packages/microtiming
-      '@gtmc/microtiming-studio':
-        specifier: workspace:*
-        version: link:../../packages/microtiming-studio
       '@gtmc/preprocess':
         specifier: workspace:*
         version: link:../../packages/preprocess
@@ -503,22 +500,6 @@ importers:
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12
-
-  packages/microtiming-studio:
-    dependencies:
-      '@gtmc/microtiming':
-        specifier: workspace:*
-        version: link:../microtiming
-      '@gtmc/ponder':
-        specifier: workspace:*
-        version: link:../ponder
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.12
-        version: 26.6.12
-      vite:
-        specifier: 'catalog:'
-        version: '@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(typescript@7.1.2)'
 
   packages/ponder:
     dependencies:

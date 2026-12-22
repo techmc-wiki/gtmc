@@ -19,7 +19,7 @@ import { button, type Editor, el, hint, tools } from "./ui"
 // oxlint-disable-next-line import/no-unassigned-import
 import "./studio.css"
 
-export interface StudioOptions {
+interface StudioOptions {
   mode: "schematic" | "interaction" | "presentation"
   schematic?: Uint8Array
   text: string

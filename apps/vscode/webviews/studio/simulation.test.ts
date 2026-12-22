@@ -1,7 +1,7 @@
 import type { Pos } from "@gtmc/microtiming/wire"
 import { expect, it } from "vite-plus/test"
 
-import { litematic } from "../../microtiming/test/litematic"
+import { litematic } from "../../../../packages/microtiming/test/litematic"
 import { projection } from "./scene"
 import { openSimulation } from "./simulation"
 

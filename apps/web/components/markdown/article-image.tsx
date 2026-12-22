@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl"
 import Image from "next/image"
-import { useCallback, useState, type SyntheticEvent } from "react"
+import { useCallback, useState, type CSSProperties, type SyntheticEvent } from "react"
 
 import { MediaViewer } from "@/components/markdown/media-viewer"
 import { CornerBrackets } from "@/components/ui/corner-brackets"
@@ -10,6 +10,7 @@ import { CornerBrackets } from "@/components/ui/corner-brackets"
 interface ArticleImageProps {
   src: string
   alt: string
+  style?: CSSProperties
 }
 
 /** Tallest a frame may grow so a single image cannot swallow the reader viewport. */
@@ -25,7 +26,7 @@ function isUnoptimizedSource(src: string): boolean {
   return !src.startsWith("/") && !/^[a-z][a-z\d+.-]*:/i.test(src)
 }
 
-export function ArticleImage({ src, alt }: ArticleImageProps) {
+export function ArticleImage({ src, alt, style }: ArticleImageProps) {
   const t = useTranslations("CommonA11y")
   const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading")
   const [intrinsic, setIntrinsic] = useState<{ width: number; height: number } | null>(null)
@@ -47,20 +48,19 @@ export function ArticleImage({ src, alt }: ArticleImageProps) {
   // never upscale past their own pixels, and never outgrow the viewport.
   const frameStyle = intrinsic
     ? {
+        ...style,
         aspectRatio: `${intrinsic.width} / ${intrinsic.height}`,
         width: `min(100%, ${intrinsic.width}px, calc(${MAX_FRAME_HEIGHT} * ${(
           intrinsic.width / intrinsic.height
         ).toFixed(4)}))`,
       }
-    : undefined
+    : { ...style, aspectRatio: "16 / 9", width: "100%" }
 
   return (
     <div
       data-state={status}
       style={frameStyle}
-      className={`t-skel article-image-skel relative my-8 max-w-full ${
-        intrinsic ? "" : "aspect-video"
-      } ${isRevealed ? "is-revealed" : ""}`}>
+      className={`t-skel article-image-skel relative my-6 max-w-full ${isRevealed ? "is-revealed" : ""}`}>
       <div
         className={`t-skel-skeleton border-border bg-foreground/5 pointer-events-none absolute inset-0 z-10 flex flex-col border p-1 shadow-sm ${
           status === "loading" ? "is-pulsing" : ""

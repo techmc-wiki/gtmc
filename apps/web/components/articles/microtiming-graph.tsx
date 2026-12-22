@@ -64,18 +64,12 @@ const MAX_SCALE = 3
 const ZOOM_STEP = 1.25
 
 /**
- * Mermaid 12 draws a node as `<g class="node" id="<diagram>-flowchart-n3-7">` and keeps no
- * data attribute; only mermaid's own trailing index changes per render.
- */
-const NODE_KEY = /(?:^|-)flowchart-(n\d+)-\d+$/
-
-/**
  * Makes every node with a published snapshot a focusable button, except the one the walk
  * rests at: that node is already where a click would go.
  */
 function decorateNodes(host: HTMLElement, nodeIds: ReadonlyMap<string, Sha> | undefined) {
   for (const node of host.querySelectorAll<SVGGElement>("g.node")) {
-    const key = NODE_KEY.exec(node.id)?.[1] ?? null
+    const key = node.getAttribute("data-id")
     const jumpable =
       key !== null && nodeIds?.get(key) !== undefined && !node.classList.contains("current")
     if (jumpable) {
@@ -209,11 +203,9 @@ export function MicrotimingGraph({
       moveHost(host, viewRef.current)
 
       try {
-        // Mermaid's ESM build calls selection.transition without importing d3-transition.
-        const [{ default: mermaid }] = await Promise.all([
-          import("mermaid"),
-          import("d3-transition"),
-        ])
+        // Load the browser renderer only when the viewer has a graph to draw.
+        const { flowchartRenderer } = await import("@/lib/microtiming/flowchart-renderer")
+        const mermaid = await flowchartRenderer
         mermaid.initialize(getMermaidConfig(resolvedTheme))
         const { svg, bindFunctions } = await mermaid.render(diagramId, source)
 
@@ -294,9 +286,7 @@ export function MicrotimingGraph({
   /** The node an event landed on, when the map has a snapshot for it and it is not current. */
   const jumpTarget = useCallback((target: EventTarget | null): Sha | null => {
     if (!(target instanceof Element)) return null
-    const node = target.closest("g.node")
-    if (!node || node.classList.contains("current")) return null
-    const key = NODE_KEY.exec(node.id)?.[1]
+    const key = target.closest("g.node[data-microtiming-node]")?.getAttribute("data-id")
     return key ? (nodeIdsRef.current?.get(key) ?? null) : null
   }, [])
 

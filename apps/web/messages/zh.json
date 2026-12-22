@@ -243,6 +243,8 @@
     "openGithubPr": "在 GitHub 查看 PR",
     "openPr": "提交审核",
     "previewTab": "预览",
+    "mermaidDiagnostic": "Mermaid 报错：{reason}",
+    "mermaidDiagnosticAt": "请检查此 Mermaid 代码块的第 {line} 行第 {column} 列：{reason}",
     "contributingGuidance": "贡献指南",
     "modifiedFiles": "已修改文件",
     "newFiles": "新文件",

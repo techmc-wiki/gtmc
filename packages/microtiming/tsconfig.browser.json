@@ -2,7 +2,8 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "lib": ["esnext", "webworker"],
+    "customConditions": ["browser"],
     "types": []
   },
-  "include": ["src/edit/index.ts", "src/live/index.ts"]
+  "include": ["src/edit/index.ts", "src/live/index.ts", "src/runtime.ts"]
 }

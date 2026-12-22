@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vite-plus/test"
 
+import { compile } from "../src"
 import {
   type ActionInput,
   coldWorld,
@@ -7,16 +8,19 @@ import {
   decodeLitematic,
   LiveSession,
   type PageMessage,
+  parseSidecar,
   type SimContext,
   startWorker,
   StateTable,
   type WorkerMessage,
   World,
 } from "../src/live"
+import { prepareLive } from "../src/live/context"
 import { TickRandomness } from "../src/live/random"
 import { sampleRandomTicks } from "../src/live/random-ticks"
+import { SMOKE_TICKS } from "../src/live/smoke"
 import { buildTrace, type Pos, type TraceEvent } from "../src/wire"
-import { blueprintOf, compileGraph } from "./helpers"
+import { blueprintOf, compileGraph, expectCode } from "./helpers"
 import { json } from "./litematic"
 
 const start: ActionInput = { id: "start", type: "lever", at: [0, 2, -1] }
@@ -174,6 +178,99 @@ it("rewinds to the same next frame, drops later clicks, and accepts a different 
   expect(session.advance()).toEqual(first)
 })
 
+it.each([
+  ["lever", [0, 1, 0], "E_ACTION_TARGET", "type_mismatch"],
+  ["door", [6, 1, 0], "E_ACTION_OUTSIDE", undefined],
+] as const)("rejects invalid live %s targets before simulation", (type, at, code, reason) => {
+  const blueprint = decodeLitematic(
+    blueprintOf([
+      [[0, 0, 0], "minecraft:stone"],
+      [[0, 1, 0], "minecraft:stone_button[face=floor,facing=north,powered=true]"],
+    ]),
+  )
+  const sidecar = parseSidecar(json({ mode: "live", bounds, actions: { use: { type, at } } }))
+  const error = expectCode(() => prepareLive(blueprint, sidecar), code)
+  expect(error.details).toMatchObject({ pointer: "/actions/use", pos: at })
+  expect(error.details.reason).toBe(reason)
+})
+
+it("accepts a button saved while pressed as a live target", () => {
+  const blueprint = decodeLitematic(
+    blueprintOf([
+      [[0, 0, 0], "minecraft:stone"],
+      [[0, 1, 0], "minecraft:stone_button[face=floor,facing=north,powered=true]"],
+    ]),
+  )
+  const actions = { use: { type: "button", at: [0, 1, 0] } }
+  const { ctx, cold } = prepareLive(
+    blueprint,
+    parseSidecar(json({ mode: "live", bounds, actions })),
+  )
+  const session = new LiveSession(ctx, cold.record(), 0)
+  session.click({ id: "use", type: "button", at: [0, 1, 0] })
+  expect(session.advance().click).toBeNull()
+})
+
+it("ignores a queued click after a piston destroys the button, including on replay", () => {
+  const flip: ActionInput = { id: "flip", type: "lever", at: [-1, 1, 0] }
+  const press: ActionInput = { id: "press", type: "button", at: [1, 1, 0] }
+  const blueprint = blueprintOf([
+    [[-1, 0, 0], "minecraft:stone"],
+    [flip.at, "minecraft:lever[face=floor,facing=north,powered=false]"],
+    [[0, 1, 0], "minecraft:piston[extended=false,facing=east]"],
+    [[1, 0, 0], "minecraft:stone"],
+    [press.at, "minecraft:stone_button[face=floor,facing=north,powered=false]"],
+  ])
+  const actions = {
+    flip: { type: flip.type, at: flip.at },
+    press: { type: press.type, at: press.at },
+  }
+  const sidecar = parseSidecar(json({ mode: "live", bounds, actions }))
+  const { cold, ctx } = prepareLive(decodeLitematic(blueprint), sidecar)
+  const session = new LiveSession(ctx, cold.record(), 42)
+  session.click(flip)
+  session.click(press)
+  session.advance()
+  const skipped = session.advance()
+  expect(skipped.click).toBeNull()
+  expect(session.replay(2, 2, false)).toEqual([skipped])
+  session.rewind(1)
+  session.click(press)
+  expect(session.advance()).toEqual(skipped)
+  session.click(flip)
+  expect(session.advance().click?.core.delta).toContainEqual({
+    pos: flip.at,
+    state: "minecraft:lever[face=floor,facing=north,powered=false]",
+  })
+})
+
+it("smoke-tests actions beyond the tick budget instead of leaving the last click queued", () => {
+  const blueprint = blueprintOf([
+    [
+      [0, 1, 0],
+      "minecraft:oak_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]",
+    ],
+    [[2, 0, 0], "minecraft:stone"],
+    [[2, 1, 0], "minecraft:stone_button[face=floor,facing=north,powered=false]"],
+  ])
+  // Only the final button's neighbor notifications exceed the work limit.
+  const actions: Record<string, { type: string; at: Pos }> = {
+    press: { type: "button", at: [2, 1, 0] },
+  }
+  for (let i = 0; i < SMOKE_TICKS; i++) {
+    actions[`open-${i}`] = { type: "trapdoor", at: [0, 1, 0] }
+  }
+  const sidecar = json({
+    mode: "live",
+    bounds,
+    actions,
+    frameWorkLimit: 16,
+    gamerules: { randomTickSpeed: 0 },
+  })
+  const error = expectCode(() => compile({ blueprint, sidecar }), "E_TICK_WORK_LIMIT")
+  expect(error.details.tick).toBe(SMOKE_TICKS)
+})
+
 it("retains only the last 20 checkpoints and replays from the oldest one", () => {
   const ruleset = createRuleset()
   const ctx: SimContext = {
@@ -210,12 +307,45 @@ it("samples only eligible positions, deterministically across clipped chunk sect
   world.place([0, 15, 0], states.with(leaves, "persistent", "true"))
   const random = new TickRandomness(42)
   random.begin(9, "randomTicks")
-  expect(sampleRandomTicks(world, random.stream(), 0)).toEqual([])
+  expect([...sampleRandomTicks(world, random.stream(), 0)]).toEqual([])
   random.begin(9, "randomTicks")
-  const sampled = sampleRandomTicks(world, random.stream(), 16_384)
+  const sampled = [...sampleRandomTicks(world, random.stream(), 16_384)]
   random.begin(9, "randomTicks")
-  expect(sampleRandomTicks(world, random.stream(), 16_384)).toEqual(sampled)
+  expect([...sampleRandomTicks(world, random.stream(), 16_384)]).toEqual(sampled)
   expect(new Set(sampled.map((pos) => pos.join()))).toEqual(new Set([low.join(), high.join()]))
+  random.begin(9, "randomTicks")
+  const { events } = world.step(sampleRandomTicks(world, random.stream(), 16_384))
+  const decays = events.filter((e) => e.kind === "randomTick.begin").map((e) => e.targetPos)
+  expect(decays).toHaveLength(2)
+  expect(decays).toEqual(expect.arrayContaining([low, high]))
+})
+
+it("checks random decay after a scheduled leaf tick reconnects it to a log", () => {
+  const random = new TickRandomness(42)
+  random.begin(1, "randomTicks")
+  const bits = random.stream().nextInt(4096)
+  const pos: Pos = [bits & 15, (bits >> 4) & 15, bits >> 8]
+  const ruleset = createRuleset()
+  const states = new StateTable(ruleset)
+  const world = new World({
+    ruleset,
+    states,
+    bounds: { min: [0, 0, 0], max: [15, 15, 15] },
+    placementOffset: [0, 0, 0],
+    gamerules: { doTileDrops: false, randomTickSpeed: 1 },
+  })
+  const leaf = states.parse("minecraft:oak_leaves[distance=7,persistent=false,waterlogged=false]")
+  world.place(pos, leaf)
+  world.place([pos[0] ^ 1, pos[1], pos[2]], states.parse("minecraft:oak_log[axis=y]"))
+  world.scheduleBlockTick(pos, states.typeOf(leaf), 1)
+  const session = new LiveSession(world.ctx, world.record(), 42)
+  const { core } = session.advance().frame
+  expect(core.delta).toEqual([
+    { pos, state: "minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]" },
+  ])
+  const replay = session.replay(1, 1, true)[0]!.frame
+  expect(replay.core).toEqual(core)
+  expect(replay.events.some((event) => event.kind === "randomTick.begin")).toBe(false)
 })
 
 it("waits only while nothing, random ticks included, can change the world", () => {
@@ -407,6 +537,32 @@ it("projects a replayed button tick like the graph publisher and seeds the pendi
     const next = posted.findLast((message) => message.type === "ticks")?.items[0]
     expect(next?.tick).toBe(3)
     expect(next?.detail).toBeUndefined()
+
+    send({ type: "detail", on: true })
+    send({ type: "played", tick: 18 })
+    await vi.advanceTimersByTimeAsync(0)
+    const release = posted.findLast((message) => message.type === "ticks")?.items.at(-1)
+    expect(release?.detail?.projection.view[0]).toMatchObject({
+      tick: 20,
+      roots: expect.arrayContaining([
+        expect.objectContaining({
+          key: "tileTick.dequeue",
+          params: { origin: [0, expect.any(Number)] },
+        }),
+      ]),
+    })
+    send({ type: "click", actionId: "press" })
+    send({ type: "played", tick: 20 })
+    await vi.advanceTimersByTimeAsync(0)
+    const second = posted.findLast((message) => message.type === "ticks")?.items[0]
+    expect(second?.tick).toBe(21)
+    const entry = second?.detail?.projection.view[0]
+    expect(entry?.tick).toBe(20)
+    expect(entry?.roots[0]?.children.find((node) => node.key === "tileTick.enqueue")).toMatchObject(
+      {
+        params: { dueTick: 40 },
+      },
+    )
   } finally {
     vi.useRealTimers()
   }

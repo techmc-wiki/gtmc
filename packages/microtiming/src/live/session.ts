@@ -1,6 +1,7 @@
 import { SimError } from "../errors"
 import type { Change, QueueSeed } from "../wire"
 import { LIVE_CHECKPOINT_EVERY, LIVE_MAX_CHECKPOINTS } from "../wire/live"
+import { actionTargetReason } from "../world/action"
 import {
   type ActionInput,
   type CheckpointRecord,
@@ -167,7 +168,7 @@ export class LiveSession {
   private compute(world: World, randomness: TickRandomness, tick: number): LiveTick {
     let click: Frame | null = null
     const action = this.clicks.get(tick)
-    if (action) {
+    if (action && !actionTargetReason(world, action)) {
       randomness.begin(tick, "entry")
       click = world.entry(action)
     }

@@ -16,6 +16,7 @@ import {
   type Sha,
   type WeightedBranch,
 } from "../wire"
+import { checkActionBounds, validateActionTarget } from "../world/action"
 import { CheckedRandom } from "../world/random"
 import {
   type ActionInput,
@@ -569,29 +570,7 @@ export function buildGraph(ctx: SimContext, sidecar: GraphSidecar, cold: World):
     generated: boolean,
   ) => {
     const action = sidecar.actions.get(actionId)!
-    const pointer = `/actions/${actionId}`
-    if (world.cellOf(action.at) < 0) {
-      throw new SimError("E_ACTION_OUTSIDE", `action ${actionId} targets outside the domain`, {
-        pointer,
-        pos: action.at,
-      })
-    }
-    const state = world.getState(action.at)
-    const type = ctx.states.typeOf(state)
-    const reason =
-      type.action !== action.type
-        ? "type_mismatch"
-        : type.behavior.checkAction?.(world, action.at, state)
-    if (reason) {
-      if (generated) return
-      throw new SimError("E_ACTION_TARGET", `action ${actionId}: ${reason}`, {
-        pointer,
-        reason,
-        node: node.labels[0],
-        pos: action.at,
-        state: ctx.states.get(state).name,
-      })
-    }
+    if (!validateActionTarget(world, actionId, action, node.labels[0], generated)) return
     const inputs = inputsFor(world, actionId)
     for (const input of inputs) {
       const key = input.at.join(",")
@@ -782,12 +761,7 @@ export function buildGraph(ctx: SimContext, sidecar: GraphSidecar, cold: World):
 
   for (const actionId of explore ?? []) {
     const { at } = sidecar.actions.get(actionId)!
-    if (cold.cellOf(at) < 0) {
-      throw new SimError("E_ACTION_OUTSIDE", `action ${actionId} targets outside the domain`, {
-        pointer: `/actions/${actionId}`,
-        pos: at,
-      })
-    }
+    checkActionBounds(cold, actionId, at)
   }
   const record = cold.record()
   const text = canonicalJson(checkpointIdentity(record))

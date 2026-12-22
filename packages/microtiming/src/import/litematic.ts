@@ -1,4 +1,4 @@
-import { Gunzip } from "fflate"
+import { Gunzip, ZipPassThrough } from "fflate"
 
 import { SimError } from "../errors"
 import type { Pos } from "../wire"
@@ -15,6 +15,8 @@ export const LIMITS = {
 } as const
 
 const LITEMATIC_VERSIONS = new Set([5, 6])
+const GZIP_HEADER = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0])
+const EMPTY = new Uint8Array(0)
 
 export interface PaletteEntry {
   name: string
@@ -96,6 +98,17 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
       })
     }
     const chunks: Uint8Array[] = []
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    // ZipPassThrough exposes fflate's streaming CRC32 without recompressing the data.
+    const newMember = () => {
+      const member = new ZipPassThrough("")
+      member.ondata = (_error, chunk) => {
+        if (chunk.length) chunks.push(chunk)
+      }
+      return member
+    }
+    let member = newMember()
+    let memberStart = 0
     let length = 0
     const stream = new Gunzip((chunk) => {
       length += chunk.length
@@ -104,15 +117,29 @@ export function decodeLitematic(bytes: Uint8Array): Blueprint {
           limit: LIMITS.nbtBytes,
         })
       }
-      if (chunk.length) chunks.push(chunk)
+      if (chunk.length) member.push(chunk)
     })
+    stream.onmember = (offset) => {
+      member.push(EMPTY, true)
+      if (
+        view.getUint32(offset - 8, true) !== member.crc >>> 0 ||
+        view.getUint32(offset - 4, true) !== member.size >>> 0
+      ) {
+        fmt("invalid gzip trailer")
+      }
+      memberStart = offset
+      if (offset < bytes.length) member = newMember()
+    }
     try {
       // Bound each push so a small compressed file cannot inflate all at once.
       const chunkSize = 4096
       for (let offset = 0; offset < bytes.length; offset += chunkSize) {
         const end = Math.min(offset + chunkSize, bytes.length)
-        stream.push(bytes.subarray(offset, end), end === bytes.length)
+        stream.push(bytes.subarray(offset, end))
       }
+      // Gunzip reports the preceding trailer's end only when it sees the next header.
+      stream.push(GZIP_HEADER)
+      if (memberStart !== bytes.length) fmt("truncated gzip data")
     } catch (error) {
       if (error instanceof SimError) throw error
       throw new SimError("E_IMPORT_FORMAT", "blueprint is not gzip data")

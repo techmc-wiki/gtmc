@@ -18,11 +18,8 @@ import {
 } from "./person-resolver"
 
 /**
- * Deterministic fixtures. The human identities are synthetic, so the positive
- * expectations below can only pass when the resolver reads these fixtures
- * instead of the repository configuration. The `GTMC Bot`/`gtmc-bot` service
- * account is the exception: it exists in the checked-in configuration and is
- * reused here to exercise the service-account exclusion.
+ * Synthetic identities ensure the resolver reads these fixtures instead of
+ * the repository configuration.
  *
  * Fixture builders are function declarations at module scope: declarations are
  * initialized before any statement runs, so the hoisted mocks can reference
@@ -107,16 +104,13 @@ function buildFixtureIdentityConfig(): ArticleIdentityConfig {
       ["Sable", "Sable"],
       ["Ember", "Sable"],
       ["Sablewood", "Sable"],
-      ["gtmc-bot", "gtmc-bot"],
-      ["GTMC Bot", "gtmc-bot"],
       ["Aurelio", "Aurelio"],
       ["Ember", "Aurelio"],
     ]),
     // Fixture roles: no entry appears in the live roster.
-    maintainers: ["Wren", "fjord", "MIRE", "Ghost", "GTMC Bot"],
-    // Exclusions are independent of maintainer status; Wren resolves to the
-    // maintenance-excluded canonical handle Quillon.
-    exclusions: ["wren", "aurelio", "gtmc bot"],
+    maintainers: ["Wren", "fjord", "MIRE", "Ghost"],
+    // Wren resolves to Quillon, a maintainer excluded from article attribution.
+    exclusions: ["wren", "aurelio"],
   }
 }
 
@@ -164,9 +158,7 @@ describe("maintainer policy", () => {
     expect(isMaintainer("Ghost")).toBe(true)
   })
 
-  it("rejects service accounts and unknown handles", () => {
-    expect(isMaintainer("GTMC Bot")).toBe(false)
-    expect(isMaintainer("gtmc-bot")).toBe(false)
+  it("rejects handles outside the maintainer roster", () => {
     expect(isMaintainer("Aurelio")).toBe(false)
     expect(isMaintainer("Nox")).toBe(false)
   })
@@ -182,8 +174,6 @@ describe("article attribution exclusion policy", () => {
     expect(isArticleAttributionExcluded("aurelio")).toBe(true)
     expect(isArticleAttributionExcluded("Wren")).toBe(true)
     expect(isArticleAttributionExcluded("quillon")).toBe(true)
-    expect(isArticleAttributionExcluded("GTMC Bot")).toBe(true)
-    expect(isArticleAttributionExcluded("gtmc-bot")).toBe(true)
   })
 
   it("keeps unlisted identities attributable", () => {

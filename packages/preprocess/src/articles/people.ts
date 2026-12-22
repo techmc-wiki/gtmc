@@ -42,8 +42,6 @@ export type ArticlePeopleData = {
   excludedAuthors: string[]
 }
 
-const SERVICE_ACCOUNT_HANDLE = "gtmc-bot"
-
 function canonicalizeHandleFromData(data: ArticlePeopleData, handle: string): string {
   const normalized = handle.trim()
   return data.canonicalHandles[normalized.toLowerCase()] ?? normalized
@@ -62,7 +60,7 @@ function isAttributionExcludedFromData(data: ArticlePeopleData, handle: string):
 
 function isMaintainerFromData(data: ArticlePeopleData, handle: string): boolean {
   const canonical = canonicalizeHandleFromData(data, handle).toLowerCase()
-  return canonical !== SERVICE_ACCOUNT_HANDLE && data.maintainerIdentities.includes(canonical)
+  return data.maintainerIdentities.includes(canonical)
 }
 
 /** Sorted canonical handles from non-folder article attribution, omitting exclusions. */

@@ -5,14 +5,17 @@ import { rehypeCJKSpacingBrowser } from "@gtmc/preprocess/markdown/transforms/re
 import type { ReactNode } from "react"
 import ReactMarkdown from "react-markdown"
 
+import { createArticleLinkResolver } from "@/lib/markdown/article-links"
 import type { MicrotimingIndex } from "@/lib/microtiming/microtiming-index"
 
+import { createAComponent } from "./a-component"
 import { getMarkdownComponents } from "./get-markdown-components"
 
 interface MarkdownRendererProps {
   content: string
   locale?: string
   rawPath?: string
+  resolveHref?: (href: string) => string
   assetUrls?: Record<string, string>
   shikiPlugin?: RehypeShikiPlugin
   codeReferences?: readonly CodeReference[]
@@ -24,6 +27,7 @@ export function MarkdownRenderer({
   content,
   locale,
   rawPath = "",
+  resolveHref = createArticleLinkResolver(rawPath),
   assetUrls,
   shikiPlugin,
   codeReferences,
@@ -44,7 +48,7 @@ export function MarkdownRenderer({
       components={getMarkdownComponents(
         rawPath,
         content,
-        locale,
+        createAComponent(resolveHref, locale),
         headingAction,
         assetUrls,
         microtimingIndex,

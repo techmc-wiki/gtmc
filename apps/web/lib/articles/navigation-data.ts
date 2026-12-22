@@ -87,21 +87,33 @@ export function findNavigationOwner(
   return null
 }
 
-/**
- * Returns the root-to-parent folder hierarchy. A folder introduction includes
- * its own folder so its breadcrumb identifies the chapter it introduces.
- */
+// Public navigation puts a chapter's introduction first when it has one.
+function firstReadableSlug(node: ChapterNavNode): string | undefined {
+  if (!node.isFolder) return node.slug
+  for (const child of node.children) {
+    const slug = firstReadableSlug(child)
+    if (slug) return slug
+  }
+}
+
+/** Keep chapter titles, but link directly to readable pages to avoid a redirect. */
 export function getNavigationBreadcrumbs(
   tree: ChapterNavNode[],
   currentSlug: string,
-): ChapterNavNode[] {
+): { title: string; slug: string; isCurrentPage: boolean }[] {
   const path = findNavigationPath(tree, currentSlug)
   if (!path) {
     return []
   }
 
+  // An introduction shares its folder's slug, so the path ends at the folder.
+  const currentPage = path.at(-1)
   const chapters = path.filter((node) => node.isFolder)
-  return chapters.length > 0 ? chapters : path
+  return (chapters.length > 0 ? chapters : path).map((node) => ({
+    title: node.title,
+    slug: firstReadableSlug(node) ?? node.slug,
+    isCurrentPage: node === currentPage,
+  }))
 }
 
 function findNavigationPath(

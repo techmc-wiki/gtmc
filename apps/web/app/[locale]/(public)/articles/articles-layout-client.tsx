@@ -139,7 +139,7 @@ function ArticlesLayoutShell({ children, items }: ArticlesLayoutProps) {
             <SiteNavigation
               items={items}
               activeIndex={activeIndex}
-              onNavigate={() => setMobileMenuOpen(false)}
+              onNavigate={() => React.startTransition(() => setMobileMenuOpen(false))}
             />
           </SheetContent>
         </Sheet>

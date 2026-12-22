@@ -224,8 +224,8 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
       sheetSurface = surface(activeGpu, canvas, {
         alphaMode: "premultiplied",
         clearColor: [0, 0, 0, 0],
-        depth: false,
         dpr: [1, 2],
+        depth: true,
       })
       sheetUniforms = uniforms<SheetUniforms>(activeGpu, {
         uRes: [1, 1],
@@ -338,7 +338,6 @@ export function createPeelScene(options: PeelSceneOptions): PeelScene | null {
           geometry: currentGeometry,
           cull: "none",
           blend: "premultiplied",
-          depth: false,
           set: {
             sheet: currentUniforms,
             uContent: uploaded,

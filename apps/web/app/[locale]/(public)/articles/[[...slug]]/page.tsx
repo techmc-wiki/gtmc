@@ -52,6 +52,7 @@ import {
   ensureMetaDescriptionLength,
   generateDescription,
 } from "@/lib/markdown"
+import { createArticleLinkResolver } from "@/lib/markdown/article-links"
 import { getMicrotimingIndex } from "@/lib/microtiming/microtiming-index.server"
 import { serializeJsonLd } from "@/lib/seo/json-ld"
 import { getSiteUrl } from "@/lib/site-url"
@@ -317,7 +318,6 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     canonicalUrl,
     chapterTitle,
     createdAt,
-    effectiveSlug,
     isAdvanced,
     lastModified,
     locale,
@@ -358,6 +358,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     navigation,
     outline,
     readingTime,
+    resolveHref: createArticleLinkResolver(target.filePath, profileManifest),
     runningHeadChapterIndex: runningHeadOwner?.index,
     runningHeadChapters,
     runningHeadIsAppendix: isStructuralAppendix,
@@ -396,6 +397,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
     navigation,
     outline,
     readingTime,
+    resolveHref,
     runningHeadChapterIndex,
     runningHeadChapters,
     runningHeadIsAppendix,
@@ -408,7 +410,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
   const tArticleMeta = await getTranslations({ locale, namespace: "ArticleMeta" })
 
   return (
-    <div className="border-border bg-card relative min-h-screen min-w-0 border p-6 sm:p-8">
+    <div className="lg:bg-card relative min-w-0 scroll-mt-8 lg:min-h-screen lg:border lg:p-8">
       {bannerPreloadHref ? (
         <link rel="preload" as="image" href={bannerPreloadHref} fetchPriority="high" />
       ) : null}
@@ -452,6 +454,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
           locale={locale}
           assetUrls={articleAssetUrls}
           rawPath={filePath}
+          resolveHref={resolveHref}
           shikiPlugin={shikiPlugin}
           headingAction={<ArticleHeadingActions editPath={editPath} />}
           microtimingIndex={getMicrotimingIndex()}
@@ -615,7 +618,6 @@ function buildArticleStructuredData({
   chapterTitle,
   createdAt,
   description,
-  effectiveSlug,
   isAdvanced,
   lastModified,
   locale,
@@ -631,7 +633,6 @@ function buildArticleStructuredData({
   chapterTitle: string | undefined
   createdAt: string | undefined
   description: string
-  effectiveSlug: string
   isAdvanced: boolean
   lastModified: string | undefined
   locale: ArticleLocale
@@ -676,7 +677,7 @@ function buildArticleStructuredData({
   ]
 
   for (const chapter of runningHeadChapters) {
-    if (chapter.slug !== effectiveSlug) {
+    if (!chapter.isCurrentPage) {
       itemListElement.push({
         "@type": "ListItem",
         position: itemListElement.length + 1,

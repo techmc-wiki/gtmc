@@ -1,93 +1,58 @@
-import { Link } from "@/i18n/navigation"
-import { articleUrl } from "@/lib/articles/url"
-import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
-import { hasExplicitUrlScheme, resolveRelativeArticlePath } from "@/lib/markdown/url-utils"
+import Link from "next/link"
 
-function resolveHref(initialHref: string, rawPath: string): string {
-  let href = initialHref
-  if (href.startsWith("./") || href.startsWith("../")) {
-    try {
-      const resolved = resolveRelativeArticlePath(rawPath, href)
-      href = articleUrl(resolved)
-    } catch {
-      return href
-    }
-  } else if (hasExplicitUrlScheme(href)) {
-    return href
-  } else if (!href.startsWith("http") && !href.startsWith("#") && !href.startsWith("/")) {
-    const resolved = resolveRelativeArticlePath(rawPath, href)
-    href = articleUrl(resolved)
-  }
-  return href
+import { ArticleLinkLabel } from "@/components/articles/article-link-label"
+import { Link as LocalizedLink } from "@/i18n/navigation"
+import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
+
+const linkStyles = {
+  inCode:
+    "bg-foreground/10 text-muted-foreground hover:bg-foreground hover:text-background inline-block cursor-pointer px-1 py-[0.05rem] font-mono text-[0.8em] underline transition-colors hover:no-underline",
+  hasCode: "group/lc text-muted-foreground font-mono",
+  text: "text-muted-foreground hover:bg-foreground hover:text-background cursor-pointer px-0.5 font-sans underline underline-offset-4 transition-colors hover:no-underline",
 }
 
-export function createAComponent(rawPath: string, locale?: string) {
-  function AComponent({ href: initialHref, children, ...props }: MarkdownComponentProps) {
-    const href = resolveHref((initialHref as string) || "", rawPath)
-    const localizedHref = locale && href.startsWith("/") ? `/${locale}${href}` : href
-    if (props["data-in-code"] === "true") {
-      const { "data-in-code": _inCode, ...rest } = props
-      if (locale) {
-        return (
-          <a
-            href={localizedHref}
-            className="bg-foreground/10 text-muted-foreground hover:bg-foreground hover:text-background inline-block cursor-pointer px-1 py-[0.05rem] font-mono text-[0.8em] underline transition-colors hover:no-underline"
-            {...rest}>
-            {children}
-          </a>
-        )
-      }
+export function createAComponent(resolveHref: (href: string) => string, locale?: string) {
+  function AComponent({
+    href = "",
+    children,
+    node: _node,
+    "data-in-code": inCode,
+    "data-has-code": hasCode,
+    ...props
+  }: MarkdownComponentProps) {
+    const path = resolveHref(href)
+    const className =
+      inCode === "true"
+        ? linkStyles.inCode
+        : hasCode === "true"
+          ? linkStyles.hasCode
+          : linkStyles.text
+
+    const localized = /^\/(?:en|zh)\//.test(path)
+    const target = locale && !localized && /^\/(?!\/)/.test(path) ? `/${locale}${path}` : path
+    if (/^\/(?:(?:en|zh)\/)?articles\//.test(path)) {
+      const ArticleLink = locale ? Link : LocalizedLink
       return (
-        <Link
-          href={href}
-          locale={locale}
-          className="bg-foreground/10 text-muted-foreground hover:bg-foreground hover:text-background inline-block cursor-pointer px-1 py-[0.05rem] font-mono text-[0.8em] underline transition-colors hover:no-underline"
-          {...rest}>
-          {children}
-        </Link>
+        <ArticleLink href={target} className={className} {...props}>
+          <ArticleLinkLabel>{children}</ArticleLinkLabel>
+        </ArticleLink>
       )
     }
-    if (props["data-has-code"] === "true") {
-      const { "data-has-code": _hasCode, ...rest } = props
-      if (locale) {
-        return (
-          <a href={localizedHref} className="group/lc text-muted-foreground font-mono" {...rest}>
-            {children}
-          </a>
-        )
-      }
+
+    if (!locale) {
       return (
-        <Link
-          href={href}
-          locale={locale}
-          className="group/lc text-muted-foreground font-mono"
-          {...rest}>
+        <LocalizedLink href={path} className={className} {...props}>
           {children}
-        </Link>
+        </LocalizedLink>
       )
     }
-    if (locale) {
-      return (
-        <a
-          href={localizedHref}
-          className="text-muted-foreground hover:bg-foreground hover:text-background cursor-pointer px-0.5 font-sans underline underline-offset-4 transition-colors hover:no-underline"
-          {...props}>
-          {children}
-        </a>
-      )
-    }
+
     return (
-      <Link
-        href={href}
-        locale={locale}
-        className="text-muted-foreground hover:bg-foreground hover:text-background cursor-pointer px-0.5 font-sans underline underline-offset-4 transition-colors hover:no-underline"
-        {...props}>
+      <a href={target} className={className} {...props}>
         {children}
-      </Link>
+      </a>
     )
   }
-
-  AComponent.displayName = "AComponent"
 
   return AComponent
 }

@@ -2,9 +2,10 @@
 
 import type { Pos } from "@gtmc/microtiming/wire"
 import type { CameraView } from "@gtmc/ponder"
-import { useRef, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 
 import type { Hint, HintLabels } from "@/lib/microtiming/hints"
+import type { PickableAction } from "@/lib/microtiming/pick"
 
 import { MicrotimingActionHints, useLeavingActions } from "./microtiming-action-hints"
 import { MicrotimingEventHints } from "./microtiming-event-hints"
@@ -49,7 +50,19 @@ export function LiveStage({
   })
   const container = useRef<HTMLDivElement>(null)
   const [actionHintsHidden, setActionHintsHidden] = useState(false)
-  const shownActions = useLeavingActions(offered && !actionHintsHidden ? actions : null)
+  const hintActions = useMemo(
+    () =>
+      actions.flatMap<PickableAction>((action) =>
+        action.type === "door" && !action.half
+          ? [
+              { ...action, half: "lower" },
+              { ...action, half: "upper" },
+            ]
+          : action,
+      ),
+    [actions],
+  )
+  const shownActions = useLeavingActions(offered && !actionHintsHidden ? hintActions : null)
   return (
     <div ref={container} className={overlayClass}>
       {source ? (

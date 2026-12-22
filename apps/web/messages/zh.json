@@ -756,6 +756,8 @@
       "resetView": "重置视角",
       "hideActionHints": "隐藏交互提示",
       "showActionHints": "显示交互提示",
+      "doorLower": "{action}（下半部）",
+      "doorUpper": "{action}（上半部）",
       "enterFreeCamera": "旁观者视角",
       "exitFreeCamera": "退出旁观者视角",
       "tick": "游戏刻",

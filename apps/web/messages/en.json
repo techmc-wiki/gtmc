@@ -756,6 +756,8 @@
       "resetView": "Reset view",
       "hideActionHints": "Hide interaction hints",
       "showActionHints": "Show interaction hints",
+      "doorLower": "{action} (lower half)",
+      "doorUpper": "{action} (upper half)",
       "enterFreeCamera": "Spectator camera",
       "exitFreeCamera": "Exit spectator camera",
       "tick": "Tick",

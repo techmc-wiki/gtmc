@@ -1,7 +1,7 @@
 /* eslint-disable unicorn/require-post-message-target-origin -- Dedicated workers have no target origin. */
 
 import { indexTraceBlocks } from "../artifacts/block-index"
-import { SimError } from "../errors"
+import { failureOf, SimError } from "../errors"
 import { type Blueprint, decodeLitematic } from "../import/litematic"
 import { parseSidecar } from "../import/sidecar"
 import {
@@ -75,13 +75,7 @@ export function startWorker(scope: {
 
   function postFailure(error: unknown, tick: number): void {
     if (!(error instanceof SimError)) throw error
-    scope.postMessage({
-      type: "failed",
-      tick,
-      code: error.code,
-      message: error.message.slice(error.code.length + 2),
-      details: error.details,
-    })
+    scope.postMessage({ type: "failed", tick, ...failureOf(error) })
   }
 
   function schedule(): void {

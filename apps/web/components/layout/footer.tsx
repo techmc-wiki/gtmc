@@ -8,6 +8,7 @@ import { LanguageSwitcher } from "@/components/layout/language-switcher"
 import { Logo } from "@/components/layout/logo"
 import { Separator } from "@/components/ui/shadcn/separator"
 import { Link } from "@/i18n/navigation"
+import { ARTICLES_GITHUB_DEV_URL } from "@/lib/articles/github-dev"
 import { getManifestStats } from "@/lib/articles/manifest"
 import { articleUrl } from "@/lib/articles/url"
 
@@ -112,7 +113,9 @@ export default async function Footer() {
     {
       label: t("sectionContribute"),
       links: [
-        { href: "/draft", label: t("linkContribute") },
+        { href: ARTICLES_GITHUB_DEV_URL, label: t("linkContribute"), external: true },
+        { href: "/preview/pr", label: t("linkPreview") },
+        { href: "/draft", label: t("linkDrafts") },
         { href: "/editorial-policy", label: t("linkEditorialPolicy") },
         {
           href: "https://github.com/techmc-wiki/gtmc/issues",

@@ -35,7 +35,7 @@
 
 内容覆盖技术玩法的方方面面：树场等量产装置、械电与元件特性、绿萌科技，以及把它们串联起来的时序与电路。在引擎层面，文章深入微时序、方块更新与更新顺序、区块加载与加载票（loading ticket）、实体 AI 与实体移动，必要之处佐以源码分析。工具章节则讲解技术存档的常用利器（Carpet、Litematica 与 masa 套件），让新手与老手都能找到入口。
 
-最快的上手方式就是**[访问网站](https://techmc.wiki)**。想参与贡献？你可以直接在站内起草文章并创建拉取请求。审阅和合并冲突处理均在 GitHub 上完成。
+最快的上手方式就是**[访问网站](https://techmc.wiki)**。想参与贡献？在 [github.dev](https://github.dev/techmc-wiki/Articles) 编辑文章，提交到自己的仓库分支，再发起拉取请求。输入拉取请求编号即可[预览文章](https://www.techmc.wiki/zh/preview/pr)。
 
 > [!NOTE]
 > 这是一个 monorepo。站点位于 `apps/web`，Go PDF 渲染器位于 `tools/pdfgen`，内容子模块位于 `content/`。其他 GTMC 项目见 [github.com/orgs/techmc-wiki](https://github.com/orgs/techmc-wiki/repositories)。

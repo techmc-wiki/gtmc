@@ -112,6 +112,7 @@ function normalizeRedirectOrigin(req: NextRequest, response: Response): Response
 
 function isPrivateRequest(req: NextRequest): boolean {
   const pathWithoutLocale = req.nextUrl.pathname.replace(localePattern, "") || "/"
+  if (pathWithoutLocale === "/draft/new") return false
 
   return privateRoutes.some(
     (route) => pathWithoutLocale === route || pathWithoutLocale.startsWith(`${route}/`),

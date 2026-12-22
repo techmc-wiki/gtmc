@@ -255,8 +255,6 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
   const embeddedArticleContent = embedTitleInMarkdown(renderedContent, articleTitle)
   const outline = await articleOutlineFromMarkdown(embeddedArticleContent)
 
-  const editPath = normalizeDraftTargetPath(target.filePath)
-
   const { wordCount, readingTime } = calculateReadingMetrics(renderedContent)
   const shikiPlugin = await getCachedRehypeShiki(
     renderedContent,
@@ -346,7 +344,7 @@ async function loadArticlePage(params: ArticlePageProps["params"]) {
     contentLocale,
     createdAt,
     currentSlug,
-    editPath,
+    editPath: manifestEntry?.localizedFilePaths[contentLocale] ?? target.filePath,
     effectiveSlug,
     embeddedArticleContent,
     filePath: target.filePath,
@@ -588,14 +586,6 @@ async function TranslationNotices({
       ) : null}
     </div>
   )
-}
-
-function normalizeDraftTargetPath(filePath: string) {
-  if (filePath === "README.md" || filePath.endsWith("/README.md")) {
-    return filePath
-  }
-
-  return filePath.replace(/\.md$/, "")
 }
 
 function toAbsoluteAssetUrl(assetUrl: string, siteUrl: string): string {

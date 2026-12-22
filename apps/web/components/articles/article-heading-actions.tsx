@@ -7,7 +7,7 @@ import { useCallback } from "react"
 
 import { CopyButton } from "@/components/ui/copy-button"
 import { IconButton } from "@/components/ui/icon-button"
-import { Link } from "@/i18n/navigation"
+import { githubDevArticleUrl } from "@/lib/articles/github-dev"
 import { cn } from "@/lib/cn"
 
 export interface ArticleHeadingActionsProps {
@@ -37,8 +37,10 @@ export function EditArticleButton({ editPath, className }: EditArticleButtonProp
       className={cn("md:size-8", className)}
       label={t("editArticle")}
       render={
-        <Link
-          href={`/draft/new?file=${encodeURIComponent(editPath)}`}
+        <a
+          href={githubDevArticleUrl(editPath)}
+          target="_blank"
+          rel="noopener noreferrer"
           aria-label={t("editArticle")}
         />
       }>

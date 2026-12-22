@@ -32,12 +32,11 @@ async function main(): Promise<void> {
         ),
       ),
     runBuildStep(logger, "glossary", () => runScriptAsync("scripts/generate-glossary-manifest.ts")),
-    runBuildStep(logger, "draft-guides", () => runScriptAsync("scripts/stage-draft-guides.ts")),
   ])
 
   logger.event("content.completed", {
     duration_ms: Math.round(performance.now() - startedAt),
-    stage_count: 8,
+    stage_count: 7,
   })
 }
 

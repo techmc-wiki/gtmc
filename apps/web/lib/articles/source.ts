@@ -1,2 +1,2 @@
-/** Branch of the upstream articles repository that submissions read and target. */
+/** Branch opened in github.dev for article edits. */
 export const ARTICLES_SOURCE_BRANCH = "main"

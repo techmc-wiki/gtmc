@@ -1,7 +1,4 @@
-import { randomUUID } from "node:crypto"
-import path from "node:path"
-
-import { del, get, list, put } from "@vercel/blob"
+import { del, get, list } from "@vercel/blob"
 
 import { privateBlobOptions } from "@/lib/blob-stores"
 import { draftPath } from "@/lib/drafts/store"
@@ -9,23 +6,6 @@ import { draftPath } from "@/lib/drafts/store"
 export function draftAssetPrefix(authorId: string, draftId: string) {
   draftPath(authorId, draftId)
   return `draft-assets/${authorId}/${draftId}/`
-}
-
-export async function uploadDraftAsset(
-  authorId: string,
-  draftId: string,
-  filename: string,
-  data: Buffer,
-  mimeType: string,
-) {
-  const storagePath = `${draftAssetPrefix(authorId, draftId)}${randomUUID()}-${path.posix.basename(filename)}`
-  await put(storagePath, data, {
-    ...privateBlobOptions(),
-    access: "private",
-    addRandomSuffix: false,
-    contentType: mimeType,
-  })
-  return { storagePath, url: `/api/${storagePath}` }
 }
 
 export async function downloadDraftAsset(storagePath: string) {
@@ -36,10 +16,6 @@ export async function downloadDraftAsset(storagePath: string) {
   })
   if (!blob) throw new Error("Draft asset not found")
   return Buffer.from(await new Response(blob.stream).arrayBuffer())
-}
-
-export async function deleteDraftAsset(storagePath: string) {
-  await del(storagePath, privateBlobOptions())
 }
 
 export async function deleteDraftAssets(authorId: string, draftId: string) {

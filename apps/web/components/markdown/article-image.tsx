@@ -17,12 +17,12 @@ interface ArticleImageProps {
 const MAX_FRAME_HEIGHT = "70dvh"
 
 /**
- * Content-addressed article assets and draft assets are already final, and a
+ * Content-addressed article assets are already final, and a
  * relative source that has no artifact entry (a broken or unpublished image)
  * cannot be resolved by the optimizer either — pass both through untouched.
  */
 function isUnoptimizedSource(src: string): boolean {
-  if (src.startsWith("/article-assets/") || src.startsWith("/api/draft-assets/")) return true
+  if (src.startsWith("/article-assets/")) return true
   return !src.startsWith("/") && !/^[a-z][a-z\d+.-]*:/i.test(src)
 }
 

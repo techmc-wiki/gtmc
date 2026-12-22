@@ -21,15 +21,5 @@ export const GLOSSARY_FORK_REPO: RepoTarget = {
   owner: process.env.GITHUB_GLOSSARY_FORK_REPO_OWNER || "techmc-wiki",
   name: process.env.GITHUB_GLOSSARY_FORK_REPO_NAME || "glossary",
 }
-export const getOctokit = (token?: string, silent404 = false) =>
-  new Octokit({
-    auth: token ?? resolveGithubToken(),
-    log: silent404
-      ? {
-          debug: () => {},
-          info: () => {},
-          warn: () => {},
-          error: () => {},
-        }
-      : undefined,
-  })
+
+export const getOctokit = (token?: string) => new Octokit({ auth: token ?? resolveGithubToken() })

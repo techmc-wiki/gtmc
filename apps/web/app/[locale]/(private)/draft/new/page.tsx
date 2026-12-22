@@ -1,91 +1,26 @@
 import type { Metadata } from "next"
-import { getTranslations } from "next-intl/server"
 import { redirect } from "next/navigation"
 import { Suspense } from "react"
 
-import { createDraftAction } from "@/actions/article-draft"
-import { SegmentedBar } from "@/components/ui/loading-shell-primitives"
-import { Button } from "@/components/ui/shadcn/button"
-import { Input } from "@/components/ui/shadcn/input"
-import { auth } from "@/lib/auth"
+import { ARTICLES_GITHUB_DEV_URL, githubDevArticleUrl } from "@/lib/articles/github-dev"
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default async function NewDraftPage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ locale: string }>
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-}) {
-  const { locale } = await params
-  const t = await getTranslations({ locale, namespace: "Drafts" })
+type NewDraftProps = {
+  searchParams: Promise<{ file?: string | string[] }>
+}
 
+export default function NewDraftPage({ searchParams }: NewDraftProps) {
   return (
-    <div className="mx-auto max-w-xl space-y-6 p-4 md:p-8">
-      <header className="border-border-strong border-b pb-4">
-        <h1 className="display-title text-foreground text-3xl">{t("newArticleDraftTitle")}</h1>
-        <p className="text-muted-foreground mt-2 text-sm/relaxed">
-          {t("newArticleDraftDescription")}
-        </p>
-      </header>
-      <Suspense fallback={<NewDraftFormFallback />}>
-        <NewDraftForm locale={locale} searchParams={searchParams} />
-      </Suspense>
-    </div>
+    <Suspense fallback={null}>
+      <RedirectToGitHubDev searchParams={searchParams} />
+    </Suspense>
   )
 }
 
-async function NewDraftForm({
-  locale,
-  searchParams,
-}: {
-  locale: string
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-}) {
-  const session = await auth()
-  if (!session?.user?.id) {
-    redirect("/login")
-  }
-
-  const { file: fileParam } = await searchParams
-  const filePath = typeof fileParam === "string" ? fileParam : ""
-  const t = await getTranslations({ locale, namespace: "Drafts" })
-
-  return (
-    <form
-      action={createDraftAction}
-      className="border-border-strong bg-overlay/80 space-y-5 border p-4 backdrop-blur-sm sm:p-6">
-      <div className="space-y-2">
-        <label htmlFor="draft-file-path" className="text-muted-foreground text-xs font-medium">
-          {t("existingFilePath")}
-        </label>
-        <Input
-          id="draft-file-path"
-          name="filePath"
-          defaultValue={filePath}
-          placeholder="e.g. SlimeTech/Molforte/04-new-machine.md"
-        />
-        <p className="text-muted-foreground text-xs/relaxed">{t("existingFilePathHint")}</p>
-      </div>
-      <Button type="submit">{t("createDraft")}</Button>
-    </form>
-  )
-}
-
-function NewDraftFormFallback() {
-  return (
-    <div
-      aria-busy="true"
-      aria-live="polite"
-      className="border-border-strong bg-overlay/80 space-y-5 border p-4 backdrop-blur-sm sm:p-6">
-      <div className="space-y-2">
-        <SegmentedBar opacity="low" className="h-3 w-28" />
-        <SegmentedBar opacity="medium" showBorder className="h-10 w-full" />
-      </div>
-      <SegmentedBar opacity="high" className="h-9 w-32" />
-    </div>
-  )
+async function RedirectToGitHubDev({ searchParams }: NewDraftProps) {
+  const { file } = await searchParams
+  return redirect(typeof file === "string" ? githubDevArticleUrl(file) : ARTICLES_GITHUB_DEV_URL)
 }

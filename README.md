@@ -35,7 +35,7 @@ You'll find three kinds of articles:
 
 They span the whole stack of technical play: production builds like tree farms, mechanical redstone and component behavior, slime-tech flying machines, and the timing and wiring that hold them together. On the engine side, articles dig into micro-timing, block updates and update order, chunk loading and loading tickets, and entity AI and movement, backed by source reading where it matters. Tooling chapters cover the staples of a technical setup (Carpet, Litematica, and the masa suite), so newcomers and veterans both have a way in.
 
-The fastest way to start is to **[visit the site](https://techmc.wiki)**. Want to contribute? You can draft articles and open pull requests right from the site. Reviews and merge conflicts are handled on GitHub.
+The fastest way to start is to **[visit the site](https://techmc.wiki)**. To contribute, [edit articles in github.dev](https://github.dev/techmc-wiki/Articles), commit to your fork and open a pull request. [Preview your changes](https://www.techmc.wiki/en/preview/pr) using the pull request number.
 
 > [!NOTE]
 > This is a monorepo. You can find the website frontend in `apps/web`, the Go PDF renderer in `tools/pdfgen`, and content submodules in `content/`. Other GTMC projects are at [github.com/orgs/techmc-wiki](https://github.com/orgs/techmc-wiki/repositories).

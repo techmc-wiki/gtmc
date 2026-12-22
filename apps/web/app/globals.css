@@ -580,18 +580,6 @@ body {
   @apply page-container pb-12;
 }
 
-@utility editor-panel {
-  @apply text-muted-foreground mono-label p-6;
-}
-
-/* In the split editor, a panel whose tab content is inactive takes no space
-   below md (tabs decide visibility); both panels show side-by-side at md+. */
-@media (width < 768px) {
-  [data-slot="resizable-panel"]:has([data-state="inactive"]) {
-    display: none !important;
-  }
-}
-
 @utility section-divider {
   @apply bg-border my-2 h-px w-full;
 }

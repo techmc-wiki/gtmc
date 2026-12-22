@@ -1,7 +1,7 @@
 import { nextDraftStatus } from "@/lib/drafts/lifecycle"
-import { type Draft, writeDraft } from "@/lib/drafts/store"
+import { type GlossaryDraft, writeDraft } from "@/lib/drafts/store"
 
-export const SUBMISSION_TIMEOUT_MS = 15 * 60 * 1000
+const SUBMISSION_TIMEOUT_MS = 15 * 60 * 1000
 
 /** Thrown while another submission attempt still owns the draft lock. */
 export class SubmissionInProgressError extends Error {
@@ -13,8 +13,8 @@ export class SubmissionInProgressError extends Error {
   }
 }
 
-export interface SubmissionLock {
-  draft: Draft
+interface SubmissionLock {
+  draft: GlossaryDraft
   etag: string
   recoverOnly: boolean
 }
@@ -25,7 +25,7 @@ export interface SubmissionLock {
  * `recoverOnly` means a recent attempt may still be running: callers may look
  * for an existing PR but must not push another branch update.
  */
-export async function lockSubmission(draft: Draft, etag: string): Promise<SubmissionLock> {
+export async function lockSubmission(draft: GlossaryDraft, etag: string): Promise<SubmissionLock> {
   if (draft.status === "PENDING") {
     const ageMs = Date.now() - Date.parse(draft.updatedAt)
     if (ageMs < SUBMISSION_TIMEOUT_MS) {
@@ -70,9 +70,9 @@ export async function lockSubmission(draft: Draft, etag: string): Promise<Submis
  * Keeping `branchName` makes the retry idempotent (the branch is reused).
  */
 export async function releaseFailedSubmission(
-  draft: Draft,
+  draft: GlossaryDraft,
   etag: string,
-): Promise<{ draft: Draft; etag: string } | null> {
+): Promise<{ draft: GlossaryDraft; etag: string } | null> {
   if (draft.status !== "PENDING") return null
 
   const status = nextDraftStatus(draft.status, { type: "SUBMISSION_FAILED" })

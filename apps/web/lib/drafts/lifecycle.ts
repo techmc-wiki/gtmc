@@ -1,16 +1,16 @@
 import { createMachine, transition } from "xstate"
 
-import type { Draft, DraftStatus } from "@/lib/drafts/store"
+import type { Draft, DraftStatus, GlossaryDraft } from "@/lib/drafts/store"
 
 /**
  * The persisted draft lifecycle.
  *
  * The blob record only stores `DRAFT`, `PENDING`, and `SUBMITTED`. `MERGED`,
  * `CLOSED`, and `ARCHIVED` are terminal states that can also be derived from
- * GitHub pull-request state; they stay in the machine so the dashboard, editor,
- * and server actions share one vocabulary.
+ * GitHub pull-request state; the dashboard and glossary editor share these
+ * statuses with the server actions.
  */
-export type DraftLifecycleEvent =
+type DraftLifecycleEvent =
   | { type: "BEGIN_SUBMISSION" }
   | { type: "SUBMISSION_FAILED" }
   | { type: "SUBMISSION_SUCCEEDED" }
@@ -76,25 +76,15 @@ export function assertDraftStatus(status: DraftStatus, event: DraftLifecycleEven
   return next
 }
 
-export function isEditableDraftStatus(status: DraftStatus): boolean {
+function isEditableDraftStatus(status: DraftStatus): boolean {
   return status === "DRAFT"
-}
-
-export function isSubmissionLocked(status: DraftStatus): boolean {
-  return status === "PENDING"
-}
-
-export function isTerminalDraftStatus(status: DraftStatus): boolean {
-  return (
-    status === "SUBMITTED" || status === "MERGED" || status === "CLOSED" || status === "ARCHIVED"
-  )
 }
 
 export function isArchivedDraftStatus(status: DraftStatus): boolean {
   return status === "MERGED" || status === "CLOSED" || status === "ARCHIVED"
 }
 
-export function canEditDraft(draft: Draft): boolean {
+export function canEditDraft(draft: GlossaryDraft): boolean {
   return isEditableDraftStatus(draft.status)
 }
 
@@ -102,11 +92,7 @@ export function canDeleteDraft(draft: Draft): boolean {
   return isEditableDraftStatus(draft.status)
 }
 
-export function canUploadDraftAsset(draft: Draft): boolean {
-  return draft.kind === "article" && canEditDraft(draft)
-}
-
-export function canSubmitDraft(draft: Draft): boolean {
+export function canSubmitDraft(draft: GlossaryDraft): boolean {
   return draft.status === "DRAFT" || draft.status === "PENDING"
 }
 

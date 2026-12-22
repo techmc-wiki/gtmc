@@ -19,13 +19,12 @@ import {
   CollapsiblePanel,
 } from "@/components/ui/shadcn/collapsible"
 import { Link } from "@/i18n/navigation"
-import { getArticlePullRequest } from "@/lib/articles/pr"
+import { ARTICLES_GITHUB_DEV_URL } from "@/lib/articles/github-dev"
 import { guardUser } from "@/lib/auth/guards"
 import {
   canContinueDraft,
   canDeleteArticleDraft,
   canDeleteDraft,
-  deriveDisplayStatus,
   isArchivedDraftStatus,
 } from "@/lib/drafts/lifecycle"
 import {
@@ -34,6 +33,8 @@ import {
   type GlossaryDraft,
   type ArticleDraft,
 } from "@/lib/drafts/store"
+
+import { getArticleDraftStatus } from "./article-status"
 
 const dateFormatters: Record<string, Intl.DateTimeFormat> = {
   en: new Intl.DateTimeFormat("en", { dateStyle: "medium" }),
@@ -44,17 +45,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-type ArticleDraftItem = {
-  kind: "article"
-  displayStatus: DraftStatus
-  fileCount: number
-} & ArticleDraft
-
-type GlossaryDraftItem = {
-  kind: "glossary"
-} & GlossaryDraft
-
-type DraftItem = ArticleDraftItem | GlossaryDraftItem
+interface DraftItem {
+  draft: ArticleDraft | GlossaryDraft
+  status: DraftStatus
+}
 
 interface DraftRecordProps {
   actionLabel: string
@@ -200,63 +194,47 @@ async function DraftDashboard({ locale }: { locale: string }) {
   const t = await getTranslations({ locale, namespace: "Drafts" })
   const dateFormatter = dateFormatters[locale] ?? dateFormatters.en
   const authorId = session.user.id
+  const newArticleLabel = t("newArticle")
 
   const drafts = await listDrafts(authorId)
-  const allDraftsRaw = drafts.filter((draft) => draft.kind === "article")
-  const glossaryDraftsRaw = drafts.filter((draft) => draft.kind === "glossary")
-
-  const articleDrafts: ArticleDraftItem[] = await Promise.all(
-    allDraftsRaw.map(async (draft) => {
-      let displayStatus = draft.status
-      if (draft.githubPrNum) {
-        try {
-          const pr = await getArticlePullRequest(draft.githubPrNum)
-          displayStatus = deriveDisplayStatus(draft.status, pr)
-        } catch (error) {
-          console.error(`Failed to fetch PR #${draft.githubPrNum}:`, error)
-        }
-      }
-
-      return Object.assign({}, draft, {
-        kind: "article" as const,
-        displayStatus,
-        fileCount: draft.files.length,
-      })
-    }),
+  const allItems: DraftItem[] = await Promise.all(
+    drafts.map(async (draft) => ({
+      draft,
+      status: draft.kind === "article" ? await getArticleDraftStatus(draft) : draft.status,
+    })),
   )
+  allItems.sort((a, b) => Date.parse(b.draft.updatedAt) - Date.parse(a.draft.updatedAt))
 
-  const glossaryDrafts: GlossaryDraftItem[] = glossaryDraftsRaw.map((draft) =>
-    Object.assign({}, draft, { kind: "glossary" as const }),
-  )
-
-  const allItems: DraftItem[] = [...articleDrafts, ...glossaryDrafts].toSorted(
-    (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
-  )
-
-  const isArchived = (item: DraftItem) => {
-    if (item.kind === "article") {
-      return isArchivedDraftStatus(item.displayStatus)
+  const activeItems: DraftItem[] = []
+  const archivedItems: DraftItem[] = []
+  for (const item of allItems) {
+    if (
+      isArchivedDraftStatus(item.status) ||
+      (item.draft.kind === "glossary" && item.status === "SUBMITTED")
+    ) {
+      archivedItems.push(item)
+    } else {
+      activeItems.push(item)
     }
-    return item.status === "SUBMITTED" || isArchivedDraftStatus(item.status)
   }
 
-  const activeItems = allItems.filter((item) => !isArchived(item))
-  const archivedItems = allItems.filter(isArchived)
-
-  const renderRecord = (item: DraftItem, history = false) => {
+  const renderRecord = ({ draft: item, status }: DraftItem, history = false) => {
     const isArticle = item.kind === "article"
     const title = isArticle
       ? item.title || t("untitledArticle")
       : item.title || t("untitledGlossary")
-    const status: DraftStatus = isArticle ? item.displayStatus : item.status
-    const canContinue = canContinueDraft(status)
-    const actionLabel = canContinue ? t("continueDraft") : t("viewDraft")
+    const actionLabel = isArticle
+      ? t("exportArticle")
+      : canContinueDraft(status)
+        ? t("continueDraft")
+        : t("viewDraft")
     const detail = isArticle
-      ? t("filesCount", { count: item.fileCount })
+      ? t("filesCount", { count: item.files.length })
       : t("changesCount", {
           count: Array.isArray(item.operations) ? item.operations.length : 0,
         })
-    const href = isArticle ? (`/draft/${item.id}` as const) : (`/glossary/edit/${item.id}` as const)
+    const { id } = item
+    const href = isArticle ? (`/draft/${id}` as const) : (`/glossary/edit/${id}` as const)
     const canDelete = isArticle ? canDeleteArticleDraft(item, status) : canDeleteDraft(item)
 
     const deleteAction =
@@ -264,9 +242,9 @@ async function DraftDashboard({ locale }: { locale: string }) {
         ? async () => {
             "use server"
             if (isArticle) {
-              await deleteDraftAction(item.id)
+              await deleteDraftAction(id)
             } else {
-              await deleteGlossaryDraftAction(item.id)
+              await deleteGlossaryDraftAction(id)
             }
           }
         : undefined
@@ -321,8 +299,24 @@ async function DraftDashboard({ locale }: { locale: string }) {
           </p>
 
           <div className="mt-6 space-y-3">
-            <Button render={<Link href="/draft/new" />} className="w-full justify-between">
-              <span>{t("newArticle")}</span>
+            <Button
+              render={
+                <a
+                  href={ARTICLES_GITHUB_DEV_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={newArticleLabel}
+                />
+              }
+              className="w-full justify-between">
+              <span>{newArticleLabel}</span>
+              <ArrowUpRight aria-hidden="true" />
+            </Button>
+            <Button
+              render={<Link href="/preview/pr" />}
+              variant="outline"
+              className="w-full justify-between">
+              <span>{t("previewPullRequest")}</span>
               <ArrowRight aria-hidden="true" />
             </Button>
             <Button

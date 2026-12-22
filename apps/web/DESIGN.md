@@ -186,7 +186,6 @@ Primitives compose the recipes below; call sites add layout classes only.
 | `section-divider` | `my-2 h-px w-full bg-border` |
 | `display-title` | `font-serif`, `letter-spacing: -0.015em`, `font-weight: 600`, `text-transform: none` |
 | `panel` | `relative border border-border bg-overlay/85 backdrop-blur-sm` |
-| `editor-panel` | `p-6 mono-label text-muted-foreground` |
 
 ## Forbidden
 

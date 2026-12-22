@@ -1,140 +1,125 @@
-import { readFile } from "fs/promises"
-import path from "path"
-
-import { ArrowLeftIcon } from "lucide-react"
+import { ArrowLeft, ArrowRight, ArrowUpRight, Download } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
-import { notFound, redirect } from "next/navigation"
+import { notFound } from "next/navigation"
 import { Suspense } from "react"
 
-import { DraftEditor } from "@/components/editor/draft-editor"
-import { IconButton } from "@/components/ui/icon-button"
+import { ArticleContributionGuide } from "@/components/articles/article-contribution-guide"
+import { DraftStatusBadge } from "@/components/editor/draft-status-badge"
+import { PageHeader } from "@/components/ui/headings"
 import { SegmentedBar } from "@/components/ui/loading-shell-primitives"
+import { Button } from "@/components/ui/shadcn/button"
+import { Card } from "@/components/ui/shadcn/card"
 import { Link } from "@/i18n/navigation"
-import { getArticlePullRequest } from "@/lib/articles/pr"
-import { auth } from "@/lib/auth"
-import type { DraftFileCollection } from "@/lib/drafts/files"
-import { deriveDisplayStatus } from "@/lib/drafts/lifecycle"
-import { readDraft, type DraftStatus } from "@/lib/drafts/store"
+import { guardUser } from "@/lib/auth/guards"
+import { isArchivedDraftStatus } from "@/lib/drafts/lifecycle"
+import { readDraft } from "@/lib/drafts/store"
 
-export interface ContributingGuide {
-  id: string
-  title: string
-  content: string
-}
-
-function buildDraftEditorData(
-  draft: {
-    id: string
-    title: string
-    githubPrUrl: string | null
-  },
-  draftFiles: DraftFileCollection,
-  etag: string,
-  contributingGuides: ContributingGuide[],
-  status: DraftStatus,
-) {
-  return {
-    activeFileId: draftFiles.activeFileId,
-    id: draft.id,
-    etag,
-    files: draftFiles.files,
-    folders: draftFiles.folders,
-    title: draft.title,
-    githubPrUrl: draft.githubPrUrl || undefined,
-    status,
-    contributingGuides,
-  }
-}
+import { getArticleDraftStatus } from "../article-status"
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
-export default function EditDraftPage({ params }: { params: Promise<{ id: string }> }) {
+type DraftExportProps = { params: Promise<{ id: string; locale: string }> }
+
+export default function DraftExportPage({ params }: DraftExportProps) {
   return (
-    <Suspense fallback={<EditDraftFallback />}>
-      <EditDraft params={params} />
-    </Suspense>
+    <div className="page-container">
+      <Suspense fallback={<SegmentedBar opacity="medium" className="h-11 w-64 max-w-full" />}>
+        <DraftExport params={params} />
+      </Suspense>
+    </div>
   )
 }
 
-async function EditDraft({ params }: { params: Promise<{ id: string }> }) {
-  const session = await auth()
-  if (!session?.user) {
-    redirect("/login")
-  }
-
-  const [{ id }, t, contributingGuides] = await Promise.all([
-    params,
-    getTranslations("Editor"),
-    loadContributingGuides(),
+async function DraftExport({ params }: DraftExportProps) {
+  const { id, locale } = await params
+  const session = await guardUser(locale, `/${locale}/draft/${encodeURIComponent(id)}`)
+  const [record, t] = await Promise.all([
+    readDraft(session.user.id, id),
+    getTranslations({ locale, namespace: "Drafts" }),
   ])
-
-  const record = await readDraft(session.user.id, id)
   if (!record || record.draft.kind !== "article") notFound()
+
   const draft = record.draft
-
-  let displayStatus: DraftStatus = draft.status
-  if (draft.githubPrNum) {
-    try {
-      displayStatus = deriveDisplayStatus(
-        draft.status,
-        await getArticlePullRequest(draft.githubPrNum),
-      )
-    } catch (error) {
-      console.error(`Failed to fetch PR #${draft.githubPrNum}:`, error)
-    }
-  }
-
-  const draftEditorInitialData = buildDraftEditorData(
-    draft,
-    draft,
-    record.etag,
-    contributingGuides,
-    displayStatus,
-  )
+  const status = await getArticleDraftStatus(draft)
+  const prNumber = draft.githubPrNum
+  const prUrl =
+    draft.githubPrUrl ??
+    (prNumber ? `https://github.com/techmc-wiki/Articles/pull/${prNumber}` : null)
+  const submitted = Boolean(prUrl) || status === "SUBMITTED" || isArchivedDraftStatus(status)
+  const downloadLabel = t("downloadZip")
+  const pullRequestLabel = prUrl ? t("openPullRequest") : undefined
 
   return (
-    <div className="mx-auto w-full max-w-[1800px] space-y-3">
-      <header className="flex items-center justify-between gap-4">
-        <IconButton
-          render={<Link href="/draft" aria-label={t("backToDrafts")} />}
-          variant="ghost"
-          label={t("backToDrafts")}>
-          <ArrowLeftIcon aria-hidden className="size-4" />
-        </IconButton>
-        <p className="text-muted-foreground text-sm">{t("articleDraft")}</p>
-      </header>
-      <DraftEditor key={record.etag} initialData={draftEditorInitialData} />
-    </div>
-  )
-}
-
-function EditDraftFallback() {
-  return (
-    <div aria-busy="true" aria-live="polite" className="mx-auto w-full max-w-[1800px] space-y-3">
-      <div className="flex items-center justify-between gap-4">
-        <SegmentedBar opacity="low" className="size-9" />
-        <SegmentedBar opacity="low" className="h-4 w-24" />
+    <>
+      <PageHeader
+        title={t("exportArticle")}
+        action={
+          <Button variant="ghost" render={<Link href="/draft" />}>
+            <ArrowLeft aria-hidden="true" />
+            {t("backToDrafts")}
+          </Button>
+        }
+      />
+      <Card className="border-t-info max-w-3xl space-y-4 border-t-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <DraftStatusBadge status={status} />
+          <span className="text-muted-foreground text-sm">
+            {t("filesCount", { count: draft.files.length })}
+          </span>
+        </div>
+        <h2 className="display-title text-foreground text-2xl wrap-anywhere">
+          {draft.title || t("untitledArticle")}
+        </h2>
+        <p className="leading-relaxed">{t("exportDescription")}</p>
+        <p className="text-muted-foreground text-sm leading-relaxed">{t("exportFiles")}</p>
+        <Button
+          render={
+            <a
+              href={`/api/draft/${encodeURIComponent(id)}/export`}
+              download
+              aria-label={downloadLabel}
+            />
+          }>
+          <Download aria-hidden="true" />
+          {downloadLabel}
+        </Button>
+      </Card>
+      {submitted ? (
+        <p className="max-w-3xl leading-relaxed">{t("submittedNotice")}</p>
+      ) : (
+        <>
+          {status === "PENDING" ? (
+            <p className="text-foreground max-w-3xl leading-relaxed">{t("pendingNotice")}</p>
+          ) : null}
+          <ArticleContributionGuide locale={locale} />
+        </>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {prUrl ? (
+          <Button
+            variant="outline"
+            render={
+              <a
+                href={prUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={pullRequestLabel}
+              />
+            }>
+            {pullRequestLabel}
+            <ArrowUpRight aria-hidden="true" />
+          </Button>
+        ) : null}
+        <Button
+          variant="outline"
+          render={<Link href={prNumber ? `/preview/pr/${prNumber}` : "/preview/pr"} />}>
+          {t("previewPullRequest")}
+          <ArrowRight aria-hidden="true" />
+        </Button>
       </div>
-      <div className="border-border bg-overlay/30 h-[70vh] w-full border" />
-    </div>
+    </>
   )
-}
-
-async function loadContributingGuides() {
-  // The guides live at the workspace root and in the articles submodule;
-  // scripts/stage-draft-guides.ts copies them under data/contributing/ at
-  // build time so this page never depends on the workspace layout.
-  const guides = await Promise.all([
-    readFile(path.join(process.cwd(), "data", "contributing", "web.md"), "utf8")
-      .then((content) => ({ id: "web", title: "GTMC Web", content }))
-      .catch(() => null),
-    readFile(path.join(process.cwd(), "data", "contributing", "articles.md"), "utf8")
-      .then((content) => ({ id: "articles", title: "Articles", content }))
-      .catch(() => null),
-  ])
-
-  return guides.filter((guide): guide is ContributingGuide => Boolean(guide))
 }

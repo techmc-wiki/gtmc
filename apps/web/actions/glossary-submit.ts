@@ -162,7 +162,6 @@ export async function submitGlossaryDraftAction(
     } catch (error) {
       if (!(error instanceof SubmissionInProgressError)) {
         const recovered = await reconcileSubmission({
-          kind: "glossary",
           authorId: session.user.id,
           draftId: id,
           token,
@@ -199,7 +198,6 @@ export async function submitGlossaryDraftAction(
       )
     } catch (error) {
       const recovered = await reconcileSubmission({
-        kind: "glossary",
         authorId: session.user.id,
         draftId: id,
         token,

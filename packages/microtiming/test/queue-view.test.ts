@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test"
 
 import { sha256 } from "#sha256"
 
+import { projectGraph } from "../src/artifacts/project"
 import { publish } from "../src/artifacts/publish"
 import { buildGraph } from "../src/graph/build"
 import { loadGraph } from "../src/graph/load"
@@ -21,7 +22,7 @@ import {
   type QueueTimeline,
 } from "../src/wire"
 import { type ActionInput, FORCE_STATE, World } from "../src/world/world"
-import { blueprintOf, branchFor, compileWith, type GraphPublication } from "./helpers"
+import { blueprintOf, branchFor, compileWith, type GraphPublication, runsOf } from "./helpers"
 import { json } from "./litematic"
 
 const observer = "minecraft:observer[facing=down,powered=false]"
@@ -29,10 +30,10 @@ const observer = "minecraft:observer[facing=down,powered=false]"
 function replay(pub: GraphPublication, branch: Branch, seed: QueueSeed) {
   if (!("track" in branch)) throw new Error("expected a single track")
   const { track } = branch
-  const steps = pub.steps.get(track.steps.sha256)!
+  const { steps, view } = runsOf(pub, branch).lower
   return {
     steps,
-    timeline: buildQueueTimeline(seed, steps, pub.views.get(track.view.sha256)!),
+    timeline: buildQueueTimeline(seed, steps, view),
     durationGt: track.durationGt,
   }
 }
@@ -101,7 +102,7 @@ it("replays the RS latch set branch to the target checkpoint in sim coordinates"
     }),
   )
   const { graph, blueprint } = loadGraph(blueprintBytes, sidecar)
-  const pub = publish(graph, { blueprint, sidecar, blueprintBytes })
+  const pub = publish(projectGraph(graph, { sidecar, blueprint }), blueprintBytes)
   const cold = graph.nodes.get(graph.defaultRootId)!
   const branch = branchFor(pub, cold.id, "set")
   const { timeline, steps, durationGt } = replay(pub, branch, cold.record)
@@ -148,7 +149,7 @@ it("replays a full observer-clock lap to the waiting ticks in its checkpoint", (
   for (const [pos, state] of cells) world.place(pos, states.parse(state))
   world.scheduleBlockTick(east, ruleset.type("minecraft:observer")!, 1)
   const graph = buildGraph(world.ctx, sidecar, world)
-  const pub = publish(graph, { blueprint, sidecar, blueprintBytes })
+  const pub = publish(projectGraph(graph, { sidecar, blueprint }), blueprintBytes)
   const lap = branchFor(pub, graph.defaultRootId, "click")
   expect(lap.targetNodeId).toBe(lap.sourceNodeId)
   const node = graph.nodes.get(lap.sourceNodeId)!
@@ -188,7 +189,7 @@ it("keeps a quiet snapshot's old hash and publishes the FIFO queue in an entry c
   })
   const root = pub.manifest.defaultRootNodeId
   const quiet = snapshotOf(pub, root)
-  const quietBytes = canonicalBytes({ cells: pub.cells.get(root) })
+  const quietBytes = canonicalBytes({ cells: pub.snapshots.get(root)!.cells })
   expect(quiet.bytes).toEqual(quietBytes)
   expect(quiet.object.sha256).toBe(sha256(quietBytes))
   const branch = branchFor(pub, root, "tune")
@@ -198,7 +199,7 @@ it("keeps a quiet snapshot's old hash and publishes the FIFO queue in an entry c
     { addedTick: 0, addedBy: null, runTick: 1, status: "waiting" },
   ])
   expect(JSON.parse(new TextDecoder().decode(snapshotOf(pub, branch.targetNodeId).bytes))).toEqual({
-    cells: pub.cells.get(branch.targetNodeId),
+    cells: pub.snapshots.get(branch.targetNodeId)!.cells,
     blockEvents: [[pos, block, 0, 0]],
   })
 })

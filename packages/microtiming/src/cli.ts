@@ -2,19 +2,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { parseArgs } from "node:util"
 
+import type { Run } from "./artifacts/project"
 import { initSidecar } from "./graph/init"
 import { loadGraph } from "./graph/load"
 import { expandedSidecar } from "./graph/sidecar-output"
 import { formatSummary } from "./graph/summary"
 import { parseGraphSidecar } from "./import/sidecar"
 import { compile, compileGraph, objectPath, SimError } from "./index"
-import {
-  buildTrace,
-  formatTraceJsonl,
-  formatTraceText,
-  type TraceTextOptions,
-  type Track,
-} from "./wire"
+import { buildTrace, formatTraceJsonl, formatTraceText, type TraceTextOptions } from "./wire"
 
 function runInit(args: string[]) {
   const { values } = parseArgs({
@@ -107,12 +102,6 @@ function runExplore(args: string[]) {
   else process.stdout.write(output)
 }
 
-function published<T>(objects: ReadonlyMap<string, T>, key: string): T {
-  const object = objects.get(key)
-  if (object === undefined) throw new Error(`Missing published object: ${key}`)
-  return object
-}
-
 function runCompile() {
   const { values } = parseArgs({
     options: {
@@ -175,7 +164,7 @@ function runCompile() {
   }
   if (values.trace && graphPublication) {
     const dir = values.trace
-    const { manifest, cores, events, views } = graphPublication
+    const { manifest, runs } = graphPublication
     const actions = new Map<string, string>()
     for (const node of Object.values(manifest.nodes)) {
       if ("on" in node) {
@@ -183,26 +172,23 @@ function runCompile() {
       }
     }
     mkdirSync(dir, { recursive: true })
-    function writeTrace(name: string, track: Track) {
+    function writeTrace(name: string, { core, events, view }: Run) {
       const coords = { placementOffset: manifest.placementOffset }
-      const frames = buildTrace(
-        published(cores, track.core.sha256),
-        published(events, track.events.sha256),
-        { ...coords, blockIndexes: traceOptions.indexedLabels ? manifest.blockIndexes : undefined },
-      )
-      const view = published(views, track.view.sha256)
+      const frames = buildTrace(core, events, {
+        ...coords,
+        blockIndexes: traceOptions.indexedLabels ? manifest.blockIndexes : undefined,
+      })
       const text = formatTraceText(view, { ...coords, ...traceOptions })
       writeFileSync(path.join(dir, `${name}.txt`), text)
       writeFileSync(path.join(dir, `${name}.jsonl`), formatTraceJsonl(frames))
       writeFileSync(path.join(dir, `${name}.view.json`), `${JSON.stringify(view, null, 2)}\n`)
     }
-    for (const [id, branch] of Object.entries(manifest.branches)) {
+    for (const [id, { lower, upper }] of runs) {
       const name = `${actions.get(id) ?? "auto"}-${id}`
-      if ("track" in branch) writeTrace(name, branch.track)
-      else {
-        writeTrace(`${name}-lower`, branch.doorTracks.lower)
-        writeTrace(`${name}-upper`, branch.doorTracks.upper)
-      }
+      if (upper) {
+        writeTrace(`${name}-lower`, lower)
+        writeTrace(`${name}-upper`, upper)
+      } else writeTrace(name, lower)
     }
   }
   console.log(objectPath({ kind: "manifest", sha256: publication.manifestRef.sha256 }))

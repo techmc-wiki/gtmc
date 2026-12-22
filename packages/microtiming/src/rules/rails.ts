@@ -192,7 +192,7 @@ class RailPlacementHelper {
     return shape
   }
 
-  private computeRailShape(pos: Pos) {
+  computeRailShape(pos: Pos) {
     this.neighbors.push(pos)
     const adjacent = (dir: Dir) => isNeighbor(this.neighbors, offset(this.pos, dir))
     const north = adjacent("north")

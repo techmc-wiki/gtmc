@@ -31,7 +31,7 @@ function PopoverContent({
       align={align}
       sideOffset={sideOffset}
       className={cn(
-        "t-menu w-72 origin-(--transform-origin) rounded-md border bg-popover p-4 text-popover-foreground shadow-md outline-hidden",
+        "t-menu w-72 origin-(--transform-origin) rounded-none border bg-popover p-4 text-popover-foreground shadow-md outline-hidden",
         className,
       )}
       {...props}
@@ -43,7 +43,7 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="popover-header"
-      className={cn("flex flex-col gap-1 text-sm", className)}
+      className={cn("flex flex-col gap-1 type-ui", className)}
       {...props}
     />
   )

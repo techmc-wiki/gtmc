@@ -1,4 +1,5 @@
 import { resolveArticleAssetKey } from "@gtmc/preprocess/articles/article-asset-path"
+import type { CSSProperties } from "react"
 
 import { ArticleImage } from "@/components/markdown/article-image"
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
@@ -36,12 +37,16 @@ function getFallbackImageAlt(alt: unknown, src: string, rawPath: string): string
 }
 
 export function createImageComponent(rawPath: string, assetUrls?: Record<string, string>) {
-  function ImageComponent({ src: initialSrc, alt }: MarkdownComponentProps) {
+  function ImageComponent({
+    src: initialSrc,
+    alt,
+    style,
+  }: MarkdownComponentProps & { style?: CSSProperties }) {
     const originalSrc = (initialSrc as string) || ""
     const assetKey = resolveArticleAssetKey(decodeImageSource(originalSrc), rawPath)
     const src = (assetKey ? assetUrls?.[assetKey] : undefined) ?? originalSrc
 
-    return <ArticleImage src={src} alt={getFallbackImageAlt(alt, src, rawPath)} />
+    return <ArticleImage src={src} alt={getFallbackImageAlt(alt, src, rawPath)} style={style} />
   }
 
   ImageComponent.displayName = "ImageComponent"

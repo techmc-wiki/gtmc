@@ -24,15 +24,17 @@ export default async function NewDraftPage({
   const t = await getTranslations({ locale, namespace: "Drafts" })
 
   return (
-    <main className="mx-auto max-w-xl space-y-6 p-4 md:p-8">
-      <header className="border-tech-main/40 border-b pb-4">
-        <h1 className="display-title text-tech-main-dark text-3xl">{t("newArticleDraftTitle")}</h1>
-        <p className="text-tech-main/70 mt-2 text-sm/relaxed">{t("newArticleDraftDescription")}</p>
+    <div className="mx-auto max-w-xl space-y-6 p-4 md:p-8">
+      <header className="border-border-strong border-b pb-4">
+        <h1 className="display-title text-foreground text-3xl">{t("newArticleDraftTitle")}</h1>
+        <p className="text-muted-foreground mt-2 text-sm/relaxed">
+          {t("newArticleDraftDescription")}
+        </p>
       </header>
       <Suspense fallback={<NewDraftFormFallback />}>
         <NewDraftForm locale={locale} searchParams={searchParams} />
       </Suspense>
-    </main>
+    </div>
   )
 }
 
@@ -55,9 +57,9 @@ async function NewDraftForm({
   return (
     <form
       action={createDraftAction}
-      className="border-tech-main/40 bg-surface-overlay/80 space-y-5 border p-4 backdrop-blur-sm sm:p-6">
+      className="border-border-strong bg-overlay/80 space-y-5 border p-4 backdrop-blur-sm sm:p-6">
       <div className="space-y-2">
-        <label htmlFor="draft-file-path" className="text-tech-main/60 text-xs font-medium">
+        <label htmlFor="draft-file-path" className="text-muted-foreground text-xs font-medium">
           {t("existingFilePath")}
         </label>
         <Input
@@ -66,7 +68,7 @@ async function NewDraftForm({
           defaultValue={filePath}
           placeholder="e.g. SlimeTech/Molforte/04-new-machine.md"
         />
-        <p className="text-tech-main/60 text-xs/relaxed">{t("existingFilePathHint")}</p>
+        <p className="text-muted-foreground text-xs/relaxed">{t("existingFilePathHint")}</p>
       </div>
       <Button type="submit">{t("createDraft")}</Button>
     </form>
@@ -78,7 +80,7 @@ function NewDraftFormFallback() {
     <div
       aria-busy="true"
       aria-live="polite"
-      className="border-tech-main/40 bg-surface-overlay/80 space-y-5 border p-4 backdrop-blur-sm sm:p-6">
+      className="border-border-strong bg-overlay/80 space-y-5 border p-4 backdrop-blur-sm sm:p-6">
       <div className="space-y-2">
         <SegmentedBar opacity="low" className="h-3 w-28" />
         <SegmentedBar opacity="medium" showBorder className="h-10 w-full" />

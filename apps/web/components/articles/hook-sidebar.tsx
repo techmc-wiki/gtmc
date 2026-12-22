@@ -1,9 +1,9 @@
 // Adapted from Rare UI. Copyright (c) 2026 Swami Malode. See components/ui/shadcn/RARE-UI-LICENSE.
 "use client"
 
-import Link from "next/link"
 import { useEffect, useRef, useState, type ComponentProps, type RefObject } from "react"
 
+import { Link } from "@/i18n/navigation"
 import { cn } from "@/lib/cn"
 
 export type HookSidebarItem = {
@@ -139,6 +139,8 @@ function useRowMetrics(
 type HookSidebarRowProps = {
   item: HookSidebarItem
   active: boolean
+  /** Opens a new chapter group below an earlier one. */
+  groupStart: boolean
   rowRef: (element: HTMLAnchorElement | HTMLDivElement | null) => void
   onNavigate?: () => void
   onPointerEnter: () => void
@@ -149,6 +151,7 @@ type HookSidebarRowProps = {
 function HookSidebarRow({
   item,
   active,
+  groupStart,
   rowRef,
   onNavigate,
   onPointerEnter,
@@ -157,7 +160,8 @@ function HookSidebarRow({
 }: HookSidebarRowProps) {
   const depth = item.depth ?? 0
   const classNames = cn(
-    "flex min-h-10 items-center text-sm leading-snug transition-colors hover:text-foreground focus-visible:outline-tech-main focus-visible:outline-2 focus-visible:outline-offset-[-2px]",
+    "flex min-h-11 items-center py-1.5 text-sm leading-snug transition-colors hover:text-foreground focus-visible:outline-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] lg:min-h-8",
+    groupStart && "mt-2",
     active ? "font-medium text-foreground" : "text-muted-foreground",
   )
   const style = { paddingLeft: `${rowPadding(depth)}px` }
@@ -178,6 +182,7 @@ function HookSidebarRow({
     <Link
       ref={rowRef}
       href={item.href}
+      prefetch={false}
       data-active={active || undefined}
       aria-current={active ? "page" : undefined}
       className={classNames}
@@ -263,12 +268,13 @@ export function HookSidebar({
           depth={hoverDepth}
           className="text-foreground/30"
         />
-        <Rail from={activeFrom} y={activeY} depth={activeDepth} className="text-tech-signal" />
+        <Rail from={activeFrom} y={activeY} depth={activeDepth} className="text-info" />
         {items.map((item, index) => (
           <HookSidebarRow
             key={item.id}
             item={item}
             active={index === value}
+            groupStart={index > 0 && (item.depth ?? 0) === 0}
             rowRef={(element) => {
               rows.current[index] = element
             }}

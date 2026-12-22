@@ -14,14 +14,8 @@ export function SectionFrame({
   ref?: React.Ref<HTMLDivElement>
 }) {
   return (
-    <div
-      ref={ref}
-      className={cn(
-        "border-tech-main/40 bg-surface-overlay/80 relative border p-6 backdrop-blur-sm sm:p-8",
-        className,
-      )}
-      {...props}>
-      {showBrackets && <CornerBrackets size="size-2" color="border-tech-main/60" />}
+    <div ref={ref} className={cn("panel p-6 sm:p-8", className)} {...props}>
+      {showBrackets && <CornerBrackets size="size-2" color="border-border-strong" />}
       {children}
     </div>
   )
@@ -37,16 +31,16 @@ export function SectionRail({
   ref?: React.Ref<HTMLDivElement>
 }) {
   return (
-    <div ref={ref} className={cn("text-xs text-tech-main/40", className)} {...props}>
+    <div ref={ref} className={cn("mono-label text-muted-foreground", className)} {...props}>
       {label}
     </div>
   )
 }
 
 const OPACITY_MAP = {
-  high: "bg-tech-accent/20",
-  medium: "bg-tech-accent/15",
-  low: "bg-tech-accent/10",
+  high: "bg-accent/20",
+  medium: "bg-accent/15",
+  low: "bg-accent/10",
 } as const
 
 export function SegmentedBar({
@@ -63,12 +57,7 @@ export function SegmentedBar({
   return (
     <div
       ref={ref}
-      className={cn(
-        "h-2",
-        OPACITY_MAP[opacity],
-        showBorder && "border-tech-line border",
-        className,
-      )}
+      className={cn("h-2", OPACITY_MAP[opacity], showBorder && "border-border border", className)}
       {...props}
     />
   )

@@ -1,4 +1,5 @@
 import { ChevronRight } from "lucide-react"
+import Link from "next/link"
 
 import { articleUrl } from "@/lib/articles/url"
 
@@ -43,40 +44,26 @@ export function RunningHead({
       aria-label="Chapter"
       className="mb-4 flex flex-wrap items-center gap-2 font-mono text-xs tracking-[0.15em] uppercase">
       {label ? (
-        <span className="bg-tech-signal text-tech-signal-ink inline-flex h-5 items-center px-1.5 text-xs font-bold tracking-wider">
+        <span className="bg-info text-info-foreground inline-flex h-5 items-center px-1.5 text-xs font-bold tracking-wider">
           {chapterIsAppendix ? "APP" : "CH"} {label}
         </span>
       ) : chapterIsAppendix ? (
-        <span className="bg-tech-signal text-tech-signal-ink inline-flex h-5 items-center px-1.5 text-xs font-bold tracking-wider">
+        <span className="bg-info text-info-foreground inline-flex h-5 items-center px-1.5 text-xs font-bold tracking-wider">
           APP
         </span>
       ) : null}
       {chapters.map((chapter, index) => (
         <span key={chapter.slug} className="contents">
-          <a
+          <Link
             href={`/${locale}${articleUrl(chapter.slug)}`}
-            className="text-tech-main/70 hover:text-tech-main-dark hover:decoration-tech-main/40 transition-colors hover:underline hover:underline-offset-4">
+            className="text-muted-foreground hover:text-foreground hover:decoration-foreground/40 focus-visible:outline-foreground min-w-0 break-words transition-colors hover:underline hover:underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2">
             {chapter.title}
-          </a>
+          </Link>
           {index < chapters.length - 1 && (
-            <ChevronRight aria-hidden="true" className="text-tech-main/40 size-3 shrink-0" />
+            <ChevronRight aria-hidden="true" className="text-muted-foreground size-3 shrink-0" />
           )}
         </span>
       ))}
     </nav>
-  )
-}
-
-export function ChapterEndMark() {
-  return (
-    <div className="mt-14 flex items-center justify-center gap-4" aria-hidden="true">
-      <span className="bg-tech-main/20 h-px w-20" />
-      <span className="flex items-center gap-1.5">
-        <span className="bg-tech-main/40 size-1 rotate-45" />
-        <span className="bg-tech-signal size-1.5 rotate-45" />
-        <span className="bg-tech-main/40 size-1 rotate-45" />
-      </span>
-      <span className="bg-tech-main/20 h-px w-20" />
-    </div>
   )
 }

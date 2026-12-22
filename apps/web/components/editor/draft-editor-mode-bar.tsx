@@ -28,7 +28,7 @@ export function DraftEditorModeBar({ onOpenChanges }: { onOpenChanges: () => voi
                   value={value}
                   aria-label={label}
                   className={cn(
-                    "size-11 border-0 bg-transparent p-0 shadow-none data-selected:bg-tech-main/10 data-selected:text-tech-main-dark data-selected:shadow-[inset_0_-2px_0_var(--color-tech-signal)]",
+                    "size-11 border-0 bg-transparent p-0 shadow-none data-selected:bg-foreground/10 data-selected:text-foreground data-selected:shadow-[inset_0_-2px_0_var(--palette-interactive)]",
                     value === "split" && "hidden md:flex",
                   )}
                 />

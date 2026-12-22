@@ -45,7 +45,7 @@ export function IframeComponent({
   }
 
   return (
-    <div className="guide-line bg-tech-main/5 my-6 aspect-video w-full overflow-hidden rounded-xs border">
+    <div className="guide-line bg-foreground/5 my-6 aspect-video w-full overflow-hidden rounded-none border">
       <iframe
         src={src as string}
         title={(title as string) || "Embedded Video"}

@@ -64,33 +64,33 @@ export default async function EditorialPolicyPage({
 
       <PageHeader title={t("pageTitle")} topMargin />
 
-      <aside className="border-tech-main/20 text-tech-main mt-8 border-l-2 px-4 text-xs/relaxed">
+      <aside className="border-border text-muted-foreground mt-8 border-l-2 px-4 text-xs/relaxed">
         <p>{t("sourceNote")}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 font-mono tracking-wider uppercase">
           <a
             href="https://github.com/techmc-wiki/Articles/blob/main/CONTRIBUTING.md"
-            className="hover:text-tech-main-dark underline">
+            className="hover:text-foreground underline">
             {t("sourceContributing")}
           </a>
-          <Separator orientation="vertical" className="bg-tech-main/25 h-3" />
+          <Separator orientation="vertical" className="bg-foreground/25 h-3" />
           <a
             href="https://github.com/techmc-wiki/Articles/blob/main/REVIEWERS.md"
-            className="hover:text-tech-main-dark underline">
+            className="hover:text-foreground underline">
             {t("sourceReviewers")}
           </a>
-          <Separator orientation="vertical" className="bg-tech-main/25 h-3" />
+          <Separator orientation="vertical" className="bg-foreground/25 h-3" />
           <a
             href="https://github.com/techmc-wiki/Articles/blob/main/CODE_OF_CONDUCT.zh.md"
-            className="hover:text-tech-main-dark underline">
+            className="hover:text-foreground underline">
             {t("sourceConduct")}
           </a>
         </p>
-        <p className="text-tech-main/60 mt-1">{t("lastReviewed", { date: "2026-06-28" })}</p>
+        <p className="text-muted-foreground mt-1">{t("lastReviewed", { date: "2026-06-28" })}</p>
       </aside>
 
       <section className="mt-10">
         <SectionTitle>{t("sectionSubmission")}</SectionTitle>
-        <div className="text-tech-main max-w-3xl space-y-4 text-sm/relaxed">
+        <div className="text-muted-foreground max-w-3xl space-y-4 text-sm/relaxed">
           <p>{t("sectionSubmissionBody")}</p>
           <p>{t("sectionSubmissionBody2")}</p>
           <p>{t("sectionSubmissionBody3")}</p>
@@ -99,7 +99,7 @@ export default async function EditorialPolicyPage({
 
       <section className="mt-10">
         <SectionTitle>{t("sectionEditorialBoard")}</SectionTitle>
-        <div className="text-tech-main max-w-3xl space-y-4 text-sm/relaxed">
+        <div className="text-muted-foreground max-w-3xl space-y-4 text-sm/relaxed">
           <p>{t("sectionEditorialBoardBody")}</p>
           <p>{t("sectionEditorialBoardBody2")}</p>
           <p>{t("sectionEditorialBoardBody3")}</p>
@@ -108,7 +108,7 @@ export default async function EditorialPolicyPage({
 
       <section className="mt-10">
         <SectionTitle>{t("sectionStandards")}</SectionTitle>
-        <div className="text-tech-main max-w-3xl space-y-4 text-sm/relaxed">
+        <div className="text-muted-foreground max-w-3xl space-y-4 text-sm/relaxed">
           <p>{t("sectionStandardsBody")}</p>
           <p>{t("sectionStandardsBody2")}</p>
         </div>
@@ -116,7 +116,7 @@ export default async function EditorialPolicyPage({
 
       <section className="mt-10">
         <SectionTitle>{t("sectionViolations")}</SectionTitle>
-        <div className="text-tech-main max-w-3xl space-y-4 text-sm/relaxed">
+        <div className="text-muted-foreground max-w-3xl space-y-4 text-sm/relaxed">
           <p>{t("sectionViolationsBody")}</p>
           <p>{t("sectionViolationsBody2")}</p>
         </div>
@@ -124,7 +124,7 @@ export default async function EditorialPolicyPage({
 
       <section className="mt-10">
         <SectionTitle>{t("sectionTranslation")}</SectionTitle>
-        <div className="text-tech-main max-w-3xl space-y-4 text-sm/relaxed">
+        <div className="text-muted-foreground max-w-3xl space-y-4 text-sm/relaxed">
           <p>{t("sectionTranslationBody")}</p>
           <p>{t("sectionTranslationBody2")}</p>
         </div>
@@ -132,7 +132,7 @@ export default async function EditorialPolicyPage({
 
       <section className="mt-10">
         <SectionTitle>{t("sectionLicense")}</SectionTitle>
-        <div className="text-tech-main max-w-3xl space-y-4 text-sm/relaxed">
+        <div className="text-muted-foreground max-w-3xl space-y-4 text-sm/relaxed">
           <p>{t("sectionLicenseBody")}</p>
           <p>{t("sectionLicenseBody2")}</p>
         </div>

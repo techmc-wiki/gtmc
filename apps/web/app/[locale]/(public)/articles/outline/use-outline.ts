@@ -1,5 +1,6 @@
 "use client"
 
+import type { ArticleOutlineEntry } from "@gtmc/preprocess/markdown/article-outline"
 import { useEffect, useState, type RefObject } from "react"
 
 import type { ProximitySection } from "@/components/ui/shadcn/proximity-sidebar"
@@ -7,8 +8,12 @@ import type { ProximitySection } from "@/components/ui/shadcn/proximity-sidebar"
 export type OutlineItem = ProximitySection
 const EMPTY_OUTLINE: OutlineItem[] = []
 
-export function useOutline(root: RefObject<HTMLElement | null>, pathname: string): OutlineItem[] {
-  const [outline, setOutline] = useState({ pathname, items: EMPTY_OUTLINE })
+/** Maps the article's server-built headings to the rendered elements they scroll to. */
+export function useOutline(
+  root: RefObject<HTMLElement | null>,
+  entries: ArticleOutlineEntry[],
+): OutlineItem[] {
+  const [resolved, setResolved] = useState(() => ({ entries, outline: EMPTY_OUTLINE }))
 
   useEffect(() => {
     const container = root.current
@@ -21,38 +26,31 @@ export function useOutline(root: RefObject<HTMLElement | null>, pathname: string
       const article = [...container.querySelectorAll<HTMLElement>("[data-article-content]")].find(
         (element) => element.checkVisibility(),
       )
-      const seen = new Set<string>()
-      const next: OutlineItem[] = []
+      const headings = new Map<string, HTMLElement>()
       article
         ?.querySelectorAll<HTMLElement>("h1[id], h2[id], h3[id], h4[id]")
         .forEach((element) => {
-          if (seen.has(element.id)) return
-          seen.add(element.id)
-          const clone = element.cloneNode(true) as HTMLElement
-          clone.querySelectorAll('[aria-hidden="true"], button').forEach((el) => el.remove())
-          const label = clone.textContent?.replace(/^#\s*/, "").trim()
-          if (label) {
-            next.push({
-              id: element.id,
-              label,
-              level: Number(element.tagName[1]),
-              advanced: element.closest("[data-advanced-section]") !== null,
-              element,
-            })
-          }
+          if (!headings.has(element.id)) headings.set(element.id, element)
         })
-      setOutline((previous) =>
-        previous.pathname === pathname &&
-        previous.items.length === next.length &&
-        previous.items.every(
+
+      const next = entries.flatMap((entry) => {
+        const element = headings.get(entry.id)
+        return element ? [{ ...entry, element }] : []
+      })
+
+      setResolved((previous) =>
+        previous.entries === entries &&
+        previous.outline.length === next.length &&
+        previous.outline.every(
           (item, index) =>
+            item.id === next[index].id &&
             item.element === next[index].element &&
             item.label === next[index].label &&
             item.level === next[index].level &&
             item.advanced === next[index].advanced,
         )
           ? previous
-          : { pathname, items: next },
+          : { entries, outline: next.length ? next : EMPTY_OUTLINE },
       )
     }
 
@@ -66,7 +64,7 @@ export function useOutline(root: RefObject<HTMLElement | null>, pathname: string
       observer.disconnect()
       cancelAnimationFrame(frame)
     }
-  }, [root, pathname])
+  }, [entries, root])
 
-  return outline.pathname === pathname ? outline.items : EMPTY_OUTLINE
+  return resolved.entries === entries ? resolved.outline : EMPTY_OUTLINE
 }

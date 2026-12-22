@@ -104,7 +104,7 @@ async function EditDraft({ params }: { params: Promise<{ id: string }> }) {
           label={t("backToDrafts")}>
           <ArrowLeftIcon aria-hidden className="size-4" />
         </IconButton>
-        <p className="text-tech-main/60 text-sm">{t("articleDraft")}</p>
+        <p className="text-muted-foreground text-sm">{t("articleDraft")}</p>
       </header>
       <DraftEditor key={record.etag} initialData={draftEditorInitialData} />
     </div>
@@ -118,7 +118,7 @@ function EditDraftFallback() {
         <SegmentedBar opacity="low" className="size-9" />
         <SegmentedBar opacity="low" className="h-4 w-24" />
       </div>
-      <div className="border-tech-main/20 bg-surface-overlay/30 h-[70vh] w-full border" />
+      <div className="border-border bg-overlay/30 h-[70vh] w-full border" />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import type * as ChildProcess from "child_process"
+import type * as Fs from "node:fs"
 import { availableParallelism } from "node:os"
 import path from "node:path"
 
@@ -37,15 +38,20 @@ const buildSha: string = (() => {
   }
 })()
 
+// `pnpm bump` writes the release version into this package and tags the commit
+// with it, so the committed manifest is the source of truth. Reading git tags
+// instead fails on Vercel: its checkout carries no tag refs, which rendered the
+// homepage version strip blank.
 const appVersion: string = (() => {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { execSync } = require("child_process") as typeof ChildProcess
-    return execSync("git tag --sort=-version:refname | head -n 1", {
-      stdio: ["ignore", "pipe", "ignore"],
-    })
-      .toString()
-      .trim()
+    const { readFileSync } = require("node:fs") as typeof Fs
+    const manifest = JSON.parse(
+      readFileSync(path.join(process.cwd(), "package.json"), "utf-8"),
+    ) as {
+      version?: string
+    }
+    return manifest.version ? `v${manifest.version}` : "unknown"
   } catch {
     return "unknown"
   }

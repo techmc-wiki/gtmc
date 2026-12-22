@@ -38,7 +38,7 @@ const hoverClasses = "opacity-0 transition-opacity group-hover:opacity-100"
 export function CornerBrackets({
   className,
   size = "size-2",
-  color = "border-tech-main/40",
+  color = "border-border-strong",
   corners = "all",
   variant = "static",
   ref,

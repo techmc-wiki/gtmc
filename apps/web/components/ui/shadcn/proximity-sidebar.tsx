@@ -23,8 +23,34 @@ const addWindowScrollListener: AddScrollListener = (listener, options) => {
 
 /** Blend margin the stacked layers taper across, outside the widest label. */
 const BLUR_BLEED = BLUR_STEP * OUTLINE_BLUR_LAYERS.length
-/** How far the backdrop reaches above and below the outline rows. */
-const BLUR_VERTICAL_BLEED = 64
+
+/**
+ * Transfer curves for the veil, as 17 stops from 0 to 1 in sRGB.
+ *
+ * The veil only has to keep the label tones legible, and the labels live at one
+ * end of the scale, so a curve that leaves that end alone everywhere except
+ * where the backdrop approaches it does most of its work in the brightest (or
+ * darkest) fifth of the article — exactly where a plain tint would be most
+ * visible. Both curves are the identity over the surface the article already
+ * sits on, so the pane is pixel-identical over plain text.
+ *
+ * dark: identity below 0.18, then a straight roll-off to 0.35 at white, where
+ * #595959 keeps 6.4 / 5.6 / 5.0 against ink, muted and advanced.
+ * light: identity above 0.75, compressing everything darker into 0.62..0.75;
+ * #9e9e9e keeps 6.8 / 5.1 / 5.2 against the same three tones.
+ */
+const VEIL_CURVES = [
+  {
+    theme: "light",
+    table:
+      "0.62 0.631 0.642 0.653 0.663 0.674 0.685 0.696 0.707 0.718 0.728 0.739 0.75 0.8125 0.875 0.938 1",
+  },
+  {
+    theme: "dark",
+    table:
+      "0 0.0625 0.125 0.182 0.195 0.208 0.22 0.233 0.246 0.259 0.272 0.285 0.298 0.311 0.324 0.337 0.35",
+  },
+] as const
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect
 
@@ -55,16 +81,13 @@ export default function ProximitySidebar({
   const expandedRef = useRef(false)
 
   useEffect(() => {
-    const nav = navRef.current
-    const active = nav?.querySelector<HTMLElement>('[aria-current="location"]')
-    if (!nav || !active || !activeId) return
+    const scroller = surfaceRef.current
+    const active = scroller?.querySelector<HTMLElement>('[aria-current="location"]')
+    if (!scroller || !active || !activeId) return
     // Scroll the outline so the active dash stays inside its own viewport; a
     // list taller than the reader would otherwise leave it below the fold.
-    const navRect = nav.getBoundingClientRect()
-    const activeRect = active.getBoundingClientRect()
-    const target = nav.scrollTop + activeRect.top - navRect.top - nav.clientHeight * 0.3
-    nav.scrollTo({
-      top: Math.max(0, target),
+    scroller.scrollTo({
+      top: Math.max(0, active.offsetTop - scroller.clientHeight * 0.3),
       behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     })
   }, [activeId])
@@ -130,14 +153,12 @@ export default function ProximitySidebar({
     return () => observer.disconnect()
   }, [sections])
 
-  // The rail opens the panel exactly as before; from then on the blurred region
-  // keeps it open, so it only collapses once the pointer leaves the backdrop.
-  // Pointer tracking, rather than a hover layer, keeps the blurred article text
-  // selectable underneath.
-  useEffect(() => {
+  // Track the backdrop without intercepting clicks or text selection on the article.
+  useIsoLayoutEffect(() => {
     const nav = navRef.current
     const surface = surfaceRef.current
-    if (!nav || !surface) return
+    const firstRow = surface?.querySelector("a")
+    if (!nav || !surface || !firstRow) return
     let frame = 0
     let pointer: { x: number; y: number } | null = null
 
@@ -145,15 +166,16 @@ export default function ProximitySidebar({
       frame = 0
       if (!pointer) return
       const navRect = nav.getBoundingClientRect()
-      const surfaceRect = surface.getBoundingClientRect()
-      if (surfaceRect.width === 0) return
-      const left = Math.max(navRect.left, surfaceRect.right - metrics.content - BLUR_BLEED)
-      const top = Math.max(navRect.top, surfaceRect.top - BLUR_VERTICAL_BLEED)
-      const bottom = Math.min(navRect.bottom, surfaceRect.bottom + BLUR_VERTICAL_BLEED)
+      if (navRect.width === 0) return
+      const left = Math.max(navRect.left, navRect.right - metrics.content - BLUR_BLEED)
       const inside =
-        pointer.x >= left && pointer.x <= navRect.right && pointer.y >= top && pointer.y <= bottom
+        pointer.x >= left &&
+        pointer.x <= navRect.right &&
+        pointer.y >= navRect.top &&
+        pointer.y <= navRect.bottom
       if (inside) {
-        surface.style.setProperty("--pointer-y", String(pointer.y - surfaceRect.top - 4))
+        const rowY = pointer.y - firstRow.getBoundingClientRect().top
+        surface.style.setProperty("--pointer-y", String(rowY))
         // The rail opens the panel; the wider blurred region only keeps it open,
         // so sliding left over the article does not dismiss it.
         expandedRef.current = expandedRef.current || nav.matches(":hover")
@@ -166,6 +188,13 @@ export default function ProximitySidebar({
 
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(update)
+    }
+
+    const updateViewport = () => {
+      const { scrollTop, scrollHeight, clientHeight } = surface
+      surface.toggleAttribute("data-scroll-above", scrollTop > 1)
+      surface.toggleAttribute("data-scroll-below", scrollHeight - clientHeight - scrollTop > 1)
+      if (pointer) schedule()
     }
 
     const move = (event: PointerEvent) => {
@@ -183,18 +212,22 @@ export default function ProximitySidebar({
       setExpanded(false)
     }
 
+    updateViewport()
+    const observer = new ResizeObserver(updateViewport)
+    observer.observe(surface)
     window.addEventListener("pointermove", move, { passive: true })
     window.addEventListener("blur", leave)
     document.documentElement.addEventListener("pointerleave", leave)
-    nav.addEventListener("scroll", schedule, { passive: true })
+    surface.addEventListener("scroll", updateViewport, { passive: true })
     return () => {
+      observer.disconnect()
       cancelAnimationFrame(frame)
       window.removeEventListener("pointermove", move)
       window.removeEventListener("blur", leave)
       document.documentElement.removeEventListener("pointerleave", leave)
-      nav.removeEventListener("scroll", schedule)
+      surface.removeEventListener("scroll", updateViewport)
     }
-  }, [metrics.content])
+  }, [metrics.content, sections])
 
   return (
     <nav
@@ -202,20 +235,42 @@ export default function ProximitySidebar({
       data-slot="proximity-sidebar"
       data-expanded={expanded ? "true" : undefined}
       aria-label={ariaLabel}
-      className="reader-proximity pointer-events-none absolute inset-y-0 right-0 flex w-96 [scrollbar-width:none] flex-col overflow-y-auto overscroll-contain">
+      style={
+        {
+          "--outline-content-width": metrics.content ? `${metrics.content}px` : undefined,
+          "--outline-label-width": metrics.label ? `${metrics.label}px` : undefined,
+          "--outline-blur-bleed": `${BLUR_BLEED}px`,
+        } as CSSProperties
+      }
+      className="reader-proximity pointer-events-none absolute inset-y-0 right-0 my-auto flex h-fit max-h-full w-96 flex-col">
+      <svg aria-hidden focusable="false" width="0" height="0" className="absolute">
+        <defs>
+          {VEIL_CURVES.map(({ theme, table }) => (
+            <filter
+              key={theme}
+              id={`gtmc-outline-veil-${theme}`}
+              x="0"
+              y="0"
+              width="1"
+              height="1"
+              colorInterpolationFilters="sRGB">
+              <feComponentTransfer>
+                <feFuncR type="table" tableValues={table} />
+                <feFuncG type="table" tableValues={table} />
+                <feFuncB type="table" tableValues={table} />
+              </feComponentTransfer>
+            </filter>
+          ))}
+        </defs>
+      </svg>
+      {OUTLINE_BLUR_LAYERS.map(({ blur, style }) => (
+        <span key={blur} aria-hidden className="reader-outline-blur" style={style} />
+      ))}
+      {/* Apply the veil last so it also grades pixels blurred in from outside the pane. */}
+      <span aria-hidden className="reader-outline-pane" />
       <div
         ref={surfaceRef}
-        style={
-          {
-            "--outline-content-width": metrics.content ? `${metrics.content}px` : undefined,
-            "--outline-label-width": metrics.label ? `${metrics.label}px` : undefined,
-            "--outline-blur-bleed": `${BLUR_BLEED}px`,
-          } as CSSProperties
-        }
-        className="reader-outline-surface pointer-events-none relative my-auto w-full shrink-0 py-1">
-        {OUTLINE_BLUR_LAYERS.map(({ blur, style }) => (
-          <span key={blur} aria-hidden className="reader-outline-blur" style={style} />
-        ))}
+        className="reader-outline-surface relative min-h-0 [scrollbar-width:none] overflow-y-auto overscroll-contain">
         {sections.map((section, index) => (
           <a
             key={section.id}
@@ -230,7 +285,7 @@ export default function ProximitySidebar({
                 "--dash-scale": Math.max(0.25, 1 - section.level * 0.2),
               } as CSSProperties
             }
-            className="focus-visible:outline-tech-signal pointer-events-auto relative z-10 ml-auto flex h-6 w-12 items-center justify-end pr-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
+            className="focus-visible:outline-ring pointer-events-auto relative z-10 ml-auto flex h-6 w-12 items-center justify-end pr-1 focus-visible:outline-2 focus-visible:outline-offset-[-2px]"
             onClick={(event) => {
               event.preventDefault()
               section.element.scrollIntoView({
@@ -249,12 +304,12 @@ export default function ProximitySidebar({
             }}>
             <span
               aria-hidden
-              className="reader-outline-label pointer-events-none absolute right-12 max-w-60 truncate text-sm leading-6">
+              className="reader-outline-label type-ui pointer-events-none absolute right-12 max-w-60 truncate leading-6">
               {section.label}
             </span>
             <span
               aria-hidden
-              className="reader-proximity-dash bg-muted-foreground/60 h-px w-8 origin-right"
+              className="reader-proximity-dash bg-border-strong h-px w-8 origin-right"
             />
           </a>
         ))}

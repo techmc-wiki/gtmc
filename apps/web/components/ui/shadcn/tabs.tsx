@@ -25,7 +25,7 @@ function TabsList({ className, ...props }: React.ComponentProps<typeof TabsPrimi
     <TabsPrimitive.TabsList
       data-slot="tabs-list"
       className={cn(
-        "inline-flex items-center gap-2 rounded-none bg-transparent p-0 text-tech-main",
+        "inline-flex items-center gap-2 rounded-none bg-transparent p-0 text-muted-foreground",
         className,
       )}
       {...props}
@@ -38,9 +38,9 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.TabsTab
       data-slot="tabs-tab"
       className={cn(
-        "font-sans flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-none border px-3 py-2 text-sm font-medium transition-colors duration-200 select-none outline-none focus-visible:outline-tech-main focus-visible:outline-2 focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "border-tech-main/40 bg-tech-main/5 text-tech-main hover:border-tech-main/60 hover:bg-tech-main/10",
-        "data-[selected]:border-tech-main-dark data-[selected]:bg-tech-main-dark data-[selected]:text-tech-bg",
+        "type-ui flex min-h-8 cursor-pointer items-center justify-center gap-1.5 rounded-none border px-3 py-2 font-medium transition-colors duration-200 select-none focus-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "border-border bg-accent/25 text-muted-foreground hover:border-border-strong hover:bg-accent/40",
+        "data-[selected]:border-foreground data-[selected]:bg-foreground data-[selected]:text-background",
         className,
       )}
       {...props}
@@ -55,10 +55,7 @@ function TabsContent({
   return (
     <TabsPrimitive.TabsPanel
       data-slot="tabs-panel"
-      className={cn(
-        "flex-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-        className,
-      )}
+      className={cn("flex-1 focus-ring", className)}
       {...props}
     />
   )

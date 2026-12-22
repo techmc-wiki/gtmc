@@ -1,6 +1,6 @@
 "use client"
 
-import { GlobeIcon } from "lucide-react"
+import { AtSign, GlobeIcon, User } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState, useEffect, useRef, useId, type ReactNode } from "react"
 
@@ -12,7 +12,7 @@ import { resolveMentionPerson, type GeneratedPerson } from "@/lib/articles/peopl
 import type { MarkdownComponentProps } from "@/lib/markdown/component-types"
 
 const triggerClassName =
-  "border-tech-main/30 bg-tech-main/5 text-tech-main group-hover:bg-tech-main-dark group-hover:text-tech-bg focus-visible:outline-tech-main mx-1 inline-flex items-center gap-0.5 border px-1 font-mono text-[0.8em] tracking-wide no-underline transition-colors focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2"
+  "border-border bg-foreground/5 text-muted-foreground group-hover:bg-foreground group-hover:text-background focus-visible:outline-foreground mx-1 inline-flex items-center gap-0.5 border px-1 font-mono text-[0.8em] tracking-wide no-underline transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
 
 interface PeopleMentionLabels {
   bilibili: string
@@ -46,7 +46,7 @@ function PeopleMentionTrigger({
 }) {
   const triggerContent = (
     <>
-      <span className="text-tech-main/40 group-hover:text-white/60">@</span>
+      <AtSign aria-hidden="true" className="size-3 shrink-0" />
       {children}
     </>
   )
@@ -92,7 +92,7 @@ function PeopleMentionTrigger({
 function PersonAvatar({ person }: { person: GeneratedPerson }) {
   return (
     <div className="size-12">
-      <Avatar className="border-tech-main/60 bg-tech-main/10 ring-tech-main/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
+      <Avatar className="border-border-strong bg-foreground/10 ring-foreground/20 relative box-border flex aspect-square size-full items-center justify-center overflow-hidden border-2 p-1 ring-1">
         {person.profile ? (
           <AvatarImage
             src={person.profile}
@@ -101,8 +101,8 @@ function PersonAvatar({ person }: { person: GeneratedPerson }) {
             className="object-cover"
           />
         ) : (
-          <AvatarFallback className="text-tech-main/50 bg-transparent font-mono text-xl font-bold tracking-widest uppercase">
-            {person.isFallback ? "?" : person.name[0]}
+          <AvatarFallback className="text-muted-foreground bg-transparent">
+            <User aria-hidden="true" className="size-5" />
           </AvatarFallback>
         )}
       </Avatar>
@@ -122,7 +122,7 @@ function PersonSocialLinks({
 
   return (
     <div className="mt-2">
-      <p className="text-tech-main/40 mb-1 font-mono text-[10px] tracking-widest">
+      <p className="text-muted-foreground mb-1 font-mono text-[10px] tracking-widest">
         {labels.social}
       </p>
       <div className="flex flex-wrap gap-2">
@@ -131,7 +131,7 @@ function PersonSocialLinks({
             href={person.social.github}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-tech-main inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
+            className="text-muted-foreground inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
             <GithubIcon />
             {labels.github}
           </a>
@@ -141,7 +141,7 @@ function PersonSocialLinks({
             href={person.social.bilibili}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-tech-main inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
+            className="text-muted-foreground inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
             <BilibiliIcon />
             {labels.bilibili}
           </a>
@@ -151,7 +151,7 @@ function PersonSocialLinks({
             href={person.social.twitter}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-tech-main inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
+            className="text-muted-foreground inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
             <TwitterIcon />
             {labels.twitter}
           </a>
@@ -161,8 +161,8 @@ function PersonSocialLinks({
             href={person.social.website}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-tech-main inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
-            <GlobeIcon />
+            className="text-muted-foreground inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
+            <GlobeIcon aria-hidden="true" className="size-3" />
             {labels.website}
           </a>
         )}
@@ -172,8 +172,8 @@ function PersonSocialLinks({
             href={link.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-tech-main inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
-            <GlobeIcon />
+            className="text-muted-foreground inline-flex items-center gap-1 font-mono text-xs underline-offset-2 hover:underline">
+            <GlobeIcon aria-hidden="true" className="size-3" />
             {link.label}
           </a>
         ))}
@@ -190,29 +190,29 @@ function PersonDetails({
   person: GeneratedPerson
 }) {
   if (person.isFallback) {
-    return <p className="text-tech-main/40 mt-3 font-mono text-xs">{labels.fallback}</p>
+    return <p className="text-muted-foreground mt-3 font-mono text-xs">{labels.fallback}</p>
   }
 
   return (
     <>
       {person.description && (
         <div className="mt-3">
-          <p className="text-tech-main/40 mb-0.5 font-mono text-[10px] tracking-widest">
+          <p className="text-muted-foreground mb-0.5 font-mono text-[10px] tracking-widest">
             {labels.description}
           </p>
-          <p className="text-tech-main/60 text-xs/relaxed whitespace-pre-wrap">
+          <p className="text-muted-foreground text-xs/relaxed whitespace-pre-wrap">
             {person.description}
           </p>
         </div>
       )}
       {person.email && (
         <div className="mt-2">
-          <p className="text-tech-main/40 mb-0.5 font-mono text-[10px] tracking-widest">
+          <p className="text-muted-foreground mb-0.5 font-mono text-[10px] tracking-widest">
             {labels.email}
           </p>
           <a
             href={`mailto:${person.email}`}
-            className="text-tech-main font-mono text-xs underline-offset-2 hover:underline">
+            className="text-muted-foreground font-mono text-xs underline-offset-2 hover:underline">
             {person.email}
           </a>
         </div>
@@ -243,8 +243,10 @@ function PersonPopoverContent({
       aria-label={`${labels.profile}: ${person.name}`}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className="border-tech-main/40 bg-surface-overlay/70 w-72 max-w-[calc(100vw-2rem)] border p-4 backdrop-blur-sm sm:w-80">
-      <p className="text-tech-main/60 mb-3 font-mono text-[10px] tracking-wide">{labels.panel}</p>
+      className="border-border-strong bg-overlay/70 w-72 max-w-[calc(100vw-2rem)] border p-4 backdrop-blur-sm sm:w-80">
+      <p className="text-muted-foreground mb-3 font-mono text-[10px] tracking-wide">
+        {labels.panel}
+      </p>
       <div className="flex items-center gap-3">
         <PersonAvatar person={person} />
         <span className="font-mono text-sm font-medium tracking-wide">{person.name}</span>

@@ -1,0 +1,30 @@
+<img src="https://www.techmc.wiki/apple-touch-icon.png" alt="GTMC" width="64" />
+
+# GTMC Authoring Tools
+
+Write [Graduate Texts in Minecraft](https://www.techmc.wiki) articles and edit their interactive schematics in VS Code. The extension runs in the browser extension host on desktop VS Code and [github.dev](https://github.dev/techmc-wiki/Articles).
+
+## Preview an article
+
+Open a Markdown article and run **GTMC: Open Article Preview to the Side** from the Command Palette. The preview updates as you type. Open the article folder as a workspace so the preview can resolve local images and schematics.
+
+Use **Trigger Suggest** for completions and snippets. Check the **Problems** panel for issues with article metadata, directives, Java source references and schematic configuration.
+
+## Edit a schematic
+
+1. Open a `.litematic` file in Explorer or run **GTMC: Open Schematic**.
+2. Right-click the schematic in Explorer and choose **GTMC: Create Interaction** to configure actions, or **GTMC: Create Presentation** to edit the presentation timeline.
+3. Keep the files together with the same base name. For example, `clock.litematic`, `clock.interaction.json` and `clock.presentation.json` belong in the same folder.
+
+The viewer does not modify the schematic. Save the JSON files in VS Code. To edit their source directly, use **Reopen Editor With… → Text Editor**. The JSON schemas also provide validation and suggestions there.
+
+## Build a local VSIX
+
+From the [GTMC repository](https://github.com/techmc-wiki/gtmc) root, run:
+
+```sh
+pnpm install --frozen-lockfile --filter . --filter 'authoring...'
+pnpm --filter authoring run package
+```
+
+In desktop VS Code, run **Extensions: Install from VSIX…** and select `apps/vscode/authoring.vsix`. Packaging builds the extension locally and does not publish it.

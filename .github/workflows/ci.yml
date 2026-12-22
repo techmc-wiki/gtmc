@@ -30,7 +30,7 @@ jobs:
       - name: Install check dependencies
         run: >-
           pnpm install --frozen-lockfile
-          --filter . --filter './packages/*'
+          --filter . --filter './packages/*' --filter authoring
           --filter '@gtmc/web>:prod'
           --filter '@gtmc/web>@types/*'
           --filter '@gtmc/web>@webgpu/types'

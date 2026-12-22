@@ -1,0 +1,253 @@
+@import "@gtmc/preprocess/katex.css";
+
+.gtmc-article {
+  color-scheme: light dark;
+  --ink: var(--vscode-editor-foreground, light-dark(#20283c, #e7ecf4));
+  --muted: var(--vscode-descriptionForeground, light-dark(#4a5468, #9aa7bd));
+  --rule: color-mix(in srgb, var(--ink) 24%, transparent);
+  --info: var(--vscode-textLink-foreground, light-dark(#1d6a96, #5fb0d4));
+  --advanced: light-dark(#823f5a, #d479a4);
+  --mono: var(--vscode-editor-font-family, ui-monospace, monospace);
+  max-width: 52rem;
+  margin-inline: auto;
+  padding: 1rem clamp(0.5rem, 3vw, 2rem) 3rem;
+  color: var(--ink);
+  font: 1rem/1.65 var(--vscode-font-family, system-ui, sans-serif);
+  font-synthesis: none;
+  overflow-wrap: anywhere;
+}
+
+:is(.vscode-light, .vscode-high-contrast-light) .gtmc-article {
+  color-scheme: light;
+}
+
+:is(.vscode-dark, .vscode-high-contrast) .gtmc-article {
+  color-scheme: dark;
+}
+
+.gtmc-article :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.6em 0.75em;
+  font-family: ui-serif, Georgia, serif;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.gtmc-article h1 {
+  margin-top: 0.7em;
+  padding-bottom: 0.4em;
+  border-bottom: 2px solid currentColor;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+}
+
+.gtmc-article h2 {
+  width: fit-content;
+  padding: 0 2rem 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: 1.5rem;
+}
+
+.gtmc-article h3 {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--info);
+  font-size: 1.25rem;
+}
+
+.gtmc-article [data-advanced-section] {
+  margin-block: 2.5rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--advanced);
+}
+
+.gtmc-article :is(a[href], people-mention) {
+  color: var(--info);
+  text-underline-offset: 0.2em;
+}
+
+.gtmc-article people-mention::before {
+  content: "@";
+}
+
+.gtmc-article hidden {
+  display: inline-block;
+  border: 1px solid var(--rule);
+  padding-inline: 0.375rem;
+}
+
+.gtmc-article hidden:not(:hover, :focus, :focus-within) {
+  filter: blur(0.18rem);
+}
+
+.gtmc-article :is(ul, ol) {
+  padding-inline-start: 2rem;
+}
+
+.gtmc-article :is(blockquote, aside[data-callout]) {
+  --accent: var(--muted);
+  margin: 1.5rem 0;
+  border-inline-start: 2px solid var(--accent);
+  padding: 1rem 1.5rem;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.gtmc-article :is(blockquote, aside) > :last-child {
+  margin-bottom: 0;
+}
+
+.gtmc-article blockquote {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.gtmc-article aside[data-callout]::before,
+.gtmc-article pre[data-code-label]::before {
+  display: block;
+  margin-bottom: 0.5rem;
+  font: 600 0.75rem/1.4 var(--mono);
+}
+
+.gtmc-article aside[data-callout]::before {
+  content: attr(data-callout);
+  color: var(--accent);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.gtmc-article aside[data-callout="tip"] {
+  --accent: light-dark(#175a3c, #7fc9a0);
+}
+
+.gtmc-article aside[data-callout="important"] {
+  --accent: var(--info);
+}
+
+.gtmc-article aside[data-callout="warning"] {
+  --accent: light-dark(#7a4f00, #e0b45c);
+}
+
+.gtmc-article aside:is([data-callout="crash"], [data-callout="corruption"]) {
+  --accent: light-dark(#a81a1a, #ef7a7a);
+}
+
+.gtmc-article img {
+  max-width: 100%;
+  height: auto;
+}
+
+.gtmc-article :is(table, pre, mermaid-diagram, litematicaviewer, .katex-display) {
+  display: block;
+  overflow-x: auto;
+  margin-block: 1.5rem;
+}
+
+.gtmc-article table {
+  border-collapse: collapse;
+  text-align: start;
+  font: 0.875rem/1.6 var(--mono);
+}
+
+.gtmc-article :is(th, td) {
+  padding: 0.75rem;
+  border: 1px solid var(--rule);
+}
+
+.gtmc-article th {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.gtmc-article :is(code, kbd) {
+  font: 0.875em/1.625 var(--mono);
+}
+
+.gtmc-article :is(pre, kbd, mermaid-diagram, litematicaviewer, :where(:not(pre)) > code) {
+  background: var(
+    --vscode-textCodeBlock-background,
+    color-mix(in srgb, var(--ink) 6%, transparent)
+  );
+  border: 1px solid var(--rule);
+  padding: 0.05rem 0.25rem;
+}
+
+.gtmc-article :is(pre, mermaid-diagram, litematicaviewer) {
+  padding: 1rem;
+  font-family: var(--mono);
+  white-space: pre;
+  tab-size: 4;
+}
+
+.gtmc-article pre[data-code-label]::before {
+  content: attr(data-code-label);
+  color: var(--muted);
+}
+
+:is(.vscode-dark, .vscode-high-contrast) .gtmc-article pre code span {
+  color: var(--shiki-dark) !important;
+  font-style: var(--shiki-dark-font-style) !important;
+  font-weight: var(--shiki-dark-font-weight) !important;
+  text-decoration: var(--shiki-dark-text-decoration) !important;
+}
+
+.gtmc-article ansi-color-black {
+  color: light-dark(#334155, #073642);
+}
+
+.gtmc-article :is(ansi-color-red, wtucolor) {
+  color: light-dark(#b91c1c, #dc322f);
+}
+
+.gtmc-article :is(ansi-color-green, becolor) {
+  color: light-dark(#047857, #859900);
+}
+
+.gtmc-article :is(ansi-color-yellow, ctcolor) {
+  color: light-dark(#a16207, #b58900);
+}
+
+.gtmc-article :is(ansi-color-blue, eucolor) {
+  color: light-dark(#2563eb, #268bd2);
+}
+
+.gtmc-article :is(ansi-color-magenta, atcolor) {
+  color: light-dark(#a21caf, #d33682);
+}
+
+.gtmc-article ansi-color-cyan {
+  color: light-dark(#0f766e, #2aa198);
+}
+
+.gtmc-article ansi-color-white {
+  color: light-dark(#64748b, #eee8d5);
+}
+
+.gtmc-article ansi-color-bright-black {
+  color: light-dark(#0f172a, #586e75);
+}
+
+.gtmc-article :is(ansi-color-bright-red, ttcolor) {
+  color: light-dark(#dc2626, #cb4b16);
+}
+
+.gtmc-article ansi-color-bright-green {
+  color: light-dark(#059669, #586e75);
+}
+
+.gtmc-article ansi-color-bright-yellow {
+  color: light-dark(#ca8a04, #657b83);
+}
+
+.gtmc-article ansi-color-bright-blue {
+  color: light-dark(#1d4ed8, #839496);
+}
+
+.gtmc-article :is(ansi-color-bright-magenta, tecolor) {
+  color: light-dark(#c026d3, #6c71c4);
+}
+
+.gtmc-article ansi-color-bright-cyan {
+  color: light-dark(#0891b2, #93a1a1);
+}
+
+.gtmc-article ansi-color-bright-white {
+  color: light-dark(#475569, #fdf6e3);
+}

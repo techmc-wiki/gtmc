@@ -1,0 +1,302 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GTMC schematic presentation",
+  "description": "Save as <name>.presentation.json beside a graph-mode <name>.interaction.json. Add an introduction, cues for all matching tracks or cues for specific branches.",
+  "type": "object",
+  "additionalProperties": false,
+  "defaultSnippets": [
+    {
+      "label": "Introduce a schematic",
+      "body": {
+        "intro": [
+          { "camera": { "yaw": 45, "pitch": 30, "ticks": 20 } },
+          { "text": { "en": "Click the lever.", "zh": "点击拉杆。" } }
+        ]
+      }
+    },
+    {
+      "label": "Annotate a branch",
+      "description": "Replace cold.toggle with the starting node label and action ID from your graph.",
+      "body": {
+        "branches": {
+          "cold.toggle": [
+            { "at": { "gameTick": 0 }, "outline": { "pos": [0, 1, 0], "color": "#ffcc00" } },
+            {
+              "at": { "event": "world.write", "pos": [0, 1, 0], "nth": 1 },
+              "text": { "en": "The lever turns on.", "zh": "拉杆已开启。" },
+              "ticks": 40
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "properties": {
+    "intro": {
+      "description": "Ordered camera moves and bilingual messages before playback. Intro text has no duration or anchor.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "oneOf": [{ "required": ["camera"] }, { "required": ["text"] }],
+        "properties": {
+          "camera": { "$ref": "#/definitions/camera" },
+          "text": { "$ref": "#/definitions/text" }
+        },
+        "defaultSnippets": [
+          {
+            "label": "Intro camera",
+            "body": { "camera": { "yaw": 45, "pitch": 30, "ticks": 20 } }
+          },
+          {
+            "label": "Intro text",
+            "body": { "text": { "en": "Click the lever.", "zh": "点击拉杆。" } }
+          }
+        ]
+      }
+    },
+    "cues": {
+      "description": "Apply each cue to every track where its anchor matches. At least one track must match.",
+      "allOf": [{ "$ref": "#/definitions/cueList" }]
+    },
+    "branches": {
+      "description": "Use <node>.<action> for a click or the source node label for an automatic next branch. A branch can have one cue list or separate lists for door halves.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/definitions/cueList" },
+          {
+            "description": "Separate cues for a two-track door branch. Include either or both halves.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "lower": { "$ref": "#/definitions/cueList" },
+              "upper": { "$ref": "#/definitions/cueList" }
+            },
+            "defaultSnippets": [{ "label": "Door tracks", "body": { "lower": [], "upper": [] } }]
+          }
+        ]
+      },
+      "examples": [{ "cold.toggle": [] }, { "cold.open-door": { "lower": [], "upper": [] } }]
+    }
+  },
+  "definitions": {
+    "ticks": {
+      "description": "Duration in game ticks, from 1 to 1,200.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1200,
+      "examples": [20, 40]
+    },
+    "position": {
+      "description": "Simulation coordinates [x, y, z] after adding placementOffset.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+      "examples": [[0, 1, 0]]
+    },
+    "camera": {
+      "description": "Set the camera orientation and the duration of the move.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["yaw", "pitch", "ticks"],
+      "properties": {
+        "yaw": {
+          "description": "Horizontal angle in degrees.",
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "pitch": {
+          "description": "Vertical angle in degrees.",
+          "type": "number",
+          "minimum": -360,
+          "maximum": 360
+        },
+        "ticks": { "$ref": "#/definitions/ticks" }
+      },
+      "defaultSnippets": [{ "body": { "yaw": 45, "pitch": 30, "ticks": 20 } }]
+    },
+    "text": {
+      "description": "Provide both English and Chinese text, each 1 to 500 characters long.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["en", "zh"],
+      "properties": {
+        "en": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "English text."
+        },
+        "zh": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Chinese text." }
+      },
+      "defaultSnippets": [{ "body": { "en": "Watch the lamp.", "zh": "观察红石灯。" } }]
+    },
+    "cueList": {
+      "type": "array",
+      "items": {
+        "description": "Choose one camera move, timed message or block outline. Set at to a tick or event.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["at"],
+        "oneOf": [
+          { "required": ["camera"] },
+          { "required": ["text"] },
+          { "required": ["outline"] }
+        ],
+        "dependencies": { "text": ["ticks"], "ticks": ["text"] },
+        "properties": {
+          "at": { "$ref": "#/definitions/anchor" },
+          "camera": { "$ref": "#/definitions/camera" },
+          "text": { "$ref": "#/definitions/text" },
+          "ticks": { "$ref": "#/definitions/ticks" },
+          "outline": {
+            "description": "Highlight a block within the simulation bounds.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pos"],
+            "properties": {
+              "pos": { "$ref": "#/definitions/position" },
+              "color": {
+                "description": "Outline color.",
+                "type": "string",
+                "minLength": 1,
+                "examples": ["#ffcc00"]
+              }
+            }
+          }
+        },
+        "defaultSnippets": [
+          {
+            "label": "Camera at a tick",
+            "body": { "at": { "gameTick": 0 }, "camera": { "yaw": 90, "pitch": 30, "ticks": 20 } }
+          },
+          {
+            "label": "Timed text",
+            "body": {
+              "at": { "gameTick": 0 },
+              "text": { "en": "Watch the lamp.", "zh": "观察红石灯。" },
+              "ticks": 40
+            }
+          },
+          {
+            "label": "Outline on a block change",
+            "body": {
+              "at": { "event": "world.write", "pos": [0, 1, 0], "nth": 1 },
+              "outline": { "pos": [0, 1, 0], "color": "#ffcc00" }
+            }
+          }
+        ]
+      }
+    },
+    "anchor": {
+      "description": "Choose a game tick or a playback event at a position. Match at most one step per track. Use nth to resolve repeated events.",
+      "type": "object",
+      "additionalProperties": false,
+      "if": { "required": ["event"] },
+      "then": { "required": ["pos"] },
+      "else": {
+        "required": ["gameTick"],
+        "properties": { "pos": false, "block": false, "nth": false }
+      },
+      "properties": {
+        "gameTick": {
+          "description": "Start at this tick, counting from 0. With event, match only events during this tick.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "event": {
+          "description": "Playback step kind to match at pos.",
+          "enum": [
+            "action.begin",
+            "action.end",
+            "bot.use.begin",
+            "bot.use.end",
+            "tileTick.query",
+            "tileTick.enqueue",
+            "tileTick.duplicate",
+            "tileTick.reject",
+            "tileTick.dequeue",
+            "tileTick.limit",
+            "update.enqueue",
+            "tileTick.execute.begin",
+            "tileTick.execute.end",
+            "tileTick.skip",
+            "tileTick.cut",
+            "fluidTick.enqueue",
+            "fluidTick.duplicate",
+            "fluidTick.reject",
+            "fluidTick.dequeue",
+            "fluidTick.limit",
+            "fluidTick.execute.begin",
+            "fluidTick.execute.end",
+            "fluidTick.skip",
+            "blockEvent.enqueue",
+            "blockEvent.duplicate",
+            "blockEvent.dequeue",
+            "blockEvent.reject",
+            "blockEvent.skip",
+            "blockEvent.execute.begin",
+            "blockEvent.execute.end",
+            "nc.call",
+            "nc.dispatch",
+            "nc.respond.begin",
+            "nc.respond.end",
+            "nc.drop",
+            "pp.call",
+            "pp.respond.begin",
+            "pp.respond.end",
+            "pp.drop",
+            "world.write",
+            "world.comparatorOutput",
+            "world.inventory",
+            "dispense",
+            "ticker.register",
+            "ticker.remove",
+            "ticker.skip",
+            "ticker.execute.begin",
+            "ticker.execute.end",
+            "torch.burnout",
+            "transfer.begin",
+            "transfer.end",
+            "explosion.begin",
+            "explosion.end",
+            "entity.spawn",
+            "entity.remove",
+            "entity.merge",
+            "random.pick",
+            "random.sample",
+            "random.seed",
+            "randomTick.begin",
+            "randomTick.end",
+            "counter.add",
+            "noteParticle"
+          ]
+        },
+        "pos": { "$ref": "#/definitions/position" },
+        "block": {
+          "description": "Match only events for this namespaced block ID, without block state properties.",
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$",
+          "examples": ["minecraft:lever", "minecraft:redstone_lamp"]
+        },
+        "nth": {
+          "description": "Select the first (1), second (2) or later event after applying all other filters.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "defaultSnippets": [
+        { "label": "Game tick", "body": { "gameTick": 0 } },
+        {
+          "label": "First event at a block",
+          "body": { "event": "world.write", "pos": [0, 1, 0], "nth": 1 }
+        }
+      ]
+    }
+  }
+}

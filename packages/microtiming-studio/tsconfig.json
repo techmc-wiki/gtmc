@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "allowArbitraryExtensions": true,
+    "target": "ES2022",
+    "lib": ["esnext", "dom", "dom.iterable", "webworker"],
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "types": ["node", "vite/client"]
+  },
+  "include": ["src/**/*.ts"]
+}

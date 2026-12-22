@@ -1,7 +1,7 @@
 {
   "name": "gtmc-workspace",
   "private": true,
-  "description": "GTMC monorepo root. The Next.js site lives in apps/web; the Typst book PDF pipeline lives in tools/pdf.",
+  "description": "GTMC monorepo for the Next.js site, VS Code authoring tools and Typst book pipeline.",
   "repository": {
     "type": "git",
     "url": "https://github.com/techmc-wiki/gtmc.git"
@@ -33,8 +33,8 @@
     "glossary:update": "git submodule update --remote content/glossary",
     "lint:fix": "vp lint --fix",
     "lint": "vp lint",
-    "test": "pnpm --filter @gtmc/ponder run test && pnpm --filter @gtmc/web run test && pnpm --filter @gtmc/microtiming run test",
-    "typecheck": "pnpm --filter @gtmc/preprocess run typecheck && pnpm --filter @gtmc/ponder run typecheck && pnpm --filter @gtmc/microtiming run typecheck && pnpm --filter @gtmc/web run typecheck",
+    "test": "pnpm -r --workspace-concurrency=1 run test",
+    "typecheck": "pnpm -r --workspace-concurrency=1 run typecheck",
     "prepare": "vp config"
   },
   "devDependencies": {

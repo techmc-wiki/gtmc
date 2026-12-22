@@ -1,0 +1,111 @@
+{
+  "GTMC source article": {
+    "prefix": "gtmc-article",
+    "description": "Frontmatter for a source article (*.zh.md)",
+    "body": [
+      "---",
+      "slug: ${1:article-slug}",
+      "title: ${2:Title}",
+      "index: ${3:1}",
+      "---",
+      "",
+      "$0",
+    ],
+  },
+  "GTMC translation": {
+    "prefix": "gtmc-translation",
+    "description": "Frontmatter for an English article (*.en.md). Supply the source commit SHA.",
+    "body": [
+      "---",
+      "translates: ${1:./Source.zh.md}",
+      "translated-from-revision: ${2}",
+      "title: ${3:Title}",
+      "---",
+      "",
+      "$0",
+    ],
+  },
+  "GTMC chapter": {
+    "prefix": "gtmc-chapter",
+    "description": "Chapter frontmatter for README.zh.md",
+    "body": [
+      "---",
+      "slug: ${1:chapter-slug}",
+      "chapter-title: ${2:Chapter}",
+      "intro-title: ${3:Introduction}",
+      "index: ${4:1}",
+      "---",
+      "",
+      "$0",
+    ],
+  },
+  "GTMC translated chapter": {
+    "prefix": "gtmc-chapter-translation",
+    "description": "Chapter frontmatter for README.en.md. Supply the source commit SHA.",
+    "body": [
+      "---",
+      "translates: ./README.zh.md",
+      "translated-from-revision: ${1}",
+      "chapter-title: ${2:Chapter}",
+      "intro-title: ${3:Introduction}",
+      "---",
+      "",
+      "$0",
+    ],
+  },
+  "GTMC banner": {
+    "prefix": "gtmc-banner",
+    "body": ["banner:", "  src: ${1:img/banner.png}", "  alt: ${2:Description}"],
+  },
+  "GTMC advanced section": {
+    "prefix": "gtmc-advanced",
+    "body": ["## ${1:Section} :advanced", "", "$0"],
+  },
+  "GTMC callout": {
+    "prefix": "gtmc-callout",
+    "body": ["> [!${1|TIP,IMPORTANT,WARNING,CRASH,CORRUPTION|}]", "> ${2:${TM_SELECTED_TEXT}}"],
+  },
+  "GTMC hidden text": {
+    "prefix": "gtmc-hidden",
+    "body": ":hidden[${1:${TM_SELECTED_TEXT}}]",
+  },
+  "GTMC colored text": {
+    "prefix": "gtmc-color",
+    "body": ":${1|red,green,yellow,blue,magenta,cyan,white,black,bright-red,bright-green,bright-yellow,bright-blue,bright-magenta,bright-cyan,bright-white,bright-black|}[${2:${TM_SELECTED_TEXT}}]",
+  },
+  "GTMC Java source": {
+    "prefix": "gtmc-java",
+    "description": "Minecraft Java source with mappings and an ascending line range",
+    "body": [
+      "```java mc=${1:1.20.1} mapping=${2:yarn} decompiler=${3:vineflower} file=${4:net/minecraft/Class.java} lines=${5:1-10}",
+      "${6:${TM_SELECTED_TEXT}}",
+      "```",
+    ],
+  },
+  "GTMC schematic": {
+    "prefix": "gtmc-litematica",
+    "description": "Embed a .litematic path from the Articles repository root",
+    "body": "::litematica{url=\"${1}\"}",
+  },
+  "GTMC Ponder scene": {
+    "prefix": "gtmc-ponder",
+    "description": "Reference a repository .ponder.ts or .ponder.js scene",
+    "body": "::ponder{src=\"${1}\"}",
+  },
+  "GTMC person mention": {
+    "prefix": "gtmc-person",
+    "body": "[@${1:name}]",
+  },
+  "GTMC wiki link": {
+    "prefix": "gtmc-wikilink",
+    "body": "[[${1:label}|${2}]]",
+  },
+  "GTMC wiki image": {
+    "prefix": "gtmc-wikiimage",
+    "body": "![[${1}|${2:alt text}]]",
+  },
+  "GTMC Mermaid diagram": {
+    "prefix": "gtmc-mermaid",
+    "body": ["```mermaid", "flowchart ${1|TD,LR,BT,RL|}", "  ${2:A} --> ${3:B}", "```"],
+  },
+}

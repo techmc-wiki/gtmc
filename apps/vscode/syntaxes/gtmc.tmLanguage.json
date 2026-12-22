@@ -1,0 +1,53 @@
+{
+  "scopeName": "injection.markdown.gtmc",
+  "injectionSelector": "L:text.html.markdown - markup.fenced_code - markup.inline.raw - markup.raw - meta.embedded - comment - string.other.link",
+  "patterns": [
+    {
+      "name": "meta.directive.viewer.gtmc",
+      "begin": "(?:^|\\G) {0,3}(::)(litematica|ponder)(\\{)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.gtmc" },
+        "2": { "name": "entity.name.function.directive.gtmc" },
+        "3": { "name": "punctuation.section.attributes.begin.gtmc" }
+      },
+      "end": "(\\})|$",
+      "endCaptures": { "1": { "name": "punctuation.section.attributes.end.gtmc" } },
+      "patterns": [
+        { "match": "\\b(url|src)\\b", "name": "entity.other.attribute-name.gtmc" },
+        { "match": "=", "name": "keyword.operator.assignment.gtmc" },
+        { "match": "\"[^\"]*\"", "name": "string.quoted.double.gtmc" },
+        { "match": "'[^']*'", "name": "string.quoted.single.gtmc" }
+      ]
+    },
+    {
+      "name": "meta.directive.inline.gtmc",
+      "begin": "(?<![\\\\:])(:)(hidden|(?:bright-)?(?:black|red|green|yellow|blue|magenta|cyan|white))(\\[)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.gtmc" },
+        "2": { "name": "entity.name.function.directive.gtmc" },
+        "3": { "name": "punctuation.section.brackets.begin.gtmc" }
+      },
+      "end": "(?<!\\\\)(\\])|$",
+      "endCaptures": { "1": { "name": "punctuation.section.brackets.end.gtmc" } }
+    },
+    {
+      "match": "(?<![\\\\:])(:)(advanced)(?![\\w-])",
+      "captures": {
+        "1": { "name": "punctuation.definition.directive.gtmc" },
+        "2": { "name": "keyword.control.advanced.gtmc" }
+      }
+    },
+    {
+      "match": "(?<!\\\\)\\[!(?i:WARNING|TIP|IMPORTANT|CRASH|CORRUPTION)\\]",
+      "name": "keyword.control.callout.gtmc"
+    },
+    {
+      "match": "(?<!\\\\)\\[@[^\\[\\]]+\\](?!\\()",
+      "name": "variable.other.person.gtmc"
+    },
+    {
+      "match": "(?<!\\\\)!?\\[\\[[^\\]]+\\]\\]",
+      "name": "markup.underline.link.wiki.gtmc"
+    }
+  ]
+}

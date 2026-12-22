@@ -1,0 +1,148 @@
+import * as vscode from "vscode"
+
+import { configureWebview } from "../webview"
+import { studioCommand } from "./commands"
+import { StudioEdits } from "./edits"
+import { readInteraction, readSchematic, studioFiles } from "./files"
+import type { StudioMode, StudioUpdate } from "./protocol"
+
+class StudioDocument implements vscode.CustomDocument {
+  readonly watcher: vscode.FileSystemWatcher
+
+  constructor(readonly uri: vscode.Uri) {
+    // Match exact URIs in the listener: the base name itself may contain glob metacharacters.
+    const folder = vscode.Uri.joinPath(uri, "..")
+    this.watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, "*"))
+  }
+
+  dispose() {
+    this.watcher.dispose()
+  }
+}
+
+function resolveStudio(
+  extensionUri: vscode.Uri,
+  panel: vscode.WebviewPanel,
+  mode: StudioMode,
+  source: StudioDocument,
+  document?: vscode.TextDocument,
+) {
+  const files = studioFiles(source.uri)
+  const { webview } = panel
+  let disposed = false
+  let ready = false
+  function send(message: StudioUpdate) {
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- VS Code Webview has no target origin.
+    if (!disposed && ready) void webview.postMessage(message)
+  }
+  const edits =
+    document &&
+    new StudioEdits(document, (text, revision) => {
+      send({ type: "document", mode, text, revision })
+    })
+
+  // A slower read must not roll back a later change, including deletion of a sibling.
+  let schematicRequest = 0
+  async function loadSchematic() {
+    const request = ++schematicRequest
+    try {
+      const schematic = await readSchematic(files.schematic)
+      if (request === schematicRequest) send({ type: "schematic", schematic })
+    } catch (error) {
+      if (request === schematicRequest) {
+        send({ type: "schematic", error: `Cannot load ${files.schematic.path}: ${String(error)}` })
+      }
+    }
+  }
+
+  let interactionRequest = 0
+  async function loadInteraction() {
+    const request = ++interactionRequest
+    try {
+      const interaction = await readInteraction(files.interaction)
+      if (request !== interactionRequest) return
+      const error =
+        interaction === undefined && mode === "presentation"
+          ? `Missing ${files.interaction.path}. Create a graph interaction to preview this presentation.`
+          : undefined
+      send({ type: "interaction", interaction, error })
+    } catch (error) {
+      if (request === interactionRequest) {
+        send({
+          type: "interaction",
+          error: `Cannot load ${files.interaction.path}: ${String(error)}`,
+        })
+      }
+    }
+  }
+
+  const schematicKey = files.schematic.toString()
+  const interactionKey = files.interaction.toString()
+  function changed(uri: vscode.Uri) {
+    if (!ready) return
+    const key = uri.toString()
+    if (key === schematicKey) void loadSchematic()
+    if (mode !== "interaction" && key === interactionKey) void loadInteraction()
+  }
+
+  const listeners = [
+    source.watcher.onDidCreate(changed),
+    source.watcher.onDidChange(changed),
+    source.watcher.onDidDelete(changed),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (!event.contentChanges.length) return
+      if (event.document === document) edits?.changed()
+      else changed(event.document.uri)
+    }),
+    vscode.workspace.onDidCloseTextDocument((closed) => changed(closed.uri)),
+    webview.onDidReceiveMessage((message: unknown) => {
+      if (!message || typeof message !== "object" || !("type" in message)) return
+      if (message.type === "ready") {
+        ready = true
+        if (edits) edits.sync()
+        else send({ type: "document", mode, text: "", revision: 0 })
+        void loadSchematic()
+        if (mode !== "interaction") void loadInteraction()
+      } else if (
+        message.type === "edit" &&
+        ready &&
+        edits &&
+        "text" in message &&
+        typeof message.text === "string" &&
+        "revision" in message &&
+        typeof message.revision === "number"
+      ) {
+        void edits.edit(message.text, message.revision)
+      }
+    }),
+  ]
+  panel.onDidDispose(() => {
+    disposed = true
+    for (const listener of listeners) listener.dispose()
+    // VS Code owns the binary CustomDocument. Text panels own their individual file watchers.
+    if (document) source.dispose()
+  })
+  configureWebview(webview, extensionUri, "studio")
+}
+
+export function registerStudio(context: vscode.ExtensionContext) {
+  const binary: vscode.CustomReadonlyEditorProvider<StudioDocument> = {
+    openCustomDocument: (uri) => new StudioDocument(uri),
+    resolveCustomEditor: (source, panel) =>
+      resolveStudio(context.extensionUri, panel, "schematic", source),
+  }
+  context.subscriptions.push(
+    vscode.window.registerCustomEditorProvider("gtmc.schematic", binary),
+    studioCommand("gtmc.openSchematic", "schematic"),
+    studioCommand("gtmc.createInteraction", "interaction"),
+    studioCommand("gtmc.createPresentation", "presentation"),
+  )
+  for (const mode of ["interaction", "presentation"] as const) {
+    const editor: vscode.CustomTextEditorProvider = {
+      resolveCustomTextEditor(document, panel) {
+        resolveStudio(context.extensionUri, panel, mode, new StudioDocument(document.uri), document)
+      },
+    }
+    context.subscriptions.push(vscode.window.registerCustomEditorProvider(`gtmc.${mode}`, editor))
+  }
+}

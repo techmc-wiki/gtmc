@@ -53,6 +53,10 @@ apps/web/public/ponder
 apps/web/public/microtiming-assets
 apps/web/public/ponder-assets
 
+# VS Code extension bundles and packages
+/apps/vscode/dist/
+/apps/vscode/*.vsix
+
 # generated PDF artifacts (tools/pdf Typst pipeline)
 /tools/pdf/fonts
 /tools/pdf/work

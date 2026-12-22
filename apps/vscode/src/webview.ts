@@ -1,0 +1,47 @@
+import * as vscode from "vscode"
+
+export function configureWebview(
+  webview: vscode.Webview,
+  extensionUri: vscode.Uri,
+  view: "preview" | "studio",
+  workspaceRoot?: vscode.Uri,
+): void {
+  const dist = vscode.Uri.joinPath(extensionUri, "dist")
+  webview.options = {
+    enableScripts: true,
+    enableForms: false,
+    localResourceRoots: workspaceRoot ? [dist, workspaceRoot] : [dist],
+  }
+
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("")
+  const script = webview.asWebviewUri(vscode.Uri.joinPath(dist, `${view}.js`))
+  const style = webview.asWebviewUri(vscode.Uri.joinPath(dist, `${view}.css`))
+  const source = webview.cspSource
+  // KaTeX and highlighted code use style attributes. Only the bundled script can execute.
+  const policy = [
+    "default-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    `script-src 'nonce-${nonce}'`,
+    `style-src ${source}`,
+    "style-src-attr 'unsafe-inline'",
+    `font-src ${source} data:`,
+    `img-src ${source} data:`,
+  ].join("; ")
+
+  webview.html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="${policy}">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="${style}">
+</head>
+<body>
+  <main id="root"></main>
+  <script nonce="${nonce}" src="${script}"></script>
+</body>
+</html>`
+}

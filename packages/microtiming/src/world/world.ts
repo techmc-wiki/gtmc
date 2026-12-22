@@ -1548,6 +1548,8 @@ export class World implements RuleWorld {
    * an interaction. Scans every block for random ticks once the world is quiet.
    */
   isFrozen(): boolean {
+    // A bot can place a block every tick without changing its counters.
+    if (this.gameTime > 0 && !this.settled) return false
     return this.isQuiet() && this.randomTickCandidates().length === 0
   }
 

@@ -37,6 +37,8 @@ They span the whole stack of technical play: production builds like tree farms, 
 
 The fastest way to start is to **[visit the site](https://techmc.wiki)**. To contribute, [edit articles in github.dev](https://github.dev/techmc-wiki/Articles), commit to your fork and open a pull request. [Preview your changes](https://www.techmc.wiki/en/preview/pr) using the pull request number.
 
+Open [My contributions](https://www.techmc.wiki/en/draft) to find your article and glossary pull requests, edit glossary terms or export older private article drafts. Submit changes from your own GitHub account. Discussion and review happen on the pull request.
+
 > [!NOTE]
 > This is a monorepo. You can find the website frontend in `apps/web`, the Go PDF renderer in `tools/pdfgen`, and content submodules in `content/`. Other GTMC projects are at [github.com/orgs/techmc-wiki](https://github.com/orgs/techmc-wiki/repositories).
 
@@ -48,7 +50,7 @@ The fastest way to start is to **[visit the site](https://techmc.wiki)**. To con
 git clone https://github.com/techmc-wiki/gtmc.git
 cd gtmc
 vp install              # uses the pinned pnpm version
-cp apps/web/.env.example apps/web/.env    # add GitHub OAuth, database URL, etc.
+cp apps/web/.env.example apps/web/.env    # configure GitHub sign-in and private draft storage
 pnpm dev                # http://localhost:3000
 ```
 

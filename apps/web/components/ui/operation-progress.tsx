@@ -98,8 +98,8 @@ function getStageMarkerClassName({
   isCurrent: boolean
   isErrored: boolean
 }) {
-  if (isErrored) return "border-destructive bg-destructive"
-  if (isCompleted) return "border-foreground bg-foreground"
+  if (isErrored) return "border-destructive bg-destructive text-destructive-foreground"
+  if (isCompleted) return "border-foreground bg-foreground text-background"
   if (isCurrent) {
     return "border-foreground/70 bg-foreground/50 animate-pulse motion-reduce:animate-none"
   }

@@ -209,3 +209,39 @@ it("removes a piston head created outside the blueprint region on reset", () => 
   expect(scene.at([2, 1, 0])).toBeUndefined()
   expect(scene.at([1, 1, 0])?.state).toContain("extended=false")
 })
+
+it("offers interactive blocks in file coordinates", () => {
+  const door = "facing=north,hinge=left,open=false,powered=false"
+  const schematic = litematic([
+    {
+      position: [0, 0, 0],
+      size: [4, 3, 1],
+      palette: [
+        "minecraft:stone",
+        `minecraft:oak_door[half=lower,${door}]`,
+        `minecraft:oak_door[half=upper,${door}]`,
+        `minecraft:iron_door[half=lower,${door}]`,
+        `minecraft:iron_door[half=upper,${door}]`,
+        "minecraft:stone_button[face=floor,facing=north,powered=true]",
+        "minecraft:lever[face=floor,facing=north,powered=false]",
+        "minecraft:air",
+      ],
+      block: (x, y) => (y === 0 ? 0 : x < 2 ? 2 * x + y : y === 2 ? 7 : x + 3),
+    },
+  ])
+  const { live } = openSimulation(
+    schematic,
+    JSON.stringify({
+      mode: "live",
+      placementOffset: [10, 64, -8],
+      bounds: { min: [0, 0, 0], max: [2, 2, 0] },
+    }),
+  )
+  const oak = { type: "door", at: [0, 1, 0] }
+  expect(live?.targetAt([0, 1, 0])).toEqual(oak)
+  expect(live?.targetAt([0, 2, 0])).toEqual(oak)
+  expect(live?.targetAt([1, 1, 0]), "iron door").toBeUndefined()
+  expect(live?.targetAt([2, 1, 0]), "pressed button").toEqual({ type: "button", at: [2, 1, 0] })
+  expect(live?.targetAt([3, 1, 0]), "outside the bounds").toBeUndefined()
+  expect(live?.targetAt([0, 0, 0]), "stone").toBeUndefined()
+})

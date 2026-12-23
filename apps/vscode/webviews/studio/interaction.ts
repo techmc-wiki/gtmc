@@ -269,7 +269,7 @@ function editBounds(editor: Editor) {
   )
 }
 
-function editAction(editor: Editor, previous?: string) {
+export function editAction(editor: Editor, previous?: string) {
   const { data, selected } = editor
   const pick = selected()
   const action = previous === undefined ? {} : record(record(data.actions)[previous])

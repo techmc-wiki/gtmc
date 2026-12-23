@@ -4,6 +4,9 @@ import type { Pos } from "@gtmc/microtiming/wire"
 
 import type { StudioMode } from "../../src/studio/protocol"
 import {
+  actionOn,
+  type ActionTarget,
+  addTarget,
   type Block,
   type Config,
   type Edit,
@@ -15,7 +18,7 @@ import {
   simulationBlock,
   type StudioDocument,
 } from "./document"
-import { interaction } from "./interaction"
+import { editAction, interaction } from "./interaction"
 import { presentation } from "./presentation"
 import { mountSimulation } from "./simulation"
 import { branchNames } from "./timeline"
@@ -292,7 +295,7 @@ function mountEditor(
   }
   show()
 
-  return (next: StudioContent) => {
+  function update(next: StudioContent) {
     const textChanged = next.text !== text
     const siblingChanged = sibling !== undefined && next.interaction !== siblingText
     text = next.text
@@ -304,6 +307,21 @@ function mountEditor(
     if (!textChanged && !siblingChanged) return
     if (outsideChange) outsideChange(textChanged)
     else show()
+  }
+
+  return {
+    update,
+    /** Declare a block, or edit the action it already has. An open form keeps its input. */
+    declare(target: ActionTarget) {
+      if (outsideChange) {
+        showError(new Error("Apply or cancel the open form first."))
+        return
+      }
+      const data = readConfig(text)
+      const id = actionOn(data, target)
+      if (id === undefined) change((draft) => addTarget(draft, target))
+      else editAction(editorFor(data), id)
+    },
   }
 }
 
@@ -333,26 +351,50 @@ export function mountStudio(
   let settings = mode === "interaction" ? options.text : options.interaction
   let running: string | undefined
   let pick: Block | undefined
+  let target: ActionTarget | undefined
+  const declare = button("", () => target && editor?.declare(target))
   let stop: (() => void) | undefined
 
   function compare() {
     const changed = settings !== running
     refresh.disabled = !changed
     state.textContent = changed ? "Settings changed. Refresh to restart." : ""
+    offer()
+  }
+
+  function offer() {
+    let existing: string | undefined
+    let available = target !== undefined
+    try {
+      if (target && settings !== undefined) existing = actionOn(readConfig(settings), target)
+    } catch {
+      // The panel shows the source of an unreadable file, which has to be repaired first.
+      available = false
+    }
+    declare.disabled = !available
+    declare.textContent = existing === undefined ? "Add action" : "Edit action"
   }
 
   function preview() {
     stop?.()
     stop = undefined
-    pick = undefined
+    pick = target = undefined
     viewer.replaceChildren()
     if (!schematic) return
     running = settings
     compare()
     try {
-      stop = mountSimulation(viewer, schematic, running, (pos, block) => {
-        pick = { pos, block }
-      })
+      stop = mountSimulation(
+        viewer,
+        schematic,
+        running,
+        (pos, block, found) => {
+          pick = { pos, block }
+          target = found
+          offer()
+        },
+        mode === "interaction" ? declare : undefined,
+      )
     } catch (error) {
       viewer.append(el("p", "mt-error", message(error)))
     }
@@ -366,8 +408,9 @@ export function mountStudio(
     preview()
   }
 
-  load(options.schematic)
+  let editor: ReturnType<typeof mountEditor> | undefined
   let updateEditor: ((content: StudioContent) => void) | undefined
+  load(options.schematic)
   const panel = el("div", "mt-panel")
   shell.append(panel)
   if (mode === "schematic") {
@@ -381,7 +424,7 @@ export function mountStudio(
     }
     updateEditor(options)
   } else {
-    updateEditor = mountEditor(
+    editor = mountEditor(
       panel,
       mode,
       options,
@@ -394,6 +437,7 @@ export function mountStudio(
         onEdit(text)
       },
     )
+    updateEditor = editor.update
   }
 
   return {

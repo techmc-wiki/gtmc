@@ -1,5 +1,6 @@
 import {
   type ActionInput,
+  actionTargetReason,
   type Blueprint,
   blueprintBounds,
   decodeLitematic,
@@ -10,10 +11,11 @@ import {
   resolveLiveClick,
   type SimContext,
   SimError,
+  type World,
 } from "@gtmc/microtiming/live"
 import { buildTrace, buildTraceView, formatTraceText, type Pos } from "@gtmc/microtiming/wire"
 
-import { message } from "./document"
+import { type ActionTarget, message } from "./document"
 import { local, mountScene, Scene } from "./scene"
 import { button, check, el, hint, numeric, select, tools } from "./ui"
 
@@ -26,6 +28,7 @@ class Playback {
   readonly mode: "live" | "graph"
   readonly actions: { pos: Pos; input: ActionInput }[] = []
   private readonly ctx: SimContext
+  private readonly cold: World
   private latest?: LiveTick
 
   constructor(blueprint: Blueprint, interaction?: string) {
@@ -34,6 +37,7 @@ class Playback {
     const { cold, ctx, doors } = prepareLive(blueprint, config)
     const record = cold.record()
     this.ctx = ctx
+    this.cold = cold
     this.scene = new Scene(blueprint, record)
     this.mode = config.mode
     this.session = new LiveSession(ctx, record, config.mode === "live" ? config.seed : 0)
@@ -63,6 +67,22 @@ class Playback {
     const at: Pos = [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]]
     if (at.some((n, axis) => n < bounds.min[axis] || n > bounds.max[axis])) return
     return { id: `preview-${type}`, at, type }
+  }
+
+  /** The action a block can be declared as, in the coordinates of the interaction file. */
+  targetAt(pos: Pos): ActionTarget | undefined {
+    const tile = this.scene.at(pos)
+    const type = tile && this.ctx.ruleset.type(tile.name)?.action
+    if (!type) return
+    const upper = type === "door" && tile.state.includes("half=upper")
+    const at: Pos = [pos[0], upper ? pos[1] - 1 : pos[1], pos[2]]
+    const { bounds, placementOffset: offset } = this.ctx
+    const target: Pos = [at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]]
+    if (target.some((n, axis) => n < bounds.min[axis] || n > bounds.max[axis])) return
+    const reason = actionTargetReason(this.cold, { type, at: target })
+    // A button saved while pressed accepts clicks once it pops out.
+    if (reason && reason !== "already_powered") return
+    return { type, at }
   }
 
   step(action?: ActionInput) {
@@ -122,6 +142,7 @@ function mountPlayback(
   live: Playback,
   choose: (pos: Pos, input?: ActionInput) => void,
   redraw: () => void,
+  declare?: HTMLButtonElement,
 ) {
   const { session } = live
   const time = el("strong", "mt-tick", "GT 0")
@@ -153,6 +174,7 @@ function mountPlayback(
   speed.setAttribute("aria-label", "Game ticks per second")
   const controls = tools(time, step, run, reset, speed, status)
   const actions = tools(use)
+  if (declare) actions.append(declare)
   if (live.actions.length) {
     const entries: [string, string][] = [["", "Select action…"]]
     for (const { pos, input } of live.actions) {
@@ -261,7 +283,8 @@ export function mountSimulation(
   root: HTMLElement,
   schematic: Uint8Array,
   interaction: string | undefined,
-  onSelect: (pos: Pos, block: string) => void,
+  onSelect: (pos: Pos, block: string, target?: ActionTarget) => void,
+  declare?: HTMLButtonElement,
 ): () => void {
   const { scene, live, warning } = openSimulation(schematic, interaction)
   const panel = el("div", "mt-simulation")
@@ -273,14 +296,14 @@ export function mountSimulation(
   let preferred: ActionInput | undefined
   const view = mountScene(panel, scene, choose)
   panel.append(selection)
-  const playback = live && mountPlayback(panel, live, choose, redraw)
+  const playback = live && mountPlayback(panel, live, choose, redraw, declare)
   function choose(pos: Pos, input?: ActionInput) {
     const tile = scene.at(pos)
     if (!tile) return
     selected = pos
     preferred = input
     redraw()
-    onSelect(pos, tile.name)
+    onSelect(pos, tile.name, live?.targetAt(pos))
   }
   function redraw() {
     view.update(selected)

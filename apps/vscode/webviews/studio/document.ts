@@ -1,4 +1,5 @@
 import {
+  addAction,
   type Config,
   editConfig,
   EditError,
@@ -156,6 +157,30 @@ export function simulationBlock(pick: Block, offset: Pos): Block {
 export function actionType(block: string): ActionType | undefined {
   const id = block.split(":").at(-1)
   return ACTION_TYPES.find((type) => id === type || id?.endsWith(`_${type}`))
+}
+
+/** An interactive block in the coordinates of the interaction file. A door is its lower half. */
+export interface ActionTarget {
+  type: ActionType
+  at: Pos
+}
+
+/** The ID of the action already declared on a block. A file may name either half of a door. */
+export function actionOn(data: Config, { type, at: [x, y, z] }: ActionTarget): string | undefined {
+  return Object.entries(record(data.actions)).find(([, action]) => {
+    const { at } = record(action)
+    if (!isPosition(at) || at[0] !== x || at[2] !== z) return false
+    return at[1] === y || (type === "door" && at[1] === y + 1)
+  })?.[0]
+}
+
+/** Declares a block under the next free ID, named as `gtmc-sim init` names them. */
+export function addTarget(draft: Config, target: ActionTarget): void {
+  const prefix = target.type.replaceAll("_", "-")
+  const actions = record(draft.actions)
+  let count = 1
+  while (Object.hasOwn(actions, `${prefix}-${count}`)) count++
+  addAction(draft, `${prefix}-${count}`, target)
 }
 
 export type Transition = { from?: string; action: string; to: string; ticks?: number | "quiet" }

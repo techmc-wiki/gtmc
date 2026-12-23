@@ -5,6 +5,7 @@ export { type Blueprint, decodeLitematic, LIMITS } from "../import/litematic"
 export { parsePresentation } from "../import/presentation"
 export { parseSidecar } from "../import/sidecar"
 export { createRuleset, StateTable } from "../rules"
+export { actionTargetReason } from "../world/action"
 export {
   type ActionInput,
   type CheckpointRecord,

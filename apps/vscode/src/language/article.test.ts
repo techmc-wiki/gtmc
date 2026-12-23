@@ -14,6 +14,11 @@ describe("GTMC Markdown diagnostics", () => {
     expect(analyzeArticle("docs/guide.en.md", example)).toBeUndefined()
   })
 
+  it("checks the directives of a draft but not its metadata", () => {
+    const { issues } = analyzeArticle("_Drafts/Farm.md", "Outside a heading :advanced", true)!
+    expect(issues.map(({ code }) => code)).toEqual(["directive"])
+  })
+
   it("distinguishes chapter metadata, nested empty slugs, and inherited translation fields", () => {
     const chapter = '---\nslug: ""\nchapter-title: Rails\nintro-title: null\n---\n'
     expect(analyzeArticle("A/B/README.zh.md", chapter, true)?.issues).toEqual([])

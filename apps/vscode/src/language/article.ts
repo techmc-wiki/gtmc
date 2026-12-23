@@ -1,3 +1,4 @@
+import { isReservedArticlePath } from "@gtmc/preprocess/articles/source-files"
 import { ANSI_COLOR_NAMES } from "@gtmc/preprocess/markdown/ansi-colors"
 import {
   CodeProvenanceSyntaxError,
@@ -47,7 +48,8 @@ export function analyzeArticle(
 ): Article | undefined {
   const metadata = readMetadata(path, text, inArticles)
   if (metadata?.skipped || (!metadata && !/::(?:litematica|ponder)\b/.test(text))) return undefined
-  const issues = metadata?.issues ?? []
+  // The site never publishes reserved paths, so an unfinished draft may lack its metadata.
+  const issues = metadata && !isReservedArticlePath(path) ? metadata.issues : []
   const literal: Region[] = []
   const base = metadata?.bodyStart ?? 0
   const tree = parser.parse(text.slice(base))

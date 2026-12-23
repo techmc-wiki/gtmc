@@ -8,7 +8,7 @@ import {
 } from "vgpu/scene"
 import { describe, expect, it } from "vite-plus/test"
 
-import { frameBox, gridSegments, layerSliceBox, type BlockBox } from "./viewer-geometry"
+import { frameBox, gridSegments, layerSliceBox, type BlockBox } from "../src/geometry"
 
 // A 3×2×2 schematic whose content starts off-origin, as Litematica regions can.
 const box: BlockBox = { minX: -5, minY: 7, minZ: 3, maxX: -3, maxY: 8, maxZ: 4 }

@@ -41,6 +41,7 @@
     "@gtmc/microtiming": "workspace:*",
     "@gtmc/ponder": "workspace:*",
     "@gtmc/preprocess": "workspace:*",
+    "@gtmc/schematic": "workspace:*",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@mermaid-js/diagram-flowchart": "13.0.0",

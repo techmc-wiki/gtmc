@@ -1,7 +1,7 @@
 import type * as Nucleation from "nucleation"
 
+import { layerFilterKey, layerSliceBox, type BlockBox, type LayerFilter } from "./geometry"
 import type { MeshData } from "./mesh-data"
-import { layerFilterKey, layerSliceBox, type BlockBox, type LayerFilter } from "./viewer-geometry"
 
 type NucleationModule = typeof Nucleation
 type Schematic = InstanceType<NucleationModule["Schematic"]>
@@ -35,7 +35,7 @@ interface RawMeshStreams {
 /**
  * Nucleation's raw mesh centers block (x, y, z) on (x, y, z), spanning
  * [x - 0.5, x + 0.5]. Shifting the mesh by this amount puts block boundaries
- * on integer coordinates, the convention of `viewer-geometry`.
+ * on integer coordinates, the convention of `geometry`.
  */
 export const MESH_BLOCK_OFFSET = 0.5
 
@@ -51,6 +51,53 @@ export function schematicBox(schematic: Schematic): BlockBox | null {
     return null
   }
   return { minX: min.x, minY: min.y, minZ: min.z, maxX: max.x, maxY: max.y, maxZ: max.z }
+}
+
+/**
+ * Renderer mesh for a whole schematic. Nucleation throws for one without blocks, and traps when it
+ * is too complex to mesh.
+ */
+export function meshSchematic(
+  nuc: NucleationModule,
+  schematic: Schematic,
+  pack: ResourcePack,
+): MeshData {
+  const raw = nuc.RawMeshExport.create(
+    schematic,
+    pack,
+    nuc.MeshConfig.create(),
+  ) as unknown as RawMeshStreams
+
+  const vertexCount = raw.vertexCount()
+  const triangleCount = raw.triangleCount()
+  const width = raw.textureWidth()
+  const height = raw.textureHeight()
+
+  const positions = new Float32Array(vertexCount * 3)
+  const normals = new Float32Array(vertexCount * 3)
+  const uvs = new Float32Array(vertexCount * 2)
+  const colors = new Float32Array(vertexCount * 4)
+  const indices = new Uint32Array(triangleCount * 3)
+  const rgba = new Uint8Array(raw.textureRgbaLen())
+  raw.copyPositions(positions)
+  raw.copyNormals(normals)
+  raw.copyUvs(uvs)
+  raw.copyColors(colors)
+  raw.copyIndices(indices)
+  raw.copyTextureRgba(rgba)
+
+  const split = splitByAtlasAlpha(indices, uvs, positions, rgba, width, height)
+
+  return {
+    positions,
+    normals,
+    uvs,
+    colors,
+    indices: split.indices,
+    opaqueIndexCount: split.opaqueIndexCount,
+    translucentCenters: split.translucentCenters,
+    atlas: { width, height, rgba },
+  }
 }
 
 /**
@@ -91,42 +138,7 @@ export class SchematicMesher {
     const target = filter ? this.slice(filter) : this.schematic
     if (!target) return null
 
-    const raw = this.nuc.RawMeshExport.create(
-      target,
-      this.pack,
-      this.nuc.MeshConfig.create(),
-    ) as unknown as RawMeshStreams
-
-    const vertexCount = raw.vertexCount()
-    const triangleCount = raw.triangleCount()
-    const width = raw.textureWidth()
-    const height = raw.textureHeight()
-
-    const positions = new Float32Array(vertexCount * 3)
-    const normals = new Float32Array(vertexCount * 3)
-    const uvs = new Float32Array(vertexCount * 2)
-    const colors = new Float32Array(vertexCount * 4)
-    const indices = new Uint32Array(triangleCount * 3)
-    const rgba = new Uint8Array(raw.textureRgbaLen())
-    raw.copyPositions(positions)
-    raw.copyNormals(normals)
-    raw.copyUvs(uvs)
-    raw.copyColors(colors)
-    raw.copyIndices(indices)
-    raw.copyTextureRgba(rgba)
-
-    const split = splitByAtlasAlpha(indices, uvs, positions, rgba, width, height)
-
-    const mesh: MeshData = {
-      positions,
-      normals,
-      uvs,
-      colors,
-      indices: split.indices,
-      opaqueIndexCount: split.opaqueIndexCount,
-      translucentCenters: split.translucentCenters,
-      atlas: { width, height, rgba },
-    }
+    const mesh = meshSchematic(this.nuc, target, this.pack)
     this.lastMeshMs = performance.now() - startedAt
 
     this.cache.set(key, mesh)

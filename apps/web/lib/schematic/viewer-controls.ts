@@ -1,3 +1,4 @@
+import type { Vec3 } from "@gtmc/schematic/geometry"
 import {
   dolly,
   orbit,
@@ -13,8 +14,6 @@ import {
   type Pose,
   type RigLimits,
 } from "vgpu/scene"
-
-import type { Vec3 } from "./viewer-geometry"
 
 const FOV = 50
 const NEAR = 0.05

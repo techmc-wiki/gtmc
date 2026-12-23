@@ -24,6 +24,7 @@ apps/web/       Next.js site (@gtmc/web)
   scripts/      Manifest, content, and PDF generators
   proxy.ts      Auth + i18n middleware
 tools/pdf/      Typst book template and PDF build (see tools/pdf/README.md)
+packages/schematic/    Schematic meshing and WebGPU rendering, shared by the site and the VS Code extension (@gtmc/schematic)
 packages/preprocess/   Article generation and shared Markdown transforms (@gtmc/preprocess)
 tools/gamedata/  Fabric/Loom mod that dumps vanilla 1.20.1 block data to packages/microtiming/src/rules/data (see tools/gamedata/README.md)
 content/        Git submodules (articles, glossary, properties)

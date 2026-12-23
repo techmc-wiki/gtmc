@@ -1,0 +1,25 @@
+{
+  "name": "@gtmc/schematic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./geometry": "./src/geometry.ts",
+    "./mesh": "./src/mesh.ts",
+    "./mesh-data": "./src/mesh-data.ts",
+    "./renderer": "./src/renderer.ts"
+  },
+  "scripts": {
+    "test": "vp test run",
+    "typecheck": "tsrs --noEmit --fast"
+  },
+  "dependencies": {
+    "@vgpu/wgsl": "0.6.0",
+    "nucleation": "0.18.0",
+    "vgpu": "0.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@webgpu/types": "^0.1.69"
+  }
+}

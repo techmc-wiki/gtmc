@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test"
 
-import { type AtlasData, buildMipChain } from "./mesh-data"
+import { type AtlasData, buildMipChain } from "../src/mesh-data"
 
 /** Transparent atlas with `paint` writing texels through an (x, y, index) hook. */
 function atlas(

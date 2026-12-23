@@ -9,6 +9,8 @@ type ResourcePack = InstanceType<NucleationModule["ResourcePack"]>
 
 const MESH_CACHE_LIMIT = 24
 const EMPTY_FLOAT32 = new Float32Array(0)
+/** Vertex alpha Nucleation gives an unshaded element that has a single face. */
+const NUCLEATION_GLOW_ALPHA = Math.fround(0.4)
 
 /**
  * `RawMeshExport` declares its copy targets as `Array<number>`, but the
@@ -83,6 +85,10 @@ export function meshSchematic(
   raw.copyNormals(normals)
   raw.copyUvs(uvs)
   raw.copyColors(colors)
+  // Minecraft draws these faces solid. Faded, they fall under the opaque pass's alpha cutoff.
+  for (let alpha = 3; alpha < colors.length; alpha += 4) {
+    if (colors[alpha] === NUCLEATION_GLOW_ALPHA) colors[alpha] = 1
+  }
   raw.copyIndices(indices)
   raw.copyTextureRgba(rgba)
 

@@ -12,6 +12,7 @@ import { attachFreeCamera, type FreeCamera } from "@/lib/ponder/render/free-came
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 import { attachViewGestures, type ViewGestures } from "@/lib/ponder/render/view-gestures"
 
+import { RedstoneDisplayCredit, RedstoneDisplayToggle } from "./redstone-display"
 import { COARSE_POINTER_QUERY, useTouchPrimary, ViewerLegend } from "./viewer-hud"
 
 const HINT_MS = 1600
@@ -99,6 +100,7 @@ function ViewToolbar({
   const t = useTranslations("ponderPlayback.controls")
   return (
     <div className="border-border bg-overlay absolute top-2 right-2 z-20 flex max-w-[calc(100%-1rem)] flex-wrap justify-end border">
+      <RedstoneDisplayToggle />
       {actionHints ? (
         <IconButton
           label={t(actionHints.hidden ? "showActionHints" : "hideActionHints")}
@@ -282,7 +284,7 @@ export function MicrotimingViewControls({
           player.setView(IDENTITY_VIEW)
         }}
       />
-      <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex">
+      <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex flex-wrap gap-2">
         <ViewerLegend
           className="bg-overlay max-w-full px-2 py-1"
           active={engaged}
@@ -294,6 +296,7 @@ export function MicrotimingViewControls({
             setActive(false)
           }}
         />
+        <RedstoneDisplayCredit className="ml-auto self-end" />
       </div>
     </>
   )

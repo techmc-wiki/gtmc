@@ -28,6 +28,14 @@
     "downShift": "<key>Shift</key> 下降",
     "unlock": "<key>Esc</key> 解除锁定"
   },
+  "RedstoneDisplay": {
+    "toggle": "在方块上显示红石状态（所有结构）",
+    "downloading": "正在下载红石显示材质…",
+    "downloadingPercent": "正在下载红石显示材质… {percent}%",
+    "downloadFailed": "红石显示材质下载失败。",
+    "credit": "红石显示 by XeKr",
+    "creditTitle": "材质：XeKr 的红石显示，CC BY-NC-ND 4.0"
+  },
   "LitematicaViewer": {
     "canvas": "3D 结构查看器",
     "dimensions": "{width} × {height} × {depth}",
@@ -366,6 +374,7 @@
     "sectionLicense": "许可",
     "sectionLicenseBody": "Graduate Texts in Minecraft 的文章内容使用 CC BY-NC-SA 4.0（知识共享署名-非商业性使用-相同方式共享 4.0 国际）许可证。",
     "sectionLicenseBody2": "您可以在非商业用途的前提下分享和改编文章，前提是给予适当的署名，并以相同许可证分发您的内容。网站代码另行使用 Apache-2.0 许可证。",
+    "sectionLicenseBody3": "结构查看器可以使用 XeKr 制作的“红石显示”资源包。该资源包以 CC BY-NC-ND 4.0（知识共享署名-非商业性使用-禁止演绎 4.0 国际）许可证发布，本站原样分发，未作修改。文章的许可证不适用于该资源包。",
     "sectionStandards": "社区规范",
     "sectionStandardsBody": "投稿必须避免事实错误。严禁编造未经验证的游戏机制，或在推导中出现严重逻辑谬误。轻微的格式或语调问题会提醒修改，不予扣分。剽窃和未经授权使用他人内容均不允许。",
     "sectionStandardsBody2": "贡献者应保持客观、专业的语调，优先使用如「结果显示」「实验表明」等中性表述，避免「我觉得」「我们感觉」「可能」等主观词汇。所有缩写在首次出现时须展开解释，术语须贯穿全文保持一致，引用他人成果时必须显著注明来源。",
@@ -388,6 +397,7 @@
     "attribution": "贡献者保留各自作品的版权。文章内容以 CC BY-NC-SA 4.0 协议发布，署名信息保存在文章元数据与源代码历史记录中。",
     "copyright": "© {start}–{year} GTMC Collective",
     "rareUiCredit": "本站使用了 Rare UI",
+    "redstoneDisplayCredit": "红石显示材质：XeKr 的红石显示",
     "disclaimer": "本站为非官方 Minecraft 产品，与 Mojang Studios 无任何关联。",
     "linkAbout": "关于",
     "linkAuthors": "贡献者",

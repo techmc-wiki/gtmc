@@ -75,7 +75,7 @@ pnpm typecheck    # 运行 Next.js 感知的 TypeScript 检查
 <div align="center">
 
 <sub>
-代码：<a href="LICENSE">Apache-2.0</a> | 文章：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>
+代码：<a href="LICENSE">Apache-2.0</a> | 文章：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> | XeKr 的<a href="https://modrinth.com/resourcepack/xk-redstone-display">红石显示</a>：<a href="https://creativecommons.org/licenses/by-nc-nd/4.0/">CC BY-NC-ND 4.0</a>
 </sub>
 
 </div>

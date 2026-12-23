@@ -194,11 +194,11 @@ function sortTranslucent(
 export class PonderRenderer {
   readonly #gpu: Gpu
   readonly #canvas: HTMLCanvasElement
-  readonly #resources: PonderResources
   readonly #surface: Surface
-  readonly #atlasBindings: { atlas: Texture; atlas_sampler: GPUSampler }
-  readonly #texelWidth: number
-  readonly #texelHeight: number
+  #resources: PonderResources
+  #atlasBindings: { atlas: Texture; atlas_sampler: GPUSampler }
+  #texelWidth: number
+  #texelHeight: number
   readonly #frameUniforms
   readonly #shadow: Draw
   readonly #grid: Draw
@@ -257,6 +257,19 @@ export class PonderRenderer {
    */
   setGrid(color: readonly [number, number, number] | null): void {
     this.#gridColor = color
+  }
+
+  /**
+   * Draws with another atlas from the next frame on. Meshes hold atlas coordinates and draws hold
+   * the atlas binding, so both are rebuilt. The caller invalidates the player.
+   */
+  setTextures(atlasTexture: Texture, resources: PonderResources): void {
+    if (this.#atlasBindings.atlas === atlasTexture && this.#resources === resources) return
+    this.#resources = resources
+    this.#atlasBindings = { ...this.#atlasBindings, atlas: atlasTexture }
+    this.#texelWidth = 1 / resources.atlasSize.width
+    this.#texelHeight = 1 / resources.atlasSize.height
+    this.#disposeTextured()
   }
 
   encode(frame: Frame, scene: PonderScene, camera: SceneCamera, pt: number): void {
@@ -333,18 +346,23 @@ export class PonderRenderer {
     })
   }
 
-  dispose(): void {
+  /** Disposes every cached drawable that samples the atlas; `encode` rebuilds them. */
+  #disposeTextured(): void {
     for (const record of this.#sections.values()) {
       disposeDrawable(record.opaque)
       disposeDrawable(record.translucent)
     }
     this.#sections.clear()
-    this.#liveSections.clear()
     this.#sorted.length = 0
     for (const item of this.#items.values()) disposeDrawable(item ?? undefined)
     this.#items.clear()
     disposeDrawable(this.#particles)
     this.#particles = undefined
+  }
+
+  dispose(): void {
+    this.#disposeTextured()
+    this.#liveSections.clear()
     disposeDrawable(this.#lines)
     this.#lines = undefined
     this.#shadow.dispose()

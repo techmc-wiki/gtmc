@@ -35,12 +35,15 @@ import {
 import { Slider, SliderRange, SliderThumb, SliderTrack } from "@/components/ui/shadcn/slider"
 import { cn } from "@/lib/cn"
 import { getSharedGpu, onGpuLost } from "@/lib/gpu/shared"
+import { getRedstoneDisplay, restoreRedstoneDisplay } from "@/lib/redstone-display/store"
+import { useRedstoneDisplayPack } from "@/lib/redstone-display/use-redstone-display"
 import { resolveSchematicAsset } from "@/lib/schematic/assets"
 import { loadSchematicByFileName } from "@/lib/schematic/formats"
 import { getSharedResourcePack } from "@/lib/schematic/pack"
 import { ViewControls } from "@/lib/schematic/viewer-controls"
 import { useTheme } from "@/lib/theme"
 
+import { RedstoneDisplayCredit, RedstoneDisplayToggle } from "./redstone-display"
 import { useTouchPrimary, ViewerLegend } from "./viewer-hud"
 
 type NucleationModule = typeof Nucleation
@@ -75,6 +78,14 @@ interface Stage {
   controls: ViewControls
   invalidate: () => void
   setPaused: (paused: boolean) => void
+}
+
+/** What a new mesher needs when the textures change. One object per loaded schematic. */
+interface MeshSource {
+  nuc: NucleationModule
+  schematic: InstanceType<NucleationModule["Schematic"]>
+  /** The overlay last applied. A failed one counts too, so layer changes do not retry it. */
+  overlay: Uint8Array | null
 }
 
 function hexToSrgb(hex: number): [number, number, number] {
@@ -219,6 +230,9 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
   const containerRef = useRef<HTMLElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const mesherRef = useRef<SchematicMesher | null>(null)
+  const sourceRef = useRef<MeshSource | null>(null)
+  /** Layers of the mesh on screen. */
+  const meshedFilterRef = useRef<LayerFilter>(null)
   const boxRef = useRef<BlockBox | null>(null)
   /** Set once the reader moves the camera; until then a resize re-frames the schematic. */
   const movedRef = useRef(false)
@@ -255,6 +269,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
   const [swipeHint, setSwipeHint] = useState(false)
 
   const isTouch = useTouchPrimary()
+  const overlay = useRedstoneDisplayPack()
   const onUnavailable = useCallback(() => setLoad({ status: "unsupported" }), [])
   const onDeviceLost = useCallback(() => setLoad({ status: "device-lost" }), [])
   const { stageRef, ready: stageReady } = useStage(
@@ -289,6 +304,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
         const [module, response] = await Promise.all([
           import("nucleation"),
           fetch(asset.url, { signal: controller.signal }),
+          restoreRedstoneDisplay(),
         ])
         if (!response.ok) throw new Error(`Failed to fetch schematic: ${response.status}`)
         nuc = module
@@ -300,12 +316,23 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       if (cancelled) return
 
       let mesher: SchematicMesher
+      let source: MeshSource
       try {
         const fileName = asset.repoPath.split("/").pop() ?? asset.repoPath
         const schematic = loadSchematicByFileName(nuc, fileName, [...bytes])
-        const pack = await getSharedResourcePack(nuc)
+        // Read the choice now; it may have changed while the engine was loading.
+        const initialOverlay = getRedstoneDisplay().pack
+        let pack
+        try {
+          pack = await getSharedResourcePack(nuc, initialOverlay)
+        } catch (error) {
+          if (!initialOverlay) throw error
+          console.error("Litematica viewer: redstone display textures failed:", error)
+          pack = await getSharedResourcePack(nuc, null)
+        }
         const schematicBounds = schematicBox(schematic)
         if (!schematicBounds) return fail("EMPTY")
+        source = { nuc, schematic, overlay: initialOverlay }
         mesher = new SchematicMesher(nuc, schematic, pack, schematicBounds)
       } catch (error) {
         return fail("FAILED", error)
@@ -323,10 +350,13 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       if (cancelled || !stage) return
 
       mesherRef.current = mesher
+      sourceRef.current = source
+      meshedFilterRef.current = null
       boxRef.current = mesher.box
       stage.renderer.setMesh(mesh)
       reframe(stage, mesher.box)
       setBox(mesher.box)
+      setFilter(null)
       setDraftY(mesher.box.maxY)
       setLoad({ status: "ready" })
     })()
@@ -335,6 +365,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       cancelled = true
       controller.abort()
       mesherRef.current = null
+      sourceRef.current = null
       boxRef.current = null
     }
   }, [url, stageRef, reframe, stageReady])
@@ -346,27 +377,48 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
     stage.invalidate()
   }, [box, gridColor, stageRef])
 
-  // Re-mesh on layer changes, at most once per frame; the latest selection wins.
-  const meshedFilterRef = useRef<LayerFilter>(null)
+  // Re-mesh when the layers or the textures change, at most once per frame; the latest choice wins.
+  // `box` is a new object after every load, so this also catches up with a switch made during one.
+  const unavailable = load.status === "unsupported" || load.status === "device-lost"
   useEffect(() => {
-    const mesher = mesherRef.current
-    if (!mesher || load.status === "loading") return
-    if (meshedFilterRef.current === filter) return
+    const source = sourceRef.current
+    const drawnMesher = mesherRef.current
+    if (!source || !drawnMesher || !box || unavailable) return
+    if (source.overlay === overlay && meshedFilterRef.current === filter) return
 
     let cancelled = false
+    const isStale = () => cancelled || sourceRef.current !== source
     const frame = requestAnimationFrame(() => {
       void (async () => {
-        let mesh: MeshData | null = null
+        let mesher = drawnMesher
+        if (source.overlay !== overlay) {
+          try {
+            const pack = await getSharedResourcePack(source.nuc, overlay)
+            if (isStale()) return
+            const next = new SchematicMesher(source.nuc, source.schematic, pack, box)
+            // Cached for the call below. If this throws, the drawn mesher stays in charge.
+            next.mesh(filter)
+            mesher = next
+          } catch (error) {
+            if (isStale()) return
+            console.error("Litematica viewer: failed to switch textures:", error)
+          }
+          source.overlay = overlay
+          if (mesher === drawnMesher && meshedFilterRef.current === filter) return
+        }
+
+        let mesh: MeshData | null
         try {
           mesh = mesher.mesh(filter)
         } catch (error) {
           // Keep the last good mesh visible; meshing failures are WASM traps.
           console.error("Litematica viewer: failed to mesh layer range:", error)
-          if (!cancelled) setLoad({ status: "error", reason: "TOO_DETAILED" })
+          if (!isStale()) setLoad({ status: "error", reason: "TOO_DETAILED" })
           return
         }
         const stage = stageRef.current
-        if (cancelled || !stage) return
+        if (isStale() || !stage) return
+        mesherRef.current = mesher
         meshedFilterRef.current = filter
         stage.renderer.setMesh(mesh)
         stage.invalidate()
@@ -377,7 +429,7 @@ function useSchematicViewer({ url, height = 400 }: LitematicaViewerProps) {
       cancelled = true
       cancelAnimationFrame(frame)
     }
-  }, [filter, load.status, stageRef])
+  }, [box, filter, overlay, unavailable, stageRef])
 
   // Wheel zoom only while the viewer is active, so article scrolling passes through.
   // OrbitControls hard-codes `touch-action: none`; relaxing it lets a finger scroll
@@ -731,6 +783,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           onContextMenu={(event) => event.preventDefault()}
         />
         <ViewerStatus load={load} />
+        <RedstoneDisplayCredit className="absolute right-2 bottom-2" />
       </div>
 
       <figcaption className="border-border @container flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t px-3 py-2">
@@ -757,6 +810,7 @@ export default function LitematicaViewer(props: LitematicaViewerProps) {
           <IconButton label={actions("resetView")} onClick={resetView} disabled={!box}>
             <Focus aria-hidden />
           </IconButton>
+          <RedstoneDisplayToggle />
           {box && layerCount > 1 ? (
             <Popover open={panelOpen} onOpenChange={setPanelOpen}>
               <PopoverTrigger

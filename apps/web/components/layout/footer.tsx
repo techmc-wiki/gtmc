@@ -202,6 +202,24 @@ export default async function Footer() {
                 <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
               </a>
             </p>
+            <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs/relaxed">
+              <a
+                href="https://modrinth.com/resourcepack/xk-redstone-display"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-link inline-flex items-center gap-1">
+                {t("redstoneDisplayCredit")}
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+              </a>
+              <a
+                href="https://creativecommons.org/licenses/by-nc-nd/4.0/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="footer-link inline-flex items-center gap-1">
+                CC BY-NC-ND 4.0
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+              </a>
+            </p>
           </div>
           <div className="flex flex-col items-start gap-3 md:items-end">
             <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

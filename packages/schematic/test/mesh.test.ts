@@ -6,10 +6,12 @@ import { describe, expect, test } from "vite-plus/test"
 
 import { MESH_BLOCK_OFFSET, SchematicMesher, schematicBox } from "../src/mesh"
 
+const readPack = (name: string) => [
+  ...fs.readFileSync(path.join(__dirname, "../../../apps/web/public", name)),
+]
+
 function loadPack() {
-  return nuc.ResourcePack.fromBytes([
-    ...fs.readFileSync(path.join(__dirname, "../../../apps/web/public/pack.zip")),
-  ])
+  return nuc.ResourcePack.fromBytes(readPack("pack.zip"))
 }
 
 /** World-space extent of a flat position stream. */
@@ -101,5 +103,28 @@ describe("SchematicMesher", () => {
     expect(blendedIndexCount % 3).toBe(0)
     expect(mesh.translucentCenters.length).toBe(blendedIndexCount)
     expect(mesh.atlas.rgba.length).toBe(mesh.atlas.width * mesh.atlas.height * 4)
+  }, 30_000)
+
+  test("the redstone display pack's power number is drawn solid in the opaque pass", () => {
+    const packs = nuc.ResourcePackList.create()
+    packs.add(readPack("pack.zip"))
+    packs.add(readPack("xk-redstone-display.zip"))
+    const schematic = nuc.Schematic.create("probe")
+    schematic.setBlock(
+      0,
+      0,
+      0,
+      "minecraft:redstone_wire[power=7,north=side,south=side,east=none,west=none]",
+    )
+    const box = schematicBox(schematic)!
+    const vanilla = new SchematicMesher(nuc, schematic, loadPack(), box).mesh(null)!
+    const display = new SchematicMesher(nuc, schematic, nuc.ResourcePack.fromList(packs), box).mesh(
+      null,
+    )!
+
+    expect(display.opaqueIndexCount).toBeGreaterThan(vanilla.opaqueIndexCount)
+    // The renderer multiplies vertex alpha into its cutout test.
+    const alphas = display.colors.filter((_, index) => index % 4 === 3)
+    expect(new Set(alphas)).toEqual(new Set([1]))
   }, 30_000)
 })

@@ -14,7 +14,7 @@ export function canonicalBytes(value: unknown): Uint8Array {
 }
 
 /** Printable ASCII without `"` and `\\`: `JSON.stringify` only adds the quotes. */
-const PLAIN = /^[ !#-[\]-~]*$/
+const PLAIN = /^[\x20\x21\x23-\x5b\x5d-\x7e]*$/
 
 /** Objects with the same keys in the same insertion order share one sorted order. */
 interface Shape {

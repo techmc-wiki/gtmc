@@ -1,5 +1,4 @@
 import {
-  addAction,
   type Config,
   editConfig,
   EditError,
@@ -174,13 +173,13 @@ export function actionOn(data: Config, { type, at: [x, y, z] }: ActionTarget): s
   })?.[0]
 }
 
-/** Declares a block under the next free ID, named as `gtmc-sim init` names them. */
-export function addTarget(draft: Config, target: ActionTarget): void {
-  const prefix = target.type.replaceAll("_", "-")
-  const actions = record(draft.actions)
+/** The next free ID for an action type, named as `gtmc-sim init` names them. */
+export function freeActionId(data: Config, type: ActionType): string {
+  const prefix = type.replaceAll("_", "-")
+  const actions = record(data.actions)
   let count = 1
   while (Object.hasOwn(actions, `${prefix}-${count}`)) count++
-  addAction(draft, `${prefix}-${count}`, target)
+  return `${prefix}-${count}`
 }
 
 export type Transition = { from?: string; action: string; to: string; ticks?: number | "quiet" }

@@ -6,7 +6,6 @@ import type { StudioMode } from "../../src/studio/protocol"
 import {
   actionOn,
   type ActionTarget,
-  addTarget,
   type Block,
   type Config,
   type Edit,
@@ -311,16 +310,14 @@ function mountEditor(
 
   return {
     update,
-    /** Declare a block, or edit the action it already has. An open form keeps its input. */
+    /** Open the form for a block's action, new or existing. An open form keeps its input. */
     declare(target: ActionTarget) {
       if (outsideChange) {
         showError(new Error("Apply or cancel the open form first."))
         return
       }
       const data = readConfig(text)
-      const id = actionOn(data, target)
-      if (id === undefined) change((draft) => addTarget(draft, target))
-      else editAction(editorFor(data), id)
+      editAction(editorFor(data), actionOn(data, target), target)
     },
   }
 }

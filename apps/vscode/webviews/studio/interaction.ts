@@ -11,11 +11,13 @@ import {
 import { ACTION_TYPES, isActionType, isRecord, MAX_EDGE_GT } from "@gtmc/microtiming/wire"
 
 import {
+  type ActionTarget,
   actionType,
   type Config,
   fault,
   faults,
   fixInSource,
+  freeActionId,
   isNumber,
   isPosition,
   isText,
@@ -269,11 +271,13 @@ function editBounds(editor: Editor) {
   )
 }
 
-export function editAction(editor: Editor, previous?: string) {
+/** Edits `previous`, or adds an action. A `target` fills in the new action's block and a free ID. */
+export function editAction(editor: Editor, previous?: string, target?: ActionTarget) {
   const { data, selected } = editor
   const pick = selected()
-  const action = previous === undefined ? {} : record(record(data.actions)[previous])
-  const id = input(previous)
+  const action: Config =
+    previous === undefined ? { ...target } : record(record(data.actions)[previous])
+  const id = input(previous ?? (target && freeActionId(data, target.type)))
   id.maxLength = 48
   id.placeholder = "e.g. reset"
   const type = select(
@@ -311,18 +315,18 @@ export function editAction(editor: Editor, previous?: string) {
     (draft) => {
       // The options are ACTION_TYPES in order, so the index gives the typed value.
       const kind = ACTION_TYPES[type.selectedIndex]
-      const target = at.read()
+      const position = at.read()
       let fields: ActionFields
       if (kind === "button") {
-        fields = { type: kind, at: target, cutUnpress: cut.control.checked || undefined }
+        fields = { type: kind, at: position, cutUnpress: cut.control.checked || undefined }
       } else if (kind === "door") {
         const side = half.value
         fields = {
           type: kind,
-          at: target,
+          at: position,
           half: side === "lower" || side === "upper" ? side : undefined,
         }
-      } else fields = { type: kind, at: target }
+      } else fields = { type: kind, at: position }
       const entry = entryToUpdate(draft.actions, previous)
       if (entry === undefined) addAction(draft, id.value, fields)
       else updateAction(draft, entry, id.value, fields)

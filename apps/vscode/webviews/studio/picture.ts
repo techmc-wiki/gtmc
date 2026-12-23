@@ -32,8 +32,15 @@ export interface Picture {
   frame: (box?: Box) => void
   mark: (marks: Mark[]) => void
   select: (pos: Pos) => void
+  /** The readable name of the block at a position, "Air" where there is none. */
+  name: (pos: Pos) => string
   /** Wait for one block. Returns a function that stops picking without calling the request. */
   pick: (request: PickRequest) => () => void
+  /**
+   * Report how far the view has turned around the vertical axis since this call, in degrees as a
+   * camera cue counts them. Returns a function that stops reporting.
+   */
+  watchTurn: (report: (degrees: number) => void) => () => void
   /** The action a block can be declared as, or the reason it cannot be one. */
   target: (pos: Pos) => ActionTarget | string
 }

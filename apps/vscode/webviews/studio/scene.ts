@@ -546,6 +546,7 @@ export function mountScene(
   let selected: Pos | undefined
   let picking: RunningPick | undefined
   let framed: Bounds | undefined
+  let turned: (() => void) | undefined
   let frame: number | undefined
   function view() {
     const top = layer.value === layer.max ? Infinity : layer.valueAsNumber
@@ -684,11 +685,26 @@ export function mountScene(
       if (picking === current) end()
     }
   }
+  function turn(next: number) {
+    if (next === yaw) return
+    yaw = next
+    turned?.()
+  }
+  /** One watcher at a time: a new one replaces the last. */
+  function watchTurn(report: (degrees: number) => void) {
+    const start = yaw
+    // Dragging right lowers the yaw here, but raises it in a camera cue.
+    const watcher = () => report(((start - yaw) * 180) / Math.PI)
+    turned = watcher
+    return () => {
+      if (turned === watcher) turned = undefined
+    }
+  }
   function fit() {
-    yaw = home.yaw
     pitch = home.pitch
     zoom = 1
     pan[0] = pan[1] = 0
+    turn(home.yaw)
     paint()
   }
   function magnify(factor: number, x = 0, y = 0) {
@@ -703,8 +719,8 @@ export function mountScene(
       pan[0] += dx
       pan[1] += dy
     } else {
-      yaw -= dx / 120
       pitch = Math.max(-1.55, Math.min(1.55, pitch + dy / 120))
+      turn(yaw - dx / 120)
     }
     paint()
   }
@@ -829,6 +845,7 @@ export function mountScene(
     },
     mark,
     pick,
+    watchTurn,
     dispose() {
       if (picking) end()
       resize.disconnect()

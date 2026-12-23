@@ -251,7 +251,7 @@ export function editAction(editor: Editor, previous?: string, target?: ActionTar
 
 /** Adds an action on the selected block if that is possible, or asks for a block. */
 function newAction(editor: Editor) {
-  const pos = editor.selected()?.pos
+  const pos = editor.selected()
   const found = pos && editor.picture()?.target(pos)
   const usable = typeof found === "object" && actionOn(editor.data, found) === undefined
   editAction(editor, undefined, usable ? found : undefined)

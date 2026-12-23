@@ -15,12 +15,11 @@ import {
 } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import type { Box, Mark } from "./picture"
+import type { Box, Mark, Picture } from "./picture"
 
 export type { Config }
 export type Edit = (data: Config) => void
 export type FileKind = "interaction" | "presentation"
-export type Block = { pos: Pos; block: string }
 
 export const typeNames: Record<ActionType, string> = {
   button: l10n.t("Button"),
@@ -176,11 +175,37 @@ export function fixInSource(key: string, expected: "a list" | "an object"): stri
     : l10n.t("“{0}” must be an object. Fix it in the JSON source.", key)
 }
 
-// Action targets are blueprint coordinates. Published outline and event anchors use
-// simulation coordinates, i.e. the same placement offset as the simulation bounds.
-export function simulationBlock(pick: Block, offset: Pos): Block {
-  const [x, y, z] = pick.pos
-  return { block: pick.block, pos: [x + offset[0], y + offset[1], z + offset[2]] }
+export function translate([x, y, z]: Pos, [dx, dy, dz]: Pos): Pos {
+  return [x + dx, y + dy, z + dz]
+}
+
+/**
+ * The picture in the coordinates of a presentation. Its positions are those of the simulation,
+ * which include the placement offset. The interaction file and the picture leave it out.
+ */
+export function simulationPicture(picture: Picture, offset: Pos): Picture {
+  const [x, y, z] = offset
+  const enter = (pos: Pos) => translate(pos, offset)
+  const leave = (pos: Pos) => translate(pos, [-x, -y, -z])
+  return {
+    bounds: { min: enter(picture.bounds.min), max: enter(picture.bounds.max) },
+    frame: (box) => picture.frame(box && { min: leave(box.min), max: leave(box.max) }),
+    mark: (marks) => picture.mark(marks.map((mark) => ({ ...mark, pos: leave(mark.pos) }))),
+    select: (pos) => picture.select(leave(pos)),
+    pick: ({ prompt, reject, done, cancel }) =>
+      picture.pick({
+        prompt,
+        reject: (pos) => reject(enter(pos)),
+        done: (pos) => done(enter(pos)),
+        cancel,
+      }),
+    watchTurn: picture.watchTurn,
+    name: (pos) => picture.name(leave(pos)),
+    target(pos) {
+      const found = picture.target(leave(pos))
+      return typeof found === "string" ? found : { ...found, at: enter(found.at) }
+    },
+  }
 }
 
 /** The box between two corners given in any order. */

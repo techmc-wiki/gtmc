@@ -19,13 +19,14 @@ import {
 } from "./document"
 import type { Box } from "./picture"
 import {
+  advancedSettings,
+  blockPosition,
   button,
   check,
   type Choice,
   choice,
   coordinates,
   dependent,
-  disclosure,
   type Editor,
   el,
   field,
@@ -35,10 +36,9 @@ import {
   item,
   listRows,
   numeric,
-  picker,
   section,
   select,
-  tools,
+  type Setting,
 } from "./ui"
 
 const titles: Record<Mode, string> = {
@@ -119,15 +119,21 @@ function advancedFaults(data: Config) {
 function rangeFields(editor: Editor) {
   const { min, max } = record(editor.data.bounds)
   const opened = editor.picture()?.bounds
-  const first = corner(
+  const first = blockPosition(
+    editor,
     l10n.t("First corner of the range"),
+    l10n.t("Pick in the picture"),
     l10n.t("Choose the first corner of the range"),
     isPosition(min) ? min : opened?.min,
+    stopPicks,
   )
-  const second = corner(
+  const second = blockPosition(
+    editor,
     l10n.t("Second corner of the range"),
+    l10n.t("Pick in the picture"),
     l10n.t("Choose the second corner of the range"),
     isPosition(max) ? max : opened?.max,
+    stopPicks,
   )
   const corners = el(
     "div",
@@ -140,16 +146,7 @@ function rangeFields(editor: Editor) {
   const element = el("div", "mt-stack", chooser, corners)
   let extent: Choice<"whole" | "custom"> | undefined
 
-  function corner(title: string, prompt: string, value: unknown) {
-    const { row, read, write } = coordinates(title, value)
-    const pick = picker(editor, l10n.t("Pick in the picture"), () => {
-      // The picture runs one pick at a time.
-      stopPicks()
-      return { prompt, reject: () => undefined, done: write }
-    })
-    row.append(tools(pick.control))
-    return { row, read, write, pick }
-  }
+  // The picture runs one pick at a time.
   function stopPicks() {
     first.pick.stop()
     second.pick.stop()
@@ -221,13 +218,9 @@ function writeOptional(draft: Config, key: string, control: HTMLInputElement) {
   else delete draft[key]
 }
 
-interface Setting {
-  label: string
+interface ModeSetting extends Setting {
   /** All modes unless given. */
   modes?: Mode[]
-  fields: HTMLElement[]
-  /** Whether the form holds something else than the default. */
-  unusual: () => boolean
 }
 
 function editSettings(editor: Editor) {
@@ -284,7 +277,7 @@ function editSettings(editor: Editor) {
   const light = optional(data.lightLevel, 0, 15, 15)
   const work = optional(data.frameWorkLimit, 1, 1_048_576, 32_768)
 
-  const settings: Setting[] = [
+  const settings: ModeSetting[] = [
     {
       label: l10n.t("Starting state"),
       modes: start ? ["explore"] : ["explore", "manual"],
@@ -333,16 +326,7 @@ function editSettings(editor: Editor) {
       unusual: () => start.value !== "cold",
     })
   }
-  const advanced = disclosure()
-  const available = () =>
-    settings.filter(({ modes }) => modes === undefined || modes.includes(mode.value()))
-  function summarize() {
-    const names = available().flatMap(({ label, unusual }) => (unusual() ? [label] : []))
-    advanced.summary.textContent = names.length
-      ? l10n.t("Advanced · Changed: {0}", names.join(", "))
-      : l10n.t("Advanced")
-  }
-  advanced.content.addEventListener("input", summarize)
+  const advanced = advancedSettings()
 
   const confirm = check(l10n.t("Replace the incompatible settings listed above"))
   confirm.control.required = true
@@ -377,11 +361,7 @@ function editSettings(editor: Editor) {
       )
     }
     main.replaceChildren(...fields)
-    advanced.content.replaceChildren(...available().flatMap((setting) => setting.fields))
-    if ([...advanced.content.querySelectorAll("input")].some(({ validity }) => !validity.valid)) {
-      advanced.element.open = true
-    }
-    summarize()
+    advanced.show(settings.filter(({ modes }) => modes === undefined || modes.includes(current)))
   }
   showMode()
 

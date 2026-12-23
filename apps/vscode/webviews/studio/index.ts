@@ -8,21 +8,22 @@ import {
   actionMarks,
   actionOn,
   type ActionTarget,
-  type Block,
   type Config,
   editDocument,
   type FileKind,
   message,
   readDocument,
   replaceDocument,
-  simulationBlock,
+  same,
+  simulationPicture,
   type StudioDocument,
+  translate,
 } from "./document"
 import { editAction, interaction } from "./interaction"
 import type { Picture } from "./picture"
 import { presentation } from "./presentation"
 import { mountSimulation } from "./simulation"
-import { branchNames } from "./timeline"
+import { type Branch, branchesOf } from "./timeline"
 import {
   button,
   type Conflict,
@@ -53,7 +54,7 @@ export interface Studio {
 
 /** What a presentation needs from the interaction file beside it. */
 function readSibling(text?: string | null) {
-  const sibling: { offset: Pos; branches?: string[]; warning: string } = {
+  const sibling: { offset: Pos; branches?: Branch[]; warning: string } = {
     offset: [0, 0, 0],
     branches: [],
     warning: "",
@@ -64,7 +65,7 @@ function readSibling(text?: string | null) {
   }
   if (text === undefined) {
     sibling.warning = l10n.t(
-      "Add a matching .interaction.json with a graph before publishing this presentation.",
+      "This presentation needs an interaction file with the same base name before it can be published.",
     )
     return sibling
   }
@@ -75,7 +76,7 @@ function readSibling(text?: string | null) {
       sibling.warning = l10n.t(
         "The interaction uses Free run, which cannot play a presentation. Choose Automatic or Manual in its simulation settings before publishing.",
       )
-    } else sibling.branches = branchNames(context.source)
+    } else sibling.branches = branchesOf(context.source)
   } catch (error) {
     sibling.branches = undefined
     sibling.warning = l10n.t(
@@ -163,7 +164,7 @@ function mountEditor(
   kind: FileKind,
   content: StudioContent,
   picture: () => Picture | undefined,
-  selected: () => Block | undefined,
+  selected: () => Pos | undefined,
   mark: () => void,
   notify: (text: string) => void,
 ) {
@@ -271,8 +272,8 @@ function mountEditor(
     const after = [...panel.querySelectorAll("button")]
     let target: HTMLButtonElement | undefined = after[position]
     if (moved && (!target || identify(target) !== name)) {
-      const same = after.filter((other) => identify(other) === name)
-      target = same.length === 1 ? same[0] : undefined
+      const matches = after.filter((other) => identify(other) === name)
+      target = matches.length === 1 ? matches[0] : undefined
     }
     target?.focus({ preventScroll: true })
   }
@@ -389,11 +390,15 @@ function mountEditor(
       data,
       branches: sibling?.branches,
       open: open?.spec && { ...open.spec.place(data), slot },
+      // A presentation is in simulation coordinates. This is the only place that converts them.
       selected() {
-        const pick = selected()
-        return pick && sibling ? simulationBlock(pick, sibling.offset) : pick
+        const pos = selected()
+        return pos && sibling ? translate(pos, sibling.offset) : pos
       },
-      picture,
+      picture() {
+        const shown = picture()
+        return shown && sibling ? simulationPicture(shown, sibling.offset) : shown
+      },
       current: () => current,
       edit(form) {
         if (guarded && !release()) return false
@@ -459,6 +464,13 @@ function mountEditor(
   }
   render(true)
 
+  function refreshForm() {
+    const form = open
+    const untouched = form && !form.changed()
+    form?.spec?.refresh?.()
+    if (untouched) form.settle()
+  }
+
   return {
     update(next: StudioContent) {
       const textChanged = next.text !== text
@@ -466,7 +478,12 @@ function mountEditor(
       text = next.text
       if (siblingChanged) {
         siblingText = next.interaction
-        sibling = readSibling(siblingText)
+        const later = readSibling(siblingText)
+        const shifted = !same(sibling?.offset, later.offset)
+        // What the form does in the picture was started with the old offset.
+        if (shifted) open?.spec?.leavePicture?.()
+        sibling = later
+        if (shifted) refreshForm()
       }
       if (!textChanged && !siblingChanged) return
       const form = open
@@ -481,11 +498,8 @@ function mountEditor(
     leavePicture: () => open?.spec?.leavePicture?.(),
     /** The picture appeared, restarted or went away. */
     refresh() {
-      const form = open
-      const untouched = form && !form.changed()
-      form?.spec?.refresh?.()
-      if (untouched) form.settle()
-      if (!form || form.spec) render(true)
+      refreshForm()
+      if (!open || open.spec) render(true)
     },
   }
 }
@@ -519,7 +533,7 @@ export function mountStudio(
   let running: string | undefined
   // `settings` as JSON, undefined while it cannot be read.
   let declared: Config | undefined
-  let pick: Block | undefined
+  let pick: Pos | undefined
   let target: ActionTarget | undefined
   let picture: (Picture & { dispose(): void }) | undefined
   let editor: ReturnType<typeof mountEditor> | undefined
@@ -544,7 +558,7 @@ export function mountStudio(
   }
 
   function offer() {
-    const found = declared && pick && picture?.target(pick.pos)
+    const found = declared && pick && picture?.target(pick)
     target = typeof found === "object" ? found : undefined
     const existing = declared && target && actionOn(declared, target)
     // The panel shows the source of an unreadable file, which has to be repaired first.
@@ -568,8 +582,8 @@ export function mountStudio(
           viewer,
           schematic,
           running,
-          (pos, block) => {
-            pick = { pos, block }
+          (pos) => {
+            pick = pos
             offer()
           },
           mode === "interaction" ? declare : undefined,

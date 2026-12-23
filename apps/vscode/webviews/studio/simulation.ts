@@ -16,7 +16,7 @@ import {
 import { buildTrace, buildTraceView, formatTraceText, type Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import { type ActionTarget, actionType, message } from "./document"
+import { type ActionTarget, actionType, blockName, message } from "./document"
 import type { Picture } from "./picture"
 import { local, mountScene, Scene } from "./scene"
 import { button, check, el, hint, numeric, select, tools } from "./ui"
@@ -346,7 +346,9 @@ export function mountSimulation(
     frame: view.frame,
     mark: view.mark,
     select: choose,
+    name: (pos) => blockName(scene.nameAt(pos)),
     pick: view.pick,
+    watchTurn: view.watchTurn,
     target: (pos) => targetAt(simulation, pos),
     dispose() {
       playback?.dispose()

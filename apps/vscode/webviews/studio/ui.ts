@@ -1,8 +1,9 @@
 import type { Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import { type Block, type Config, type Edit, isPosition, type OpenAction } from "./document"
+import { type Config, type Edit, isPosition, type OpenAction } from "./document"
 import type { PickRequest, Picture } from "./picture"
+import type { Branch } from "./timeline"
 
 /** What an outside change did to the item an open form edits. */
 export interface Conflict {
@@ -35,11 +36,12 @@ export interface Form {
 
 export interface Editor {
   data: Config
-  /** Branch names of the interaction file beside a presentation, undefined while it is invalid. */
-  branches?: string[]
+  /** The flow of the interaction file beside a presentation, undefined while it is invalid. */
+  branches?: Branch[]
   /** Where the open form belongs. The form takes the place of `slot`. */
   open?: Place & { slot: HTMLElement }
-  selected: () => Block | undefined
+  /** The selected block. Like those of the picture, its position is in the open file's terms. */
+  selected: () => Pos | undefined
   picture: () => Picture | undefined
   /** The file as last read. An open form keeps the `data` it was opened with. */
   current: () => Config
@@ -192,11 +194,20 @@ export function choice<T extends string>(
   return { element, value: () => current }
 }
 
-/** A collapsed part of a form. A closed one cannot show why a control fails validation. */
-export function disclosure() {
+export interface Setting {
+  label: string
+  fields: HTMLElement[]
+  /** Whether the form holds something else than the default. */
+  unusual: () => boolean
+}
+
+/** A collapsed part of a form. Its summary names the settings that are not at their default. */
+export function advancedSettings() {
+  let settings: Setting[] = []
   const summary = el("summary", "")
   const content = el("div", "mt-stack")
   const element = el("details", "mt-advanced", summary, content)
+  // A control in a closed part cannot show why it fails validation.
   element.addEventListener(
     "invalid",
     () => {
@@ -204,7 +215,24 @@ export function disclosure() {
     },
     true,
   )
-  return { element, summary, content }
+  function summarize() {
+    const names = settings.flatMap(({ label, unusual }) => (unusual() ? [label] : []))
+    summary.textContent = names.length
+      ? l10n.t("Advanced · Changed: {0}", names.join(", "))
+      : l10n.t("Advanced")
+  }
+  content.addEventListener("input", summarize)
+  return {
+    element,
+    show(next: Setting[]) {
+      settings = next
+      content.replaceChildren(...next.flatMap(({ fields }) => fields))
+      if ([...content.querySelectorAll("input")].some(({ validity }) => !validity.valid)) {
+        element.open = true
+      }
+      summarize()
+    },
+  }
 }
 
 /** A button that starts a pick, and cancels it while it runs. `request` runs at each start. */
@@ -268,10 +296,7 @@ export function select(values: readonly (string | [string, string])[], value: un
 }
 
 /** Detach inactive controls so native form validation only visits the visible inputs. */
-export function dependent(
-  control: HTMLSelectElement | HTMLInputElement,
-  fields: () => HTMLElement[],
-) {
+export function dependent(control: HTMLElement, fields: () => HTMLElement[]) {
   const box = el("div", "mt-stack")
   const update = () => box.replaceChildren(...fields())
   control.addEventListener("change", update)
@@ -279,35 +304,11 @@ export function dependent(
   return box
 }
 
-export function coordinates(
-  title: string,
-  value: unknown,
-  selected?: Editor["selected"],
-  onPick?: (block: string) => void,
-) {
+export function coordinates(title: string, value: unknown) {
   const initial = isPosition(value) ? value : [0, 0, 0]
   const inputs = initial.map((n) => numeric(n, -(2 ** 31), 2 ** 31 - 1))
   const labels = inputs.map((control, axis) => field(["X", "Y", "Z"][axis], control))
   const row = el("fieldset", "mt-position", el("legend", "", title), group(...labels))
-  if (selected) {
-    const status = el("span", "mt-hint")
-    status.setAttribute("role", "status")
-    row.append(
-      tools(
-        button(l10n.t("Use selected block"), () => {
-          const pick = selected()
-          if (!pick) {
-            status.textContent = l10n.t("Select a block in the schematic first.")
-            return
-          }
-          write(pick.pos)
-          status.textContent = pick.block
-          onPick?.(pick.block)
-        }),
-        status,
-      ),
-    )
-  }
   function write(pos: Pos) {
     inputs.forEach((control, axis) => {
       control.value = String(pos[axis])
@@ -320,4 +321,22 @@ export function coordinates(
     read: (): Pos => [inputs[0].valueAsNumber, inputs[1].valueAsNumber, inputs[2].valueAsNumber],
     write,
   }
+}
+
+/** Coordinates that can also be taken from any block in the picture. */
+export function blockPosition(
+  editor: Editor,
+  title: string,
+  label: string,
+  prompt: string,
+  value: unknown,
+  onStart: () => void,
+) {
+  const { row, read, write } = coordinates(title, value)
+  const pick = picker(editor, label, () => {
+    onStart()
+    return { prompt, reject: () => undefined, done: write }
+  })
+  row.append(tools(pick.control))
+  return { row, read, write, pick }
 }

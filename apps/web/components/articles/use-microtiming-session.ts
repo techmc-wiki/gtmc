@@ -45,9 +45,9 @@ import {
   phaseOf,
   type Phase,
   reduce,
-  type RunData,
   type TrailEdge,
 } from "@/lib/microtiming/playback"
+import { createRunLoader } from "@/lib/microtiming/run-loader"
 import { microtimingSceneSource } from "@/lib/microtiming/source"
 import { type Stage, STAGE_OF_PHASE } from "@/lib/microtiming/stages"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
@@ -56,7 +56,6 @@ import type { LogRunView } from "./microtiming-log-panel"
 import type { QueueView } from "./microtiming-queue"
 import type { TransportCursor } from "./microtiming-transport"
 
-const MAX_CACHED_RUNS = 8
 /** How long a finished run rests on its last frame before the node's actions appear. */
 const END_HOLD_MS = 500
 const HOVER_SLOT = "log-hover"
@@ -164,7 +163,7 @@ function actionHintOf(phase: Phase, policy: NodePolicy | null): readonly NodeAct
 /**
  * Plays one graph simulation: publication, playback machine, scenes, cursor and log.
  * Keep `graph` stable between renders, and remount with a new `key` to play another one: loaded
- * runs are cached for the life of the component.
+ * runs are cached per `graph` for the life of the component.
  */
 export function useMicrotimingSession(graph: GraphSource) {
   const t = useTranslations("ponderPlayback")
@@ -219,8 +218,6 @@ export function useMicrotimingSession(graph: GraphSource) {
   const playerRef = useRef<PonderPlayer | null>(null)
   const sceneCacheRef = useRef<{ player: PonderPlayer; scenes: Map<string, number> } | null>(null)
   const source = useMemo(() => (ready ? microtimingSceneSource(ready) : null), [ready])
-  const runsRef = useRef(new Map<string, RunData>())
-  const inflightRef = useRef(new Map<string, Promise<RunData>>())
   const handlePlayer = useCallback((next: PonderPlayer | null) => {
     playerRef.current = next
     if (sceneCacheRef.current && sceneCacheRef.current.player !== next) sceneCacheRef.current = null
@@ -248,37 +245,7 @@ export function useMicrotimingSession(graph: GraphSource) {
       dispatch({ type: "failed", attempt, error: messageOf(error) })
     }
   }, [])
-  const loadRun = useCallback(
-    async (branchId: Sha, half: CoreHalf): Promise<RunData> => {
-      const key = `${branchId}:${half}`
-      const cache = runsRef.current
-      const cached = cache.get(key)
-      if (cached) {
-        cache.delete(key)
-        cache.set(key, cached)
-        return cached
-      }
-      const pending = inflightRef.current.get(key)
-      if (pending) return pending
-      const task = graph.run(branchId, half).then((payload): RunData => {
-        const run: RunData = { branchId, half, ...payload }
-        cache.set(key, run)
-        while (cache.size > MAX_CACHED_RUNS) {
-          const oldest = cache.keys().next()
-          if (oldest.done) break
-          cache.delete(oldest.value)
-        }
-        return run
-      })
-      inflightRef.current.set(key, task)
-      try {
-        return await task
-      } finally {
-        inflightRef.current.delete(key)
-      }
-    },
-    [graph],
-  )
+  const loadRun = useMemo(() => createRunLoader(graph), [graph])
   const ensureScene = useCallback(
     async (
       branchId: Sha,

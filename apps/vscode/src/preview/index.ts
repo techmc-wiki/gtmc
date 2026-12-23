@@ -51,7 +51,10 @@ function createPreview(
   const { root } = location
   const panel = vscode.window.createWebviewPanel(
     "gtmc.preview",
-    `GTMC Preview: ${document.uri.path.split("/").pop()}`,
+    vscode.l10n.t(
+      "GTMC Preview: {0}",
+      document.uri.path.slice(document.uri.path.lastIndexOf("/") + 1),
+    ),
     { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
   )
   const { webview } = panel
@@ -107,7 +110,9 @@ function createPreview(
         try {
           await vscode.commands.executeCommand("vscode.openWith", uri, "gtmc.schematic")
         } catch (error) {
-          void vscode.window.showErrorMessage(`Could not open schematic: ${String(error)}`)
+          void vscode.window.showErrorMessage(
+            vscode.l10n.t("Could not open schematic: {0}", String(error)),
+          )
         }
       }
     }),
@@ -126,7 +131,9 @@ export function registerPreview(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand("gtmc.preview", () => {
       const document = vscode.window.activeTextEditor?.document
       if (!document || document.languageId !== "markdown") {
-        void vscode.window.showInformationMessage("Open a Markdown article to preview it.")
+        void vscode.window.showInformationMessage(
+          vscode.l10n.t("Open a Markdown article to preview it."),
+        )
         return
       }
       const existing = panels.get(document)

@@ -1,7 +1,15 @@
-import { describe, expect, it } from "vite-plus/test"
+import { describe, expect, it, vi } from "vite-plus/test"
 
 import { analyzeArticle } from "./article"
 import { complete, insertPath } from "./completions"
+
+// Only the extension host provides this module. The installed package has types alone.
+vi.mock("vscode", () => ({
+  l10n: {
+    t: (message: string, ...args: unknown[]) =>
+      message.replaceAll(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])),
+  },
+}))
 
 const header = "---\nslug: redstone\ntitle: 红石\nindex: 2\n---\n"
 const article = "Mechanics/Redstone.zh.md"

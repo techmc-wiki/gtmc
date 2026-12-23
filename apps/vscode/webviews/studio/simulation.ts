@@ -14,6 +14,7 @@ import {
   type World,
 } from "@gtmc/microtiming/live"
 import { buildTrace, buildTraceView, formatTraceText, type Pos } from "@gtmc/microtiming/wire"
+import * as l10n from "@vscode/l10n"
 
 import { type ActionTarget, message } from "./document"
 import { local, mountScene, Scene } from "./scene"
@@ -100,7 +101,7 @@ class Playback {
     this.latest = undefined
   }
 
-  events(at: number, full: boolean) {
+  events(at: number, full: boolean, lang: "en" | "zh" = "en") {
     const { click, frame } =
       this.latest?.tick === at ? this.latest : this.session.replay(at, at, true)[0]
     const { placementOffset } = this.ctx
@@ -112,7 +113,7 @@ class Playback {
     // The two trace headers are local. Due times and event origins are already absolute.
     for (const header of trace) header.tick += at - 1
     return formatTraceText(buildTraceView(trace), {
-      lang: "en",
+      lang,
       mode: full ? "full" : "compact",
       placementOffset,
     })
@@ -132,8 +133,11 @@ export function openSimulation(schematic: Uint8Array, interaction?: string): Sim
     return { live, scene: live.scene }
   } catch (error) {
     if (!(error instanceof SimError)) throw error
-    const at = Array.isArray(error.details.pos) ? ` at [${error.details.pos.join(", ")}]` : ""
-    return { scene: new Scene(blueprint), warning: message(error) + at }
+    const { pos } = error.details
+    const warning = Array.isArray(pos)
+      ? l10n.t("{0} at [{1}]", message(error), pos.join(", "))
+      : message(error)
+    return { scene: new Scene(blueprint), warning }
   }
 }
 
@@ -145,15 +149,16 @@ function mountPlayback(
   declare?: HTMLButtonElement,
 ) {
   const { session } = live
+  const lang = document.documentElement.lang.startsWith("zh") ? "zh" : "en"
   const time = el("strong", "mt-tick", "GT 0")
   const status = el("span", "mt-hint")
-  const use = button("Use block", () => advance(action), "mt-primary")
-  const run = button("Run", toggle)
-  const step = button("Step", () => {
+  const use = button(l10n.t("Use block"), () => advance(action), "mt-primary")
+  const run = button(l10n.t("Run"), toggle)
+  const step = button(l10n.t("Step"), () => {
     pause()
     advance()
   })
-  const reset = button("Reset", () => {
+  const reset = button(l10n.t("Reset"), () => {
     pause()
     live.reset()
     time.textContent = "GT 0"
@@ -171,18 +176,19 @@ function mountPlayback(
     ],
     "5",
   )
-  speed.setAttribute("aria-label", "Game ticks per second")
+  speed.setAttribute("aria-label", l10n.t("Game ticks per second"))
   const controls = tools(time, step, run, reset, speed, status)
   const actions = tools(use)
   if (declare) actions.append(declare)
   if (live.actions.length) {
-    const entries: [string, string][] = [["", "Select action…"]]
+    const entries: [string, string][] = [["", l10n.t("Select action…")]]
     for (const { pos, input } of live.actions) {
-      const half = input.half ? ` · ${input.half}` : ""
+      const label = input.half === "lower" ? l10n.t("lower") : l10n.t("upper")
+      const half = input.half ? ` · ${label}` : ""
       entries.push([input.id, `${input.id}${half} · ${pos.join()}`])
     }
     const choices = select(entries, "")
-    choices.setAttribute("aria-label", "Select an action target")
+    choices.setAttribute("aria-label", l10n.t("Select an action target"))
     choices.addEventListener("change", () => {
       if (!choices.value) return
       const target = live.actions[choices.selectedIndex - 1]
@@ -193,14 +199,16 @@ function mountPlayback(
   }
   const at = numeric(0, 0, 0)
   at.className = "mt-event-tick"
-  const full = check("All events")
+  const full = check(l10n.t("All events"))
   const log = el("pre", "mt-events")
-  const history = tools(el("label", "mt-event-label", "Events for step", at), full.element)
+  const history = tools(el("label", "mt-event-label", l10n.t("Events for step"), at), full.element)
   root.append(actions, controls)
   if (live.mode === "graph") {
     root.append(
       hint(
-        "Live preview with the configured actions and rules. Graph transitions are not applied.",
+        l10n.t(
+          "Live preview with the configured actions and rules. Graph transitions are not applied.",
+        ),
       ),
     )
   }
@@ -212,7 +220,7 @@ function mountPlayback(
   function pause() {
     window.clearInterval(timer)
     timer = undefined
-    run.textContent = "Run"
+    run.textContent = l10n.t("Run")
     speed.disabled = false
   }
   function toggle() {
@@ -221,9 +229,9 @@ function mountPlayback(
       inspect()
       return
     }
-    run.textContent = "Pause"
+    run.textContent = l10n.t("Pause")
     speed.disabled = at.disabled = full.control.disabled = true
-    log.textContent = "Pause to inspect events."
+    log.textContent = l10n.t("Pause to inspect events.")
     timer = window.setInterval(advance, 1000 / Number(speed.value))
   }
   function inspect() {
@@ -233,12 +241,13 @@ function mountPlayback(
     at.value = String(lastEvent > oldest ? lastEvent : newest)
     at.disabled = full.control.disabled = !newest
     if (newest) renderLog()
-    else log.textContent = "Step or use a block to inspect the simulation."
+    else log.textContent = l10n.t("Step or use a block to inspect the simulation.")
   }
   function renderLog() {
     if (!at.validity.valid) return
     log.textContent =
-      live.events(at.valueAsNumber, full.control.checked) || "No events for this step."
+      live.events(at.valueAsNumber, full.control.checked, lang) ||
+      l10n.t("No events for this step.")
     log.scrollTop = 0
   }
   function advance(input?: ActionInput) {
@@ -250,14 +259,14 @@ function mountPlayback(
       time.textContent = `GT ${item.tick}`
       const waiting = session.waiting
       if (waiting) pause()
-      status.textContent = waiting ? "Settled" : ""
+      status.textContent = waiting ? l10n.t("Settled") : ""
       if (timer === undefined) inspect()
       if (item.click?.core.delta.length || item.frame.core.delta.length) redraw()
     } catch (error) {
       if (!(error instanceof SimError)) throw error
       pause()
       run.disabled = step.disabled = use.disabled = true
-      status.textContent = `${message(error)} · Reset to continue.`
+      status.textContent = l10n.t("{0} · Reset to continue.", message(error))
       inspect()
     }
   }
@@ -270,10 +279,10 @@ function mountPlayback(
       use.disabled = !action || step.disabled
       use.textContent =
         action?.type === "button"
-          ? "Press button"
+          ? l10n.t("Press button")
           : action?.type === "lever"
-            ? "Toggle lever"
-            : "Use block"
+            ? l10n.t("Toggle lever")
+            : l10n.t("Use block")
     },
     dispose: pause,
   }
@@ -289,7 +298,9 @@ export function mountSimulation(
   const { scene, live, warning } = openSimulation(schematic, interaction)
   const panel = el("div", "mt-simulation")
   root.replaceChildren(panel)
-  if (warning) panel.append(el("p", "mt-warning", `Viewing geometry only. ${warning}`))
+  if (warning) {
+    panel.append(el("p", "mt-warning", l10n.t("Viewing geometry only. {0}", warning)))
+  }
   const selection = el("code", "mt-selection")
   selection.setAttribute("role", "status")
   let selected: Pos | undefined
@@ -310,7 +321,7 @@ export function mountSimulation(
     playback?.update(selected, preferred)
     selection.textContent = selected
       ? `[${selected.join(", ")}] ${scene.at(selected)?.state ?? "minecraft:air"}`
-      : "Select a block to inspect its state."
+      : l10n.t("Select a block to inspect its state.")
   }
   redraw()
   return () => {

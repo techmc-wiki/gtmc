@@ -34,6 +34,10 @@ vi.mock("vscode", () => {
     Range,
     Uri: { file: (path: string) => ({ path }) },
     WorkspaceEdit,
+    l10n: {
+      t: (message: string, ...args: unknown[]) =>
+        message.replaceAll(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])),
+    },
     window: { showErrorMessage: vi.fn() },
     workspace: { applyEdit: vi.fn() },
   }

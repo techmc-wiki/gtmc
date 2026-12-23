@@ -7,7 +7,11 @@ const extension = /\.(?:litematic|interaction\.json|presentation\.json)$/i
 
 export function studioFiles(uri: vscode.Uri): Record<StudioMode, vscode.Uri> {
   const suffix = extension.exec(uri.path)?.[0]
-  if (!suffix) throw new Error("Select a .litematic, .interaction.json or .presentation.json file.")
+  if (!suffix) {
+    throw new Error(
+      vscode.l10n.t("Select a .litematic, .interaction.json or .presentation.json file."),
+    )
+  }
   const base = uri.path.slice(0, -suffix.length)
   const sibling = (ending: string) =>
     suffix.toLowerCase() === ending ? uri : uri.with({ path: base + ending })
@@ -37,8 +41,8 @@ export async function selectSource(uri?: vscode.Uri) {
   }
   const selection = await vscode.window.showOpenDialog({
     canSelectMany: false,
-    filters: { "Litematica schematic": ["litematic"] },
-    title: "Choose a schematic",
+    filters: { [vscode.l10n.t("Litematica schematic")]: ["litematic"] },
+    title: vscode.l10n.t("Choose a schematic"),
   })
   return selection?.[0]
 }
@@ -59,7 +63,9 @@ export function openDocument(uri: vscode.Uri) {
 
 async function readAsset(uri: vscode.Uri, limit: number) {
   const { size } = await vscode.workspace.fs.stat(uri)
-  if (size > limit) throw new Error(`${uri.path} exceeds the ${limit} byte import limit.`)
+  if (size > limit) {
+    throw new Error(vscode.l10n.t("{0} exceeds the {1} byte import limit.", uri.path, limit))
+  }
   return vscode.workspace.fs.readFile(uri)
 }
 

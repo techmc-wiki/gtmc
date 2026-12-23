@@ -1,4 +1,5 @@
 import { type DoorHalf, isRecord } from "@gtmc/microtiming/wire"
+import * as l10n from "@vscode/l10n"
 
 import { type Config, object, record, same } from "./document"
 
@@ -19,14 +20,14 @@ export function cueType(track: Track, value: unknown): CueType | undefined {
 function cueList(owner: Config, key: string): unknown[] {
   if (owner[key] === undefined) owner[key] = []
   const cues = owner[key]
-  if (!Array.isArray(cues)) throw new Error(`Expected a list of ${key} entries.`)
+  if (!Array.isArray(cues)) throw new Error(l10n.t("Expected a list of {0} entries.", key))
   return cues
 }
 
 function entries(data: Config, track: Track): unknown[] {
   if (typeof track === "string") return cueList(data, track)
   const { branch, half } = track
-  if (!branch) throw new Error("Enter a branch key.")
+  if (!branch) throw new Error(l10n.t("Enter a branch key."))
   if (data.branches === undefined) data.branches = Object.create(null)
   const branches = object(data.branches)
   if (!Object.hasOwn(branches, branch)) branches[branch] = half ? {} : []
@@ -37,7 +38,9 @@ function entries(data: Config, track: Track): unknown[] {
     const halves = object(target)
     if (half) return cueList(halves, half)
   }
-  throw new Error("A branch can target either the whole track or individual door halves, not both.")
+  throw new Error(
+    l10n.t("A branch can target either the whole track or individual door halves, not both."),
+  )
 }
 
 export function putCue(data: Config, track: Track, index: number | undefined, cue: Config) {
@@ -50,7 +53,7 @@ export function putCue(data: Config, track: Track, index: number | undefined, cu
   const before = cueType(track, previous)
   const after = cueType(track, cue)
   if (!before || !after) {
-    throw new Error("Unrecognized presentation cue. Use the JSON source to edit it.")
+    throw new Error(l10n.t("Unrecognized presentation cue. Use the JSON source to edit it."))
   }
   const body = object(cue[after])
   if (before !== after) delete previous[before]
@@ -111,7 +114,9 @@ export function removeCue(data: Config, track: Track, index: number) {
 export function moveCue(data: Config, track: Track, index: number, direction: -1 | 1) {
   const list = entries(data, track)
   const next = index + direction
-  if (next < 0 || next >= list.length) throw new Error("Cannot move a cue beyond this track.")
+  if (next < 0 || next >= list.length) {
+    throw new Error(l10n.t("Cannot move a cue beyond this track."))
+  }
   const current = list[index]
   list[index] = list[next]
   list[next] = current

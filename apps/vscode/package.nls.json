@@ -1,0 +1,11 @@
+{
+  "displayName": "GTMC Authoring Tools",
+  "description": "Preview GTMC Markdown, inspect Litematica schematics and edit microtiming interactions and presentations.",
+  "command.preview": "Open Article Preview to the Side",
+  "command.openSchematic": "Open Schematic",
+  "command.createInteraction": "Create Interaction",
+  "command.createPresentation": "Create Presentation",
+  "editor.schematic": "GTMC Schematic Viewer",
+  "editor.interaction": "GTMC Interaction Editor",
+  "editor.presentation": "GTMC Presentation Editor"
+}

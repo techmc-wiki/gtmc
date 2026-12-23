@@ -70,8 +70,9 @@ function resolveStudio(
       send({
         type: "schematic",
         schematic: null,
-        error:
+        error: vscode.l10n.t(
           "This version from Source Control is shown without its schematic. Open the file from Explorer to preview it.",
+        ),
       })
       return
     }
@@ -81,7 +82,10 @@ function resolveStudio(
       if (request === schematicRequest) send({ type: "schematic", schematic })
     } catch (error) {
       if (request === schematicRequest) {
-        send({ type: "schematic", error: `Cannot load ${files.schematic.path}: ${String(error)}` })
+        send({
+          type: "schematic",
+          error: vscode.l10n.t("Cannot load {0}: {1}", files.schematic.path, String(error)),
+        })
       }
     }
   }
@@ -98,14 +102,17 @@ function resolveStudio(
       if (request !== interactionRequest) return
       const error =
         interaction === undefined && mode === "presentation"
-          ? `Missing ${files.interaction.path}. Create a graph interaction to preview this presentation.`
+          ? vscode.l10n.t(
+              "Missing {0}. Create a graph interaction to preview this presentation.",
+              files.interaction.path,
+            )
           : undefined
       send({ type: "interaction", interaction, error })
     } catch (error) {
       if (request === interactionRequest) {
         send({
           type: "interaction",
-          error: `Cannot load ${files.interaction.path}: ${String(error)}`,
+          error: vscode.l10n.t("Cannot load {0}: {1}", files.interaction.path, String(error)),
         })
       }
     }

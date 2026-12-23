@@ -1,4 +1,5 @@
 import type { Pos } from "@gtmc/microtiming/wire"
+import * as l10n from "@vscode/l10n"
 
 import { type Block, type Config, type Edit, isPosition } from "./document"
 
@@ -138,10 +139,10 @@ export function coordinates(
     status.setAttribute("role", "status")
     row.append(
       tools(
-        button("Use selected block", () => {
+        button(l10n.t("Use selected block"), () => {
           const pick = selected()
           if (!pick) {
-            status.textContent = "Select a block in the schematic first."
+            status.textContent = l10n.t("Select a block in the schematic first.")
             return
           }
           inputs.forEach((control, axis) => {

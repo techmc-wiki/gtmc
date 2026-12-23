@@ -1,6 +1,7 @@
 import { readConfig } from "@gtmc/microtiming/edit"
 import { parseSidecar } from "@gtmc/microtiming/live"
 import type { Pos } from "@gtmc/microtiming/wire"
+import * as l10n from "@vscode/l10n"
 
 import type { StudioMode } from "../../src/studio/protocol"
 import {
@@ -51,20 +52,25 @@ function readSibling(text?: string | null) {
     return sibling
   }
   if (text === undefined) {
-    sibling.warning =
-      "Add a matching .interaction.json with a graph before publishing this presentation."
+    sibling.warning = l10n.t(
+      "Add a matching .interaction.json with a graph before publishing this presentation.",
+    )
     return sibling
   }
   try {
     const context = parseSidecar(new TextEncoder().encode(text))
     sibling.offset = context.placementOffset
     if (context.mode === "live") {
-      sibling.warning =
-        "Live interactions cannot play presentation cues. Switch the interaction to graph mode before publishing."
+      sibling.warning = l10n.t(
+        "Live interactions cannot play presentation cues. Switch the interaction to graph mode before publishing.",
+      )
     } else sibling.branches = branchNames(context.source)
   } catch (error) {
     sibling.branches = undefined
-    sibling.warning = `Check the associated interaction before using block coordinates: ${message(error)}`
+    sibling.warning = l10n.t(
+      "Check the associated interaction before using block coordinates: {0}",
+      message(error),
+    )
   }
   return sibling
 }
@@ -91,8 +97,8 @@ function mountEditor(
   const notice = el("p", "mt-warning")
   notice.setAttribute("role", "status")
   const heading = el("h2", "")
-  const source = button("Edit JSON", () => openSource())
-  const cancel = button("Cancel", () => show())
+  const source = button(l10n.t("Edit JSON"), () => openSource())
+  const cancel = button(l10n.t("Cancel"), () => show())
   const header = el("div", "mt-heading mt-panel-title", heading, source)
   panel.append(header, diagnostic, body)
   let previousFocus = -1
@@ -157,7 +163,7 @@ function mountEditor(
     const run = () => {
       if (form.reportValidity()) apply()
     }
-    const submit = button("Apply", run, "mt-primary")
+    const submit = button(l10n.t("Apply"), run, "mt-primary")
     const actions = tools(submit)
     if (cancellable) actions.append(cancel)
     form.append(notice, actions)
@@ -200,13 +206,15 @@ function mountEditor(
         overwrite.hidden = !found
         reopen.hidden = !found?.reopen
         const general = stale
-          ? "The file changed outside this form. Apply writes this form’s values over the current file."
+          ? l10n.t(
+              "The file changed outside this form. Apply writes this form’s values over the current file.",
+            )
           : ""
         notice.textContent = found?.notice ?? general
       },
     )
-    const overwrite = button("Overwrite", run, "mt-danger")
-    const reopen = button("Reopen", () => found?.reopen?.())
+    const overwrite = button(l10n.t("Overwrite"), run, "mt-danger")
+    const reopen = button(l10n.t("Reopen"), () => found?.reopen?.())
     overwrite.hidden = reopen.hidden = true
     submit.after(overwrite, reopen)
   }
@@ -232,13 +240,15 @@ function mountEditor(
     let loaded = area.value
     area.required = true
     area.spellcheck = false
-    area.setAttribute("aria-label", "Configuration JSON")
+    area.setAttribute("aria-label", l10n.t("Configuration JSON"))
     const { actions } = openForm(
-      "JSON source",
+      l10n.t("JSON source"),
       [
         area,
         hint(
-          "For schema completions and line diagnostics, use Reopen Editor With… → Text Editor in VS Code.",
+          l10n.t(
+            "For schema completions and line diagnostics, use Reopen Editor With… → Text Editor in VS Code.",
+          ),
         ),
       ],
       () => {
@@ -252,8 +262,9 @@ function mountEditor(
       (textChanged) => {
         if (!textChanged) return
         if (area.value !== loaded) {
-          notice.textContent =
-            "The file changed outside this form. Apply replaces the whole file with this JSON."
+          notice.textContent = l10n.t(
+            "The file changed outside this form. Apply replaces the whole file with this JSON.",
+          )
           if (!cancel.isConnected) actions.append(cancel)
         } else if (error === undefined) {
           area.value = text
@@ -278,13 +289,17 @@ function mountEditor(
           el(
             "p",
             "mt-warning",
-            `The simulator rejects this file. ${warning}. You can keep editing and fix one problem at a time.`,
+            l10n.t(
+              "The simulator rejects this file. {0}. You can keep editing and fix one problem at a time.",
+              warning,
+            ),
           ),
         )
       }
       const focus = hasFocus()
       outsideChange = undefined
-      heading.textContent = kind === "interaction" ? "Interaction" : "Presentation timeline"
+      heading.textContent =
+        kind === "interaction" ? l10n.t("Interaction") : l10n.t("Presentation timeline")
       source.hidden = false
       diagnostic.textContent = ""
       body.replaceChildren(...fields)
@@ -319,7 +334,7 @@ function mountEditor(
     /** Open the form for a block's action, new or existing. An open form keeps its input. */
     declare(target: ActionTarget) {
       if (outsideChange) {
-        showError(new Error("Apply or cancel the open form first."))
+        showError(new Error(l10n.t("Apply or cancel the open form first.")))
         return
       }
       const data = readConfig(text)
@@ -339,12 +354,14 @@ export function mountStudio(
 ): Studio {
   const { mode, onEdit } = options
   const viewer = el("div", "mt-viewer")
-  const refresh = button("Refresh simulation", preview, "mt-primary")
+  const refresh = button(l10n.t("Refresh simulation"), preview, "mt-primary")
   const state = el("span", "mt-hint")
   state.setAttribute("role", "status")
   const stage = el("div", "mt-stage", el("div", "mt-toolbar", state, refresh), viewer)
   const missing = hint(
-    "No matching .litematic found. Keep the schematic beside its JSON files with the same base name to enable the preview and block picking.",
+    l10n.t(
+      "No matching .litematic found. Keep the schematic beside its JSON files with the same base name to enable the preview and block picking.",
+    ),
   )
   const shell = el("div", "gtmc-studio", missing)
   root.replaceChildren(shell)
@@ -361,7 +378,7 @@ export function mountStudio(
   function compare() {
     const changed = settings !== running
     refresh.disabled = !changed
-    state.textContent = changed ? "Settings changed. Refresh to restart." : ""
+    state.textContent = changed ? l10n.t("Settings changed. Refresh to restart.") : ""
     offer()
   }
 
@@ -375,7 +392,7 @@ export function mountStudio(
       available = false
     }
     declare.disabled = !available
-    declare.textContent = existing === undefined ? "Add action" : "Edit action"
+    declare.textContent = existing === undefined ? l10n.t("Add action") : l10n.t("Edit action")
   }
 
   function preview() {
@@ -420,11 +437,12 @@ export function mountStudio(
   if (mode === "schematic") {
     const open = button("", options.onOpenInteraction, "mt-primary")
     panel.append(
-      el("div", "mt-heading mt-panel-title", el("h2", "", "Interaction")),
+      el("div", "mt-heading mt-panel-title", el("h2", "", l10n.t("Interaction"))),
       el("div", "mt-section", open),
     )
     updateEditor = ({ interaction: text }) => {
-      open.textContent = typeof text === "string" ? "Open interaction" : "Create interaction"
+      open.textContent =
+        typeof text === "string" ? l10n.t("Open interaction") : l10n.t("Create interaction")
       open.disabled = text === null
     }
     updateEditor(options)

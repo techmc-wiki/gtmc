@@ -71,11 +71,13 @@ export class StudioEdits {
     this.submitted = after
     try {
       const applied = await vscode.workspace.applyEdit(replacement(this.document, before, after))
-      if (!applied) throw new Error("VS Code rejected the edit.")
+      if (!applied) throw new Error(vscode.l10n.t("VS Code rejected the edit."))
     } catch (error) {
       if (this.revision !== revision || this.document.isClosed) return
       this.reset()
-      void vscode.window.showErrorMessage(`Could not edit the configuration: ${String(error)}`)
+      void vscode.window.showErrorMessage(
+        vscode.l10n.t("Could not edit the configuration: {0}", String(error)),
+      )
     }
   }
 }

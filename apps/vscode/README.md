@@ -2,7 +2,7 @@
 
 # GTMC Authoring Tools
 
-Write [Graduate Texts in Minecraft](https://www.techmc.wiki) articles and edit their interactive schematics in VS Code. The extension runs in the browser extension host on desktop VS Code and [github.dev](https://github.dev/techmc-wiki/Articles).
+Write [Graduate Texts in Minecraft](https://www.techmc.wiki) articles and edit their interactive schematics in VS Code. The interface follows the VS Code display language, in English or Simplified Chinese. The extension runs in the browser extension host on desktop VS Code and [github.dev](https://github.dev/techmc-wiki/Articles).
 
 ## Preview an article
 

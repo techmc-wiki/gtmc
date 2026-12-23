@@ -37,9 +37,11 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
   } else {
     if (mode === "presentation") {
       const choice = await vscode.window.showInformationMessage(
-        "This schematic has no interaction. Create a graph interaction and its presentation together?",
+        vscode.l10n.t(
+          "This schematic has no interaction. Create a graph interaction and its presentation together?",
+        ),
         { modal: true },
-        "Create Both",
+        vscode.l10n.t("Create Both"),
       )
       if (!choice) return false
     }
@@ -49,7 +51,9 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
       // A graph with no usable action at its root cannot compile. Live mode can run without clicks.
       if (mode === "presentation" || (await exists(files.presentation))) {
         throw new Error(
-          "A presentation needs a usable input. Add a button, lever or other control to the schematic.",
+          vscode.l10n.t(
+            "A presentation needs a usable input. Add a button, lever or other control to the schematic.",
+          ),
         )
       }
       contents = encodeConfig({ mode: "live", bounds: parseSidecar(contents).bounds, actions: {} })
@@ -61,15 +65,21 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
   if (existing === undefined) edits.createFile(files.interaction, { contents, overwrite: false })
   if (mode === "presentation") {
     if (sidecar.mode !== "graph") {
-      throw new Error("Presentations require a graph interaction. This interaction uses live mode.")
+      throw new Error(
+        vscode.l10n.t(
+          "Presentations require a graph interaction. This interaction uses live mode.",
+        ),
+      )
     }
     const root = sidecar.nodes.get(sidecar.defaultRoot)
     const first = root?.kind === "root" ? root.on.keys().next().value : sidecar.explore?.[0]
     const action = first && sidecar.actions.get(first)
-    if (!action) throw new Error("The interaction needs an action at its default root.")
+    if (!action) {
+      throw new Error(vscode.l10n.t("The interaction needs an action at its default root."))
+    }
     const { min, max } = sidecar.bounds
     if (action.at.some((value, axis) => value < min[axis] || value > max[axis])) {
-      throw new Error(`The input "${first}" is outside the interaction bounds.`)
+      throw new Error(vscode.l10n.t('The input "{0}" is outside the interaction bounds.', first))
     }
     // Existing interactions can be stale. Check the declared input in schematic coordinates.
     if (existing !== undefined) {
@@ -80,7 +90,9 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
           return index >= 0 && index < region.size[axis]
         }),
       )
-      if (!present) throw new Error(`The input "${first}" is outside this schematic.`)
+      if (!present) {
+        throw new Error(vscode.l10n.t('The input "{0}" is outside this schematic.', first))
+      }
     }
     // Outlines use simulation coordinates. Tick zero exists on every branch.
     const presentation = encodeConfig({
@@ -93,7 +105,9 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
   }
   if (!(await vscode.workspace.applyEdit(edits))) {
     throw new Error(
-      "Could not create the configuration. Check that the destination is writable and does not already exist.",
+      vscode.l10n.t(
+        "Could not create the configuration. Check that the destination is writable and does not already exist.",
+      ),
     )
   }
   return true
@@ -108,7 +122,9 @@ export async function openStudio(
   try {
     const files = studioFiles(source)
     if (files[mode] !== source && !hasSiblings(source)) {
-      throw new Error("This is a version from Source Control. Open the file from Explorer first.")
+      throw new Error(
+        vscode.l10n.t("This is a version from Source Control. Open the file from Explorer first."),
+      )
     }
     if (mode !== "schematic" && !(await exists(files[mode])) && !(await create(files, mode))) {
       return false

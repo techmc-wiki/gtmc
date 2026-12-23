@@ -1,6 +1,14 @@
-import { expect, it } from "vite-plus/test"
+import { expect, it, vi } from "vite-plus/test"
 
 import { checkSidecar } from "./sidecar"
+
+// Only the extension host provides this module. The installed package has types alone.
+vi.mock("vscode", () => ({
+  l10n: {
+    t: (message: string, ...args: unknown[]) =>
+      message.replaceAll(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])),
+  },
+}))
 
 const bounds = { min: [0, 0, 0], max: [4, 4, 4] }
 const live = JSON.stringify({ mode: "live", bounds })

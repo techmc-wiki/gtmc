@@ -27,9 +27,11 @@ import { button, type Conflict, type Editor, el, hint, tools } from "./ui"
 import "./studio.css"
 
 export interface StudioContent {
-  schematic?: Uint8Array
+  /** Undefined when the file does not exist or fails to load, null when it cannot be looked up. */
+  schematic?: Uint8Array | null
   text: string
-  interaction?: string
+  /** Undefined when the file does not exist, null when it cannot be looked up. */
+  interaction?: string | null
 }
 
 export interface Studio {
@@ -38,11 +40,15 @@ export interface Studio {
 }
 
 /** What a presentation needs from the interaction file beside it. */
-function readSibling(text?: string) {
+function readSibling(text?: string | null) {
   const sibling: { offset: Pos; branches?: string[]; warning: string } = {
     offset: [0, 0, 0],
     branches: [],
     warning: "",
+  }
+  if (text === null) {
+    sibling.branches = undefined
+    return sibling
   }
   if (text === undefined) {
     sibling.warning =
@@ -343,9 +349,9 @@ export function mountStudio(
   const shell = el("div", "gtmc-studio", missing)
   root.replaceChildren(shell)
 
-  let schematic: Uint8Array | undefined
+  let schematic: Uint8Array | null | undefined
   // The interaction text the simulation should use, and the one it was started with.
-  let settings = mode === "interaction" ? options.text : options.interaction
+  let settings = mode === "interaction" ? options.text : (options.interaction ?? undefined)
   let running: string | undefined
   let pick: Block | undefined
   let target: ActionTarget | undefined
@@ -397,8 +403,9 @@ export function mountStudio(
     }
   }
 
-  function load(next?: Uint8Array) {
+  function load(next?: Uint8Array | null) {
     if (next === schematic) return
+    missing.hidden = next === null
     if (!next) stage.replaceWith(missing)
     else if (!schematic) missing.replaceWith(stage)
     schematic = next
@@ -417,7 +424,8 @@ export function mountStudio(
       el("div", "mt-section", open),
     )
     updateEditor = ({ interaction: text }) => {
-      open.textContent = text === undefined ? "Create interaction" : "Open interaction"
+      open.textContent = typeof text === "string" ? "Open interaction" : "Create interaction"
+      open.disabled = text === null
     }
     updateEditor(options)
   } else {
@@ -439,7 +447,7 @@ export function mountStudio(
 
   return {
     update(content) {
-      settings = mode === "interaction" ? content.text : content.interaction
+      settings = mode === "interaction" ? content.text : (content.interaction ?? undefined)
       load(content.schematic)
       compare()
       updateEditor?.(content)

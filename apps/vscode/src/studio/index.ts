@@ -3,7 +3,7 @@ import * as vscode from "vscode"
 import { configureWebview } from "../webview"
 import { exists, openStudio, studioCommand } from "./commands"
 import { StudioEdits } from "./edits"
-import { readInteraction, readSchematic, studioFiles } from "./files"
+import { hasSiblings, readInteraction, readSchematic, studioFiles } from "./files"
 import type { StudioMode, StudioUpdate } from "./protocol"
 
 class StudioDocument implements vscode.CustomDocument {
@@ -48,6 +48,7 @@ function resolveStudio(
   document?: vscode.TextDocument,
 ) {
   const files = studioFiles(source.uri)
+  const siblings = hasSiblings(source.uri)
   const { webview } = panel
   let disposed = false
   let ready = false
@@ -65,6 +66,15 @@ function resolveStudio(
   // A slower read must not roll back a later change, including deletion of a sibling.
   let schematicRequest = 0
   async function loadSchematic() {
+    if (mode !== "schematic" && !siblings) {
+      send({
+        type: "schematic",
+        schematic: null,
+        error:
+          "This version from Source Control is shown without its schematic. Open the file from Explorer to preview it.",
+      })
+      return
+    }
     const request = ++schematicRequest
     try {
       const schematic = await readSchematic(files.schematic)
@@ -78,6 +88,10 @@ function resolveStudio(
 
   let interactionRequest = 0
   async function loadInteraction() {
+    if (!siblings) {
+      send({ type: "interaction", interaction: null })
+      return
+    }
     const request = ++interactionRequest
     try {
       const interaction = await readInteraction(files.interaction)
@@ -155,7 +169,7 @@ export function registerStudio(context: vscode.ExtensionContext) {
   const binary: vscode.CustomReadonlyEditorProvider<StudioDocument> = {
     openCustomDocument: (uri) => new StudioDocument(uri),
     async resolveCustomEditor(source, panel) {
-      const found = await exists(studioFiles(source.uri).interaction)
+      const found = hasSiblings(source.uri) && (await exists(studioFiles(source.uri).interaction))
       if (found && schematicTab(source) && (await replaceWithInteraction(source, panel))) return
       resolveStudio(context.extensionUri, panel, "schematic", source)
     },

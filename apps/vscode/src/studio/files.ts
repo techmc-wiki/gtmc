@@ -18,6 +18,14 @@ export function studioFiles(uri: vscode.Uri): Record<StudioMode, vscode.Uri> {
   }
 }
 
+/**
+ * Source Control names one version of one file in the query. Changing the path of such a URI still
+ * reads that file, so its siblings cannot be looked up.
+ */
+export function hasSiblings(uri: vscode.Uri) {
+  return !uri.query
+}
+
 export async function selectSource(uri?: vscode.Uri) {
   if (uri) return uri
   const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input

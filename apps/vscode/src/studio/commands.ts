@@ -7,6 +7,7 @@ import {
 import * as vscode from "vscode"
 
 import {
+  hasSiblings,
   openDocument,
   optional,
   readInteraction,
@@ -106,6 +107,9 @@ export async function openStudio(
 ): Promise<boolean> {
   try {
     const files = studioFiles(source)
+    if (files[mode] !== source && !hasSiblings(source)) {
+      throw new Error("This is a version from Source Control. Open the file from Explorer first.")
+    }
     if (mode !== "schematic" && !(await exists(files[mode])) && !(await create(files, mode))) {
       return false
     }

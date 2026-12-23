@@ -172,6 +172,11 @@ export function registerStudio(context: vscode.ExtensionContext) {
         resolveStudio(context.extensionUri, panel, mode, new StudioDocument(document.uri), document)
       },
     }
-    context.subscriptions.push(vscode.window.registerCustomEditorProvider(`gtmc.${mode}`, editor))
+    context.subscriptions.push(
+      vscode.window.registerCustomEditorProvider(`gtmc.${mode}`, editor, {
+        // Authors switch between the two editors. A hidden one keeps its view and open form.
+        webviewOptions: { retainContextWhenHidden: true },
+      }),
+    )
   }
 }

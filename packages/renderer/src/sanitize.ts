@@ -55,30 +55,32 @@ export const articleSchema: Options = {
   },
 }
 
-// Check decoded paths as well as the scheme check on the original attribute.
-// The host resolves images relative to the document and enforces the workspace boundary.
-function relativePath(value: unknown): string | undefined {
-  if (typeof value !== "string" || !value) return
-  let decoded: string
+// Checks the decoded path of a local reference. A literal ? or # ends it, an encoded one is part of
+// the file name. A leading slash starts at the article root.
+// The host resolves the path and enforces the workspace boundary.
+function localPath(value: unknown): string | undefined {
+  if (typeof value !== "string") return
+  let path: string
   try {
-    decoded = decodeURIComponent(value)
+    path = decodeURIComponent(value.replace(/[?#].*$/s, ""))
   } catch {
     return
   }
   if (
-    decoded.trim() !== decoded ||
-    decoded.startsWith("/") ||
-    /[\\\p{Cc}]|%[\da-f]{2}|^[^/?#]*:/iu.test(decoded)
+    !path ||
+    path.trim() !== path ||
+    path.startsWith("//") ||
+    /[\\\p{Cc}]|%[\da-f]{2}|^[^/]*:/iu.test(path)
   ) {
     return
   }
-  return decoded
+  return path
 }
 
 function safeHref(value: unknown): string | undefined {
   if (typeof value !== "string") return
   if (value.startsWith("#")) return `#${idPrefix}${value.slice(1)}`
-  if (!/^https?:\/\//i.test(value)) return relativePath(value) ? value : undefined
+  if (!/^https?:\/\//i.test(value)) return localPath(value) ? value : undefined
   if (/[\\\s\p{Cc}]/u.test(value)) return
   try {
     const url = new URL(value)
@@ -97,7 +99,7 @@ export function rehypeReferences() {
           props.href = safeHref(props.href)
           break
         case "img": {
-          const path = relativePath(props.src)?.split(/[?#]/, 1)[0]
+          const path = localPath(props.src)
           if (path && /\.(?:avif|bmp|gif|jpe?g|png|svg|webp)$/i.test(path)) break
           node.tagName = "span"
           node.properties = {}
@@ -105,7 +107,7 @@ export function rehypeReferences() {
           break
         }
         case "litematicaviewer": {
-          const path = relativePath(props.url)
+          const path = localPath(props.url)
           if (!path || path.split("/").includes("..") || !/\.(?:litematic|zip)$/i.test(path)) {
             node.tagName = "code"
             node.properties = {}
@@ -117,7 +119,7 @@ export function rehypeReferences() {
         }
         case "ponderviewer": {
           // Ponder scene modules are workspace code, never import or execute them in a preview.
-          const path = relativePath(props.src)
+          const path = localPath(props.src)
           node.tagName = "code"
           node.properties = {}
           node.children = [{ type: "text", value: path ? `::ponder{src="${path}"}` : "::ponder" }]

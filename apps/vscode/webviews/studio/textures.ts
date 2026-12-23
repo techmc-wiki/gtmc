@@ -19,17 +19,41 @@ interface PackFiles {
   add(file: Uint8Array): void
 }
 
+function merge(files: Uint8Array[]) {
+  const list = nucleation.ResourcePackList.create()
+  const target = list as unknown as PackFiles
+  for (const file of files) target.add(file)
+  return nucleation.ResourcePack.fromList(list)
+}
+
+function readable(file: Uint8Array) {
+  try {
+    merge([file])
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** The blocks of some resource packs, given lowest priority first. */
 export class BlockPack {
   readonly source: nucleation.ResourcePack
+  /** Whether some packs were left out because they are damaged or not resource packs. */
+  readonly incomplete: boolean
   /** Block states known to have a definition. */
   private readonly defined = new Set<string>()
 
   constructor(files: Uint8Array[]) {
-    const list = nucleation.ResourcePackList.create()
-    const target = list as unknown as PackFiles
-    for (const file of files) target.add(file)
-    this.source = nucleation.ResourcePack.fromList(list)
+    let usable = files
+    try {
+      this.source = merge(files)
+    } catch (error) {
+      // One unreadable pack fails them all, without telling which one it was.
+      usable = files.filter(readable)
+      if (!usable.length) throw error
+      this.source = merge(usable)
+    }
+    this.incomplete = usable.length < files.length
 
     // The gray that flat blocks have by default. The model has no parent, which a pack could lack.
     const pixels = Array.from({ length: 16 * 16 }, () => [0x94, 0xa3, 0xb7, 0xff]).flat()
@@ -194,6 +218,8 @@ export class TexturedPicture {
 
 /** Resource packs that are ready to draw, and the GPU device that does it. */
 export interface Textures {
+  /** Whether some packs could not be read, so that the blocks are drawn without them. */
+  incomplete: boolean
   /** `repaint` has to lead to another `draw` of the result. */
   show(canvas: HTMLCanvasElement, scene: Scene, repaint: () => void): TexturedPicture
   /** Dispose of the pictures first, or they draw flat colors from then on. */
@@ -212,6 +238,7 @@ export async function loadTextures(files: Uint8Array[]): Promise<Textures> {
   gpu.gpu.addEventListener("uncapturederror", ({ error }) => fail(error))
   void gpu.lost.then(fail)
   return {
+    incomplete: pack.incomplete,
     show(canvas, scene, repaint) {
       const picture = new TexturedPicture(gpu, canvas, pack, scene, repaint, (closed) =>
         pictures.delete(closed),

@@ -4,6 +4,14 @@ const VANILLA_PACK = "https://www.techmc.wiki/pack.zip"
 const MAX_PACK_MIB = 64
 const STALL_MS = 30_000
 
+function tooLarge() {
+  return new Error(vscode.l10n.t("The resource pack is larger than {0} MiB.", MAX_PACK_MIB))
+}
+
+function reasonOf(error: unknown) {
+  return error instanceof Error ? error.message : String(error)
+}
+
 async function download(url: string) {
   // Give up when nothing arrives for a while. A slow connection may take minutes for the whole pack.
   const stalled = new AbortController()
@@ -34,7 +42,7 @@ async function receive(url: string, signal: AbortSignal, onProgress: () => void)
     size += read.value.byteLength
     if (size > MAX_PACK_MIB * 1024 * 1024) {
       await reader.cancel()
-      throw new Error(vscode.l10n.t("The resource pack is larger than {0} MiB.", MAX_PACK_MIB))
+      throw tooLarge()
     }
     chunks.push(read.value)
   }
@@ -48,6 +56,20 @@ async function receive(url: string, signal: AbortSignal, onProgress: () => void)
   return pack
 }
 
+async function readWorkspacePack(path: string, resource: vscode.Uri) {
+  // Source Control opens earlier versions under another scheme, but with the path of the file.
+  const folder =
+    vscode.workspace.getWorkspaceFolder(resource) ??
+    vscode.workspace.workspaceFolders?.find(({ uri }) => resource.path.startsWith(`${uri.path}/`))
+  if (!folder || /^[a-z][a-z\d+.-]*:/i.test(path)) {
+    throw new Error(vscode.l10n.t("Use an https address or a path in the workspace folder."))
+  }
+  const file = vscode.Uri.joinPath(folder.uri, path)
+  const { size } = await vscode.workspace.fs.stat(file)
+  if (size > MAX_PACK_MIB * 1024 * 1024) throw tooLarge()
+  return vscode.workspace.fs.readFile(file)
+}
+
 /** Resource packs for block textures, shared by every studio panel. */
 export class TexturePacks {
   /** Downloads in flight or complete, by URL. */
@@ -58,13 +80,30 @@ export class TexturePacks {
   /** Never rejects. Packs are lowest priority first. */
   async load(resource: vscode.Uri): Promise<{ packs: Uint8Array[]; error?: string }> {
     const config = vscode.workspace.getConfiguration("gtmc", resource)
-    if (!config.get<boolean>("vanillaTextures", true)) return { packs: [] }
-    try {
-      return { packs: [await this.loadPack(VANILLA_PACK)] }
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
-      return { packs: [], error: vscode.l10n.t("Could not load block textures: {0}", reason) }
+    const errors: string[] = []
+    const sources = config.get<string[]>("resourcePacks", [])
+    // VS Code only warns about a value of another type.
+    const overlays = (Array.isArray(sources) ? sources : []).map(async (source) => {
+      try {
+        return await (/^https:/i.test(source)
+          ? this.loadPack(source)
+          : readWorkspacePack(source, resource))
+      } catch (error) {
+        errors.push(vscode.l10n.t("Cannot load {0}: {1}", source, reasonOf(error)))
+      }
+    })
+    const packs: Uint8Array[] = []
+    if (config.get<boolean>("vanillaTextures", true)) {
+      try {
+        packs.push(await this.loadPack(VANILLA_PACK))
+      } catch (error) {
+        // Overlays alone would leave most blocks without a model.
+        const reason = reasonOf(error)
+        return { packs, error: vscode.l10n.t("Could not load block textures: {0}", reason) }
+      }
     }
+    for (const pack of await Promise.all(overlays)) if (pack) packs.push(pack)
+    return errors.length ? { packs, error: errors.join(" ") } : { packs }
   }
 
   private loadPack(url: string) {

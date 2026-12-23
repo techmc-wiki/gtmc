@@ -5,6 +5,7 @@ import { TexturePacks } from "./textures"
 
 const host = vi.hoisted(() => ({
   vanillaTextures: true,
+  resourcePacks: [] as string[],
   readOnly: false,
   files: new Map<string, Uint8Array>(),
 }))
@@ -20,8 +21,12 @@ vi.mock("vscode", () => ({
       message.replaceAll(/\{(\d+)\}/g, (_, index) => String(args[Number(index)])),
   },
   workspace: {
-    getConfiguration: () => ({ get: () => host.vanillaTextures }),
+    getConfiguration: () => ({
+      get: (key: "vanillaTextures" | "resourcePacks") => host[key],
+    }),
+    getWorkspaceFolder: () => ({ uri: { path: "/articles" } }),
     fs: {
+      stat: async ({ path }: { path: string }) => ({ size: host.files.get(path)?.byteLength ?? 0 }),
       createDirectory: async () => {},
       async readFile({ path }: { path: string }) {
         const file = host.files.get(path)
@@ -59,6 +64,7 @@ function offline() {
 beforeEach(() => {
   vi.resetAllMocks()
   host.vanillaTextures = true
+  host.resourcePacks = []
   host.readOnly = false
   host.files.clear()
 })
@@ -141,6 +147,49 @@ it("loads the pack when it cannot be stored", async () => {
   host.readOnly = true
 
   expect(await openSession().load(schematic)).toEqual({ packs: [pack] })
+})
+
+it("orders overlays above the vanilla pack, whichever arrives first", async () => {
+  host.files.set("/articles/packs/local.zip", newerPack)
+  host.resourcePacks = ["https://example.com/slow.zip", "packs/local.zip"]
+  const slow = new Uint8Array([6])
+  fetchMock.mockImplementation(async (url) => {
+    if (url !== "https://example.com/slow.zip") return new Response(pack)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    return new Response(slow)
+  })
+
+  expect(await openSession().load(schematic)).toEqual({ packs: [pack, slow, newerPack] })
+})
+
+it("keeps the other packs and names the overlays that fail", async () => {
+  online()
+  host.files.set("/articles/good.zip", newerPack)
+  host.resourcePacks = ["missing.zip", "http://example.com/insecure.zip", "good.zip"]
+
+  const { packs, error } = await openSession().load(schematic)
+
+  expect(packs).toEqual([pack, newerPack])
+  expect(error).toContain("missing.zip")
+  expect(error).toContain("http://example.com/insecure.zip")
+  expect(fetchMock).toHaveBeenCalledOnce()
+})
+
+it("leaves the overlays out when the vanilla pack is missing", async () => {
+  offline()
+  host.files.set("/articles/good.zip", newerPack)
+  host.resourcePacks = ["good.zip"]
+
+  expect(await openSession().load(schematic)).toEqual({ packs: [], error: expect.any(String) })
+})
+
+it("uses configured packs alone when vanilla textures are off", async () => {
+  host.vanillaTextures = false
+  host.files.set("/articles/good.zip", newerPack)
+  host.resourcePacks = ["good.zip"]
+
+  expect(await openSession().load(schematic)).toEqual({ packs: [newerPack] })
+  expect(fetchMock).not.toHaveBeenCalled()
 })
 
 it("gives up on a stalled download, but not on a slow one", async () => {

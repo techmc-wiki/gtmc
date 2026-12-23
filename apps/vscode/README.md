@@ -23,6 +23,14 @@ The viewer does not modify the schematic. Save the JSON files in VS Code. To edi
 
 Schematics are drawn with Minecraft's block textures. The extension downloads them from [www.techmc.wiki](https://www.techmc.wiki) when you open a schematic, and keeps a copy for offline use. Turn off `gtmc.vanillaTextures` to draw blocks in flat colors without a download.
 
+To draw other textures over them, list resource packs in `gtmc.resourcePacks`, lowest priority first:
+
+```json
+"gtmc.resourcePacks": ["packs/base.zip", "https://example.com/overlay.zip"]
+```
+
+Each entry is an `https` address or a path in the workspace folder, up to 64 MiB. A server has to allow requests from other sites (CORS). Only the `assets` folder at the root of a pack is used. Version-specific `overlays` declared in `pack.mcmeta` are ignored. In a workspace that you have not trusted, packs from its settings are ignored.
+
 Textures need WebGPU. Without it, or when the textures cannot be loaded, blocks are drawn in flat colors and everything else works the same. A gray cube stands for a block that has no model of its own, such as one that a piston is moving, or that the textures do not include.
 
 ## Build a local VSIX

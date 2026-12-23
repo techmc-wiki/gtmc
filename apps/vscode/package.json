@@ -80,6 +80,15 @@
           "default": true,
           "scope": "resource",
           "markdownDescription": "%configuration.vanillaTextures%"
+        },
+        "gtmc.resourcePacks": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "scope": "resource",
+          "markdownDescription": "%configuration.resourcePacks%"
         }
       }
     },
@@ -219,7 +228,11 @@
   "capabilities": {
     "virtualWorkspaces": true,
     "untrustedWorkspaces": {
-      "supported": true
+      "supported": "limited",
+      "description": "%untrustedWorkspaces%",
+      "restrictedConfigurations": [
+        "gtmc.resourcePacks"
+      ]
     }
   }
 }

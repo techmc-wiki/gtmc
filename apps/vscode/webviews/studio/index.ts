@@ -1,10 +1,12 @@
 import { parseSidecar } from "@gtmc/microtiming/live"
 import type { Pos } from "@gtmc/microtiming/wire"
 
+import type { StudioMode } from "../../src/studio/protocol"
 import {
   type Block,
   type Edit,
   editDocument,
+  type FileKind,
   message,
   readDocument,
   replaceDocument,
@@ -20,51 +22,65 @@ import { button, type Editor, el, hint, tools } from "./ui"
 // oxlint-disable-next-line import/no-unassigned-import
 import "./studio.css"
 
-interface StudioOptions {
-  mode: "schematic" | "interaction" | "presentation"
+export interface StudioContent {
   schematic?: Uint8Array
   text: string
   interaction?: string
-  onEdit: (text: string) => void
+}
+
+export interface Studio {
+  update(content: StudioContent): void
+  dispose(): void
+}
+
+/** What a presentation needs from the interaction file beside it. */
+function readSibling(text?: string) {
+  const sibling: { offset: Pos; branches: string[]; warning: string } = {
+    offset: [0, 0, 0],
+    branches: [],
+    warning: "",
+  }
+  if (text === undefined) {
+    sibling.warning =
+      "Add a matching .interaction.json with a graph before publishing this presentation."
+    return sibling
+  }
+  try {
+    const context = parseSidecar(new TextEncoder().encode(text))
+    sibling.offset = context.placementOffset
+    if (context.mode === "live") {
+      sibling.warning =
+        "Live interactions cannot play presentation cues. Switch the interaction to graph mode before publishing."
+    } else sibling.branches = branchNames(context.source)
+  } catch (error) {
+    sibling.warning = `Check the associated interaction before using block coordinates: ${message(error)}`
+  }
+  return sibling
 }
 
 function mountEditor(
   panel: HTMLElement,
-  options: StudioOptions,
+  kind: FileKind,
+  content: StudioContent,
   selected: () => Block | undefined,
   notify: (text: string) => void,
 ) {
-  if (options.mode === "schematic") return
-  const kind = options.mode
-  let text = options.text
-  let offset: Pos = [0, 0, 0]
-  let branches: string[] = []
-  let notice = ""
-  if (kind === "presentation") {
-    if (options.interaction === undefined) {
-      notice = "Add a matching .interaction.json with a graph before publishing this presentation."
-    } else {
-      try {
-        const context = parseSidecar(new TextEncoder().encode(options.interaction))
-        offset = context.placementOffset
-        if (context.mode === "live") {
-          notice =
-            "Live interactions cannot play presentation cues. Switch the interaction to graph mode before publishing."
-        } else branches = branchNames(context.source)
-      } catch (error) {
-        notice = `Check the associated interaction before using block coordinates: ${message(error)}`
-      }
-    }
-  }
+  let { text, interaction: siblingText } = content
+  let sibling = kind === "presentation" ? readSibling(siblingText) : undefined
   const body = el("div", "mt-body")
   const diagnostic = el("p", "mt-error")
   diagnostic.setAttribute("role", "alert")
+  const notice = el("p", "mt-warning")
+  notice.setAttribute("role", "status")
   const heading = el("h2", "")
   const source = button("Edit JSON", () => openSource())
+  const cancel = button("Cancel", () => show())
   const header = el("div", "mt-heading mt-panel-title", heading, source)
   panel.append(header, diagnostic, body)
   let previousFocus = -1
   let scroll = 0
+  // The open form's response to a change of the file. Undefined while the panel shows the document.
+  let fileChanged: (() => void) | undefined
 
   function showError(error: unknown) {
     diagnostic.textContent = message(error)
@@ -79,7 +95,6 @@ function mountEditor(
   }
 
   function change(edit: Edit) {
-    if (!source.hidden) rememberPosition()
     try {
       accept(editDocument(kind, text, edit))
     } catch (error) {
@@ -93,11 +108,26 @@ function mountEditor(
     scroll = panel.scrollTop
   }
 
-  function openForm(title: string, fields: HTMLElement[], apply: () => void, cancellable = true) {
-    rememberPosition()
+  // Updates also arrive while the user types in another editor. An unfocused page keeps its active
+  // element, and focusing a control there would take the keyboard away from that editor.
+  function hasFocus() {
+    const page = panel.ownerDocument
+    return page.hasFocus() && panel.contains(page.activeElement)
+  }
+
+  function openForm(
+    title: string,
+    fields: HTMLElement[],
+    apply: () => void,
+    onFileChange: () => void,
+    cancellable = true,
+  ) {
+    if (!fileChanged) rememberPosition()
+    fileChanged = onFileChange
+    const focus = cancellable || hasFocus()
     heading.textContent = title
     source.hidden = true
-    diagnostic.textContent = ""
+    diagnostic.textContent = notice.textContent = ""
     // VS Code disables form navigation. Run native validation without submitting the form.
     const form = el("form", "mt-stack", ...fields)
     const submit = button(
@@ -108,8 +138,8 @@ function mountEditor(
       "mt-primary",
     )
     const actions = tools(submit)
-    if (cancellable) actions.append(button("Cancel", () => show()))
-    form.append(actions)
+    if (cancellable) actions.append(cancel)
+    form.append(notice, actions)
     form.addEventListener("keydown", (event) => {
       if (
         event.isComposing ||
@@ -123,16 +153,22 @@ function mountEditor(
     })
     body.replaceChildren(form)
     panel.scrollTop = 0
-    form.querySelector<HTMLElement>("input, textarea, select")?.focus({ preventScroll: true })
+    if (focus) {
+      form.querySelector<HTMLElement>("input, textarea, select")?.focus({ preventScroll: true })
+    }
+    return actions
   }
 
+  /** Without an error the user asked for the source. With one, the panel cannot show the text. */
   function openSource(error?: unknown) {
     const area = el("textarea", "mt-source")
     area.value = text
+    // The control normalizes line endings, so compare with its own value.
+    let loaded = area.value
     area.required = true
     area.spellcheck = false
     area.setAttribute("aria-label", "Configuration JSON")
-    openForm(
+    const actions = openForm(
       "JSON source",
       [
         area,
@@ -148,27 +184,53 @@ function mountEditor(
           showError(error_)
         }
       },
+      () => {
+        if (area.value !== loaded) {
+          notice.textContent =
+            "The file changed outside this form. Apply replaces the whole file with this JSON."
+          if (error === undefined) return
+          try {
+            readDocument(kind, text)
+            actions.append(cancel)
+          } catch {
+            // Still unusable, so there is no document to go back to.
+          }
+        } else if (error === undefined) {
+          area.value = text
+          loaded = area.value
+          diagnostic.textContent = notice.textContent = ""
+        } else show()
+      },
       error === undefined,
     )
     if (error !== undefined) showError(error)
   }
 
   function show(config?: StudioDocument) {
+    if (!fileChanged) rememberPosition()
     try {
       const { data, warning } = config ?? readDocument(kind, text)
       const editor: Editor = {
         data,
-        selected: !options.schematic
-          ? undefined
-          : () => {
-              const pick = selected()
-              return pick && kind === "presentation" ? simulationBlock(pick, offset) : pick
+        selected: () => {
+          const pick = selected()
+          return pick && sibling ? simulationBlock(pick, sibling.offset) : pick
+        },
+        edit: (title, fields, save) => {
+          openForm(
+            title,
+            fields,
+            () => change(save),
+            () => {
+              notice.textContent =
+                "The file changed outside this form. Apply writes this form’s values over the current file."
             },
-        edit: (title, fields, save) => openForm(title, fields, () => change(save)),
+          )
+        },
         change,
       }
-      const fields = kind === "interaction" ? interaction(editor) : presentation(editor, branches)
-      if (notice) fields.unshift(el("p", "mt-warning", notice))
+      const fields = sibling ? presentation(editor, sibling.branches) : interaction(editor)
+      if (sibling?.warning) fields.unshift(el("p", "mt-warning", sibling.warning))
       if (warning) {
         fields.unshift(
           el(
@@ -178,83 +240,121 @@ function mountEditor(
           ),
         )
       }
+      const focus = hasFocus()
+      fileChanged = undefined
       heading.textContent = kind === "interaction" ? "Interaction" : "Presentation timeline"
       source.hidden = false
       diagnostic.textContent = ""
       body.replaceChildren(...fields)
       panel.scrollTop = scroll
-      if (previousFocus >= 0) {
+      if (focus && previousFocus >= 0) {
         panel.querySelectorAll("button")[previousFocus]?.focus({ preventScroll: true })
       }
-      previousFocus = -1
     } catch (error) {
       openSource(error)
     }
   }
   show()
+
+  return (next: StudioContent) => {
+    const textChanged = next.text !== text
+    const siblingChanged = sibling !== undefined && next.interaction !== siblingText
+    text = next.text
+    if (siblingChanged) {
+      siblingText = next.interaction
+      sibling = readSibling(siblingText)
+    }
+    if (!fileChanged) {
+      if (textChanged || siblingChanged) show()
+    } else if (textChanged) fileChanged()
+  }
 }
 
 /** Mount a self-contained authoring surface. The host owns the document and undo history. */
-export function mountStudio(root: HTMLElement, options: StudioOptions): () => void {
-  const { mode, schematic } = options
-  const shell = el("div", "gtmc-studio")
-  root.replaceChildren(shell)
+export function mountStudio(
+  root: HTMLElement,
+  options: StudioContent & { mode: StudioMode; onEdit: (text: string) => void },
+): Studio {
+  const { mode, onEdit } = options
   const viewer = el("div", "mt-viewer")
-  const panel = el("div", "mt-panel")
-  let active = mode === "interaction" ? options.text : options.interaction
-  let pick: Block | undefined
-  let dispose: (() => void) | undefined
   const refresh = button("Refresh simulation", preview, "mt-primary")
   const state = el("span", "mt-hint")
   state.setAttribute("role", "status")
-  const stage = el("div", "mt-stage")
+  const stage = el("div", "mt-stage", el("div", "mt-toolbar", state, refresh), viewer)
+  const missing = hint(
+    "No matching .litematic found. Keep the schematic beside its JSON files with the same base name to enable the preview and block picking.",
+  )
+  const shell = el("div", "gtmc-studio", missing)
+  root.replaceChildren(shell)
+
+  let schematic: Uint8Array | undefined
+  // The interaction text the simulation should use, and the one it was started with.
+  let settings = mode === "interaction" ? options.text : options.interaction
+  let running: string | undefined
+  let pick: Block | undefined
+  let stop: (() => void) | undefined
+
+  function compare() {
+    const changed = settings !== running
+    refresh.disabled = !changed
+    state.textContent = changed ? "Settings changed. Refresh to restart." : ""
+  }
+
   function preview() {
-    if (!schematic) return
-    dispose?.()
-    dispose = undefined
+    stop?.()
+    stop = undefined
     pick = undefined
     viewer.replaceChildren()
-    state.textContent = ""
-    refresh.disabled = true
+    if (!schematic) return
+    running = settings
+    compare()
     try {
-      dispose = mountSimulation(viewer, schematic, active, (pos, block) => {
+      stop = mountSimulation(viewer, schematic, running, (pos, block) => {
         pick = { pos, block }
       })
     } catch (error) {
       viewer.append(el("p", "mt-error", message(error)))
     }
   }
-  if (schematic) {
-    shell.append(stage)
-    if (mode === "interaction") stage.append(el("div", "mt-toolbar", state, refresh))
-    stage.append(viewer)
+
+  function load(next?: Uint8Array) {
+    if (next === schematic) return
+    if (!next) stage.replaceWith(missing)
+    else if (!schematic) missing.replaceWith(stage)
+    schematic = next
     preview()
-  } else {
-    shell.append(
-      hint(
-        "No matching .litematic found. Keep the schematic beside its JSON files with the same base name to enable the preview and block picking.",
-      ),
-    )
   }
+
+  load(options.schematic)
+  let updateEditor: ((content: StudioContent) => void) | undefined
   if (mode !== "schematic") {
+    const panel = el("div", "mt-panel")
     shell.append(panel)
-    mountEditor(
+    updateEditor = mountEditor(
       panel,
+      mode,
       options,
       () => pick,
       (text) => {
-        if (mode === "interaction" && schematic) {
-          active = text
-          refresh.disabled = false
-          state.textContent = "Settings changed. Refresh to restart."
+        if (mode === "interaction") {
+          settings = text
+          compare()
         }
-        options.onEdit(text)
+        onEdit(text)
       },
     )
   }
-  return () => {
-    dispose?.()
-    dispose = undefined
-    shell.remove()
+
+  return {
+    update(content) {
+      settings = mode === "interaction" ? content.text : content.interaction
+      load(content.schematic)
+      compare()
+      updateEditor?.(content)
+    },
+    dispose() {
+      stop?.()
+      shell.remove()
+    },
   }
 }

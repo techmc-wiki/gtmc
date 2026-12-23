@@ -125,7 +125,7 @@
 }
 
 .gtmc-studio [hidden],
-.gtmc-studio :is(.mt-error, .mt-stack):empty {
+.gtmc-studio :is(.mt-error, .mt-warning, .mt-stack):empty {
   display: none;
 }
 

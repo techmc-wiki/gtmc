@@ -209,7 +209,7 @@ function editBounds(editor: Editor) {
 
 function editAction(editor: Editor, previous?: string) {
   const { data, selected } = editor
-  const pick = selected?.()
+  const pick = selected()
   const action = previous === undefined ? {} : record(record(data.actions)[previous])
   const id = input(previous)
   id.maxLength = 48

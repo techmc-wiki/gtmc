@@ -1,5 +1,5 @@
 import type { StudioRequest, StudioUpdate } from "../src/studio/protocol"
-import { mountStudio } from "./studio/index"
+import { mountStudio, type Studio } from "./studio/index"
 
 declare function acquireVsCodeApi(): { postMessage(message: StudioRequest): void }
 
@@ -10,10 +10,17 @@ const notice = document.createElement("div")
 notice.setAttribute("role", "status")
 root.before(notice)
 
+// The text and its revision stay in one object, so an edit cannot pair one with a later other.
 let source: Extract<StudioUpdate, { type: "document" }> | undefined
 let model: Extract<StudioUpdate, { type: "schematic" }> | undefined
 let controls: Extract<StudioUpdate, { type: "interaction" }> | undefined
-let unmount: (() => void) | undefined
+let studio: Studio | undefined
+
+function onEdit(text: string) {
+  if (!source) return
+  source.text = text
+  sendToHost({ type: "edit", text, revision: source.revision })
+}
 
 function receive({ data }: MessageEvent<StudioUpdate>) {
   switch (data.type) {
@@ -24,31 +31,24 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
       model = data
       break
     case "interaction":
-      if (controls && controls.interaction === data.interaction && controls.error === data.error) {
-        return
-      }
       controls = data
       break
     default:
       return
   }
   if (!source || !model || (source.mode !== "interaction" && !controls)) return
-  const current = source
-  unmount?.()
-  unmount = undefined
   notice.textContent = [model.error, controls?.error].filter(Boolean).join(" ")
+  const content = {
+    text: source.text,
+    schematic: model.schematic,
+    interaction: controls?.interaction,
+  }
+  if (studio) {
+    studio.update(content)
+    return
+  }
   try {
-    unmount = mountStudio(root, {
-      mode: current.mode,
-      text: current.text,
-      schematic: model.schematic,
-      interaction: controls?.interaction,
-      onEdit(text) {
-        if (current !== source || current.mode === "schematic" || current.text === text) return
-        current.text = text
-        sendToHost({ type: "edit", text, revision: current.revision })
-      },
-    })
+    studio = mountStudio(root, { ...content, mode: source.mode, onEdit })
   } catch (error) {
     root.textContent = `Could not open the studio: ${String(error)}`
   }
@@ -57,6 +57,6 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
 window.addEventListener("message", receive)
 window.addEventListener("pagehide", () => {
   window.removeEventListener("message", receive)
-  unmount?.()
+  studio?.dispose()
 })
 sendToHost({ type: "ready" })

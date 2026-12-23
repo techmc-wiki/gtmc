@@ -54,7 +54,7 @@ function anchorFields(editor: Editor, at: Config) {
   nth.placeholder = "Unique match"
   const pos = coordinates(
     "Event position",
-    readAs(isPosition, at.pos) ?? editor.selected?.()?.pos,
+    readAs(isPosition, at.pos) ?? editor.selected()?.pos,
     editor.selected,
     (id) => {
       block.value = id
@@ -148,7 +148,7 @@ function editCue(
   const outline = record(cue.outline)
   const pos = coordinates(
     "Outline position",
-    readAs(isPosition, outline.pos) ?? editor.selected?.()?.pos,
+    readAs(isPosition, outline.pos) ?? editor.selected()?.pos,
     editor.selected,
   )
   const color = input(readAs(isText, outline.color), false)

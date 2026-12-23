@@ -4,7 +4,7 @@ import { type Block, type Config, type Edit, isPosition } from "./document"
 
 export interface Editor {
   data: Config
-  selected?: () => Block | undefined
+  selected: () => Block | undefined
   edit: (title: string, fields: HTMLElement[], save: Edit) => void
   change: (save: Edit) => void
 }

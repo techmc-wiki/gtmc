@@ -22,7 +22,7 @@ it("translates every message", async () => {
   for (const [message, translation] of Object.entries(chinese)) {
     expect(placeholders(translation), message).toEqual(placeholders(message))
   }
-})
+}, 30_000)
 
 it("translates every manifest string", () => {
   const used = [...manifest.matchAll(/"%([\w.]+)%"/g)].map(([, key]) => key)

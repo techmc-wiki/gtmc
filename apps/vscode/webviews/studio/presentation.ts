@@ -39,6 +39,7 @@ import {
   hint,
   input,
   item,
+  listRows,
   numeric,
   section,
   select,
@@ -139,6 +140,10 @@ function branchFields(names: string[]) {
   }
   return { fields, read }
 }
+
+/** Names the list of a track among the lists of the panel. */
+const listOf = (track: Track) =>
+  typeof track === "string" ? track : `branches/${track.branch}/${track.half ?? ""}`
 
 interface OpenedCue {
   index: number
@@ -253,12 +258,27 @@ function editCue(editor: Editor, track?: Track, opened?: OpenedCue) {
     } else {
       value.outline = color.value ? { pos: pos.read(), color: color.value } : { pos: pos.read() }
     }
+    const to = track ?? branch!.read()
+    const cues = trackCues(draft, to)
+    const found = opened && findCue(cues, opened.index, opened.cue)
+    const index = found ?? Math.min(opened?.index ?? cues.length, cues.length)
     if (track && opened) saveCue(draft, track, opened.index, opened.cue, value)
-    else putCue(draft, track ?? branch!.read(), undefined, value)
+    else putCue(draft, to, undefined, value)
+    return { list: listOf(to), key: String(index) }
   }
-  editor.edit(opened ? l10n.t("Edit cue") : l10n.t("Add cue"), fields, save, (now) =>
-    cueConflict(editor, now, track, opened),
-  )
+  editor.edit({
+    place(now) {
+      if (track === undefined) return { list: "branches" }
+      if (!opened) return { list: listOf(track) }
+      const { index } = opened
+      const at = findCue(trackCues(now, track), index, opened.cue) ?? index
+      return { list: listOf(track), key: String(at) }
+    },
+    title: opened ? l10n.t("Edit cue") : l10n.t("Add cue"),
+    fields,
+    save,
+    conflict: (now) => cueConflict(editor, now, track, opened),
+  })
 }
 
 function describeAnchor(at: unknown) {
@@ -312,18 +332,55 @@ function describeRow(track: Track, value: unknown, index: number) {
   }
 }
 
+const timeline = (rows: HTMLElement[]) =>
+  el("ol", "mt-timeline", ...rows.map((row) => el("li", "mt-cue", row)))
+
 export function presentation(editor: Editor) {
-  const { data, change } = editor
-  function lane(title: string, track: Track, cues: unknown) {
+  const { data, change, open } = editor
+  const lists = new Set<string>()
+  function cueRow(track: Track, value: unknown, index: number, last: number) {
+    const { type, when, title, description } = describeRow(track, value, index)
+    const earlier = button("↑", () => change((draft) => moveCue(draft, track, index, -1)))
+    const later = button("↓", () => change((draft) => moveCue(draft, track, index, 1)))
+    earlier.disabled = index === 0
+    later.disabled = index === last
+    earlier.title = l10n.t("Move earlier in declaration order")
+    later.title = l10n.t("Move later in declaration order")
+    earlier.setAttribute("aria-label", earlier.title)
+    later.setAttribute("aria-label", later.title)
+    const remove = button(
+      l10n.t("Remove"),
+      () => change((draft) => removeCue(draft, track, index)),
+      "mt-danger",
+    )
+    const actions = [remove]
+    if (type) {
+      const opened = { index, cue: record(value), type }
+      actions.unshift(button(l10n.t("Edit"), () => editCue(editor, track, opened)))
+    }
+    return el(
+      "div",
+      "",
+      el("div", "mt-heading", el("span", "mt-when", when), tools(earlier, later)),
+      item(title, description, actions),
+    )
+  }
+  function lane(title: string, track: Track, value: unknown) {
+    const name = listOf(track)
+    lists.add(name)
     const add = button(l10n.t("Add cue"), () => editCue(editor, track), "mt-primary")
-    const box = section(title, add)
-    if (cues !== undefined && !Array.isArray(cues)) {
+    const box = section(name, title, add)
+    const cues: unknown[] = Array.isArray(value) ? value : []
+    const rows = listRows(
+      editor,
+      name,
+      cues.map((cue, index) => [String(index), cueRow(track, cue, index, cues.length - 1)]),
+    )
+    if (value !== undefined && !Array.isArray(value)) {
       const key = typeof track === "string" ? track : (track.half ?? track.branch)
       add.disabled = true
       box.append(el("p", "mt-warning", fixInSource(key, "a list")))
-      return box
-    }
-    if (!cues?.length) {
+    } else if (!rows.length) {
       box.append(
         hint(
           track === "intro"
@@ -331,39 +388,8 @@ export function presentation(editor: Editor) {
             : l10n.t("Add a camera move, bilingual caption or block outline at a tick or event."),
         ),
       )
-      return box
     }
-    const timeline = el("ol", "mt-timeline")
-    cues.forEach((value: unknown, index) => {
-      const { type, when, title: name, description } = describeRow(track, value, index)
-      const earlier = button("↑", () => change((draft) => moveCue(draft, track, index, -1)))
-      const later = button("↓", () => change((draft) => moveCue(draft, track, index, 1)))
-      earlier.disabled = index === 0
-      later.disabled = index === cues.length - 1
-      earlier.title = l10n.t("Move earlier in declaration order")
-      later.title = l10n.t("Move later in declaration order")
-      earlier.setAttribute("aria-label", earlier.title)
-      later.setAttribute("aria-label", later.title)
-      const remove = button(
-        l10n.t("Remove"),
-        () => change((draft) => removeCue(draft, track, index)),
-        "mt-danger",
-      )
-      const actions = [remove]
-      if (type) {
-        const opened = { index, cue: record(value), type }
-        actions.unshift(button(l10n.t("Edit"), () => editCue(editor, track, opened)))
-      }
-      timeline.append(
-        el(
-          "li",
-          "mt-cue",
-          el("div", "mt-heading", el("span", "mt-when", when), tools(earlier, later)),
-          item(name, description, ...actions),
-        ),
-      )
-    })
-    box.append(timeline)
+    if (rows.length) box.append(timeline(rows))
     return box
   }
   const tracks = [
@@ -371,7 +397,7 @@ export function presentation(editor: Editor) {
     lane(l10n.t("All branches"), "cues", data.cues),
   ]
   const add = button(l10n.t("Add branch cue"), () => editCue(editor))
-  const branches = section(l10n.t("Specific branches"), add)
+  const branches = section("branches", l10n.t("Specific branches"), add)
   branches.append(
     hint(
       l10n.t("Cues play at their anchors. Reorder cues to control their order at the same anchor."),
@@ -404,5 +430,7 @@ export function presentation(editor: Editor) {
       )
     }
   }
+  // A cue for a branch still to be chosen, or for a track that was removed outside the form.
+  if (open && !lists.has(open.list)) branches.append(timeline([open.slot]))
   return tracks
 }

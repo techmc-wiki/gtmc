@@ -8,12 +8,12 @@ import {
   setMode,
   updateAction,
 } from "@gtmc/microtiming/edit"
-import { ACTION_TYPES, isActionType, isRecord, MAX_EDGE_GT } from "@gtmc/microtiming/wire"
+import { ACTION_TYPES, isActionType, isRecord, MAX_EDGE_GT, type Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
 import {
+  actionOn,
   type ActionTarget,
-  actionType,
   type Config,
   fault,
   faults,
@@ -47,6 +47,7 @@ import {
   hint,
   input,
   item,
+  listRows,
   numeric,
   section,
   select,
@@ -58,6 +59,9 @@ const titles = {
   explore: l10n.t("Graph · Explore automatically"),
   manual: l10n.t("Graph · Manual transitions"),
 }
+
+// The mode and the bounds share one row.
+const settingsPlace = { list: "settings", key: "mode" }
 
 /** Keeps a deleted entry selectable, so that editing its neighbours cannot change it. */
 function withCurrent(names: string[], current: unknown): string[] {
@@ -237,16 +241,23 @@ function editMode(editor: Editor) {
         firstAction: first.value || undefined,
       })
     }
+    return settingsPlace
   }
-  editor.edit(l10n.t("Simulation mode"), [field(l10n.t("Mode"), mode), fields], save, (now) => {
-    const keys = ["mode", "defaultRoot", "seed", "randomSamples", "explore", "nodes"]
-    if (!differs(data, now.data, keys)) return undefined
-    return {
-      notice: l10n.t(
-        "The simulation mode or its settings changed outside this form. Overwrite applies this mode and removes the settings it cannot use.",
-      ),
-      reopen: () => editMode(now),
-    }
+  editor.edit({
+    place: () => settingsPlace,
+    title: l10n.t("Simulation mode"),
+    fields: [field(l10n.t("Mode"), mode), fields],
+    save,
+    conflict(now) {
+      const keys = ["mode", "defaultRoot", "seed", "randomSamples", "explore", "nodes"]
+      if (!differs(data, now.data, keys)) return undefined
+      return {
+        notice: l10n.t(
+          "The simulation mode or its settings changed outside this form. Overwrite applies this mode and removes the settings it cannot use.",
+        ),
+        reopen: () => editMode(now),
+      }
+    },
   })
 }
 
@@ -260,16 +271,17 @@ function editBounds(editor: Editor) {
   light.placeholder = "15"
   const work = numeric(readAs(isNumber, data.frameWorkLimit), 1, 1_048_576, false)
   work.placeholder = "32768"
-  editor.edit(
-    l10n.t("Simulation domain"),
-    [
+  editor.edit({
+    place: () => settingsPlace,
+    title: l10n.t("Simulation domain"),
+    fields: [
       hint(l10n.t("Use schematic coordinates. The offset applies to bounds and actions together.")),
       min.row,
       max.row,
       offset.row,
       group(field(l10n.t("Light level"), light), field(l10n.t("Work per tick"), work)),
     ],
-    (draft) => {
+    save(draft) {
       const area = record(draft.bounds)
       area.min = min.read()
       area.max = max.read()
@@ -280,8 +292,9 @@ function editBounds(editor: Editor) {
       else delete draft.lightLevel
       if (work.value) draft.frameWorkLimit = work.valueAsNumber
       else delete draft.frameWorkLimit
+      return settingsPlace
     },
-    (now) => {
+    conflict(now) {
       const keys = ["bounds", "placementOffset", "lightLevel", "frameWorkLimit"]
       if (!differs(data, now.data, keys)) return undefined
       return {
@@ -291,88 +304,198 @@ function editBounds(editor: Editor) {
         reopen: () => editBounds(now),
       }
     },
-  )
+  })
 }
 
-/** Edits `previous`, or adds an action. A `target` fills in the new action's block and a free ID. */
+function describeBlock({ type, at }: Config) {
+  const name = shown(l10n.t("Type"), type, isActionType, (known) => typeNames[known])
+  return `${name} · ${shownPosition(l10n.t("Position"), at)}`
+}
+
+/** Edits `previous`, or adds an action on `target`. With neither, it asks for a block at once. */
 export function editAction(editor: Editor, previous?: string, target?: ActionTarget) {
-  const { data, selected } = editor
-  const pick = selected()
+  const { data } = editor
   const action: Config =
     previous === undefined ? { ...target } : record(record(data.actions)[previous])
-  const id = input(previous ?? (target && freeActionId(data, target.type)))
+  let block: Config = { type: action.type, at: action.at }
+  // Reads the fields that stand in for the picture while there is none.
+  let typed: (() => Config) | undefined
+  let stop: (() => void) | undefined
+  let suggested = target ? freeActionId(data, target.type) : ""
+  const id = input(previous ?? suggested)
   id.maxLength = 48
   id.placeholder = l10n.t("e.g. reset")
-  const type = select(
-    ACTION_TYPES.map((kind): [string, string] => [kind, typeNames[kind]]),
-    readAs(isActionType, action.type) ?? (pick && actionType(pick.block)),
-  )
+  const renaming = hint("")
+  renaming.setAttribute("role", "status")
+  id.addEventListener("input", () => {
+    renaming.textContent =
+      previous === undefined || id.value === previous
+        ? ""
+        : l10n.t("Transitions that use this action are renamed too. Presentation files are not.")
+    editor.mark()
+  })
   const half = select(
     [
       ["", l10n.t("Both halves")],
-      ["lower", l10n.t("lower")],
-      ["upper", l10n.t("upper")],
+      ["lower", l10n.t("Lower half")],
+      ["upper", l10n.t("Upper half")],
     ],
     action.half,
   )
-  const cut = check(
-    l10n.t("Leave pressed when only the release tick remains"),
-    action.cutUnpress === true,
-  )
-  const options = dependent(type, () => {
-    if (type.value === "door") return [field(l10n.t("Door half"), half)]
-    return type.value === "button" ? [cut.element] : []
+  const cut = check(l10n.t("Stays pressed"), action.cutUnpress === true)
+  const options = el("div", "mt-stack")
+  const chosen = el("output", "")
+  const change = button(l10n.t("Change block"), () => {
+    if (stop) {
+      stopPick()
+      abandon()
+    } else startPick()
   })
-  const at = coordinates(
-    l10n.t("Target block"),
-    readAs(isPosition, action.at) ?? pick?.pos ?? record(data.bounds).min,
-    selected,
-    (block) => {
-      const inferred = actionType(block)
-      if (inferred) {
-        type.value = inferred
-        type.dispatchEvent(new Event("change"))
-      }
-    },
+  const picked = el(
+    "fieldset",
+    "mt-position",
+    el("legend", "", l10n.t("Block")),
+    el("div", "mt-heading", chosen, change),
   )
-  editor.edit(
-    previous === undefined ? l10n.t("Add action") : l10n.t("Edit {0}", previous),
-    [
-      group(field(l10n.t("Action ID"), id), field(l10n.t("Block type"), type)),
-      options,
-      at.row,
-      hint(
-        l10n.t(
-          "Use the lower block of a door. Renaming updates this file’s transitions, not separate presentation files.",
-        ),
-      ),
-    ],
-    (draft) => {
-      // The options are ACTION_TYPES in order, so the index gives the typed value.
-      const kind = ACTION_TYPES[type.selectedIndex]
-      const position = at.read()
+  const source = el("div", "mt-stack")
+  source.addEventListener("input", () => {
+    if (typed) block = typed()
+    showOptions()
+  })
+  function showOptions() {
+    const { type } = typed?.() ?? block
+    const fields: HTMLElement[] = []
+    if (type === "door") fields.push(field(l10n.t("Which half can be clicked"), half))
+    if (type === "button") {
+      fields.push(
+        cut.element,
+        hint(l10n.t("Once the button’s release is the only thing left to happen, it is skipped.")),
+      )
+    }
+    options.replaceChildren(...fields)
+  }
+  function showBlock() {
+    if (editor.picture()) {
+      typed = undefined
+      chosen.textContent =
+        previous === undefined && block.at === undefined
+          ? l10n.t("No block chosen yet")
+          : describeBlock(block)
+      // Attaching it again would take the focus from its button.
+      if (picked.parentNode !== source) source.replaceChildren(picked)
+    } else if (!typed) {
+      const type = select(
+        ACTION_TYPES.map((kind): [string, string] => [kind, typeNames[kind]]),
+        block.type,
+      )
+      const at = coordinates(
+        l10n.t("Target block"),
+        readAs(isPosition, block.at) ?? record(data.bounds).min,
+      )
+      typed = () => ({ type: type.value, at: at.read() })
+      source.replaceChildren(field(l10n.t("Block type"), type), at.row)
+      if (previous !== undefined && !(isActionType(block.type) && isPosition(block.at))) {
+        source.prepend(el("p", "mt-warning", describeBlock(block)))
+      }
+    }
+    showOptions()
+  }
+  showBlock()
+  function pickEnded() {
+    stop = undefined
+    change.textContent = l10n.t("Change block")
+  }
+  function stopPick() {
+    stop?.()
+    pickEnded()
+  }
+  /** A new action without a block has nothing to keep once its pick is cancelled. */
+  function abandon() {
+    if (previous !== undefined || block.at !== undefined) return
+    // The pick may be cancelled from the picture. The panel only returns a focus it has.
+    change.focus({ preventScroll: true })
+    editor.cancel()
+  }
+  function startPick() {
+    const picture = editor.picture()
+    if (!picture) return
+    const resolve = (pos: Pos) => {
+      const found = picture.target(pos)
+      if (typeof found === "string") return found
+      const user = actionOn(editor.current(), found, previous)
+      return user === undefined ? found : l10n.t("Already used by {0}", user)
+    }
+    change.textContent = l10n.t("Cancel picking")
+    stop = picture.pick({
+      prompt: l10n.t("Choose the block for this action"),
+      reject(pos) {
+        const found = resolve(pos)
+        return typeof found === "string" ? found : undefined
+      },
+      done(pos) {
+        pickEnded()
+        const found = resolve(pos)
+        if (typeof found !== "string") choose(found)
+      },
+      cancel() {
+        pickEnded()
+        abandon()
+      },
+    })
+  }
+  function choose(found: ActionTarget) {
+    block = { ...found }
+    half.value = ""
+    if (found.type !== "button") cut.control.checked = false
+    if (previous === undefined && id.value === suggested) {
+      suggested = freeActionId(editor.current(), found.type)
+      id.value = suggested
+    }
+    showBlock()
+    // Setting values sends no event. This one updates the mark and clears an old error.
+    id.dispatchEvent(new Event("input", { bubbles: true }))
+    id.focus()
+  }
+  const opened = editor.edit({
+    place: () => ({ list: "actions", key: previous }),
+    title: previous === undefined ? l10n.t("Add action") : l10n.t("Edit {0}", previous),
+    fields: [source, el("div", "", field(l10n.t("Name"), id), renaming), options],
+    save(draft) {
+      const { type, at } = typed?.() ?? block
+      if (!isActionType(type) || !isPosition(at)) {
+        throw new Error(l10n.t("Choose a block first."))
+      }
       let fields: ActionFields
-      if (kind === "button") {
-        fields = { type: kind, at: position, cutUnpress: cut.control.checked || undefined }
-      } else if (kind === "door") {
+      if (type === "button") fields = { type, at, cutUnpress: cut.control.checked || undefined }
+      else if (type === "door") {
         const side = half.value
-        fields = {
-          type: kind,
-          at: position,
-          half: side === "lower" || side === "upper" ? side : undefined,
-        }
-      } else fields = { type: kind, at: position }
+        fields = { type, at, half: side === "lower" || side === "upper" ? side : undefined }
+      } else fields = { type, at }
       const entry = entryToUpdate(draft.actions, previous)
       if (entry === undefined) addAction(draft, id.value, fields)
       else updateAction(draft, entry, id.value, fields)
+      return { list: "actions", key: id.value }
     },
-    (now) =>
+    conflict: (now) =>
       previous === undefined
         ? undefined
         : entryConflict(previous, action, now.data.actions, describeAction, isRecord, () =>
             editAction(now, previous),
           ),
-  )
+    remove: previous === undefined ? undefined : (now) => dropAction(now, previous),
+    stopPick,
+    refresh: showBlock,
+    action: () => ({ id: previous ?? id.value, previous, at: block.at }),
+  })
+  if (opened && previous === undefined && !target) startPick()
+}
+
+/** Adds an action on the selected block if that is possible, or asks for a block. */
+function newAction(editor: Editor) {
+  const pos = editor.selected()?.pos
+  const found = pos && editor.picture()?.target(pos)
+  const usable = typeof found === "object" && actionOn(editor.data, found) === undefined
+  editAction(editor, undefined, usable ? found : undefined)
 }
 
 function transitionsOf(data: Config, id: string) {
@@ -384,12 +507,17 @@ function transitionsOf(data: Config, id: string) {
   })
 }
 
+/** Removes an action at once, or asks first when transitions go with it. */
+function dropAction(editor: Editor, id: string) {
+  if (transitionsOf(editor.data, id).length) confirmRemoval(editor, id)
+  else editor.change((draft) => removeAction(draft, id))
+}
+
 /** Removing an action can take transitions, and even the whole graph, with it. */
 function confirmRemoval(editor: Editor, id: string) {
   const { data } = editor
-  const save = (draft: Config) => removeAction(draft, id)
   const after = structuredClone(data)
-  save(after)
+  removeAction(after, id)
   const outcome =
     after.nodes === undefined
       ? l10n.t(
@@ -401,18 +529,26 @@ function confirmRemoval(editor: Editor, id: string) {
     ...transitionsOf(data, id),
     outcome,
   ]
-  editor.edit(l10n.t("Remove {0}", id), [el("p", "mt-warning", lines.join("\n"))], save, (now) =>
-    same(data.nodes, now.data.nodes) && same(data.defaultRoot, now.data.defaultRoot)
-      ? undefined
-      : {
-          notice: l10n.t(
-            "The transitions changed outside this form. Reopen to see what is removed now.",
-          ),
-          reopen: Object.hasOwn(record(now.data.actions), id)
-            ? () => confirmRemoval(now, id)
-            : undefined,
-        },
-  )
+  editor.edit({
+    place: () => ({ list: "actions", key: id }),
+    title: l10n.t("Remove {0}", id),
+    fields: [el("p", "mt-warning", lines.join("\n"))],
+    save(draft) {
+      removeAction(draft, id)
+      return { list: "actions" }
+    },
+    conflict: (now) =>
+      same(data.nodes, now.data.nodes) && same(data.defaultRoot, now.data.defaultRoot)
+        ? undefined
+        : {
+            notice: l10n.t(
+              "The transitions changed outside this form. Reopen to see what is removed now.",
+            ),
+            reopen: Object.hasOwn(record(now.data.actions), id)
+              ? () => confirmRemoval(now, id)
+              : undefined,
+          },
+  })
 }
 
 function editNode(editor: Editor, previous?: string) {
@@ -499,10 +635,11 @@ function editNode(editor: Editor, previous?: string) {
       tools(add),
     ]
   })
-  editor.edit(
-    previous === undefined ? l10n.t("Add node") : l10n.t("Edit {0}", previous),
-    [group(field(l10n.t("Node name"), name), field(l10n.t("Policy"), policy)), options],
-    (draft) => {
+  editor.edit({
+    place: () => ({ list: "nodes", key: previous }),
+    title: previous === undefined ? l10n.t("Add node") : l10n.t("Edit {0}", previous),
+    fields: [group(field(l10n.t("Node name"), name), field(l10n.t("Policy"), policy)), options],
+    save(draft) {
       const entry = entryToUpdate(draft.nodes, previous)
       if (policy.value === "on") {
         if (!rows.size) {
@@ -520,24 +657,24 @@ function editNode(editor: Editor, previous?: string) {
           { action: "", to: goTo(to), ticks: ticks.valueAsNumber },
         ])
       } else putNode(draft, entry, name.value, "stop", [])
+      return { list: "nodes", key: name.value }
     },
-    (now) =>
+    conflict: (now) =>
       previous === undefined
         ? undefined
         : entryConflict(previous, node, now.data.nodes, describeNode, isEditableNode, () =>
             editNode(now, previous),
           ),
-  )
+  })
 }
 
 function describeAction(action: unknown) {
   if (!isRecord(action)) return fault(l10n.t("Action"), action)
   return [
-    shown(l10n.t("Type"), action.type, isActionType, (type) => typeNames[type]),
-    shownPosition(l10n.t("Position"), action.at),
+    describeBlock(action),
     ...faults([
       [l10n.t("Door half"), action.half, (value) => value === "lower" || value === "upper"],
-      [l10n.t("Leave pressed"), action.cutUnpress, (value) => value === true],
+      [l10n.t("Stays pressed"), action.cutUnpress, (value) => value === true],
     ]),
   ].join(" · ")
 }
@@ -606,65 +743,52 @@ function describeSettings(data: Config, current: Mode, ids: string[]) {
 }
 
 export function interaction(editor: Editor) {
-  const { data, change } = editor
+  const { data, change, open } = editor
+  const picture = editor.picture()
   const actions = record(data.actions)
   const ids = Object.keys(actions)
   const current = modeOf(data)
-  const settings = section(
-    l10n.t("Simulation"),
+  const settings = section("settings", l10n.t("Simulation"))
+  const setup = item(titles[current], describeSettings(data, current, ids), [
     button(l10n.t("Change mode"), () => editMode(editor)),
-  )
-  settings.append(
-    item(
-      titles[current],
-      describeSettings(data, current, ids),
-      button(l10n.t("Bounds"), () => editBounds(editor)),
-    ),
-  )
-  const add = button(l10n.t("Add action"), () => editAction(editor), "mt-primary")
-  const list = section(l10n.t("Actions"), add)
+    button(l10n.t("Bounds"), () => editBounds(editor)),
+  ])
+  settings.append(...listRows(editor, settingsPlace.list, [[settingsPlace.key, setup]]))
+  const add = button(l10n.t("Add action"), () => newAction(editor), "mt-primary")
+  const list = section("actions", l10n.t("Actions"), add)
   if (data.actions !== undefined && !isRecord(data.actions)) {
     add.disabled = true
     list.append(el("p", "mt-warning", fixInSource("actions", "an object")))
-  } else if (!ids.length) {
-    list.append(
-      hint(
-        l10n.t(
-          "Select an interactive block in the schematic or enter its coordinates when adding an action.",
-        ),
-      ),
-    )
+  } else if (!ids.length && open?.list !== "actions") {
+    list.append(hint(l10n.t("Add an action for every block that readers can click.")))
   }
-  for (const [id, value] of Object.entries(actions)) {
-    const remove = button(
-      l10n.t("Remove"),
-      () => {
-        if (transitionsOf(data, id).length) confirmRemoval(editor, id)
-        else change((draft) => removeAction(draft, id))
-      },
-      "mt-danger",
-    )
+  const actionRows = Object.entries(actions).map(([id, value]): [string, HTMLElement] => {
     const edit = button(l10n.t("Edit"), () => editAction(editor, id))
-    list.append(item(id, describeAction(value), ...(isRecord(value) ? [edit, remove] : [remove])))
-  }
-  if (data.nodes === undefined) return [settings, list]
+    const remove = button(l10n.t("Remove"), () => dropAction(editor, id), "mt-danger")
+    const { at } = record(value)
+    const show = picture && isPosition(at) ? () => picture.select(at) : undefined
+    return [id, item(id, describeAction(value), isRecord(value) ? [edit, remove] : [remove], show)]
+  })
+  list.append(...listRows(editor, "actions", actionRows))
+  // An open node form outlives a table that was removed outside it.
+  if (data.nodes === undefined && open?.list !== "nodes") return [settings, list]
   const addNode = button(l10n.t("Add node"), () => editNode(editor))
-  const graph = section(l10n.t("Transitions"), addNode)
-  if (!isRecord(data.nodes)) {
+  const graph = section("nodes", l10n.t("Transitions"), addNode)
+  if (data.nodes !== undefined && !isRecord(data.nodes)) {
     addNode.disabled = true
     graph.append(el("p", "mt-warning", fixInSource("nodes", "an object")))
   }
-  for (const [key, value] of Object.entries(record(data.nodes))) {
+  const nodeRows = Object.entries(record(data.nodes)).map(([key, value]): [string, HTMLElement] => {
     const label = key === data.defaultRoot ? l10n.t("{0} · Start", key) : key
+    const edit = button(l10n.t("Edit"), () => editNode(editor, key))
     const remove = button(
       l10n.t("Remove"),
       () => change((draft) => removeNode(draft, key)),
       "mt-danger",
     )
-    const edit = button(l10n.t("Edit"), () => editNode(editor, key))
-    graph.append(
-      item(label, describeNode(value), ...(isEditableNode(value) ? [edit, remove] : [remove])),
-    )
-  }
+    const buttons = isEditableNode(value) ? [edit, remove] : [remove]
+    return [key, item(label, describeNode(value), buttons)]
+  })
+  graph.append(...listRows(editor, "nodes", nodeRows))
   return [settings, list, graph]
 }

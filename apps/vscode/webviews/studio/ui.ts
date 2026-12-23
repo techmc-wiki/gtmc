@@ -1,7 +1,8 @@
 import type { Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import { type Block, type Config, type Edit, isPosition } from "./document"
+import { type Block, type Config, type Edit, isPosition, type OpenAction } from "./document"
+import type { Picture } from "./picture"
 
 /** What an outside change did to the item an open form edits. */
 export interface Conflict {
@@ -10,18 +11,45 @@ export interface Conflict {
   reopen?: () => void
 }
 
+/** A row of a list, or the list itself without a key. */
+export interface Place {
+  list: string
+  key?: string
+}
+
+export interface Form {
+  /** The row the form replaces. When there is no such row, the form comes last in the list. */
+  place: (now: Config) => Place
+  title: string
+  fields: HTMLElement[]
+  /** Returns the place of the saved item. */
+  save: (draft: Config) => Place
+  conflict: (now: Editor) => Conflict | undefined
+  remove?: (now: Editor) => void
+  /** Runs when the form closes and before the picture is replaced. */
+  stopPick?: () => void
+  /** Runs after the picture was replaced or went away. */
+  refresh?: () => void
+  action?: () => OpenAction
+}
+
 export interface Editor {
   data: Config
   /** Branch names of the interaction file beside a presentation, undefined while it is invalid. */
   branches?: string[]
+  /** Where the open form belongs. The form takes the place of `slot`. */
+  open?: Place & { slot: HTMLElement }
   selected: () => Block | undefined
-  edit: (
-    title: string,
-    fields: HTMLElement[],
-    save: Edit,
-    conflict: (now: Editor) => Conflict | undefined,
-  ) => void
+  picture: () => Picture | undefined
+  /** The file as last read. An open form keeps the `data` it was opened with. */
+  current: () => Config
+  /** Opens a form. False when another one has changes, which stays open instead. */
+  edit: (form: Form) => boolean
   change: (save: Edit) => void
+  /** Closes the open form without saving. */
+  cancel: () => void
+  /** Updates the marks after the open form changed its action. */
+  mark: () => void
 }
 
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -54,17 +82,52 @@ export function hint(text: string) {
   return el("p", "mt-hint", text)
 }
 
-export function section(title: string, action: HTMLButtonElement) {
-  return el("section", "mt-section", el("div", "mt-heading", el("h3", "", title), action))
+/** Focus goes to the button in the heading when the row it should return to is gone. */
+export function section(list: string, title: string, action?: HTMLButtonElement) {
+  const heading = el("div", "mt-heading", el("h3", "", title))
+  if (action) heading.append(action)
+  const box = el("section", "mt-section", heading)
+  box.dataset.place = list
+  return box
 }
 
-export function item(title: string, description: string, ...actions: HTMLButtonElement[]) {
-  return el(
-    "div",
-    "mt-item",
-    el("div", "mt-summary", el("strong", "", title), hint(description)),
-    tools(...actions),
-  )
+/** With `show`, the text is a button that shows the item in the picture. */
+export function item(
+  title: string,
+  description: string,
+  actions: HTMLButtonElement[],
+  show?: () => void,
+) {
+  const text = show ? button("", show, "mt-summary") : el("div", "mt-summary")
+  if (show) text.title = l10n.t("Show this block in the picture")
+  text.append(el("strong", "", title), el("span", "mt-hint", description))
+  return el("div", "mt-item", text, tools(...actions))
+}
+
+/** The rows of a list, with the slot of the open form if it belongs there. */
+export function listRows({ open }: Editor, list: string, rows: [key: string, row: HTMLElement][]) {
+  const own = open?.list === list ? open : undefined
+  const nodes = rows.map(([key, row]) => {
+    if (own && key === own.key) return own.slot
+    row.dataset.place = `${list}/${key}`
+    return row
+  })
+  if (own && !nodes.includes(own.slot)) nodes.push(own.slot)
+  return nodes
+}
+
+/** Replaces everything around `kept`, which stays attached, by what surrounds `slot`. */
+export function replaceAround(host: Element, fresh: Element, kept: Element, slot: Element) {
+  const branch = [...host.children].find((node) => node.contains(kept))
+  const twin = [...fresh.children].find((node) => node.contains(slot))
+  if (!branch || !twin) return
+  replaceAround(branch, twin, kept, slot)
+  while (branch.previousSibling) branch.previousSibling.remove()
+  while (branch.nextSibling) branch.nextSibling.remove()
+  const nodes = [...fresh.childNodes]
+  const index = nodes.findIndex((node) => node === twin)
+  branch.before(...nodes.slice(0, index))
+  branch.after(...nodes.slice(index + 1))
 }
 
 export function field(label: string, control: HTMLElement) {

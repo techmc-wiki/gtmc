@@ -113,12 +113,26 @@ export function updateAction(
   for (const { node, on } of branchingNodes(draft)) node.on = renameKey(on, previous, id)
 }
 
+/**
+ * Removes an action and every transition it triggers. A node left without transitions stops there.
+ * Without one at the starting node no other node is reachable, so the file goes back to exploring.
+ */
 export function removeAction(draft: Config, id: string): void {
-  checkUnused(draft, id)
   if (isRecord(draft.explore) && Array.isArray(draft.explore.actions)) {
     draft.explore.actions = draft.explore.actions.filter((key) => key !== id)
   }
   delete object(draft.actions)[id]
+  for (const { name, node, on } of branchingNodes(draft)) {
+    if (!Object.hasOwn(on, id)) continue
+    delete on[id]
+    if (Object.keys(on).length) continue
+    if (name === draft.defaultRoot) {
+      setMode(draft, { mode: "explore", root: name })
+      return
+    }
+    delete node.on
+    node.stop = true
+  }
 }
 
 export type Mode = "live" | "explore" | "manual"

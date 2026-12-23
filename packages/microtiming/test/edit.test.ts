@@ -148,10 +148,32 @@ describe("actions", () => {
     ).toEqual({ code: "actionInUse", id: "ghost", node: "open" })
   })
 
-  it("removes an action only when no transition uses it", () => {
+  it("removes an action together with its transitions", () => {
+    const actions = { flip: lever, last: lever }
+    const without = (nodes: Config) => {
+      const text = print({ bounds, defaultRoot: "cold", actions, nodes })
+      const result = editConfig(text, (draft) => removeAction(draft, "flip"))
+      parseSidecar(new TextEncoder().encode(result))
+      return readConfig(result)
+    }
+    const kept = { last: { to: "open" } }
     expect(
-      problemOf(() => editConfig(print(manual), (draft) => removeAction(draft, "flip"))),
-    ).toEqual({ code: "actionInUse", id: "flip", node: "cold" })
+      without({
+        cold: { on: { flip: { to: "cold" }, ...kept } },
+        open: { on: { flip: { to: "cold" } } },
+      }),
+    ).toEqual({
+      bounds,
+      defaultRoot: "cold",
+      actions: { last: lever },
+      nodes: { cold: { on: kept }, open: { stop: true } },
+    })
+    expect(
+      without({ cold: { on: { flip: { to: "open" } } }, open: { on: { last: { to: "cold" } } } }),
+    ).toEqual({ bounds, defaultRoot: "cold", actions: { last: lever }, explore: {} })
+  })
+
+  it("removes an action from the explored subset", () => {
     const explored = print({
       bounds,
       defaultRoot: "cold",

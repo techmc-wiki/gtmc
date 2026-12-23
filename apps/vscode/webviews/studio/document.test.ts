@@ -1,4 +1,4 @@
-import { type ActionFields, addAction, removeAction, updateAction } from "@gtmc/microtiming/edit"
+import { type ActionFields, addAction, updateAction } from "@gtmc/microtiming/edit"
 import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
 import { describe, expect, it } from "vite-plus/test"
 
@@ -68,9 +68,6 @@ describe("interaction edits", () => {
 
   it("explains a refused action edit", () => {
     expect(refusal((draft) => addAction(draft, "flip", flip))).toBe("Action “flip” already exists.")
-    expect(refusal((draft) => removeAction(draft, "flip"))).toBe(
-      "Remove the “flip” transition from “cold” first.",
-    )
   })
 
   it("preserves extra properties, valid game settings and the original line endings", () => {

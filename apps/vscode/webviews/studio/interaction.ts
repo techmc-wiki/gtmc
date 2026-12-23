@@ -336,6 +336,36 @@ function editAction(editor: Editor, previous?: string) {
   )
 }
 
+function transitionsOf(data: Config, id: string) {
+  return Object.entries(record(data.nodes)).flatMap(([name, node]) => {
+    const on = record(record(node).on)
+    return Object.hasOwn(on, id) ? [`${name} → ${shown("Target", record(on[id]).to, isText)}`] : []
+  })
+}
+
+/** Removing an action can take transitions, and even the whole graph, with it. */
+function confirmRemoval(editor: Editor, id: string) {
+  const { data } = editor
+  const save = (draft: Config) => removeAction(draft, id)
+  const after = structuredClone(data)
+  save(after)
+  const outcome =
+    after.nodes === undefined
+      ? "The starting node has no other transition. All transitions are removed and the file switches to automatic exploration."
+      : "A node left without transitions becomes a stop node."
+  const lines = ["This also removes these transitions:", ...transitionsOf(data, id), outcome]
+  editor.edit(`Remove ${id}`, [el("p", "mt-warning", lines.join("\n"))], save, (now) =>
+    same(data.nodes, now.data.nodes) && same(data.defaultRoot, now.data.defaultRoot)
+      ? undefined
+      : {
+          notice: "The transitions changed outside this form. Reopen to see what is removed now.",
+          reopen: Object.hasOwn(record(now.data.actions), id)
+            ? () => confirmRemoval(now, id)
+            : undefined,
+        },
+  )
+}
+
 function editNode(editor: Editor, previous?: string) {
   const { data } = editor
   const ids = Object.keys(record(data.actions))
@@ -547,7 +577,14 @@ export function interaction(editor: Editor) {
     )
   }
   for (const [id, value] of Object.entries(actions)) {
-    const remove = button("Remove", () => change((draft) => removeAction(draft, id)), "mt-danger")
+    const remove = button(
+      "Remove",
+      () => {
+        if (transitionsOf(data, id).length) confirmRemoval(editor, id)
+        else change((draft) => removeAction(draft, id))
+      },
+      "mt-danger",
+    )
     const edit = button("Edit", () => editAction(editor, id))
     list.append(item(id, describeAction(value), ...(isRecord(value) ? [edit, remove] : [remove])))
   }

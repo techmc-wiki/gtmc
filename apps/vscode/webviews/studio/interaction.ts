@@ -20,7 +20,6 @@ import {
   same,
   shown,
   shownPosition,
-  shownTicks,
   type Transition,
   typeNames,
 } from "./document"
@@ -112,7 +111,7 @@ export function editAction(editor: Editor, previous?: string, target?: ActionTar
     renaming.textContent =
       previous === undefined || id.value === previous
         ? ""
-        : l10n.t("Transitions that use this action are renamed too. Presentation files are not.")
+        : l10n.t("The flow is updated with the new name. Presentation files are not.")
     editor.mark()
   })
   const half = select(
@@ -258,7 +257,7 @@ function newAction(editor: Editor) {
   editAction(editor, undefined, usable ? found : undefined)
 }
 
-function transitionsOf(data: Config, id: string) {
+function clicksOn(data: Config, id: string) {
   return Object.entries(record(data.nodes)).flatMap(([name, node]) => {
     const on = record(record(node).on)
     return Object.hasOwn(on, id)
@@ -267,13 +266,13 @@ function transitionsOf(data: Config, id: string) {
   })
 }
 
-/** Removes an action at once, or asks first when transitions go with it. */
+/** Removes an action at once, or asks first when parts of the flow go with it. */
 function dropAction(editor: Editor, id: string) {
-  if (transitionsOf(editor.data, id).length) confirmRemoval(editor, id)
+  if (clicksOn(editor.data, id).length) confirmRemoval(editor, id)
   else editor.change((draft) => removeAction(draft, id))
 }
 
-/** Removing an action can take transitions, and even the whole graph, with it. */
+/** Removing an action takes its clicks out of the flow, which can remove the whole flow. */
 function confirmRemoval(editor: Editor, id: string) {
   const { data } = editor
   const after = structuredClone(data)
@@ -281,12 +280,12 @@ function confirmRemoval(editor: Editor, id: string) {
   const outcome =
     after.nodes === undefined
       ? l10n.t(
-          "The starting node has no other transition. All transitions are removed and the file switches to automatic exploration.",
+          "The starting state waits for no other click, so the whole flow is removed and the mode changes to Automatic.",
         )
-      : l10n.t("A node left without transitions becomes a stop node.")
+      : l10n.t("A state left without clicks becomes an end.")
   const lines = [
-    l10n.t("This also removes these transitions:"),
-    ...transitionsOf(data, id),
+    l10n.t("This also removes these steps of the flow:"),
+    ...clicksOn(data, id),
     outcome,
   ]
   editor.edit({
@@ -302,7 +301,7 @@ function confirmRemoval(editor: Editor, id: string) {
         ? undefined
         : {
             notice: l10n.t(
-              "The transitions changed outside this form. Reopen to see what is removed now.",
+              "The flow changed outside this form. Reopen to see what is removed now.",
             ),
             reopen: Object.hasOwn(record(now.data.actions), id)
               ? () => confirmRemoval(now, id)
@@ -320,26 +319,35 @@ function editNode(editor: Editor, previous?: string) {
   name.maxLength = 128
   const policy = select(
     [
-      ["on", l10n.t("On action")],
-      ["next", l10n.t("After a delay")],
-      ["stop", l10n.t("Stop")],
+      ["on", l10n.t("Wait for a click")],
+      ["next", l10n.t("Continue by itself")],
+      ["stop", l10n.t("End")],
     ],
     node.on !== undefined ? "on" : node.next !== undefined ? "next" : "stop",
   )
-  // The starting node needs transitions. Leave the policy open while it has another one.
-  policy.disabled = previous === data.defaultRoot && policy.value === "on"
+  const happens = el("div", "", field(l10n.t("What happens here"), policy))
+  // The start needs clicks. Leave the choice open while it has something else.
+  if (previous === data.defaultRoot && policy.value === "on") {
+    const reason = hint(
+      l10n.t("The simulation starts here, so this state has to wait for a click."),
+    )
+    reason.id = "mt-start-reason"
+    policy.disabled = true
+    policy.setAttribute("aria-describedby", reason.id)
+    happens.append(reason)
+  }
   const targets = Object.keys(nodes)
   if (previous === undefined) targets.push("")
   const targetOptions = (current: unknown) =>
-    withCurrent(targets, current).map((key): [string, string] => [key, key || l10n.t("This node")])
+    withCurrent(targets, current).map((key): [string, string] => [key, key || l10n.t("This state")])
   const next = record(node.next)
   const to = select(targetOptions(next.to), next.to)
   const ticks = numeric(readAs(isNumber, next.ticks) ?? 1, 1, MAX_EDGE_GT)
-  // A target naming this node follows its new name, even when Overwrite has to add the node again.
+  // A target naming this state follows its new name, even when Overwrite has to add it again.
   const goTo = ({ value }: HTMLSelectElement) => (value && value !== previous ? value : name.value)
-  const transitions = el("div", "mt-stack")
+  const clicks = el("div", "mt-stack")
   const rows = new Map<HTMLElement, () => Transition>()
-  const add = button(l10n.t("Add transition"), () => append())
+  const add = button(l10n.t("Add click"), () => append())
   const limit = () => {
     add.disabled = rows.size >= ids.length
   }
@@ -348,14 +356,29 @@ function editNode(editor: Editor, previous?: string) {
     const used = new Set(Array.from(rows.values(), (read) => read().action))
     const action = select(withCurrent(ids, from), from ?? ids.find((id) => !used.has(id)))
     const target = select(targetOptions(edge.to), edge.to)
-    const duration = numeric(readAs(isNumber, edge.ticks), 0, MAX_EDGE_GT, false)
-    duration.placeholder = l10n.t("Until quiet")
+    const opened = readAs(isNumber, edge.ticks)
+    const run = select(
+      [
+        ["quiet", l10n.t("Until it settles")],
+        ["click", l10n.t("Only the click")],
+        ["ticks", l10n.t("A number of ticks")],
+      ],
+      opened === undefined ? "quiet" : opened === 0 ? "click" : "ticks",
+    )
+    const duration = numeric(opened || 1, 1, MAX_EDGE_GT)
+    const length = dependent(run, () =>
+      run.value === "ticks" ? [field(l10n.t("Ticks to run"), duration)] : [],
+    )
     const row = el(
       "div",
       "mt-transition",
-      group(field(l10n.t("Action"), action), field(l10n.t("Go to"), target)),
       group(
-        field(l10n.t("Game ticks"), duration),
+        field(l10n.t("Action"), action),
+        field(l10n.t("Then run"), run),
+        length,
+        field(l10n.t("Go to"), target),
+      ),
+      tools(
         button(
           l10n.t("Remove"),
           () => {
@@ -367,43 +390,36 @@ function editNode(editor: Editor, previous?: string) {
         ),
       ),
     )
-    rows.set(row, () => ({
-      from,
-      action: action.value,
-      to: goTo(target),
-      ticks: duration.value
-        ? duration.valueAsNumber
-        : edge.ticks === undefined
-          ? undefined
-          : "quiet",
-    }))
-    transitions.append(row)
+    function ticksToRun() {
+      if (run.value === "ticks") return duration.valueAsNumber
+      if (run.value === "click") return 0
+      // A file may leave out the ticks or say "quiet", which means the same.
+      return edge.ticks === undefined ? undefined : "quiet"
+    }
+    rows.set(row, () => ({ from, action: action.value, to: goTo(target), ticks: ticksToRun() }))
+    clicks.append(row)
     limit()
   }
   for (const [action, edge] of Object.entries(record(node.on))) append(action, record(edge))
   const options = dependent(policy, () => {
     if (policy.value === "stop") {
-      return [hint(l10n.t("Playback ends when it reaches this node."))]
+      return [hint(l10n.t("Playback ends when it reaches this state."))]
     }
     if (policy.value === "next") {
-      return [group(field(l10n.t("Go to"), to), field(l10n.t("Game ticks"), ticks))]
+      return [group(field(l10n.t("Ticks to wait"), ticks), field(l10n.t("Go to"), to))]
     }
     if (rows.size === 0 && ids.length) append()
-    return [
-      hint(l10n.t("Leave game ticks blank to run until quiet. Enter 0 for just the click.")),
-      transitions,
-      tools(add),
-    ]
+    return [clicks, tools(add)]
   })
   editor.edit({
     place: () => ({ list: "nodes", key: previous }),
-    title: previous === undefined ? l10n.t("Add node") : l10n.t("Edit {0}", previous),
-    fields: [group(field(l10n.t("Node name"), name), field(l10n.t("Policy"), policy)), options],
+    title: previous === undefined ? l10n.t("Add state") : l10n.t("Edit {0}", previous),
+    fields: [field(l10n.t("Name"), name), happens, options],
     save(draft) {
       const entry = entryToUpdate(draft.nodes, previous)
       if (policy.value === "on") {
         if (!rows.size) {
-          throw new Error(l10n.t("Add a transition or change the policy to Stop."))
+          throw new Error(l10n.t("Add a click, or change what happens here."))
         }
         putNode(
           draft,
@@ -439,12 +455,7 @@ function describeAction(action: unknown) {
   ].join(" · ")
 }
 
-function describeEdge(label: string, value: unknown, duration: (ticks: unknown) => string) {
-  if (!isRecord(value)) return `${label} → ${fault(l10n.t("Transition"), value)}`
-  return `${label} → ${shown(l10n.t("Target"), value.to, isText)} · ${duration(value.ticks)}`
-}
-
-/** A form edits one policy, so it would drop the others. */
+/** A form edits one kind of state, so it would drop what belongs to the others. */
 function isEditableNode(node: unknown) {
   return (
     isRecord(node) &&
@@ -452,20 +463,34 @@ function isEditableNode(node: unknown) {
   )
 }
 
+const tickCount = (ticks: number) => (ticks === 1 ? l10n.t("1 tick") : l10n.t("{0} ticks", ticks))
+
+function describeRun(ticks: unknown) {
+  if (ticks === undefined || ticks === "quiet") return l10n.t("run until it settles")
+  if (ticks === 0) return l10n.t("only the click")
+  return shown(l10n.t("Duration"), ticks, isNumber, (n) => l10n.t("run {0}", tickCount(n)))
+}
+
 function describeNode(node: unknown) {
-  if (!isRecord(node)) return fault(l10n.t("Node"), node)
-  const edges = Object.entries(record(node.on))
-  const lines = edges.map(([action, edge]) =>
-    describeEdge(action, edge, (ticks) =>
-      ticks === undefined || ticks === "quiet" ? l10n.t("until quiet") : shownTicks(ticks),
-    ),
-  )
-  if (node.on !== undefined && !edges.length) lines.push(fault(l10n.t("Transitions"), node.on))
-  if (node.next !== undefined) lines.push(describeEdge(l10n.t("Next"), node.next, shownTicks))
-  if (node.stop !== undefined) {
-    lines.push(node.stop === true ? l10n.t("Stop") : fault(l10n.t("Stop"), node.stop))
+  if (!isRecord(node)) return fault(l10n.t("State"), node)
+  const { on, next, stop } = node
+  const clicks = Object.entries(record(on))
+  const lines = clicks.map(([action, edge]) => {
+    const click = l10n.t("Click {0}", action)
+    if (!isRecord(edge)) return `${click} → ${fault(l10n.t("Target"), edge)}`
+    return `${click} → ${describeRun(edge.ticks)} → ${shown(l10n.t("Target"), edge.to, isText)}`
+  })
+  if (on !== undefined && !clicks.length) lines.push(fault(l10n.t("Clicks"), on))
+  if (isRecord(next)) {
+    const delay = shown(l10n.t("Duration"), next.ticks, isNumber, (n) =>
+      l10n.t("After {0}", tickCount(n)),
+    )
+    lines.push(`${delay} → ${shown(l10n.t("Target"), next.to, isText)}`)
+  } else if (next !== undefined) lines.push(fault(l10n.t("Next state"), next))
+  if (stop !== undefined) {
+    lines.push(stop === true ? l10n.t("Playback ends here") : fault(l10n.t("End"), stop))
   }
-  return lines.length ? lines.join("\n") : fault(l10n.t("Policy"), undefined)
+  return lines.length ? lines.join("\n") : fault(l10n.t("What happens here"), undefined)
 }
 
 export function interaction(editor: Editor) {
@@ -492,8 +517,8 @@ export function interaction(editor: Editor) {
   const settings = settingsSection(editor)
   // An open state form outlives a table that was removed outside it.
   if (data.nodes === undefined && open?.list !== "nodes") return [settings, list]
-  const addNode = button(l10n.t("Add node"), () => editNode(editor))
-  const flow = section("nodes", l10n.t("Transitions"), addNode)
+  const addNode = button(l10n.t("Add state"), () => editNode(editor))
+  const flow = section("nodes", l10n.t("Flow"), addNode)
   if (data.nodes !== undefined && !isRecord(data.nodes)) {
     addNode.disabled = true
     flow.append(el("p", "mt-warning", fixInSource("nodes", "an object")))

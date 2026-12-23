@@ -48,7 +48,11 @@ function describe(problem: EditProblem): string {
     case "actionExists":
       return l10n.t("Action “{0}” already exists.", problem.id)
     case "actionInUse":
-      return l10n.t("Remove the “{0}” transition from “{1}” first.", problem.id, problem.node)
+      return l10n.t(
+        "The state “{1}” still waits for a click on “{0}”. Remove that click first.",
+        problem.id,
+        problem.node,
+      )
   }
 }
 
@@ -273,14 +277,14 @@ export function putNode(
   if (!/^[a-z][a-z0-9.-]{0,127}$/.test(name)) {
     throw new Error(
       l10n.t(
-        "Use a lowercase node name of up to 128 letters, digits, dots or hyphens, starting with a letter.",
+        "Start the state name with a lowercase letter. Use up to 128 lowercase letters, digits, dots or hyphens.",
       ),
     )
   }
   if (data.nodes === undefined) data.nodes = Object.create(null)
   const nodes = object(data.nodes)
   if (name !== previous && Object.hasOwn(nodes, name)) {
-    throw new Error(l10n.t("Node “{0}” already exists.", name))
+    throw new Error(l10n.t("State “{0}” already exists.", name))
   }
   const target = previous === undefined ? {} : object(nodes[previous])
   const on = record(target.on)
@@ -296,7 +300,7 @@ export function putNode(
     const actions: Config = Object.create(null)
     for (const { from, action, to, ticks } of edges) {
       if (Object.hasOwn(actions, action)) {
-        throw new Error(l10n.t("Only one transition can use “{0}”.", action))
+        throw new Error(l10n.t("“{0}” can only be clicked once in a state.", action))
       }
       const old = from === undefined ? {} : record(on[from])
       actions[action] = { ...old, to, ticks }
@@ -316,10 +320,10 @@ export function putNode(
 
 export function removeNode(data: Config, name: string) {
   const nodes = object(data.nodes)
-  if (name === data.defaultRoot) throw new Error(l10n.t("Choose another starting node first."))
+  if (name === data.defaultRoot) throw new Error(l10n.t("Choose another starting state first."))
   for (const [label, value] of Object.entries(nodes)) {
     if (label !== name && transitions(value).some((edge) => edge.to === name)) {
-      throw new Error(l10n.t("Change the incoming transition from “{0}” first.", label))
+      throw new Error(l10n.t("The state “{0}” still leads here. Change that first.", label))
     }
   }
   delete nodes[name]

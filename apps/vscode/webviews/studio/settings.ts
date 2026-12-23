@@ -363,6 +363,7 @@ function editSettings(editor: Editor) {
     main.replaceChildren(...fields)
     advanced.show(settings.filter(({ modes }) => modes === undefined || modes.includes(current)))
   }
+  mode.element.addEventListener("change", showMode)
   showMode()
 
   const { min, max } = record(data.bounds)

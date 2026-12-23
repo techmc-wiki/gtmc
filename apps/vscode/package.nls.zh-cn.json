@@ -2,6 +2,7 @@
   "displayName": "GTMC 创作工具",
   "description": "预览 GTMC 文章，查看 Litematica 投影，编辑微时序交互与演示。",
   "configuration.vanillaTextures": "使用 Minecraft 方块材质绘制投影。材质从 [www.techmc.wiki](https://www.techmc.wiki) 下载。关闭此项或材质无法加载时，方块以纯色绘制。",
+  "configuration.redstoneDisplay": "使用 XeKr 制作的[红石显示](https://modrinth.com/resourcepack/xk-redstone-display)资源包（[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)），在方块上显示信号强度、音高、朝向等红石状态。资源包从 [www.techmc.wiki](https://www.techmc.wiki) 下载。需要启用 `#gtmc.vanillaTextures#`。",
   "configuration.resourcePacks": "叠加在 Minecraft 方块材质之上的资源包，后面的覆盖前面的。每一项为 ZIP 文件的 `https` 地址，或其在工作区文件夹中的路径。服务器须允许跨域请求（CORS）。",
   "untrustedWorkspaces": "信任工作区之前，将忽略工作区设置中的资源包。",
   "command.preview": "在侧边打开文章预览",

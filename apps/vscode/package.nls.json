@@ -2,6 +2,7 @@
   "displayName": "GTMC Authoring Tools",
   "description": "Preview GTMC Markdown, inspect Litematica schematics and edit microtiming interactions and presentations.",
   "configuration.vanillaTextures": "Draw schematics with Minecraft's block textures. They are downloaded from [www.techmc.wiki](https://www.techmc.wiki). When off, or when textures cannot be loaded, blocks are drawn in flat colors.",
+  "configuration.redstoneDisplay": "Show signal strength, note pitch, direction and other redstone states on blocks, with the [XK Redstone Display](https://modrinth.com/resourcepack/xk-redstone-display) resource pack by XeKr ([CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)). It is downloaded from [www.techmc.wiki](https://www.techmc.wiki). Requires `#gtmc.vanillaTextures#`.",
   "configuration.resourcePacks": "Resource packs to draw over Minecraft's block textures. Later packs override earlier ones. Each is an `https` address of a ZIP file, or the path of one in the workspace folder. A server has to allow requests from other sites (CORS).",
   "untrustedWorkspaces": "Resource packs in the workspace settings are ignored until you trust the workspace.",
   "command.preview": "Open Article Preview to the Side",

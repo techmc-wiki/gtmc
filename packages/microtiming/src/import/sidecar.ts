@@ -8,15 +8,18 @@ import {
   type GameRules,
 } from "../rules/registry"
 import {
+  ACTION_ID,
   ACTION_TYPES,
   type ActionType,
   type DoorHalf,
+  isActionType,
   isRecord,
   MAX_EDGE_GT,
   type Pos,
 } from "../wire"
 import { FRAME_WORK_LIMIT } from "../world/world"
 import { LIMITS } from "./litematic"
+import { parseStrictJson, pointerKey } from "./strict-json"
 
 export interface EdgeDecl {
   ticks: "quiet" | number
@@ -85,7 +88,6 @@ export interface LiveSidecar extends SidecarBase {
 
 export type Sidecar = GraphSidecar | LiveSidecar
 
-const ACTION_ID = /^[a-z][a-z0-9-]{0,47}$/
 export const NODE_LABEL = /^[a-z][a-z0-9.-]{0,127}$/
 const WORLD_XZ = 30_000_000
 const WORLD_MIN_Y = -64
@@ -93,85 +95,6 @@ const WORLD_MAX_Y = 320
 
 function schema(pointer: string, message: string): never {
   throw new SimError("E_INTERACTION_SCHEMA", message, { pointer })
-}
-
-export const pointerKey = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1")
-
-/** JSON parser that rejects duplicate keys, which `JSON.parse` silently collapses. */
-export function parseStrictJson(text: string, file?: string): unknown {
-  let at = 0
-  function bad(message: string, pointer?: string): never {
-    throw new SimError(
-      "E_INTERACTION_JSON",
-      `${file ? `${file} file: ` : ""}${message} at offset ${at}`,
-      pointer ? { pointer } : {},
-    )
-  }
-  const ws = () => {
-    while (at < text.length && " \t\n\r".includes(text[at]!)) at++
-  }
-  const value = (pointer: string): unknown => {
-    ws()
-    const c = text[at]
-    if (c === "{") {
-      at++
-      const out: Record<string, unknown> = Object.create(null)
-      ws()
-      if (text[at] === "}") return (at++, out)
-      for (;;) {
-        ws()
-        if (text[at] !== '"') bad("expected key")
-        const key = string()
-        const child = `${pointer}/${pointerKey(key)}`
-        if (Object.hasOwn(out, key)) bad(`duplicate key "${key}"`, child)
-        ws()
-        if (text[at++] !== ":") bad("expected ':'")
-        out[key] = value(child)
-        ws()
-        const sep = text[at++]
-        if (sep === "}") return out
-        if (sep !== ",") bad("expected ',' or '}'")
-      }
-    }
-    if (c === "[") {
-      at++
-      const out: unknown[] = []
-      ws()
-      if (text[at] === "]") return (at++, out)
-      for (;;) {
-        out.push(value(`${pointer}/${out.length}`))
-        ws()
-        const sep = text[at++]
-        if (sep === "]") return out
-        if (sep !== ",") bad("expected ',' or ']'")
-      }
-    }
-    if (c === '"') return string()
-    const literal = /^(?:true|false|null|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/.exec(
-      text.slice(at, at + 64),
-    )
-    if (!literal) return bad("unexpected token")
-    at += literal[0].length
-    return JSON.parse(literal[0])
-  }
-  const string = (): string => {
-    const start = at++
-    while (at < text.length && text[at] !== '"') {
-      if (text[at] === "\\") at++
-      at++
-    }
-    if (at >= text.length) bad("unterminated string")
-    at++
-    try {
-      return JSON.parse(text.slice(start, at)) as string
-    } catch {
-      return bad("invalid string")
-    }
-  }
-  const result = value("")
-  ws()
-  if (at !== text.length) bad("trailing characters")
-  return result
 }
 
 export function fields(v: unknown, pointer: string, required: string[], optional: string[] = []) {
@@ -197,9 +120,6 @@ export function triple(v: unknown, pointer: string): Pos {
   if (!Array.isArray(v) || v.length !== 3) return schema(pointer, "expected [x, y, z]")
   return [i32(v[0], `${pointer}/0`), i32(v[1], `${pointer}/1`), i32(v[2], `${pointer}/2`)]
 }
-
-const isActionType = (v: unknown): v is ActionType =>
-  typeof v === "string" && ACTION_TYPES.some((type) => type === v)
 
 const add = (a: Pos, b: Pos): Pos => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 

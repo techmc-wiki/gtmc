@@ -2,17 +2,9 @@ import fs from "node:fs"
 import path from "node:path"
 
 import type { Root, Element, Text } from "hast"
-import { createHighlighterCore, type HighlighterCore } from "shiki/core"
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript"
-import java from "shiki/langs/java.mjs"
-import log from "shiki/langs/log.mjs"
-import markdown from "shiki/langs/markdown.mjs"
-import perl from "shiki/langs/perl.mjs"
-import yaml from "shiki/langs/yaml.mjs"
-import minDark from "shiki/themes/min-dark.mjs"
-import solarizedLight from "shiki/themes/solarized-light.mjs"
 import { visit } from "unist-util-visit"
 
+import { getArticleHighlighter, highlightArticleCode } from "./article-highlighter"
 import { getHastText } from "./hast-text"
 
 export type RehypeShikiPlugin = Awaited<ReturnType<typeof createRehypeShiki>>
@@ -20,7 +12,6 @@ export type RehypeShikiPlugin = Awaited<ReturnType<typeof createRehypeShiki>>
 const highlightCache = new Map<string, Element | null>()
 let highlightCacheDirty = false
 let pluginPromise: Promise<RehypeShikiPlugin> | null = null
-let highlighterPromise: Promise<HighlighterCore> | null = null
 
 /**
  * Load a persisted highlight cache written by a previous build phase.
@@ -55,15 +46,6 @@ export function persistHighlightCache(cacheFile: string): void {
     fs.writeFileSync(cacheFile, JSON.stringify(Object.fromEntries(highlightCache)) + "\n")
     highlightCacheDirty = false
   } catch {}
-}
-
-function getArticleHighlighter(): Promise<HighlighterCore> {
-  highlighterPromise ??= createHighlighterCore({
-    themes: [solarizedLight, minDark],
-    langs: [java, yaml, markdown, log, perl],
-    engine: createJavaScriptRegexEngine(),
-  })
-  return highlighterPromise
 }
 
 function createNoopRehypeShiki(): RehypeShikiPlugin {
@@ -125,23 +107,7 @@ export async function createRehypeShiki(cacheFile?: string) {
             return
           }
 
-          const highlighted = highlighter.codeToHast(rawCode, {
-            lang,
-            themes: {
-              light: "solarized-light",
-              dark: "min-dark",
-            },
-            defaultColor: "light",
-          })
-
-          const highlightedPre = highlighted.children.find(
-            (c): c is Element => c.type === "element" && c.tagName === "pre",
-          )
-          if (!highlightedPre) return
-
-          const highlightedCode = highlightedPre.children.find(
-            (c): c is Element => c.type === "element" && c.tagName === "code",
-          )
+          const highlightedCode = highlightArticleCode(highlighter, rawCode, lang)
           if (!highlightedCode) return
 
           const filtered = highlightedCode.children.filter(

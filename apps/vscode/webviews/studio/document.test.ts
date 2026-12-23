@@ -1,0 +1,330 @@
+import { type ActionFields, addAction, updateAction } from "@gtmc/microtiming/edit"
+import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
+import { describe, expect, it } from "vite-plus/test"
+
+import {
+  type Edit,
+  editDocument,
+  type FileKind,
+  message,
+  putNode,
+  readDocument,
+  removeNode,
+  replaceDocument,
+  simulationBlock,
+} from "./document"
+import { branchNames, cueType, findCue, moveCue, putCue, removeCue, saveCue } from "./timeline"
+
+const bytes = new TextEncoder()
+const bounds = { min: [0, 0, 0], max: [4, 4, 4] }
+const flip: ActionFields = { type: "lever", at: [2, 0, 1] }
+const graph = JSON.stringify({
+  bounds,
+  placementOffset: [10, 64, -8],
+  defaultRoot: "cold",
+  actions: { flip },
+  nodes: {
+    cold: { on: { flip: { to: "delay", ticks: 0 } } },
+    delay: { next: { to: "cold", ticks: 5 } },
+  },
+})
+
+function refusal(edit: Edit) {
+  try {
+    editDocument("interaction", graph, edit)
+  } catch (error) {
+    return message(error)
+  }
+}
+
+describe("interaction edits", () => {
+  it("keeps incoming edges, targets, and the initial state connected across renames", () => {
+    const result = editDocument("interaction", graph, (draft) => {
+      updateAction(draft, "flip", "toggle", flip)
+      putNode(draft, "cold", "idle", "on", [
+        { from: "toggle", action: "toggle", to: "delay", ticks: 0 },
+      ])
+      putNode(draft, "delay", "wait", "next", [{ action: "", to: "idle", ticks: 7 }])
+    })
+    const sidecar = parseSidecar(bytes.encode(result.text))
+    if (sidecar.mode !== "graph") throw new Error("Expected a playable graph")
+    expect(sidecar.defaultRoot).toBe("idle")
+    expect(branchNames(sidecar.source)).toEqual(["idle.toggle", "wait"])
+    expect(sidecar.source.nodes).toMatchObject({
+      idle: { on: { toggle: { to: "wait", ticks: 0 } } },
+      wait: { next: { to: "idle", ticks: 7 } },
+    })
+    expect(sidecar.actions.get("toggle")?.at).toEqual([12, 64, -7])
+  })
+
+  it("rejects destructive changes to referenced nodes", () => {
+    expect(() => editDocument("interaction", graph, (draft) => removeNode(draft, "delay"))).toThrow(
+      /cold/,
+    )
+    expect(() =>
+      editDocument("interaction", graph, (draft) => putNode(draft, "delay", "cold", "stop", [])),
+    ).toThrow(/already exists/)
+  })
+
+  it("explains a refused action edit", () => {
+    expect(refusal((draft) => addAction(draft, "flip", flip))).toBe("Action “flip” already exists.")
+  })
+
+  it("preserves extra properties, valid game settings and the original line endings", () => {
+    const text =
+      JSON.stringify(
+        {
+          bounds,
+          mode: "live",
+          rules: { leavesNoDecay: true },
+          actions: { go: { type: "door", at: [0, 0, 0], half: "lower", future: { value: 42 } } },
+          custom: [null, "data"],
+        },
+        null,
+        "\t",
+      ).replaceAll("\n", "\r\n") + "\r\n"
+    const result = editDocument("interaction", text, (draft) =>
+      updateAction(draft, "go", "reset", flip),
+    )
+    expect(result.warning).toContain("/custom")
+    expect(result.data.actions).toEqual({ reset: { ...flip, future: { value: 42 } } })
+    expect(result.data.custom).toEqual([null, "data"])
+    expect(result.data.rules).toEqual({ leavesNoDecay: true })
+    expect(result.text).toContain('\r\n\t"bounds"')
+    expect(result.text.endsWith("\r\n")).toBe(true)
+  })
+})
+
+describe("files the engine rejects", () => {
+  const graphMode = { bounds, defaultRoot: "cold" }
+  const camera = { yaw: 0, pitch: 0, ticks: 1 }
+
+  it.each<[FileKind, string, object, string]>([
+    ["interaction", "a missing field", { mode: "live" }, "/bounds: "],
+    [
+      "interaction",
+      "a wrong type",
+      { ...graphMode, explore: {}, actions: { flip: { type: "lever", at: [1, 2] } } },
+      "/actions/flip/at: ",
+    ],
+    ["interaction", "an unknown field", { mode: "live", bounds, custom: 1 }, "/custom: "],
+    [
+      "interaction",
+      "a deleted action in the explore subset",
+      { ...graphMode, explore: { actions: ["gone"] } },
+      "/explore/actions/0: ",
+    ],
+    ["presentation", "a missing field", { cues: [{ camera }] }, "/cues/0/at: "],
+    ["presentation", "a wrong type", { cues: {} }, "/cues: "],
+    ["presentation", "an unknown field", { cues: [], custom: 1 }, "/custom: "],
+  ])("opens an %s file with %s and a warning", (kind, _problem, source, pointer) => {
+    const { data, warning } = readDocument(kind, JSON.stringify(source))
+    expect(data).toEqual(source)
+    expect(warning).toContain(pointer)
+  })
+
+  it.each<[string, string, RegExp]>([
+    ["a syntax error", "{", /expected key/],
+    ["a duplicate key", '{"cues":[], "cu\\u0065s":[]}', /duplicate key/],
+    ["an array root", "[]", /notObject/],
+  ])("refuses %s", (_problem, text, error) => {
+    for (const kind of ["interaction", "presentation"] as const) {
+      expect(() => readDocument(kind, text)).toThrow(error)
+      expect(() => replaceDocument(kind, '{"custom":1}', text)).toThrow(error)
+    }
+  })
+
+  it.each<[FileKind, string]>([
+    ["interaction", graph],
+    ["presentation", '{"cues":[]}'],
+  ])("keeps a valid %s file valid", (kind, text) => {
+    expect(() =>
+      editDocument(kind, text, (draft) => {
+        draft.custom = 1
+      }),
+    ).toThrow(/unknown field/)
+    expect(() => replaceDocument(kind, text, '{"custom":1}')).toThrow(/unknown field/)
+  })
+
+  it("lets the author fix one problem at a time", () => {
+    const source = JSON.stringify({
+      defaultRoot: "cold",
+      actions: { flip: { type: "lever", at: [1, 2] } },
+      explore: { actions: ["gone"] },
+    })
+    const first = editDocument("interaction", source, (draft) => {
+      draft.bounds = bounds
+    })
+    expect(first.warning).toContain("/actions/flip/at")
+    const second = editDocument("interaction", first.text, (draft) =>
+      updateAction(draft, "flip", "flip", flip),
+    )
+    expect(second.warning).toContain("/explore/actions/0")
+    const replaced = replaceDocument(
+      "interaction",
+      second.text,
+      JSON.stringify({ ...second.data, explore: { actions: ["lost"] } }),
+    )
+    expect(replaced.warning).toContain("lost")
+    const last = replaceDocument(
+      "interaction",
+      replaced.text,
+      JSON.stringify({ ...second.data, explore: {} }),
+    )
+    expect(last.warning).toBeUndefined()
+  })
+
+  it("repairs malformed transitions beside a malformed node", () => {
+    const source = JSON.stringify({
+      ...graphMode,
+      actions: { flip },
+      nodes: { cold: { on: { flip: 5 } }, end: { stop: true }, junk: 7 },
+    })
+    const result = editDocument("interaction", source, (draft) => {
+      removeNode(draft, "junk")
+      putNode(draft, "cold", "cold", "on", [{ from: "flip", action: "flip", to: "end" }])
+    })
+    expect(result.warning).toBeUndefined()
+    expect(result.data.nodes).toEqual({
+      cold: { on: { flip: { to: "end" } } },
+      end: { stop: true },
+    })
+  })
+
+  it("repairs a cue without a usable anchor or body", () => {
+    const cue = { at: { gameTick: 0 }, camera }
+    const result = editDocument("presentation", '{"cues":[{"camera":5}]}', (draft) =>
+      putCue(draft, "cues", 0, cue),
+    )
+    expect(result.warning).toBeUndefined()
+    expect(result.data.cues).toEqual([cue])
+  })
+
+  it("does not guess the kind of an ambiguous or misplaced cue", () => {
+    expect(cueType("cues", { camera, text: {} })).toBeUndefined()
+    expect(cueType("intro", { outline: {} })).toBeUndefined()
+    expect(cueType("intro", { camera, outline: {} })).toBeUndefined()
+  })
+})
+
+describe("presentation tracks", () => {
+  const camera = { at: { gameTick: 0 }, camera: { yaw: 20, pitch: -10, ticks: 4 } }
+  const text = { at: { gameTick: 2 }, text: { en: "Start", zh: "开始" }, ticks: 5 }
+  const lower = { branch: "cold.open", half: "lower" } as const
+  const upper = { branch: "cold.open", half: "upper" } as const
+
+  it("keeps intro, general cues, and both door tracks independent when reordering and pruning", () => {
+    const result = editDocument("presentation", "{}", (draft) => {
+      putCue(draft, "intro", undefined, { text: text.text })
+      putCue(draft, "cues", undefined, camera)
+      putCue(draft, lower, undefined, camera)
+      putCue(draft, upper, undefined, text)
+      putCue(draft, upper, undefined, camera)
+      moveCue(draft, upper, 1, -1)
+      removeCue(draft, lower, 0)
+    })
+    expect(parsePresentation(bytes.encode(result.text))).toEqual({
+      intro: [{ text: text.text }],
+      cues: [camera],
+      branches: { "cold.open": { upper: [camera, text] } },
+    })
+    expect(() =>
+      editDocument("presentation", result.text, (draft) =>
+        putCue(draft, { branch: lower.branch }, undefined, text),
+      ),
+    ).toThrow(/door halves/)
+    const cleared = editDocument("presentation", result.text, (draft) => {
+      removeCue(draft, upper, 1)
+      removeCue(draft, upper, 0)
+    })
+    expect(parsePresentation(bytes.encode(cleared.text)).branches).toEqual({})
+  })
+
+  it("applies the placement offset once to both the event and the outline when changing a caption", () => {
+    const context = parseSidecar(bytes.encode(graph))
+    const pick = simulationBlock(
+      { block: "minecraft:lever", pos: [2, 0, 1] },
+      context.placementOffset,
+    )
+    const result = editDocument("presentation", JSON.stringify({ cues: [text] }), (draft) => {
+      putCue(draft, "cues", 0, {
+        at: { event: "world.write", ...pick, nth: 1 },
+        outline: { pos: pick.pos },
+      })
+    })
+    expect(parsePresentation(bytes.encode(result.text)).cues[0]).toEqual({
+      at: { event: "world.write", block: pick.block, pos: [12, 64, -7], nth: 1 },
+      outline: { pos: [12, 64, -7] },
+    })
+  })
+
+  it("preserves cue, anchor and body extensions while clearing obsolete trigger options", () => {
+    const source = JSON.stringify({
+      cues: [
+        {
+          at: { event: "world.write", pos: [0, 0, 0], extra: "event" },
+          outline: { pos: [2, 3, 4], color: "red", extra: "outline" },
+          extra: "cue",
+        },
+      ],
+    })
+    const result = editDocument("presentation", source, (draft) => {
+      putCue(draft, "cues", 0, { at: { gameTick: 6 }, outline: { pos: [0, 0, 0] } })
+    })
+    expect(result.data.cues).toEqual([
+      {
+        at: { gameTick: 6, extra: "event" },
+        outline: { pos: [0, 0, 0], extra: "outline" },
+        extra: "cue",
+      },
+    ])
+  })
+
+  it("rejects out-of-range camera and empty localized caption edits before emitting them", () => {
+    expect(() =>
+      editDocument("presentation", "{}", (draft) =>
+        putCue(draft, "intro", undefined, { camera: { ...camera.camera, pitch: 361 } }),
+      ),
+    ).toThrow(/360/)
+    expect(() =>
+      editDocument("presentation", "{}", (draft) =>
+        putCue(draft, "cues", undefined, { ...text, text: { en: "", zh: "开始" } }),
+      ),
+    ).toThrow(/characters/)
+  })
+
+  describe("saving a cue after its track changed", () => {
+    const [first, original, last, edited] = [1, 2, 3, 4].map((gameTick) => ({
+      at: { gameTick },
+      camera: camera.camera,
+    }))
+
+    it.each<[string, object[], number | undefined, object[]]>([
+      ["unchanged", [first, original, last], 1, [first, edited, last]],
+      ["moved", [original, first, last], 0, [edited, first, last]],
+      ["edited in place", [first, text, last], undefined, [first, edited, last]],
+      ["removed before another cue", [first, last], undefined, [first, edited]],
+      ["removed from the end", [first], undefined, [first, edited]],
+      ["unchanged beside a duplicate", [original, original], 1, [original, edited]],
+      [
+        "one of two duplicates",
+        [original, first, original],
+        undefined,
+        [original, edited, original],
+      ],
+    ])("handles a cue that is %s", (_change, cues, found, saved) => {
+      expect(findCue(cues, 1, original)).toBe(found)
+      const result = editDocument("presentation", JSON.stringify({ cues }), (draft) =>
+        saveCue(draft, "cues", 1, original, edited),
+      )
+      expect(result.data.cues).toEqual(saved)
+    })
+
+    it("restores a removed door track", () => {
+      const result = editDocument("presentation", "{}", (draft) =>
+        saveCue(draft, lower, 1, original, edited),
+      )
+      expect(result.data.branches).toEqual({ "cold.open": { lower: [edited] } })
+    })
+  })
+})

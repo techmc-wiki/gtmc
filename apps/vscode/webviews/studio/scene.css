@@ -1,0 +1,87 @@
+.mt-simulation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.mt-canvas {
+  display: block;
+  width: 100%;
+  height: clamp(260px, 46vh, 640px);
+  background:
+    radial-gradient(circle, #94a3b730 1px, transparent 1px) 50% 50% / 18px 18px,
+    var(--vscode-textCodeBlock-background, #80808012);
+  box-shadow: inset 0 0 0 1px var(--mt-border);
+  border-radius: 4px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.mt-canvas:active {
+  cursor: grabbing;
+}
+
+.mt-event-label,
+.mt-cut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mt-cut {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.mt-cut input {
+  max-width: 28vw;
+  accent-color: var(--mt-focus);
+}
+
+.mt-simulation :is(select, input[type="number"]) {
+  box-sizing: border-box;
+  min-height: 26px;
+  max-width: 100%;
+  font: inherit;
+  border-radius: 3px;
+  padding: 3px 9px;
+  border: 1px solid var(--vscode-input-border, transparent);
+  color: var(--vscode-input-foreground, FieldText);
+  background: var(--vscode-input-background, Field);
+}
+
+.mt-selection,
+.mt-tick,
+.mt-events {
+  font-family: var(--mt-mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+
+.mt-selection {
+  padding-block: 6px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--mt-border);
+}
+
+.mt-tick {
+  color: var(--mt-accent);
+}
+
+.mt-event-tick {
+  width: 8em;
+}
+
+.mt-events {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--mt-border);
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background, #80808012);
+  font-size: 0.95em;
+  line-height: 1.6;
+  overflow: auto;
+  max-height: 34vh;
+  white-space: pre;
+}

@@ -2,7 +2,7 @@
 
 A lightweight Minecraft 1.20.1 redstone simulator for interactive schematic previews. At build time it loads a `.litematic` file and an interaction sidecar, simulates every declared interaction branch into a finite state graph, and publishes content-addressed JSON objects. The browser plays those objects back and does not run the simulator.
 
-The package entry `@gtmc/microtiming` (`compile`) is Node-side. `@gtmc/microtiming/wire` is browser-safe: it holds the artifact types and the trace builder used by the CLI text export and the article log panel.
+The package entry `@gtmc/microtiming` (`compile`) is Node-side. `@gtmc/microtiming/wire` is browser-safe: it holds the artifact types and the trace builder used by the CLI text export and the article log panel. `@gtmc/microtiming/edit` edits interaction JSON as text and keeps its formatting; it carries no game data and does not validate the result.
 
 ## CLI
 

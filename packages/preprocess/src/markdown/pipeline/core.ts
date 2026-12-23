@@ -1,3 +1,5 @@
+/// <reference types="remark-rehype" />
+
 import rehypeKatex from "rehype-katex"
 import rehypeRaw from "rehype-raw"
 import rehypeSlug from "rehype-slug"
@@ -12,7 +14,6 @@ import type { CodeReference } from "../code-provenance"
 import { rehypeAdvancedSections } from "../syntax/rehype-advanced-sections"
 import { rehypeCodeProvenance } from "../syntax/rehype-code-provenance"
 import { rehypeMermaid } from "../syntax/rehype-mermaid"
-import type { RehypeShikiPlugin } from "../syntax/rehype-shiki"
 import { remarkCallouts } from "../syntax/remark-callouts"
 import { remarkCodeProvenance } from "../syntax/remark-code-provenance"
 import { remarkDirectiveHandler } from "../syntax/remark-directive-handler"
@@ -27,7 +28,7 @@ interface RemarkPipelineOptions {
 }
 
 interface RehypePipelineOptions {
-  shikiPlugin?: RehypeShikiPlugin
+  shikiPlugin?: PluggableList[number]
   codeReferences?: readonly CodeReference[]
   cjkSpacingPlugin?: PluggableList[number]
   katex?: boolean

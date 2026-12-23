@@ -1,0 +1,282 @@
+.gtmc-studio {
+  --mt-border: var(--vscode-panel-border, #80808060);
+  --mt-muted: var(--vscode-descriptionForeground, #929292);
+  --mt-accent: var(--vscode-textLink-foreground, #3794ff);
+  --mt-focus: var(--vscode-focusBorder, #007fd4);
+  --mt-bg: var(--vscode-editor-background, Canvas);
+  --mt-mono: var(--vscode-editor-font-family, monospace);
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+  color: var(--vscode-foreground, CanvasText);
+  background: var(--mt-bg);
+  font: var(--vscode-font-size, 13px) / 1.45 var(--vscode-font-family, system-ui, sans-serif);
+  overflow-wrap: anywhere;
+}
+
+.gtmc-studio > .mt-stage {
+  flex: 2 1 426px;
+  min-width: 0;
+}
+
+.gtmc-studio > .mt-panel {
+  flex: 1 1 360px;
+  min-width: 0;
+  border: 1px solid var(--mt-border);
+  border-radius: 4px;
+}
+
+.gtmc-studio:not(:has(.mt-stage)) {
+  display: grid;
+  grid-template-columns: minmax(0, 760px);
+  justify-content: center;
+}
+
+@media (min-width: 860px) {
+  .gtmc-studio > :is(.mt-stage, .mt-panel) {
+    overflow-y: auto;
+    max-height: calc(100dvh - 24px);
+    scrollbar-gutter: stable;
+  }
+}
+
+.gtmc-studio :is(.mt-panel, .mt-toolbar) {
+  box-sizing: border-box;
+}
+
+.gtmc-studio :is(.mt-heading, .mt-toolbar, .mt-item, .mt-tools, .mt-fields, .mt-check) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gtmc-studio :is(.mt-toolbar, .mt-heading, .mt-item) {
+  justify-content: space-between;
+}
+
+.gtmc-studio .mt-toolbar {
+  margin-bottom: 10px;
+}
+
+.gtmc-studio .mt-panel-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--vscode-sideBarSectionHeader-background, var(--mt-bg));
+  box-shadow: 0 1px var(--mt-border);
+  padding: 10px 14px;
+}
+
+.gtmc-studio .mt-panel :is(h2, h3) {
+  margin: 0;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.gtmc-studio .mt-panel h2 {
+  font-size: 1.1em;
+}
+
+.gtmc-studio .mt-panel h3 {
+  color: var(--vscode-sideBarTitle-foreground, inherit);
+  letter-spacing: 0.025em;
+}
+
+.gtmc-studio button {
+  box-sizing: border-box;
+  min-height: 26px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
+  padding: 3px 9px;
+  color: var(--vscode-button-secondaryForeground, ButtonText);
+  background: var(--vscode-button-secondaryBackground, ButtonFace);
+  font: inherit;
+  cursor: pointer;
+}
+
+.gtmc-studio button:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--mt-border));
+}
+
+.gtmc-studio button.mt-primary {
+  color: var(--vscode-button-foreground, white);
+  background: var(--vscode-button-background, #0066b8);
+}
+
+.gtmc-studio button.mt-primary:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground, #005ba4);
+}
+
+.gtmc-studio .mt-panel button.mt-danger {
+  color: var(--vscode-errorForeground, #d96355);
+  background: transparent;
+}
+
+.gtmc-studio :disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.gtmc-studio :focus-visible {
+  outline: 1px solid var(--mt-focus);
+  outline-offset: 2px;
+}
+
+.gtmc-studio [hidden],
+.gtmc-studio :is(.mt-error, .mt-warning, .mt-stack):empty {
+  display: none;
+}
+
+.gtmc-studio :is(.mt-section, form.mt-stack) {
+  padding: 14px;
+}
+
+.gtmc-studio .mt-section + .mt-section {
+  border-top: 1px solid var(--mt-border);
+}
+
+.gtmc-studio .mt-item {
+  padding-block: 9px;
+}
+
+.gtmc-studio .mt-item + .mt-item {
+  border-top: 1px solid var(--mt-border);
+}
+
+.gtmc-studio .mt-summary {
+  flex: 1 1 130px;
+  min-width: 0;
+  white-space: pre-line;
+}
+
+.gtmc-studio .mt-summary strong {
+  font-weight: 600;
+}
+
+.gtmc-studio .mt-hint {
+  color: var(--mt-muted);
+  margin: 4px 0 0;
+}
+
+.gtmc-studio :is(.mt-error, .mt-warning) {
+  border-inline-start: 3px solid var(--vscode-inputValidation-warningBorder, #cca700);
+  padding: 8px 10px;
+  margin: 12px;
+  background: var(--vscode-inputValidation-warningBackground, var(--mt-bg));
+  white-space: pre-line;
+}
+
+.gtmc-studio .mt-error {
+  border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+  background: var(--vscode-inputValidation-errorBackground, var(--mt-bg));
+  scroll-margin-top: 56px;
+}
+
+.gtmc-studio .mt-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.gtmc-studio .mt-fields {
+  align-items: end;
+}
+
+.gtmc-studio .mt-fields > * {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+
+.gtmc-studio .mt-field {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.gtmc-studio .mt-panel :is(input:not([type="checkbox"]), select, textarea) {
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  padding: 5px 7px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: var(--vscode-input-background, Field);
+  color: var(--vscode-input-foreground, FieldText);
+  font: inherit;
+}
+
+.gtmc-studio .mt-panel select {
+  background: var(--vscode-dropdown-background, Field);
+  color: var(--vscode-dropdown-foreground, FieldText);
+}
+
+.gtmc-studio .mt-panel input::placeholder {
+  color: var(--vscode-input-placeholderForeground, GrayText);
+}
+
+.gtmc-studio .mt-check {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+
+.gtmc-studio .mt-check input {
+  margin: 0;
+  accent-color: var(--mt-focus);
+}
+
+.gtmc-studio .mt-panel textarea {
+  resize: vertical;
+}
+
+.gtmc-studio .mt-panel textarea.mt-source {
+  min-height: 52vh;
+  font-family: var(--mt-mono);
+  tab-size: 2;
+  white-space: pre;
+}
+
+.gtmc-studio :is(.mt-position, .mt-transition) {
+  padding: 10px;
+  margin: 0;
+  border: 1px solid var(--mt-border);
+  min-inline-size: 0;
+  border-radius: 3px;
+}
+
+.gtmc-studio .mt-position .mt-field {
+  flex-basis: 52px;
+}
+
+.gtmc-studio .mt-position .mt-tools,
+.gtmc-studio .mt-transition .mt-fields + .mt-fields {
+  margin-top: 8px;
+}
+
+.gtmc-studio .mt-timeline {
+  list-style: none;
+  margin: 14px 0 0 5px;
+  padding: 0 0 0 14px;
+  border-inline-start: 1px solid var(--mt-border);
+}
+
+.gtmc-studio .mt-cue {
+  position: relative;
+}
+
+.gtmc-studio .mt-cue::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: -19px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--mt-accent);
+}
+
+.gtmc-studio .mt-when {
+  color: var(--mt-accent);
+  font-family: var(--mt-mono);
+}

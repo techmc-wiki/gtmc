@@ -1,0 +1,407 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GTMC schematic interaction",
+  "description": "Save as <name>.interaction.json beside <name>.litematic. Use schematic coordinates before applying placementOffset.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["bounds"],
+  "defaultSnippets": [
+    {
+      "label": "Explore a graph",
+      "description": "Try all available clicks from each reachable state. Adjust bounds and positions to match the schematic.",
+      "body": {
+        "bounds": { "min": [0, 0, 0], "max": [4, 3, 4] },
+        "defaultRoot": "cold",
+        "actions": { "toggle": { "type": "lever", "at": [0, 1, 0] } },
+        "explore": {}
+      }
+    },
+    {
+      "label": "Declare graph nodes",
+      "description": "Specify which clicks are available in each state.",
+      "body": {
+        "bounds": { "min": [0, 0, 0], "max": [4, 3, 4] },
+        "defaultRoot": "cold",
+        "actions": { "toggle": { "type": "lever", "at": [0, 1, 0] } },
+        "nodes": {
+          "cold": { "on": { "toggle": { "to": "powered" } } },
+          "powered": { "on": { "toggle": { "to": "cold" } } }
+        }
+      }
+    },
+    {
+      "label": "Run live",
+      "description": "Simulate a machine without precomputing a graph.",
+      "body": {
+        "mode": "live",
+        "bounds": { "min": [0, 0, 0], "max": [4, 3, 4] },
+        "actions": { "start": { "type": "button", "at": [0, 1, 0] } },
+        "seed": 0
+      }
+    }
+  ],
+  "properties": {
+    "mode": {
+      "description": "Choose how the schematic runs. Omit for graph mode.",
+      "enum": ["graph", "live"],
+      "default": "graph",
+      "enumDescriptions": [
+        "Precompute a graph using explore or nodes. Supports a presentation sidecar.",
+        "Start from a snapshot and simulate directly. Do not add a presentation sidecar."
+      ]
+    },
+    "bounds": {
+      "description": "Inclusive simulation box, up to 1,048,576 cells. After placement, X and Z must be −30,000,000 to 29,999,999 and Y must be −64 to 319.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max"],
+      "properties": {
+        "min": { "$ref": "#/definitions/position" },
+        "max": { "$ref": "#/definitions/position" }
+      },
+      "defaultSnippets": [{ "body": { "min": [0, 0, 0], "max": [4, 3, 4] } }]
+    },
+    "placementOffset": {
+      "description": "Add this [x, y, z] offset to the bounds, actions and bot positions before simulation.",
+      "allOf": [{ "$ref": "#/definitions/position" }],
+      "default": [0, 0, 0]
+    },
+    "defaultRoot": {
+      "description": "Initial node label in graph mode. With explicit nodes, it must name a node with an on map. Ignored in live mode.",
+      "examples": ["cold"]
+    },
+    "actions": {
+      "description": "Name each click with a lowercase ID, such as toggle or open-door. Use the IDs in explore.actions or nodes.<label>.on.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/actionId" },
+      "additionalProperties": { "$ref": "#/definitions/action" },
+      "defaultSnippets": [{ "body": { "toggle": { "type": "lever", "at": [0, 1, 0] } } }]
+    },
+    "bots": {
+      "description": "Fake players keyed by ID. They act in declaration order.",
+      "type": "object",
+      "propertyNames": { "$ref": "#/definitions/actionId" },
+      "additionalProperties": { "$ref": "#/definitions/bot" },
+      "defaultSnippets": [
+        {
+          "label": "Plant when powered",
+          "body": {
+            "plant": {
+              "use": "interval 20",
+              "place": { "block": "minecraft:oak_sapling[stage=0]", "at": [[1, 1, 0]] },
+              "when": [{ "at": [0, 1, 0], "props": { "powered": "true" } }]
+            }
+          }
+        }
+      ]
+    },
+    "explore": {
+      "description": "Discover reachable nodes instead of declaring nodes by hand. Use {} to try every action.",
+      "type": "object",
+      "additionalProperties": false,
+      "not": { "required": ["enumerate", "seeds"] },
+      "properties": {
+        "actions": {
+          "description": "Try only these declared action IDs. Omit to use all of them in ID order.",
+          "type": "array",
+          "items": { "$ref": "#/definitions/actionId" }
+        },
+        "enumerate": {
+          "description": "Branch at each random draw. This is the default when seeds is absent.",
+          "const": true
+        },
+        "seeds": {
+          "description": "Fork this many seeds after clicks and at repeated states. Omit enumerate and randomSamples.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        }
+      },
+      "defaultSnippets": [
+        { "label": "Explore every action", "body": {} },
+        { "label": "Limit random branches", "body": { "seeds": 2 } }
+      ]
+    },
+    "nodes": {
+      "description": "Declare graph nodes by label instead of using explore. Use on for clicks, next for a timed transition or stop to end playback.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/definitions/nodeLabel" },
+      "additionalProperties": { "$ref": "#/definitions/node" }
+    },
+    "randomSamples": {
+      "description": "Number of samples for random streams during enumeration. Incompatible with explore.seeds.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16,
+      "default": 4
+    },
+    "seed": {
+      "description": "Random seed for live mode.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "default": 0
+    },
+    "rules": {
+      "description": "Carpet and simulator options. All are off by default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hopperCounters": {
+          "description": "Count and clear items in hoppers facing wool, grouped by wool color.",
+          "type": "boolean",
+          "default": false
+        },
+        "hopperCountersUnlimitedSpeed": {
+          "description": "Let wool counters transfer repeatedly in one tick when hopperCounters is on.",
+          "type": "boolean",
+          "default": false
+        },
+        "hopperNoItemCost": {
+          "description": "Restore items pushed into another inventory by hoppers with wool above them.",
+          "type": "boolean",
+          "default": false
+        },
+        "dispenserNoItemCost": {
+          "description": "Keep dispensed items in the dispenser inventory.",
+          "type": "boolean",
+          "default": false
+        },
+        "dropperNoItemCost": {
+          "description": "Keep ejected items in the dropper. Transfers to another inventory still consume items.",
+          "type": "boolean",
+          "default": false
+        },
+        "explosionNoBlockDamage": {
+          "description": "Prevent explosions from destroying blocks. Entities are still affected.",
+          "type": "boolean",
+          "default": false
+        },
+        "redstoneTorchNoBurnout": {
+          "description": "Prevent redstone torch burnout during rapid switching.",
+          "type": "boolean",
+          "default": false
+        },
+        "leavesNoDecay": {
+          "description": "Prevent leaves from decaying on random ticks.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "gamerules": {
+      "description": "Minecraft game rules for the simulation.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "doTileDrops": {
+          "description": "Drop items from broken blocks. Containers spill their contents even when off.",
+          "type": "boolean",
+          "default": false
+        },
+        "randomTickSpeed": {
+          "description": "Set random tick speed. Use 0 to disable random ticks.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4096,
+          "default": 3
+        }
+      }
+    },
+    "frameWorkLimit": {
+      "description": "Maximum work items per tick frame. Increase this for large machines that reach E_TICK_WORK_LIMIT.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1048576,
+      "default": 32768
+    },
+    "lightLevel": {
+      "description": "Uniform light level. Saplings need at least 9 to grow on a random tick.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15,
+      "default": 15
+    }
+  },
+  "if": { "required": ["mode"], "properties": { "mode": { "const": "live" } } },
+  "then": { "properties": { "nodes": false, "explore": false, "randomSamples": false } },
+  "else": {
+    "required": ["defaultRoot"],
+    "properties": { "defaultRoot": { "$ref": "#/definitions/nodeLabel" }, "seed": false },
+    "oneOf": [
+      { "required": ["explore"] },
+      { "required": ["nodes", "actions"], "properties": { "actions": { "minProperties": 1 } } }
+    ]
+  },
+  "dependencies": {
+    "nodes": { "not": { "required": ["explore"] } },
+    "randomSamples": { "properties": { "explore": { "properties": { "seeds": false } } } }
+  },
+  "definitions": {
+    "position": {
+      "description": "Schematic coordinates [x, y, z] in blocks.",
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 },
+      "examples": [[0, 1, 0]]
+    },
+    "actionId": {
+      "description": "Start with a lowercase letter. Use up to 48 lowercase letters, digits and hyphens.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,47}$"
+    },
+    "nodeLabel": {
+      "description": "Start with a lowercase letter. Use up to 128 lowercase letters, digits, dots and hyphens.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9.-]{0,127}$"
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "at"],
+      "properties": {
+        "type": {
+          "description": "Block the reader clicks at this position.",
+          "enum": ["button", "lever", "note_block", "door", "fence_gate", "trapdoor"]
+        },
+        "at": { "$ref": "#/definitions/position" },
+        "half": {
+          "description": "Door half to click. Omit to check both halves in graph mode or click the lower half in live mode.",
+          "enum": ["lower", "upper"]
+        },
+        "cutUnpress": {
+          "description": "Leave a button pressed if its release is the only pending work.",
+          "const": true
+        }
+      },
+      "dependencies": {
+        "half": { "properties": { "type": { "const": "door" } } },
+        "cutUnpress": { "properties": { "type": { "const": "button" } } }
+      },
+      "defaultSnippets": [
+        { "label": "Click a block", "body": { "type": "lever", "at": [0, 1, 0] } },
+        {
+          "label": "Click one door half",
+          "body": { "type": "door", "at": [0, 0, 0], "half": "lower" }
+        }
+      ]
+    },
+    "bot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["use", "place"],
+      "properties": {
+        "stage": {
+          "description": "Act in the entity tick list or between ticks after player clicks.",
+          "enum": ["entity", "playerAction"],
+          "default": "entity"
+        },
+        "use": {
+          "description": "Use once, continuously or at an interval of 1 to 72,000 ticks.",
+          "type": "string",
+          "oneOf": [
+            { "enum": ["once", "continuous"] },
+            {
+              "pattern": "^interval 0*([1-9][0-9]{0,3}|[1-6][0-9]{4}|7[01][0-9]{3}|72000)$",
+              "examples": ["interval 20"]
+            }
+          ]
+        },
+        "place": {
+          "description": "Place a block at the first available position that can hold it.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["block", "at"],
+          "properties": {
+            "block": {
+              "description": "Full Minecraft block state, including any state properties.",
+              "type": "string",
+              "examples": ["minecraft:oak_sapling[stage=0]"]
+            },
+            "at": {
+              "description": "Positions inside bounds, in the order to try them.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 64,
+              "items": { "$ref": "#/definitions/position" }
+            }
+          }
+        },
+        "when": {
+          "description": "Act only when all listed blocks match every specified property.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["at", "props"],
+            "properties": {
+              "at": { "$ref": "#/definitions/position" },
+              "props": {
+                "description": "Block state properties as strings, including numeric and boolean values.",
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": { "type": "string" },
+                "examples": [{ "powered": "true" }]
+              }
+            }
+          }
+        },
+        "delay": {
+          "description": "Wait this many consecutive ticks with all conditions true before starting. Reset when any condition fails.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 72000,
+          "default": 0
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "oneOf": [{ "required": ["on"] }, { "required": ["next"] }, { "required": ["stop"] }],
+      "properties": {
+        "on": {
+          "description": "Offer at least one declared action. Each key is an action ID.",
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/definitions/actionId" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["to"],
+            "properties": {
+              "to": { "$ref": "#/definitions/nodeLabel" },
+              "ticks": {
+                "description": "Run until quiet, or for a fixed number of game ticks. Use 0 to run only the click.",
+                "oneOf": [
+                  { "const": "quiet" },
+                  { "type": "integer", "minimum": 0, "maximum": 1200 }
+                ],
+                "default": "quiet"
+              }
+            }
+          }
+        },
+        "next": {
+          "description": "Advance automatically after a fixed number of game ticks.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["to", "ticks"],
+          "properties": {
+            "to": { "$ref": "#/definitions/nodeLabel" },
+            "ticks": { "type": "integer", "minimum": 1, "maximum": 1200 }
+          }
+        },
+        "stop": { "description": "End playback at this state.", "const": true }
+      },
+      "defaultSnippets": [
+        { "label": "Offer a click", "body": { "on": { "toggle": { "to": "powered" } } } },
+        { "label": "Advance automatically", "body": { "next": { "to": "cold", "ticks": 8 } } },
+        { "label": "End playback", "body": { "stop": true } }
+      ]
+    }
+  }
+}

@@ -4,5 +4,5 @@
     "lib": ["esnext", "webworker"],
     "types": []
   },
-  "include": ["src/live/index.ts"]
+  "include": ["src/edit/index.ts", "src/live/index.ts"]
 }

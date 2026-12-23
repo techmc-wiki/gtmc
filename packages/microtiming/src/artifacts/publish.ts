@@ -2,7 +2,8 @@ import { SimError } from "../errors"
 import { type Graph, sha256, type TrackResult } from "../graph/build"
 import type { Blueprint } from "../import/litematic"
 import { matchAt, type PresentationCue, type PresentationFile } from "../import/presentation"
-import { type GraphSidecar, type LiveSidecar, pointerKey, type Sidecar } from "../import/sidecar"
+import type { GraphSidecar, LiveSidecar, Sidecar } from "../import/sidecar"
+import { pointerKey } from "../import/strict-json"
 import {
   type Branch,
   buildSteps,

@@ -1,0 +1,205 @@
+{
+  "name": "authoring",
+  "displayName": "GTMC Authoring Tools",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Preview GTMC Markdown, inspect Litematica schematics and edit microtiming interactions and presentations.",
+  "categories": [
+    "Linters",
+    "Programming Languages",
+    "Snippets",
+    "Visualization"
+  ],
+  "keywords": [
+    "GTMC",
+    "Litematica",
+    "Markdown",
+    "Minecraft",
+    "microtiming",
+    "redstone"
+  ],
+  "homepage": "https://www.techmc.wiki",
+  "bugs": {
+    "url": "https://github.com/techmc-wiki/gtmc/issues"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/techmc-wiki/gtmc.git",
+    "directory": "apps/vscode"
+  },
+  "publisher": "techmcwiki",
+  "files": [
+    "dist/**",
+    "schemas/*.schema.json",
+    "snippets/*.code-snippets",
+    "syntaxes/*.tmLanguage.json",
+    "icon.png",
+    "LICENSE.txt"
+  ],
+  "browser": "./dist/extension.js",
+  "scripts": {
+    "build": "vp build",
+    "package": "pnpm run build && vsce package --no-dependencies --out authoring.vsix",
+    "test": "vp test run",
+    "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast --project tsconfig.host.json"
+  },
+  "dependencies": {
+    "@gtmc/microtiming": "workspace:*",
+    "@gtmc/preprocess": "workspace:*",
+    "@gtmc/renderer": "workspace:*",
+    "js-yaml": "^5.6.1",
+    "jsonc-parser": "^3.3.1",
+    "mermaid": "^13.0.0",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5",
+    "unist-util-visit": "^5.2.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "~1.100.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^7.1.2",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "gtmc.preview",
+        "title": "Open Article Preview to the Side",
+        "category": "GTMC",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "gtmc.openSchematic",
+        "title": "Open Schematic",
+        "category": "GTMC"
+      },
+      {
+        "command": "gtmc.createInteraction",
+        "title": "Create Interaction",
+        "category": "GTMC",
+        "icon": "$(symbol-event)"
+      },
+      {
+        "command": "gtmc.createPresentation",
+        "title": "Create Presentation",
+        "category": "GTMC",
+        "icon": "$(play-circle)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "gtmc.preview",
+          "when": "resourceLangId == markdown"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "gtmc.preview",
+          "when": "resourceLangId == markdown",
+          "group": "navigation@10"
+        },
+        {
+          "command": "gtmc.createInteraction",
+          "when": "resourceExtname == .litematic",
+          "group": "navigation@10"
+        },
+        {
+          "command": "gtmc.createPresentation",
+          "when": "resourceExtname == .litematic",
+          "group": "navigation@11"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "gtmc.openSchematic",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.(litematic|(interaction|presentation)\\.json)$/i",
+          "group": "gtmc@1"
+        },
+        {
+          "command": "gtmc.createInteraction",
+          "when": "!explorerResourceIsFolder && resourceExtname == .litematic",
+          "group": "gtmc@2"
+        },
+        {
+          "command": "gtmc.createPresentation",
+          "when": "!explorerResourceIsFolder && resourceExtname == .litematic",
+          "group": "gtmc@3"
+        }
+      ]
+    },
+    "customEditors": [
+      {
+        "viewType": "gtmc.schematic",
+        "displayName": "GTMC Schematic Viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.litematic"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "gtmc.interaction",
+        "displayName": "GTMC Interaction Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.interaction.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "gtmc.presentation",
+        "displayName": "GTMC Presentation Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.presentation.json"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "grammars": [
+      {
+        "scopeName": "injection.markdown.gtmc",
+        "path": "./syntaxes/gtmc.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ]
+      }
+    ],
+    "snippets": [
+      {
+        "language": "markdown",
+        "path": "./snippets/gtmc.code-snippets"
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": "*.interaction.json",
+        "url": "./schemas/interaction.schema.json"
+      },
+      {
+        "fileMatch": "*.presentation.json",
+        "url": "./schemas/presentation.schema.json"
+      }
+    ]
+  },
+  "activationEvents": [
+    "onLanguage:json",
+    "onLanguage:markdown"
+  ],
+  "icon": "icon.png",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  }
+}

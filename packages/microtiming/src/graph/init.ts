@@ -1,6 +1,6 @@
 import { SimError } from "../errors"
 import { coldWorld } from "../import/cold"
-import { decodeLitematic } from "../import/litematic"
+import { type Blueprint, decodeLitematic } from "../import/litematic"
 import { parseGraphSidecar } from "../import/sidecar"
 import { createRuleset, StateTable } from "../rules"
 import type { ActionType, Pos } from "../wire"
@@ -30,8 +30,7 @@ export interface InitResult {
   skipped: SkippedBlock[]
 }
 
-export function initSidecar(blueprint: Uint8Array): InitResult {
-  const decoded = decodeLitematic(blueprint)
+export function blueprintBounds(decoded: Blueprint) {
   if (decoded.regions.length === 0) {
     throw new SimError("E_IMPORT_FORMAT", "schematic has no regions")
   }
@@ -43,10 +42,15 @@ export function initSidecar(blueprint: Uint8Array): InitResult {
       max[axis] = Math.max(max[axis], region.min[axis] + region.size[axis] - 1)
     }
   }
+  return { min, max }
+}
 
-  const bounds = { min, max }
+export function initSidecar(blueprint: Uint8Array): InitResult {
+  const decoded = decodeLitematic(blueprint)
+  const bounds = blueprintBounds(decoded)
+  const { min, max } = bounds
   const sidecar = parseGraphSidecar(
-    Buffer.from(JSON.stringify({ bounds, defaultRoot: "cold", explore: {} })),
+    new TextEncoder().encode(JSON.stringify({ bounds, defaultRoot: "cold", explore: {} })),
   )
   const ruleset = createRuleset()
   const ctx: SimContext = {

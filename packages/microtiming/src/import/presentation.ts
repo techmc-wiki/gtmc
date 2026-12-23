@@ -10,7 +10,8 @@ import {
   STEP_KINDS,
   type StepKind,
 } from "../wire"
-import { fields, intIn, pointerKey, readStrictJson, triple } from "./sidecar"
+import { fields, intIn, readStrictJson, triple } from "./sidecar"
+import { pointerKey } from "./strict-json"
 
 export type At =
   | { gameTick: number; event?: never }

@@ -1,0 +1,72 @@
+#root {
+  max-inline-size: 54rem;
+  margin-inline: auto;
+  padding-block: 1rem 3rem;
+  overflow-wrap: anywhere;
+}
+
+#root mermaid-diagram {
+  display: block;
+  margin-block: 1rem;
+  white-space: pre-wrap;
+}
+
+#root .diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+}
+
+#root .diagram.dark {
+  background: #1f2020;
+}
+
+#root .preview-error {
+  color: var(--vscode-errorForeground);
+  white-space: pre-wrap;
+}
+
+.schematic-embed,
+.schematic-link {
+  border: 0;
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.schematic-embed {
+  display: block;
+  padding: 0.4em 0.8em;
+  border-radius: 0.2rem;
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.schematic-embed:enabled:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+.schematic-link {
+  padding: 0;
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+  background: transparent;
+}
+
+.schematic-link:enabled:hover {
+  color: var(--vscode-textLink-activeForeground);
+}
+
+.schematic-embed:focus-visible,
+.schematic-link:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 2px;
+}
+
+.schematic-embed:disabled,
+.schematic-link:disabled {
+  color: var(--vscode-disabledForeground);
+  background: transparent;
+  cursor: default;
+}

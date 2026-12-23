@@ -1,0 +1,549 @@
+import { type Blueprint, blueprintBounds, type CheckpointRecord } from "@gtmc/microtiming/live"
+import type { Change, Pos } from "@gtmc/microtiming/wire"
+
+import { button, el, hint, tools } from "./ui"
+
+// Positions in the editor are always blueprint coordinates, including after a live update.
+export function local([x, y, z]: Pos, offset: Pos): Pos {
+  return [x - offset[0], y - offset[1], z - offset[2]]
+}
+
+type Box = [x: number, y: number, z: number, width: number, height: number, depth: number]
+const cube: Box = [0, 0, 0, 1, 1, 1]
+
+function shape(id: string, props: Record<string, string>): Box {
+  if (id === "lever" || id.endsWith("_button")) {
+    const h = id === "lever" ? 0.55 : props.powered === "true" ? 0.1 : 0.22
+    if (props.face === "floor") return [0.22, 0, 0.22, 0.56, h, 0.56]
+    if (props.face === "ceiling") return [0.22, 1 - h, 0.22, 0.56, h, 0.56]
+    if (props.facing === "east" || props.facing === "west") {
+      return [props.facing === "east" ? 0 : 1 - h, 0.28, 0.22, h, 0.44, 0.56]
+    }
+    return [0.22, 0.28, props.facing === "south" ? 0 : 1 - h, 0.56, 0.44, h]
+  }
+  if (id === "redstone_wire") {
+    const x = props.west === "none" ? 0.36 : 0
+    const z = props.north === "none" ? 0.36 : 0
+    return [
+      x,
+      0,
+      z,
+      (props.east === "none" ? 0.64 : 1) - x,
+      0.06,
+      (props.south === "none" ? 0.64 : 1) - z,
+    ]
+  }
+  if (id === "repeater" || id === "comparator") return [0, 0, 0, 1, 0.2, 1]
+  if (id.endsWith("torch")) return [0.38, 0, 0.38, 0.24, 0.72, 0.24]
+  if (id.endsWith("_slab") && props.type !== "double") {
+    return [0, props.type === "top" ? 0.5 : 0, 0, 1, 0.5, 1]
+  }
+  return cube
+}
+
+function color(id: string, props: Record<string, string>): number {
+  if (props.lit === "true") return 0xffca57
+  if (props.powered === "true" || Number(props.power) > 0 || id === "redstone_block") {
+    return 0xff424f
+  }
+  if (props.open === "true" || props.extended === "true") return 0x54d8c0
+  if (id === "lever") return 0xffad55
+  if (id.endsWith("_button")) return 0x53d0f9
+  if (id.includes("redstone")) return 0x963641
+  if (id === "repeater" || id === "comparator") return 0xe0b5bd
+  if (id.includes("piston") || id === "slime_block") return 0x88bd74
+  if (id === "honey_block" || id.includes("wood") || id.endsWith("planks")) return 0xcb9256
+  if (id.includes("glass") || id === "water") return 0x6fb1ca
+  if (id.includes("iron") || id.includes("quartz")) return 0xd5dce2
+  if (id.includes("hopper") || id.includes("obsidian")) return 0x635e76
+  return 0x94a3b7
+}
+
+type Tile = { name: string; state: string; box: Box; shades: string[] }
+
+function createTile(state: string): Tile {
+  const [name, data] = state.split("[")
+  const id = name.replace(/^minecraft:/, "")
+  const props: Record<string, string> = data
+    ? Object.fromEntries(
+        data
+          .slice(0, -1)
+          .split(",")
+          .map((pair) => pair.split("=")),
+      )
+    : {}
+  const rgb = color(id, props)
+  const shades = [0.68, 1, 0.84].map(
+    (k) => `rgb(${(rgb >> 16) * k} ${((rgb >> 8) & 255) * k} ${(rgb & 255) * k})`,
+  )
+  return { name, state, box: shape(id, props), shades }
+}
+
+type Block = { pos: Pos; tile: Tile }
+type Bounds = { min: Pos; max: Pos }
+
+// One dense array per region, not one bounding volume across potentially distant regions.
+class Region {
+  readonly cells: (Tile | undefined)[] = []
+
+  constructor(
+    readonly min: Pos,
+    readonly size: Pos,
+  ) {
+    this.cells.length = size[0] * size[1] * size[2]
+  }
+
+  index([x, y, z]: Pos) {
+    const [sx, sy, sz] = this.size
+    x -= this.min[0]
+    y -= this.min[1]
+    z -= this.min[2]
+    if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return -1
+    return (y * sz + z) * sx + x
+  }
+
+  surface(top: number, blocks: Block[]) {
+    const [sx, sy, sz] = this.size
+    const [mx, my, mz] = this.min
+    const height = Math.min(sy, top - my + 1)
+    const layer = sx * sz
+    const cells = this.cells
+    let i = 0
+    for (let y = 0; y < height; y++) {
+      for (let z = 0; z < sz; z++) {
+        for (let x = 0; x < sx; x++, i++) {
+          const t = cells[i]
+          if (!t) continue
+          if (
+            x > 0 &&
+            x + 1 < sx &&
+            z > 0 &&
+            z + 1 < sz &&
+            y > 0 &&
+            y + 1 < height &&
+            cells[i - 1]?.box === cube &&
+            cells[i + 1]?.box === cube &&
+            cells[i - sx]?.box === cube &&
+            cells[i + sx]?.box === cube &&
+            cells[i - layer]?.box === cube &&
+            cells[i + layer]?.box === cube
+          ) {
+            continue
+          }
+          blocks.push({ pos: [x + mx, y + my, z + mz], tile: t })
+        }
+      }
+    }
+  }
+}
+
+export class Scene {
+  readonly bounds: Bounds
+  private readonly regions: Region[] = []
+  private readonly live?: Region
+  private readonly palette = new Map<string, Tile>()
+  private readonly surface: Block[] = []
+  private top?: number
+  private order = -1
+
+  constructor(blueprint: Blueprint, cold?: CheckpointRecord) {
+    this.bounds = blueprintBounds(blueprint)
+    if (cold) {
+      const min = local(cold.bounds.min, cold.placementOffset)
+      const max = local(cold.bounds.max, cold.placementOffset)
+      this.live = new Region(min, [max[0] - min[0] + 1, max[1] - min[1] + 1, max[2] - min[2] + 1])
+      this.regions.push(this.live)
+      for (const [pos, state] of cold.cells) {
+        this.live.cells[this.live.index(local(pos, cold.placementOffset))] = this.material(state)
+      }
+    }
+    for (const { min, size, palette, paletteIndex } of blueprint.regions) {
+      const [sx, sy, sz] = size
+      // Keep the decorative part of a schematic outside the configured simulation bounds.
+      if (
+        this.live &&
+        this.live.index(min) >= 0 &&
+        this.live.index([min[0] + sx - 1, min[1] + sy - 1, min[2] + sz - 1]) >= 0
+      ) {
+        continue
+      }
+      const region = new Region(min, size)
+      this.regions.push(region)
+      const tiles = palette.map(({ name, properties }) => {
+        if (/^minecraft:(?:cave_|void_)?air$/.test(name)) return undefined
+        const props = Object.entries(properties)
+          .map(([key, value]) => `${key}=${value}`)
+          .join(",")
+        return this.material(props ? `${name}[${props}]` : name)
+      })
+      let i = 0
+      for (let y = 0; y < sy; y++) {
+        for (let z = 0; z < sz; z++) {
+          for (let x = 0; x < sx; x++, i++) {
+            if (this.live && this.live.index([min[0] + x, min[1] + y, min[2] + z]) >= 0) continue
+            region.cells[i] = tiles[paletteIndex(x, y, z)]
+          }
+        }
+      }
+    }
+  }
+
+  private material(state: string) {
+    let t = this.palette.get(state)
+    if (!t) {
+      t = createTile(state)
+      this.palette.set(state, t)
+    }
+    return t
+  }
+
+  at(pos: Pos) {
+    for (const region of this.regions) {
+      const index = region.index(pos)
+      if (index >= 0) return region.cells[index]
+    }
+  }
+
+  apply(changes: Change[], offset: Pos, reset = false) {
+    if (!this.live || (!reset && !changes.length)) return
+    if (reset) this.live.cells.fill(undefined)
+    for (const { pos, state } of changes) {
+      const i = this.live.index(local(pos, offset))
+      this.live.cells[i] = state === null ? undefined : this.material(state)
+    }
+    this.top = undefined
+  }
+
+  ordered(top: number, [dx, dy, dz]: Pos) {
+    if (this.top !== top) {
+      this.surface.length = 0
+      for (const region of this.regions) region.surface(top, this.surface)
+      this.top = top
+      this.order = -1
+    }
+    // Across a ray, every non-equal cell index increases towards the camera in
+    // its axis direction. The painter order only changes at octant boundaries.
+    const order = (dx > 0 ? 1 : 0) + (dy > 0 ? 2 : 0) + (dz > 0 ? 4 : 0)
+    if (order !== this.order) {
+      this.surface.sort(
+        ({ pos: a }, { pos: b }) => (a[1] - b[1]) * dy || (a[2] - b[2]) * dz || (a[0] - b[0]) * dx,
+      )
+      this.order = order
+    }
+    return this.surface
+  }
+}
+
+type Point = [number, number]
+type Face = [a: Point, b: Point]
+
+function contains([a, b]: Face, x: number, y: number) {
+  const det = a[0] * b[1] - a[1] * b[0]
+  if (Math.abs(det) < 1e-8) return false
+  const u = (x * b[1] - y * b[0]) / det
+  const v = (y * a[0] - x * a[1]) / det
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1
+}
+
+function dot(v: Pos, x: number, y: number, z: number) {
+  return v[0] * x + v[1] * y + v[2] * z
+}
+
+const home = { yaw: Math.PI / 4, pitch: 0.57 }
+
+// Draw and hit-test the same three faces, all starting at the corner nearest the camera.
+export function projection(
+  scene: Scene,
+  width: number,
+  height: number,
+  yaw: number,
+  pitch: number,
+  zoom: number,
+  pan: Point,
+  top: number,
+) {
+  const { min, max } = scene.bounds
+  const s = Math.sin(yaw),
+    c = Math.cos(yaw),
+    p = Math.sin(pitch),
+    q = Math.cos(pitch)
+  const signs: Pos = [s >= 0 ? 1 : -1, p >= 0 ? 1 : -1, c >= 0 ? 1 : -1]
+  const sx = max[0] - min[0] + 1,
+    sy = max[1] - min[1] + 1,
+    sz = max[2] - min[2] + 1
+  // Fit the home view only. Fitting the current angle would zoom while the user rotates.
+  const across = sx * Math.cos(home.yaw) + sz * Math.sin(home.yaw)
+  const tall = sy * Math.cos(home.pitch) + across * Math.sin(home.pitch)
+  const scale = zoom * Math.min(width / across, height / tall) * 0.84
+  const right: Pos = [c * scale, 0, -s * scale]
+  const down: Pos = [s * p * scale, -q * scale, c * p * scale]
+  const center: Pos = [min[0] + sx / 2, min[1] + sy / 2, min[2] + sz / 2]
+  const originX = width / 2 + pan[0] - dot(right, ...center)
+  const originY = height / 2 + pan[1] - dot(down, ...center)
+  const blocks = scene.ordered(top, signs)
+  const shapes = new Map<Box, { x: number; y: number; faces: Face[] }>()
+  function project(box: Box) {
+    let projected = shapes.get(box)
+    if (!projected) {
+      const x = box[0] + (signs[0] > 0 ? box[3] : 0)
+      const y = box[1] + (signs[1] > 0 ? box[4] : 0)
+      const z = box[2] + (signs[2] > 0 ? box[5] : 0)
+      const edge = (axis: number): Point => {
+        const d = -signs[axis] * box[axis + 3]
+        return [d * right[axis], d * down[axis]]
+      }
+      const a = edge(0),
+        b = edge(1),
+        d = edge(2)
+      projected = {
+        x: dot(right, x, y, z),
+        y: dot(down, x, y, z),
+        faces: [
+          [b, d],
+          [a, d],
+          [a, b],
+        ],
+      }
+      shapes.set(box, projected)
+    }
+    return projected
+  }
+  function draw(ctx: CanvasRenderingContext2D, selected?: Pos) {
+    ctx.clearRect(0, 0, width, height)
+    ctx.lineJoin = "round"
+    for (const { pos, tile } of blocks) {
+      const box = project(tile.box)
+      const x = originX + dot(right, ...pos) + box.x
+      const y = originY + dot(down, ...pos) + box.y
+      if (x < -2 * scale || x > width + 2 * scale || y < -2 * scale || y > height + 2 * scale) {
+        continue
+      }
+      const active =
+        selected && pos[0] === selected[0] && pos[1] === selected[1] && pos[2] === selected[2]
+      ctx.lineWidth = active ? 2.5 : 0.7
+      ctx.strokeStyle = active ? "#fff692" : "#15203999"
+      for (let i = 0; i < 3; i++) {
+        const [a, b] = box.faces[i]
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + a[0], y + a[1])
+        ctx.lineTo(x + a[0] + b[0], y + a[1] + b[1])
+        ctx.lineTo(x + b[0], y + b[1])
+        ctx.closePath()
+        ctx.fillStyle = tile.shades[i]
+        ctx.fill()
+        ctx.stroke()
+      }
+    }
+    ctx.font = "bold 12px monospace"
+    for (let i = 0; i < 3; i++) {
+      const dx = right[i] / scale,
+        dy = down[i] / scale
+      ctx.fillStyle = ctx.strokeStyle = ["#f87171", "#4ade80", "#60a5fa"][i]
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(42, height - 42)
+      ctx.lineTo(42 + dx * 24, height - 42 + dy * 24)
+      ctx.stroke()
+      ctx.fillText("XYZ"[i], 38 + dx * 32, height - 38 + dy * 32)
+    }
+  }
+  function pick(px: number, py: number) {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const { pos, tile } = blocks[i]
+      const box = project(tile.box)
+      const x = px - originX - dot(right, ...pos) - box.x
+      const y = py - originY - dot(down, ...pos) - box.y
+      if (Math.abs(x) > 2 * scale || Math.abs(y) > 2 * scale) continue
+      for (const face of box.faces) if (contains(face, x, y)) return pos
+    }
+  }
+  function cycle(selected: Pos | undefined, step: number) {
+    if (!blocks.length) return
+    const i = selected
+      ? blocks.findIndex(({ pos }) => pos.every((n, axis) => n === selected[axis]))
+      : -1
+    const next =
+      i < 0 ? (step > 0 ? 0 : blocks.length - 1) : (i + step + blocks.length) % blocks.length
+    return blocks[next].pos
+  }
+  return { draw, pick, cycle }
+}
+
+export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) => void) {
+  const canvas = el("canvas", "mt-canvas")
+  canvas.tabIndex = 0
+  canvas.setAttribute(
+    "aria-label",
+    "Schematic. Arrow keys rotate, Shift and arrows pan, plus and minus zoom. Use [ and ] to select blocks.",
+  )
+  const ctx = canvas.getContext("2d")
+  if (!ctx) throw new Error("A 2D canvas is required to view this schematic.")
+  const layer = el("input", "")
+  layer.type = "range"
+  layer.min = String(scene.bounds.min[1])
+  layer.max = String(scene.bounds.max[1])
+  layer.value = layer.max
+  const label = el("span", "", "All layers")
+  const cut = el("label", "mt-cut", label, layer)
+  let { yaw, pitch } = home
+  let zoom = 1
+  const pan: Point = [0, 0]
+  let selected: Pos | undefined
+  let frame: number | undefined
+  function view() {
+    const top = layer.value === layer.max ? Infinity : layer.valueAsNumber
+    return projection(scene, canvas.clientWidth, canvas.clientHeight, yaw, pitch, zoom, pan, top)
+  }
+  const paint = () => {
+    if (frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = undefined
+      const ratio = Math.min(devicePixelRatio, 2)
+      const w = Math.round(canvas.clientWidth * ratio)
+      const h = Math.round(canvas.clientHeight * ratio)
+      if (!w || !h) return
+      if (canvas.width !== w) canvas.width = w
+      if (canvas.height !== h) canvas.height = h
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      view().draw(ctx, selected)
+    })
+  }
+  function fit() {
+    yaw = home.yaw
+    pitch = home.pitch
+    zoom = 1
+    pan[0] = pan[1] = 0
+    paint()
+  }
+  function magnify(factor: number, x = 0, y = 0) {
+    const next = Math.max(0.1, Math.min(512, zoom * factor))
+    pan[0] = x + (pan[0] - x) * (next / zoom)
+    pan[1] = y + (pan[1] - y) * (next / zoom)
+    zoom = next
+    paint()
+  }
+  function move(dx: number, dy: number, translate: boolean) {
+    if (translate) {
+      pan[0] += dx
+      pan[1] += dy
+    } else {
+      yaw -= dx / 120
+      pitch = Math.max(-1.55, Math.min(1.55, pitch + dy / 120))
+    }
+    paint()
+  }
+  let drag: { id: number; x: number; y: number; pan: boolean; moved: boolean } | undefined
+  canvas.addEventListener("pointerdown", (event) => {
+    if (drag) return
+    canvas.setPointerCapture(event.pointerId)
+    drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      pan: event.shiftKey || event.button !== 0,
+      moved: false,
+    }
+  })
+  canvas.addEventListener("pointermove", (event) => {
+    if (!drag || drag.id !== event.pointerId) return
+    const dx = event.clientX - drag.x
+    const dy = event.clientY - drag.y
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return
+    drag.moved = true
+    drag.x = event.clientX
+    drag.y = event.clientY
+    move(dx, dy, drag.pan)
+  })
+  canvas.addEventListener("pointerup", (event) => {
+    if (!drag || drag.id !== event.pointerId) return
+    const click = !drag.moved && event.button === 0
+    drag = undefined
+    if (!click) return
+    const rect = canvas.getBoundingClientRect()
+    const pos = view().pick(event.clientX - rect.left, event.clientY - rect.top)
+    if (pos) select(pos)
+  })
+  canvas.addEventListener("lostpointercapture", (event) => {
+    if (drag?.id === event.pointerId) drag = undefined
+  })
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault())
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault()
+      const delta =
+        event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16
+      magnify(
+        Math.exp(-delta / 450),
+        event.offsetX - canvas.clientWidth / 2,
+        event.offsetY - canvas.clientHeight / 2,
+      )
+    },
+    { passive: false },
+  )
+  canvas.addEventListener("keydown", (event) => {
+    if (event.metaKey || event.altKey || event.ctrlKey) return
+    switch (event.key) {
+      case "ArrowUp":
+        move(0, -20, event.shiftKey)
+        break
+      case "ArrowDown":
+        move(0, 20, event.shiftKey)
+        break
+      case "ArrowLeft":
+        move(-20, 0, event.shiftKey)
+        break
+      case "ArrowRight":
+        move(20, 0, event.shiftKey)
+        break
+      case "+":
+      case "=":
+        magnify(1.25)
+        break
+      case "-":
+        magnify(0.8)
+        break
+      case "0":
+        fit()
+        break
+      case "[":
+      case "]": {
+        const pos = view().cycle(selected, event.key === "]" ? 1 : -1)
+        if (pos) select(pos)
+        break
+      }
+      default:
+        return
+    }
+    event.preventDefault()
+  })
+  layer.addEventListener("input", () => {
+    label.textContent = layer.value === layer.max ? "All layers" : `Y ≤ ${layer.value}`
+    paint()
+  })
+  const bar = tools(
+    button("Fit", fit),
+    button("−", () => magnify(0.8)),
+    button("+", () => magnify(1.25)),
+  )
+  if (layer.min !== layer.max) bar.append(cut)
+  root.append(
+    canvas,
+    bar,
+    hint("Click to select · Drag to rotate · Shift-drag to pan · Scroll to zoom"),
+  )
+  const resize = new ResizeObserver(paint)
+  resize.observe(canvas)
+  paint()
+  return {
+    update(pos: Pos | undefined) {
+      selected = pos
+      paint()
+    },
+    dispose() {
+      resize.disconnect()
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    },
+  }
+}

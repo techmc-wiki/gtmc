@@ -1,0 +1,15 @@
+{
+  "folders": [{ "path": "." }],
+  "settings": {
+    "json.schemas": [
+      {
+        "fileMatch": ["*.interaction.json"],
+        "url": "./apps/vscode/schemas/interaction.schema.json",
+      },
+      {
+        "fileMatch": ["*.presentation.json"],
+        "url": "./apps/vscode/schemas/presentation.schema.json",
+      },
+    ],
+  },
+}

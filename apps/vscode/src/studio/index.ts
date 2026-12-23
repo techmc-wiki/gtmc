@@ -4,7 +4,7 @@ import { configureWebview } from "../webview"
 import { exists, openStudio, studioCommand } from "./commands"
 import { StudioEdits } from "./edits"
 import { hasSiblings, readInteraction, readSchematic, studioFiles } from "./files"
-import type { StudioMode, StudioUpdate } from "./protocol"
+import { siblingOf, type StudioMode, type StudioUpdate } from "./protocol"
 
 class StudioDocument implements vscode.CustomDocument {
   readonly watcher: vscode.FileSystemWatcher
@@ -90,9 +90,16 @@ function resolveStudio(
     }
   }
 
+  // Only a missing file counts as absent. After any other failure, opening the sibling looks it up
+  // again and reports the error.
+  function offerSibling(found: boolean | null) {
+    send({ type: "sibling", exists: found })
+  }
+
   let interactionRequest = 0
   async function loadInteraction() {
     if (!siblings) {
+      offerSibling(null)
       send({ type: "interaction", interaction: null })
       return
     }
@@ -103,28 +110,45 @@ function resolveStudio(
       const error =
         interaction === undefined && mode === "presentation"
           ? vscode.l10n.t(
-              "Missing {0}. Create a graph interaction to preview this presentation.",
+              "Missing {0}. Create the interaction to preview this presentation.",
               files.interaction.path,
             )
           : undefined
+      offerSibling(interaction !== undefined)
       send({ type: "interaction", interaction, error })
     } catch (error) {
-      if (request === interactionRequest) {
-        send({
-          type: "interaction",
-          error: vscode.l10n.t("Cannot load {0}: {1}", files.interaction.path, String(error)),
-        })
-      }
+      if (request !== interactionRequest) return
+      offerSibling(true)
+      send({
+        type: "interaction",
+        error: vscode.l10n.t("Cannot load {0}: {1}", files.interaction.path, String(error)),
+      })
     }
   }
 
+  let presentationRequest = 0
+  async function findPresentation() {
+    const request = ++presentationRequest
+    const found = siblings ? await exists(files.presentation).catch(() => true) : null
+    if (request === presentationRequest) offerSibling(found)
+  }
+  // The interaction is the sibling of the other two editors, which read it anyway.
+  const loadSibling = mode === "interaction" ? findPresentation : loadInteraction
+  const siblingMode = siblingOf(mode)
+
+  /** Both editors stay open, so the one left behind keeps its view and any unapplied input. */
+  function openSibling() {
+    if (mode === "schematic") return replaceWithInteraction(source, panel)
+    return openStudio(source.uri, siblingMode, { viewColumn: panel.viewColumn, preview: false })
+  }
+
   const schematicKey = files.schematic.toString()
-  const interactionKey = files.interaction.toString()
+  const siblingKey = files[siblingMode].toString()
   function changed(uri: vscode.Uri) {
     if (!ready) return
     const key = uri.toString()
     if (key === schematicKey) void loadSchematic()
-    if (mode !== "interaction" && key === interactionKey) void loadInteraction()
+    if (key === siblingKey) void loadSibling()
   }
 
   const listeners = [
@@ -144,10 +168,10 @@ function resolveStudio(
         if (edits) edits.sync()
         else send({ type: "document", mode, text: "", revision: 0 })
         void loadSchematic()
-        if (mode !== "interaction") void loadInteraction()
-      } else if (message.type === "openInteraction" && !opening) {
+        void loadSibling()
+      } else if (message.type === "openSibling" && !opening) {
         opening = true
-        void replaceWithInteraction(source, panel).then(() => {
+        void openSibling().then(() => {
           opening = false
         })
       } else if (

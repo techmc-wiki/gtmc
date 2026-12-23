@@ -16,6 +16,9 @@ import {
   shownTicks,
 } from "./document"
 import {
+  branchLabel,
+  colorLabel,
+  colorOptions,
   type CueType,
   cueType,
   cueTypes,
@@ -28,17 +31,19 @@ import {
   trackCues,
 } from "./timeline"
 import {
+  advancedSettings,
+  blockPosition,
   button,
+  choice,
   type Conflict,
-  coordinates,
   dependent,
   type Editor,
   el,
   field,
-  group,
   hint,
   input,
   item,
+  listRows,
   numeric,
   section,
   select,
@@ -48,17 +53,76 @@ import {
 const isStepKind = (value: unknown): value is StepKind =>
   isText(value) && Object.hasOwn(STEP_KINDS, value)
 
-const CUE_LABELS: Record<CueType, string> = {
-  camera: l10n.t("camera"),
-  text: l10n.t("text"),
-  outline: l10n.t("outline"),
+const isAngle = (value: unknown): value is number => isNumber(value) && Math.abs(value) <= 360
+
+const isDuration = (value: unknown): value is number =>
+  isNumber(value) && Number.isInteger(value) && value >= 1 && value <= MAX_EDGE_GT
+
+const kinds: Record<CueType, { label: string; explanation: string }> = {
+  camera: {
+    label: l10n.t("Turn the view"),
+    explanation: l10n.t("Turns the view around the schematic."),
+  },
+  text: {
+    label: l10n.t("Caption"),
+    explanation: l10n.t("Shows a message in English and Chinese."),
+  },
+  outline: {
+    label: l10n.t("Outline a block"),
+    explanation: l10n.t("Draws a frame around one block."),
+  },
 }
 
-function anchorFields(editor: Editor, at: Config) {
-  const kind = select(
+/** Faults of the values that a camera cue has to have although the player does not use them. */
+function unusedCameraFaults({ pitch, ticks }: Config) {
+  const lines: string[] = []
+  if (!isAngle(pitch)) lines.push(fault(l10n.t("Pitch"), pitch))
+  if (!isDuration(ticks)) lines.push(fault(l10n.t("Duration"), ticks))
+  return lines
+}
+
+/** A number of degrees that can also be set by turning the view. */
+function turnFields(editor: Editor, yaw: unknown, onStart: () => void) {
+  const degrees = numeric(readAs(isNumber, yaw) ?? 0, -360, 360)
+  degrees.step = "any"
+  let running: (() => void) | undefined
+  const control = button(l10n.t("Set in the picture"), () => {
+    if (running) stop()
+    else start()
+  })
+  function stop() {
+    running?.()
+    running = undefined
+    control.textContent = l10n.t("Set in the picture")
+  }
+  function start() {
+    onStart()
+    // The view turns on from the amount that the form holds.
+    const from = degrees.valueAsNumber || 0
+    running = editor.picture()?.watchTurn((turned) => {
+      degrees.value = String(Math.max(-360, Math.min(360, Math.round(from + turned))))
+    })
+    control.textContent = l10n.t("Done")
+  }
+  degrees.addEventListener("input", stop)
+  const fields = [
+    field(l10n.t("Turn by (degrees)"), degrees),
+    tools(control),
+    hint(
+      l10n.t(
+        "This adds to earlier turns. A positive number turns the view the way dragging to the right does.",
+      ),
+    ),
+  ]
+  return { fields, control, stop, read: () => degrees.valueAsNumber }
+}
+
+function anchorFields(editor: Editor, at: Config, onStart: () => void) {
+  const start = choice<"tick" | "event">(
+    l10n.t("Start"),
     [
-      ["tick", l10n.t("Game tick")],
-      ["event", l10n.t("Simulation event")],
+      ["tick", l10n.t("At a tick")],
+      ["event", l10n.t("At an event")],
     ],
     at.event === undefined ? "tick" : "event",
   )
@@ -71,74 +135,102 @@ function anchorFields(editor: Editor, at: Config) {
   block.placeholder = l10n.t("Any block")
   const nth = numeric(readAs(isNumber, at.nth), 1, Number.MAX_SAFE_INTEGER, false)
   nth.placeholder = l10n.t("Unique match")
-  const pos = coordinates(
+  const position = blockPosition(
+    editor,
     l10n.t("Event position"),
-    readAs(isPosition, at.pos) ?? editor.selected()?.pos,
-    editor.selected,
-    (id) => {
-      block.value = id
-    },
+    l10n.t("Pick in the picture"),
+    l10n.t("Choose the block where the event happens"),
+    readAs(isPosition, at.pos) ?? editor.selected(),
+    onStart,
   )
-  const details = dependent(kind, () =>
-    kind.value === "tick"
+  const filters: [label: string, control: HTMLInputElement, note?: string][] = [
+    [l10n.t("Registry ID"), block],
+    [l10n.t("Game tick"), filter],
+    [
+      l10n.t("Occurrence"),
+      nth,
+      l10n.t("If several events match, choose an occurrence starting at 1."),
+    ],
+  ]
+  const advanced = advancedSettings()
+  advanced.show(
+    filters.map(([label, control, note]) => ({
+      label,
+      fields: note ? [field(label, control), hint(note)] : [field(label, control)],
+      unusual: () => control.value !== "",
+    })),
+  )
+  if (anchorFaults(at).length) advanced.element.open = true
+  const details = dependent(start.element, () =>
+    start.value() === "tick"
       ? [field(l10n.t("Game tick"), tick)]
-      : [
-          field(l10n.t("Event"), event),
-          pos.row,
-          field(l10n.t("Registry ID · optional"), block),
-          group(
-            field(l10n.t("Game tick · optional"), filter),
-            field(l10n.t("Occurrence · optional"), nth),
-          ),
-          hint(l10n.t("If several events match, choose an occurrence starting at 1.")),
-        ],
+      : [field(l10n.t("Event"), event), position.row, advanced.element],
   )
   function read(): Config {
-    if (kind.value === "tick") return { gameTick: tick.valueAsNumber }
-    const anchor: Config = { event: event.value, pos: pos.read() }
+    if (start.value() === "tick") return { gameTick: tick.valueAsNumber }
+    const anchor: Config = { event: event.value, pos: position.read() }
     if (block.value.trim()) anchor.block = block.value.trim()
     if (filter.value) anchor.gameTick = filter.valueAsNumber
     if (nth.value) anchor.nth = nth.valueAsNumber
     return anchor
   }
-  return { fields: [field(l10n.t("Start at"), kind), details], read }
+  return { start, position, fields: [start.element, details], read }
 }
 
-function branchFields(names: string[]) {
-  const name = input(names[0])
-  name.placeholder = "cold.reset"
+/** Chooses a branch. One that is not listed is entered by its key. */
+function branchFields(editor: Editor) {
+  const branches = editor.branches ?? []
+  const saved = record(editor.data.branches)
+  const key = input("")
+  key.placeholder = "cold.reset"
   const half = select(
     [
-      ["", l10n.t("Whole branch")],
+      ["", l10n.t("Both halves")],
       ["lower", l10n.t("Lower half")],
       ["upper", l10n.t("Upper half")],
     ],
     "",
   )
-  const fields: HTMLElement[] = []
-  if (names.length) {
-    const preset = select([...names, ["", l10n.t("Custom key…")]], names[0])
-    fields.push(
-      field(l10n.t("Branch"), preset),
-      dependent(preset, () => (preset.value ? [] : [field(l10n.t("Branch key"), name)])),
-    )
-    preset.addEventListener("change", () => {
-      name.value = preset.value
-    })
-  } else fields.push(field(l10n.t("Branch key"), name))
-  fields.push(
-    hint(
-      l10n.t("Use node.action for a click or the source node name for an automatic transition."),
-    ),
-    field(l10n.t("Door track"), half),
+  const listed = select(
+    [
+      ...branches.map((branch): [string, string] => [branch.key, branchLabel(branch)]),
+      ["", l10n.t("Custom key…")],
+    ],
+    branches.length ? branches[0].key : "",
   )
+  const hasHalves = () =>
+    !listed.value ||
+    isRecord(saved[listed.value]) ||
+    branches.some((branch) => branch.key === listed.value && branch.halves)
+  const details = dependent(listed, () => {
+    const fields: HTMLElement[] = []
+    if (!listed.value) {
+      fields.push(
+        field(l10n.t("Branch key"), key),
+        hint(
+          l10n.t(
+            "For a click, enter state.action. For a state that continues by itself, enter its name.",
+          ),
+        ),
+      )
+    }
+    if (hasHalves()) fields.push(field(l10n.t("Which half was clicked"), half))
+    return fields
+  })
   function read(): Track {
-    const branch = name.value.trim()
-    if (half.value === "upper" || half.value === "lower") return { branch, half: half.value }
+    const branch = listed.value || key.value.trim()
+    if (hasHalves() && (half.value === "upper" || half.value === "lower")) {
+      return { branch, half: half.value }
+    }
     return { branch }
   }
+  const fields = branches.length ? [field(l10n.t("Branch"), listed), details] : [details]
   return { fields, read }
 }
+
+/** Names the list of a track among the lists of the panel. */
+const listOf = (track: Track) =>
+  typeof track === "string" ? track : `branches/${track.branch}/${track.half ?? ""}`
 
 interface OpenedCue {
   index: number
@@ -154,12 +246,14 @@ function cueConflict(
 ): Conflict | undefined {
   if (track === undefined) {
     const { branches } = now
-    const gone = branches && editor.branches?.filter((name) => !branches.includes(name))
+    const gone =
+      branches &&
+      editor.branches?.filter((branch) => branches.every((other) => other.key !== branch.key))
     if (!gone?.length) return undefined
     return {
       notice: l10n.t(
         "The interaction file changed and no longer has these branches: {0}. Overwrite adds the cue to the chosen branch anyway.",
-        gone.join(", "),
+        gone.map(branchLabel).join(", "),
       ),
       reopen: () => editCue(now),
     }
@@ -171,7 +265,7 @@ function cueConflict(
   if (index >= cues.length) {
     return {
       notice: l10n.t(
-        "This cue was removed outside this form. Overwrite adds it at the end of its track.",
+        "This cue was removed outside this form. Overwrite adds it at the end of its list.",
       ),
     }
   }
@@ -190,21 +284,25 @@ function cueConflict(
 function editCue(editor: Editor, track?: Track, opened?: OpenedCue) {
   const intro = track === "intro"
   const cue = opened?.cue ?? {}
-  const type = select(
-    cueTypes(track).map((id) => [id, CUE_LABELS[id]]),
+  const kind = choice(
+    l10n.t("Cue"),
+    cueTypes(track).map((id): [CueType, string, string] => [
+      id,
+      kinds[id].label,
+      kinds[id].explanation,
+    ]),
     opened?.type ?? "camera",
   )
-  const branch = track === undefined ? branchFields(editor.branches ?? []) : undefined
-  const anchor = intro ? undefined : anchorFields(editor, record(cue.at))
+  const target = track === undefined ? branchFields(editor) : { fields: [], read: () => track }
+  const anchor = intro ? undefined : anchorFields(editor, record(cue.at), stopPicture)
+
   const camera = record(cue.camera)
-  const yaw = numeric(readAs(isNumber, camera.yaw) ?? 0, -360, 360)
-  const pitch = numeric(readAs(isNumber, camera.pitch) ?? 0, -360, 360)
-  yaw.step = pitch.step = "any"
-  const duration = numeric(
-    readAs(isNumber, camera.ticks) ?? readAs(isNumber, cue.ticks) ?? 20,
-    1,
-    MAX_EDGE_GT,
-  )
+  const turn = turnFields(editor, camera.yaw, stopPicture)
+  if (opened?.type === "camera") {
+    const problems = unusedCameraFaults(camera)
+    if (problems.length) turn.fields.push(el("p", "mt-warning", problems.join("\n")))
+  }
+
   const text = record(cue.text)
   const en = el("textarea", "", readAs(isText, text.en) ?? "")
   const zh = el("textarea", "", readAs(isText, text.zh) ?? "")
@@ -213,90 +311,157 @@ function editCue(editor: Editor, track?: Track, opened?: OpenedCue) {
     area.required = true
     area.maxLength = 500
   }
+  const duration = numeric(readAs(isNumber, cue.ticks) ?? 20, 1, MAX_EDGE_GT)
+
   const outline = record(cue.outline)
-  const pos = coordinates(
+  const position = blockPosition(
+    editor,
     l10n.t("Outline position"),
-    readAs(isPosition, outline.pos) ?? editor.selected()?.pos,
-    editor.selected,
+    l10n.t("Change block"),
+    l10n.t("Choose the block to outline"),
+    readAs(isPosition, outline.pos) ?? editor.selected(),
+    stopPicture,
   )
-  const color = input(readAs(isText, outline.color), false)
-  color.placeholder = l10n.t("Default")
-  const body = dependent(type, () => {
-    if (type.value === "outline") return [pos.row, field(l10n.t("Color · optional"), color)]
-    const controls: HTMLElement[] =
-      type.value === "camera"
-        ? [group(field(l10n.t("Yaw (°)"), yaw), field(l10n.t("Pitch (°)"), pitch))]
-        : [field(l10n.t("English"), en), field("中文", zh)]
-    if (!intro || type.value === "camera") {
-      controls.push(field(l10n.t("Duration · game ticks"), duration))
-    }
-    return controls
+  const name = el("output", "")
+  position.pick.control.before(name)
+  const current = readAs(isText, outline.color) ?? ""
+  const color = select(colorOptions(current), current)
+
+  const body = dependent(kind.element, () => {
+    if (kind.value() === "camera") return turn.fields
+    if (kind.value() === "outline") return [position.row, field(l10n.t("Color"), color)]
+    const captions = [field(l10n.t("English"), en), field("中文", zh)]
+    return intro ? captions : [...captions, field(l10n.t("Duration · game ticks"), duration)]
   })
-  const fields = [
-    ...(branch?.fields ?? []),
-    field(l10n.t("Cue"), type),
+  const content = el(
+    "div",
+    "mt-stack",
+    ...target.fields,
+    kind.element,
     ...(anchor?.fields ?? []),
     body,
-  ]
-  const save = (draft: Config) => {
+  )
+
+  // The picture does one thing at a time for the form.
+  function stopPicture() {
+    turn.stop()
+    position.pick.stop()
+    anchor?.position.pick.stop()
+  }
+  let edited: typeof position | undefined
+  /** Frames the position edited last, or else the first one that the cue has. */
+  function frame() {
+    const used: (typeof position)[] = []
+    if (kind.value() === "outline") used.push(position)
+    if (anchor?.start.value() === "event") used.push(anchor.position)
+    const pos = (used.find((one) => one === edited) ?? used.at(0))?.read()
+    editor.picture()?.frame(isPosition(pos) ? { min: pos, max: pos } : undefined)
+  }
+  function showPicture() {
+    const picture = editor.picture()
+    for (const { control } of [turn, position.pick, anchor?.position.pick ?? turn]) {
+      control.hidden = !picture
+    }
+    const pos = position.read()
+    name.textContent = picture && isPosition(pos) ? picture.name(pos) : ""
+  }
+  showPicture()
+  for (const one of [position, anchor?.position]) {
+    one?.row.addEventListener("input", () => {
+      edited = one
+    })
+  }
+  for (const element of [kind.element, anchor?.start.element]) {
+    element?.addEventListener("change", stopPicture)
+  }
+  position.row.addEventListener("input", showPicture)
+  content.addEventListener("input", frame)
+  content.addEventListener("change", frame)
+
+  function save(draft: Config) {
     const value: Config = {}
     if (anchor) value.at = anchor.read()
-    if (type.value === "camera") {
+    if (kind.value() === "camera") {
       value.camera = {
-        yaw: yaw.valueAsNumber,
-        pitch: pitch.valueAsNumber,
-        ticks: duration.valueAsNumber,
+        yaw: turn.read(),
+        pitch: readAs(isAngle, camera.pitch) ?? 0,
+        ticks: readAs(isDuration, camera.ticks) ?? 20,
       }
-    } else if (type.value === "text") {
+    } else if (kind.value() === "text") {
       value.text = { en: en.value, zh: zh.value }
       if (!intro) value.ticks = duration.valueAsNumber
     } else {
-      value.outline = color.value ? { pos: pos.read(), color: color.value } : { pos: pos.read() }
+      const pos = position.read()
+      value.outline = color.value ? { pos, color: color.value } : { pos }
     }
+    const to = target.read()
+    const cues = trackCues(draft, to)
+    const found = opened && findCue(cues, opened.index, opened.cue)
+    const index = found ?? Math.min(opened?.index ?? cues.length, cues.length)
     if (track && opened) saveCue(draft, track, opened.index, opened.cue, value)
-    else putCue(draft, track ?? branch!.read(), undefined, value)
+    else putCue(draft, to, undefined, value)
+    return { list: listOf(to), key: String(index) }
   }
-  editor.edit(opened ? l10n.t("Edit cue") : l10n.t("Add cue"), fields, save, (now) =>
-    cueConflict(editor, now, track, opened),
-  )
+  const shows = editor.edit({
+    place(now) {
+      if (track === undefined) return { list: "branches" }
+      if (!opened) return { list: listOf(track) }
+      const { index } = opened
+      const at = findCue(trackCues(now, track), index, opened.cue) ?? index
+      return { list: listOf(track), key: String(at) }
+    },
+    title: opened ? l10n.t("Edit cue") : l10n.t("Add cue"),
+    fields: [content],
+    save,
+    conflict: (now) => cueConflict(editor, now, track, opened),
+    leavePicture() {
+      stopPicture()
+      editor.picture()?.frame()
+    },
+    refresh() {
+      showPicture()
+      frame()
+    },
+  })
+  if (shows) frame()
+}
+
+function anchorFaults({ block, nth }: Config) {
+  return faults([
+    [l10n.t("Registry ID"), block, isText],
+    [l10n.t("Occurrence"), nth, isNumber],
+  ])
 }
 
 function describeAnchor(at: unknown) {
   if (!isRecord(at)) return fault(l10n.t("Start"), at)
-  const { block, event, gameTick, nth, pos } = at
+  const { event, gameTick, pos } = at
   const parts: string[] = []
   if (gameTick !== undefined) {
     parts.push(shown(l10n.t("Tick"), gameTick, isNumber, (tick) => l10n.t("Tick {0}", tick)))
   }
   if (event !== undefined) {
-    parts.push(shown(l10n.t("Event"), event, isStepKind))
-    if (!isPosition(pos)) parts.push(fault(l10n.t("Position"), pos))
+    parts.push(shown(l10n.t("Event"), event, isStepKind), shownPosition(l10n.t("Position"), pos))
   }
   if (!parts.length) parts.push(fault(l10n.t("Start"), undefined))
-  parts.push(
-    ...faults([
-      [l10n.t("Block"), block, isText],
-      [l10n.t("Occurrence"), nth, isNumber],
-    ]),
-  )
-  return parts.join(" · ")
+  return [...parts, ...anchorFaults(at)].join(" · ")
 }
 
 function describeCue(track: Track, cue: Config, type: CueType) {
   const body = cue[type]
   if (!isRecord(body)) return fault(l10n.t("Cue"), body)
   if (type === "camera") {
-    return [
-      shown(l10n.t("Yaw"), body.yaw, isNumber, (yaw) => l10n.t("Yaw {0}°", yaw)),
-      shown(l10n.t("Pitch"), body.pitch, isNumber, (pitch) => l10n.t("Pitch {0}°", pitch)),
-      shownTicks(body.ticks),
-    ].join(" · ")
+    const turn = shown(l10n.t("Turn by (degrees)"), body.yaw, isNumber, (degrees) =>
+      l10n.t("Turn by {0}°", degrees),
+    )
+    return [turn, ...unusedCameraFaults(body)].join(" · ")
   }
   if (type === "text") {
     const ticks = track === "intro" && cue.ticks === undefined ? "" : ` · ${shownTicks(cue.ticks)}`
     return `${shown(l10n.t("English"), body.en, isText)}\n${shown("中文", body.zh, isText)}${ticks}`
   }
-  const color = body.color === undefined ? "" : ` · ${shown(l10n.t("Color"), body.color, isText)}`
+  const color =
+    body.color === undefined ? "" : ` · ${shown(l10n.t("Color"), body.color, isText, colorLabel)}`
   return `${shownPosition(l10n.t("Position"), body.pos)}${color}`
 }
 
@@ -307,63 +472,72 @@ function describeRow(track: Track, value: unknown, index: number) {
   return {
     type,
     when: step ? l10n.t("Step {0}", index + 1) : describeAnchor(cue.at),
-    title: type ? CUE_LABELS[type] : l10n.t("Unrecognized"),
+    title: type ? kinds[type].label : l10n.t("Unrecognized"),
     description: type ? describeCue(track, cue, type) : fault(l10n.t("Cue"), value),
   }
 }
 
+const timeline = (rows: HTMLElement[]) =>
+  el("ol", "mt-timeline", ...rows.map((row) => el("li", "mt-cue", row)))
+
 export function presentation(editor: Editor) {
-  const { data, change } = editor
-  function lane(title: string, track: Track, cues: unknown) {
+  const { data, change, open } = editor
+  const picture = editor.picture()
+  const lists = new Set<string>()
+  function cueRow(track: Track, value: unknown, index: number, last: number) {
+    const { type, when, title, description } = describeRow(track, value, index)
+    const earlier = button("↑", () => change((draft) => moveCue(draft, track, index, -1)))
+    const later = button("↓", () => change((draft) => moveCue(draft, track, index, 1)))
+    earlier.disabled = index === 0
+    later.disabled = index === last
+    earlier.title = l10n.t("Move earlier in declaration order")
+    later.title = l10n.t("Move later in declaration order")
+    earlier.setAttribute("aria-label", earlier.title)
+    later.setAttribute("aria-label", later.title)
+    const remove = button(
+      l10n.t("Remove"),
+      () => change((draft) => removeCue(draft, track, index)),
+      "mt-danger",
+    )
+    const actions = [remove]
+    if (type) {
+      const opened = { index, cue: record(value), type }
+      actions.unshift(button(l10n.t("Edit"), () => editCue(editor, track, opened)))
+    }
+    const { at, outline } = record(value)
+    const pos = [record(outline).pos, record(at).pos].find(isPosition)
+    return el(
+      "div",
+      "",
+      el("div", "mt-heading", el("span", "mt-when", when), tools(earlier, later)),
+      item(title, description, actions, picture && pos && (() => picture.select(pos))),
+    )
+  }
+  function lane(title: string, track: Track, value: unknown) {
+    const name = listOf(track)
+    lists.add(name)
     const add = button(l10n.t("Add cue"), () => editCue(editor, track), "mt-primary")
-    const box = section(title, add)
-    if (cues !== undefined && !Array.isArray(cues)) {
+    const box = section(name, title, add)
+    const cues: unknown[] = Array.isArray(value) ? value : []
+    const rows = listRows(
+      editor,
+      name,
+      cues.map((cue, index) => [String(index), cueRow(track, cue, index, cues.length - 1)]),
+    )
+    if (value !== undefined && !Array.isArray(value)) {
       const key = typeof track === "string" ? track : (track.half ?? track.branch)
       add.disabled = true
       box.append(el("p", "mt-warning", fixInSource(key, "a list")))
-      return box
-    }
-    if (!cues?.length) {
+    } else if (!rows.length) {
       box.append(
         hint(
           track === "intro"
-            ? l10n.t("Show a camera move or caption at the start of each branch.")
-            : l10n.t("Add a camera move, bilingual caption or block outline at a tick or event."),
+            ? l10n.t("Turn the view or show a caption before each branch plays.")
+            : l10n.t("Turn the view, show a caption or outline a block at a tick or an event."),
         ),
       )
-      return box
     }
-    const timeline = el("ol", "mt-timeline")
-    cues.forEach((value: unknown, index) => {
-      const { type, when, title: name, description } = describeRow(track, value, index)
-      const earlier = button("↑", () => change((draft) => moveCue(draft, track, index, -1)))
-      const later = button("↓", () => change((draft) => moveCue(draft, track, index, 1)))
-      earlier.disabled = index === 0
-      later.disabled = index === cues.length - 1
-      earlier.title = l10n.t("Move earlier in declaration order")
-      later.title = l10n.t("Move later in declaration order")
-      earlier.setAttribute("aria-label", earlier.title)
-      later.setAttribute("aria-label", later.title)
-      const remove = button(
-        l10n.t("Remove"),
-        () => change((draft) => removeCue(draft, track, index)),
-        "mt-danger",
-      )
-      const actions = [remove]
-      if (type) {
-        const opened = { index, cue: record(value), type }
-        actions.unshift(button(l10n.t("Edit"), () => editCue(editor, track, opened)))
-      }
-      timeline.append(
-        el(
-          "li",
-          "mt-cue",
-          el("div", "mt-heading", el("span", "mt-when", when), tools(earlier, later)),
-          item(name, description, ...actions),
-        ),
-      )
-    })
-    box.append(timeline)
+    if (rows.length) box.append(timeline(rows))
     return box
   }
   const tracks = [
@@ -371,26 +545,24 @@ export function presentation(editor: Editor) {
     lane(l10n.t("All branches"), "cues", data.cues),
   ]
   const add = button(l10n.t("Add branch cue"), () => editCue(editor))
-  const branches = section(l10n.t("Specific branches"), add)
-  branches.append(
-    hint(
-      l10n.t("Cues play at their anchors. Reorder cues to control their order at the same anchor."),
-    ),
-  )
+  const branches = section("branches", l10n.t("After one click or automatic step"), add)
+  branches.append(hint(l10n.t("Cues that start at the same moment play in the order listed.")))
   tracks.push(branches)
   if (data.branches !== undefined && !isRecord(data.branches)) {
     add.disabled = true
     branches.append(el("p", "mt-warning", fixInSource("branches", "an object")))
   }
   for (const [branch, value] of Object.entries(record(data.branches))) {
+    const listed = editor.branches?.find(({ key }) => key === branch)
+    const title = listed ? branchLabel(listed) : branch
     if (!isRecord(value)) {
-      tracks.push(lane(branch, { branch }, value))
+      tracks.push(lane(title, { branch }, value))
       continue
     }
     for (const half of ["lower", "upper"] as const) {
       if (value[half] !== undefined) {
-        const label = half === "lower" ? l10n.t("lower") : l10n.t("upper")
-        tracks.push(lane(`${branch} · ${label}`, { branch, half }, value[half]))
+        const label = half === "lower" ? l10n.t("Lower half") : l10n.t("Upper half")
+        tracks.push(lane(`${title} · ${label}`, { branch, half }, value[half]))
       }
     }
     for (const key of Object.keys(value)) {
@@ -404,5 +576,7 @@ export function presentation(editor: Editor) {
       )
     }
   }
+  // A cue for a branch still to be chosen, or for a track that was removed outside the form.
+  if (open && !lists.has(open.list)) branches.append(timeline([open.slot]))
   return tracks
 }

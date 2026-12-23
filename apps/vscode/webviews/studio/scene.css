@@ -1,7 +1,16 @@
-.mt-simulation {
+.mt-simulation,
+.mt-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
+}
+
+.mt-controls[inert] {
+  opacity: 0.55;
+}
+
+.mt-picture {
+  position: relative;
 }
 
 .mt-canvas {
@@ -18,8 +27,73 @@
   user-select: none;
 }
 
+.mt-picking .mt-canvas {
+  cursor: crosshair;
+}
+
 .mt-canvas:active {
   cursor: grabbing;
+}
+
+.mt-marks {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.mt-mark {
+  --mark-color: var(--vscode-editorWidget-foreground, var(--vscode-foreground, CanvasText));
+  --mark-background: var(--vscode-editorWidget-background, var(--mt-bg));
+}
+
+.mt-mark[aria-current="true"] {
+  --mark-color: var(--vscode-button-foreground, white);
+  --mark-background: var(--vscode-button-background, #0066b8);
+  z-index: 1;
+}
+
+/* Hovering must not take the background of other buttons, which may not suit this text color. */
+.mt-simulation .mt-mark,
+.mt-simulation .mt-mark:hover:not(:disabled) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  min-height: 0;
+  padding: 1px 6px;
+  border-color: var(--vscode-contrastBorder, #3794ff);
+  color: var(--mark-color);
+  background: var(--mark-background);
+  font-size: 0.9em;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.mt-simulation .mt-mark[aria-current="true"] {
+  font-weight: 600;
+}
+
+.mt-simulation .mt-mark:hover {
+  text-decoration: underline;
+}
+
+.mt-pick {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 10px;
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground, CanvasText));
+  background: var(--vscode-editorWidget-background, var(--mt-bg));
+  border-bottom: 1px solid var(--mt-focus);
+}
+
+.mt-pick [role="status"] {
+  flex: 1 1 160px;
 }
 
 .mt-event-label,
@@ -52,6 +126,16 @@
   background: var(--vscode-input-background, Field);
 }
 
+.mt-simulation summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.mt-block {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
 .mt-selection,
 .mt-tick,
 .mt-events {
@@ -59,14 +143,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.mt-selection {
-  padding-block: 6px;
-  overflow-wrap: anywhere;
-  border-bottom: 1px solid var(--mt-border);
-}
-
 .mt-tick {
   color: var(--mt-accent);
+}
+
+.mt-log > .mt-tools {
+  margin-block: 8px;
 }
 
 .mt-event-tick {

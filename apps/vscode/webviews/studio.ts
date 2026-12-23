@@ -18,6 +18,7 @@ root.before(notice)
 let source: Extract<StudioUpdate, { type: "document" }> | undefined
 let model: Extract<StudioUpdate, { type: "schematic" }> | undefined
 let controls: Extract<StudioUpdate, { type: "interaction" }> | undefined
+let siblingExists: boolean | null | undefined
 let studio: Studio | undefined
 
 function onEdit(text: string) {
@@ -37,6 +38,9 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
     case "interaction":
       controls = data
       break
+    case "sibling":
+      siblingExists = data.exists
+      break
     default:
       return
   }
@@ -46,6 +50,7 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
     text: source.text,
     schematic: model.schematic,
     interaction: controls?.interaction,
+    siblingExists,
   }
   if (studio) {
     studio.update(content)
@@ -56,7 +61,7 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
       ...content,
       mode: source.mode,
       onEdit,
-      onOpenInteraction: () => sendToHost({ type: "openInteraction" }),
+      onOpenSibling: () => sendToHost({ type: "openSibling" }),
     })
   } catch (error) {
     root.textContent = l10n.t("Could not open the studio: {0}", String(error))

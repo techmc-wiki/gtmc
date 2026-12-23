@@ -14,7 +14,7 @@ Use **Trigger Suggest** for completions and snippets. Check the **Problems** pan
 
 1. Open a `.litematic` file in Explorer or run **GTMC: Open Schematic**. If it has an interaction, the interaction editor opens with the schematic. Otherwise choose **Create interaction** beside the schematic.
 2. To declare an interactive block such as a lever or a door, select it in the schematic and choose **Add action**. The form opens with the block and a free ID filled in. Choose **Apply** to save it.
-3. To edit the presentation timeline, right-click the schematic in Explorer and choose **GTMC: Create Presentation**.
+3. To edit the presentation timeline, choose **Create presentation** at the top of the interaction panel. If it already exists, the button reads **Open presentation**. In the presentation editor, **Open interaction** takes you back.
 4. Keep the files together with the same base name. For example, `clock.litematic`, `clock.interaction.json` and `clock.presentation.json` belong in the same folder.
 
 The viewer does not modify the schematic. Save the JSON files in VS Code. To edit their source directly, use **Reopen Editor With… → Text Editor**. The JSON schemas also provide validation and suggestions there.

@@ -69,7 +69,7 @@
   padding: 10px 14px;
 }
 
-.gtmc-studio .mt-panel :is(h2, h3) {
+.gtmc-studio .mt-panel :is(h2, h3, h4) {
   margin: 0;
   font-size: 1em;
   font-weight: 600;
@@ -124,7 +124,10 @@
   outline-offset: 2px;
 }
 
-.gtmc-studio [hidden],
+.gtmc-studio [hidden] {
+  display: none !important;
+}
+
 .gtmc-studio :is(.mt-error, .mt-warning, .mt-stack):empty {
   display: none;
 }
@@ -133,12 +136,30 @@
   padding: 14px;
 }
 
+.gtmc-studio .mt-section form.mt-stack {
+  padding: 12px;
+  margin-block: 9px;
+  border: 1px solid var(--mt-border);
+  border-inline-start: 3px solid var(--mt-focus);
+  border-radius: 3px;
+  scroll-margin-block: 56px 12px;
+}
+
+.gtmc-studio form :is(.mt-error, .mt-warning) {
+  margin: 0;
+}
+
 .gtmc-studio .mt-section + .mt-section {
   border-top: 1px solid var(--mt-border);
 }
 
 .gtmc-studio .mt-item {
   padding-block: 9px;
+  scroll-margin-block: 56px 12px;
+}
+
+.gtmc-studio .mt-apart {
+  margin-inline-start: auto;
 }
 
 .gtmc-studio .mt-item + .mt-item {
@@ -149,6 +170,19 @@
   flex: 1 1 130px;
   min-width: 0;
   white-space: pre-line;
+}
+
+.gtmc-studio button.mt-summary {
+  border-color: transparent;
+  padding: 3px 6px;
+  margin-inline-start: -7px;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+}
+
+.gtmc-studio .mt-summary .mt-hint {
+  display: block;
 }
 
 .gtmc-studio .mt-summary strong {
@@ -195,7 +229,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.gtmc-studio .mt-panel :is(input:not([type="checkbox"]), select, textarea) {
+.gtmc-studio .mt-panel :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
   border: 1px solid var(--vscode-input-border, transparent);
   border-radius: 2px;
   padding: 5px 7px;
@@ -226,6 +260,43 @@
   accent-color: var(--mt-focus);
 }
 
+.gtmc-studio .mt-choice {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.gtmc-studio .mt-choice legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.gtmc-studio .mt-choice .mt-check {
+  align-items: flex-start;
+}
+
+.gtmc-studio .mt-choice input {
+  flex: none;
+  margin-top: 3px;
+}
+
+.gtmc-studio .mt-choice .mt-hint {
+  display: block;
+  margin: 0;
+}
+
+.gtmc-studio .mt-advanced > summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.gtmc-studio .mt-advanced > .mt-stack {
+  margin-top: 10px;
+}
+
 .gtmc-studio .mt-panel textarea {
   resize: vertical;
 }
@@ -250,7 +321,7 @@
 }
 
 .gtmc-studio .mt-position .mt-tools,
-.gtmc-studio .mt-transition .mt-fields + .mt-fields {
+.gtmc-studio .mt-transition .mt-tools {
   margin-top: 8px;
 }
 

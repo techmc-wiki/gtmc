@@ -39,7 +39,7 @@ function entries(data: Config, track: Track): unknown[] {
     if (half) return cueList(halves, half)
   }
   throw new Error(
-    l10n.t("A branch can target either the whole track or individual door halves, not both."),
+    l10n.t("A branch can have cues for both door halves together or for single halves, not both."),
   )
 }
 
@@ -57,13 +57,18 @@ export function putCue(data: Config, track: Track, index: number | undefined, cu
   }
   const body = object(cue[after])
   if (before !== after) delete previous[before]
-  if (after === "outline" && isRecord(previous.outline)) delete previous.outline.color
+  // Values are replaced in place. Another order of the keys would rewrite an unchanged file.
+  if (after === "outline" && body.color === undefined && isRecord(previous.outline)) {
+    delete previous.outline.color
+  }
   previous[after] = { ...record(previous[after]), ...body }
   if (cue.ticks === undefined) delete previous.ticks
   else previous.ticks = cue.ticks
   if (isRecord(cue.at)) {
     const at = record(previous.at)
-    for (const key of ["event", "gameTick", "block", "nth", "pos"]) delete at[key]
+    for (const key of ["event", "gameTick", "block", "nth", "pos"]) {
+      if (cue.at[key] === undefined) delete at[key]
+    }
     previous.at = Object.assign(at, cue.at)
   }
 }
@@ -115,29 +120,66 @@ export function moveCue(data: Config, track: Track, index: number, direction: -1
   const list = entries(data, track)
   const next = index + direction
   if (next < 0 || next >= list.length) {
-    throw new Error(l10n.t("Cannot move a cue beyond this track."))
+    throw new Error(l10n.t("This cue cannot move any further."))
   }
   const current = list[index]
   list[index] = list[next]
   list[next] = current
 }
 
-/** Manual edges use the source label plus action ID. An automatic edge uses only its label. */
-export function branchNames(data: Config): string[] {
+/** A step of the flow, which the presentation file calls a branch and names by `key`. */
+export interface Branch {
+  key: string
+  state: string
+  /** The clicked action, or undefined where the state continues by itself. */
+  action?: string
+  /** Whether cues can tell which half of a door was clicked. */
+  halves: boolean
+}
+
+export function branchesOf(data: Config): Branch[] {
+  const actions = record(data.actions)
+  function click(state: string, action: string): Branch {
+    const { type, half } = record(actions[action])
+    const halves = type === "door" && half === undefined
+    return { key: `${state}.${action}`, state, action, halves }
+  }
   if (!isRecord(data.nodes)) {
-    const actions =
-      isRecord(data.explore) && Array.isArray(data.explore.actions)
-        ? data.explore.actions
-        : Object.keys(object(data.actions ?? {}))
-    return actions.map((key) => `${data.defaultRoot}.${key}`)
+    const chosen = record(data.explore).actions
+    const ids: unknown[] = Array.isArray(chosen) ? chosen : Object.keys(actions)
+    return ids.map((id) => click(String(data.defaultRoot), String(id)))
   }
-  const names: string[] = []
-  for (const [label, raw] of Object.entries(data.nodes)) {
-    const node = object(raw)
-    if (node.next) names.push(label)
-    if (isRecord(node.on)) {
-      for (const action of Object.keys(node.on)) names.push(`${label}.${action}`)
-    }
-  }
-  return names
+  return Object.entries(data.nodes).flatMap(([state, node]) => {
+    const { next, on } = record(node)
+    const clicks = Object.keys(record(on)).map((action) => click(state, action))
+    return next === undefined ? clicks : [{ key: state, state, halves: false }, ...clicks]
+  })
+}
+
+export function branchLabel({ state, action }: Branch): string {
+  return action === undefined
+    ? l10n.t("{0} · Continues by itself", state)
+    : l10n.t("{0} · Click {1}", state, action)
+}
+
+const colorNames: Record<string, string> = {
+  black: l10n.t("Black"),
+  red: l10n.t("Red"),
+  green: l10n.t("Green"),
+  blue: l10n.t("Blue"),
+}
+
+export function colorLabel(color: string): string {
+  if (Object.hasOwn(colorNames, color)) return colorNames[color]
+  // The player also knows these. It draws every other name in white.
+  return ["white", "slow", "medium", "fast", "input", "output"].includes(color)
+    ? color
+    : l10n.t("{0} (shows as white)", color)
+}
+
+/** The colours to offer. `current` stays among them, so that editing a cue cannot change it. */
+export function colorOptions(current: string): [color: string, label: string][] {
+  const options: [string, string][] = [["", l10n.t("Default")], ...Object.entries(colorNames)]
+  if (options.every(([color]) => color !== current)) options.push([current, colorLabel(current)])
+  return options
 }

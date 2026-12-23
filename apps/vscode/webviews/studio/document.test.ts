@@ -3,6 +3,10 @@ import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
 import { describe, expect, it } from "vite-plus/test"
 
 import {
+  actionMarks,
+  actionOn,
+  blockName,
+  boxBetween,
   type Edit,
   editDocument,
   type FileKind,
@@ -11,9 +15,22 @@ import {
   readDocument,
   removeNode,
   replaceDocument,
-  simulationBlock,
+  simulationPicture,
+  translate,
 } from "./document"
-import { branchNames, cueType, findCue, moveCue, putCue, removeCue, saveCue } from "./timeline"
+import type { Picture } from "./picture"
+import {
+  branchesOf,
+  branchLabel,
+  colorLabel,
+  colorOptions,
+  cueType,
+  findCue,
+  moveCue,
+  putCue,
+  removeCue,
+  saveCue,
+} from "./timeline"
 
 const bytes = new TextEncoder()
 const bounds = { min: [0, 0, 0], max: [4, 4, 4] }
@@ -37,6 +54,110 @@ function refusal(edit: Edit) {
   }
 }
 
+const mark = (label: string, pos: number[], active = false) => ({ label, pos, active })
+
+it("puts the corners of a range in order on every axis", () => {
+  const box = { min: [-3, 1, 4], max: [2, 5, 9] }
+  expect(boxBetween([2, 1, 9], [-3, 5, 4])).toEqual(box)
+  expect(boxBetween([-3, 5, 4], [2, 1, 9])).toEqual(box)
+})
+
+it("converts what a presentation asks of the picture and what it answers", () => {
+  const asked: unknown[] = []
+  const picture: Picture = {
+    bounds: { min: [0, 0, 0], max: [4, 4, 4] },
+    frame: (box) => asked.push(box),
+    mark: (marks) => asked.push(marks),
+    select: (pos) => asked.push(pos),
+    pick({ reject, done }) {
+      asked.push(reject([2, 0, 1]))
+      done([2, 0, 1])
+      return () => undefined
+    },
+    watchTurn: () => () => undefined,
+    name: (pos) => pos.join(),
+    target: (at) => ({ type: "lever", at }),
+  }
+  const shifted = simulationPicture(picture, [10, 64, -8])
+  shifted.frame({ min: [12, 64, -7], max: [13, 65, -6] })
+  shifted.frame()
+  shifted.mark([{ pos: [12, 64, -7], label: "flip", active: false }])
+  shifted.select([12, 64, -7])
+  shifted.pick({
+    prompt: "",
+    reject: (pos) => pos.join(),
+    done: (pos) => asked.push(pos),
+    cancel: () => undefined,
+  })
+  expect(asked).toEqual([
+    { min: [2, 0, 1], max: [3, 1, 2] },
+    undefined,
+    [mark("flip", [2, 0, 1])],
+    [2, 0, 1],
+    "12,64,-7",
+    [12, 64, -7],
+  ])
+  expect(shifted.bounds).toEqual({ min: [10, 64, -8], max: [14, 68, -4] })
+  expect(shifted.name([12, 64, -7])).toBe("2,0,1")
+  expect(shifted.target([12, 64, -7])).toEqual({ type: "lever", at: [12, 64, -7] })
+})
+
+describe("actions in the picture", () => {
+  const data = {
+    actions: {
+      flip,
+      gate: { type: "door", at: [1, 2, 1] },
+      twin: { type: "lever", at: [2, 0, 1] },
+      lost: { type: "lever", at: [1, 2] },
+      junk: 5,
+    },
+  }
+
+  it("finds the other user of a block, on either half of a door", () => {
+    expect(actionOn(data, { type: "lever", at: [2, 0, 1] }, "flip")).toBe("twin")
+    expect(actionOn(data, { type: "door", at: [1, 1, 1] })).toBe("gate")
+    expect(actionOn(data, { type: "door", at: [1, 1, 1] }, "gate")).toBeUndefined()
+    expect(actionOn(data, { type: "lever", at: [1, 1, 1] })).toBeUndefined()
+  })
+
+  it("marks every action that has a position", () => {
+    expect(actionMarks(data)).toEqual([
+      mark("flip", [2, 0, 1]),
+      mark("gate", [1, 2, 1]),
+      mark("twin", [2, 0, 1]),
+    ])
+    expect(actionMarks({ actions: 5 })).toEqual([])
+  })
+
+  it("moves the mark of the open action to the block its form chose", () => {
+    const { flip: first, gate } = data.actions
+    const file = { actions: { flip: first, gate } }
+    expect(actionMarks(file, { id: "flip", previous: "flip", at: [3, 0, 0] })).toEqual([
+      mark("flip", [3, 0, 0], true),
+      mark("gate", [1, 2, 1]),
+    ])
+    expect(actionMarks(file, { id: "gone", previous: "gone", at: [3, 0, 0] })).toEqual([
+      mark("flip", [2, 0, 1]),
+      mark("gate", [1, 2, 1]),
+      mark("gone", [3, 0, 0], true),
+    ])
+    // A new action may carry the name of an existing one while its author is still typing.
+    expect(actionMarks({ actions: { flip } }, { id: "flip", at: [3, 0, 0] })).toEqual([
+      mark("flip", [2, 0, 1]),
+      mark("flip", [3, 0, 0], true),
+    ])
+    expect(actionMarks({ actions: { flip } }, { id: "", at: undefined })).toEqual([
+      mark("flip", [2, 0, 1]),
+    ])
+  })
+
+  it("names blocks for readers", () => {
+    expect(blockName("minecraft:note_block")).toBe("Note block")
+    expect(blockName("minecraft:dark_oak_door")).toBe("Dark oak door")
+    expect(blockName("air")).toBe("Air")
+  })
+})
+
 describe("interaction edits", () => {
   it("keeps incoming edges, targets, and the initial state connected across renames", () => {
     const result = editDocument("interaction", graph, (draft) => {
@@ -49,7 +170,7 @@ describe("interaction edits", () => {
     const sidecar = parseSidecar(bytes.encode(result.text))
     if (sidecar.mode !== "graph") throw new Error("Expected a playable graph")
     expect(sidecar.defaultRoot).toBe("idle")
-    expect(branchNames(sidecar.source)).toEqual(["idle.toggle", "wait"])
+    expect(branchesOf(sidecar.source).map(({ key }) => key)).toEqual(["idle.toggle", "wait"])
     expect(sidecar.source.nodes).toMatchObject({
       idle: { on: { toggle: { to: "wait", ticks: 0 } } },
       wait: { next: { to: "idle", ticks: 7 } },
@@ -207,6 +328,44 @@ describe("files the engine rejects", () => {
   })
 })
 
+describe("steps of the flow", () => {
+  const door = { type: "door", at: [0, 0, 0] }
+  const actions = { flip, gate: door, top: { ...door, half: "upper" } }
+
+  it("names every click and automatic step, also of states with dots in their names", () => {
+    const nodes = {
+      cold: { on: { flip: { to: "cold.flip" }, gate: { to: "end" }, top: { to: "end" } } },
+      "cold.wait": { next: { to: "end", ticks: 5 } },
+      end: { stop: true },
+    }
+    const steps = branchesOf({ defaultRoot: "cold", actions, nodes })
+    expect(steps.map((step) => [step.key, branchLabel(step), step.halves])).toEqual([
+      ["cold.flip", "cold · Click flip", false],
+      ["cold.gate", "cold · Click gate", true],
+      ["cold.top", "cold · Click top", false],
+      ["cold.wait", "cold.wait · Continues by itself", false],
+    ])
+  })
+
+  it("follows the explored actions without a flow", () => {
+    const keys = (explore: object) =>
+      branchesOf({ defaultRoot: "a.b", actions, explore }).map(({ key }) => key)
+    expect(keys({})).toEqual(["a.b.flip", "a.b.gate", "a.b.top"])
+    expect(keys({ actions: ["gate"] })).toEqual(["a.b.gate"])
+  })
+})
+
+it("keeps the colour of an outline selectable and says when it shows as white", () => {
+  const colors = (current: string) => colorOptions(current).map(([color]) => color)
+  const usual = ["", "black", "red", "green", "blue"]
+  expect(colors("")).toEqual(usual)
+  expect(colors("red")).toEqual(usual)
+  expect(colors("slow")).toEqual([...usual, "slow"])
+  expect(colors("#ffcc00")).toEqual([...usual, "#ffcc00"])
+  expect(colorLabel("slow")).toBe("slow")
+  expect(colorLabel("#ffcc00")).toBe("#ffcc00 (shows as white)")
+})
+
 describe("presentation tracks", () => {
   const camera = { at: { gameTick: 0 }, camera: { yaw: 20, pitch: -10, ticks: 4 } }
   const text = { at: { gameTick: 2 }, text: { en: "Start", zh: "开始" }, ticks: 5 }
@@ -242,20 +401,30 @@ describe("presentation tracks", () => {
 
   it("applies the placement offset once to both the event and the outline when changing a caption", () => {
     const context = parseSidecar(bytes.encode(graph))
-    const pick = simulationBlock(
-      { block: "minecraft:lever", pos: [2, 0, 1] },
-      context.placementOffset,
-    )
+    const pos = translate([2, 0, 1], context.placementOffset)
     const result = editDocument("presentation", JSON.stringify({ cues: [text] }), (draft) => {
       putCue(draft, "cues", 0, {
-        at: { event: "world.write", ...pick, nth: 1 },
-        outline: { pos: pick.pos },
+        at: { event: "world.write", block: "minecraft:lever", pos, nth: 1 },
+        outline: { pos },
       })
     })
     expect(parsePresentation(bytes.encode(result.text)).cues[0]).toEqual({
-      at: { event: "world.write", block: pick.block, pos: [12, 64, -7], nth: 1 },
+      at: { event: "world.write", block: "minecraft:lever", pos: [12, 64, -7], nth: 1 },
       outline: { pos: [12, 64, -7] },
     })
+  })
+
+  it("keeps the file as it is when a cue is saved without changes", () => {
+    const [event, pos, block] = ["world.write", [2, 0, 1], "minecraft:lever"]
+    const at = { nth: 2, gameTick: 3, block, pos, event }
+    const source = JSON.stringify({ cues: [{ at, outline: { color: "red", pos } }] })
+    const result = editDocument("presentation", source, (draft) =>
+      putCue(draft, "cues", 0, {
+        at: { event, pos, block, gameTick: 3, nth: 2 },
+        outline: { pos, color: "red" },
+      }),
+    )
+    expect(JSON.stringify(result.data)).toBe(source)
   })
 
   it("preserves cue, anchor and body extensions while clearing obsolete trigger options", () => {

@@ -6,13 +6,29 @@ import {
   readConfig,
 } from "@gtmc/microtiming/edit"
 import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
-import { ACTION_TYPES, type ActionType, isRecord, type Pos } from "@gtmc/microtiming/wire"
+import {
+  ACTION_TYPES,
+  type ActionType,
+  isActionType,
+  isRecord,
+  type Pos,
+} from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
+
+import type { Box, Mark, Picture } from "./picture"
 
 export type { Config }
 export type Edit = (data: Config) => void
 export type FileKind = "interaction" | "presentation"
-export type Block = { pos: Pos; block: string }
+
+export const typeNames: Record<ActionType, string> = {
+  button: l10n.t("Button"),
+  lever: l10n.t("Lever"),
+  note_block: l10n.t("Note block"),
+  door: l10n.t("Door"),
+  fence_gate: l10n.t("Fence gate"),
+  trapdoor: l10n.t("Trapdoor"),
+}
 
 function describe(problem: EditProblem): string {
   switch (problem.code) {
@@ -23,15 +39,19 @@ function describe(problem: EditProblem): string {
         "A number cannot be rewritten without losing precision. Edit the JSON source instead.",
       )
     case "noFirstAction":
-      return l10n.t("Add an action before creating manual transitions.")
+      return l10n.t("Add an action before choosing Manual.")
     case "invalidActionId":
       return l10n.t(
-        "Start the action ID with a lowercase letter. Use up to 48 letters, digits or hyphens.",
+        "Start the action name with a lowercase letter. Use up to 48 lowercase letters, digits or hyphens.",
       )
     case "actionExists":
       return l10n.t("Action “{0}” already exists.", problem.id)
     case "actionInUse":
-      return l10n.t("Remove the “{0}” transition from “{1}” first.", problem.id, problem.node)
+      return l10n.t(
+        "The state “{1}” still waits for a click on “{0}”. Remove that click first.",
+        problem.id,
+        problem.node,
+      )
   }
 }
 
@@ -155,16 +175,58 @@ export function fixInSource(key: string, expected: "a list" | "an object"): stri
     : l10n.t("“{0}” must be an object. Fix it in the JSON source.", key)
 }
 
-// Action targets are blueprint coordinates. Published outline and event anchors use
-// simulation coordinates, i.e. the same placement offset as the simulation bounds.
-export function simulationBlock(pick: Block, offset: Pos): Block {
-  const [x, y, z] = pick.pos
-  return { block: pick.block, pos: [x + offset[0], y + offset[1], z + offset[2]] }
+export function translate([x, y, z]: Pos, [dx, dy, dz]: Pos): Pos {
+  return [x + dx, y + dy, z + dz]
+}
+
+/**
+ * The picture in the coordinates of a presentation. Its positions are those of the simulation,
+ * which include the placement offset. The interaction file and the picture leave it out.
+ */
+export function simulationPicture(picture: Picture, offset: Pos): Picture {
+  const [x, y, z] = offset
+  const enter = (pos: Pos) => translate(pos, offset)
+  const leave = (pos: Pos) => translate(pos, [-x, -y, -z])
+  return {
+    bounds: { min: enter(picture.bounds.min), max: enter(picture.bounds.max) },
+    frame: (box) => picture.frame(box && { min: leave(box.min), max: leave(box.max) }),
+    mark: (marks) => picture.mark(marks.map((mark) => ({ ...mark, pos: leave(mark.pos) }))),
+    select: (pos) => picture.select(leave(pos)),
+    pick: ({ prompt, reject, done, cancel }) =>
+      picture.pick({
+        prompt,
+        reject: (pos) => reject(enter(pos)),
+        done: (pos) => done(enter(pos)),
+        cancel,
+      }),
+    watchTurn: picture.watchTurn,
+    name: (pos) => picture.name(leave(pos)),
+    target(pos) {
+      const found = picture.target(leave(pos))
+      return typeof found === "string" ? found : { ...found, at: enter(found.at) }
+    },
+  }
+}
+
+/** The box between two corners given in any order. */
+export function boxBetween([ax, ay, az]: Pos, [bx, by, bz]: Pos): Box {
+  return {
+    min: [Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz)],
+    max: [Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz)],
+  }
 }
 
 export function actionType(block: string): ActionType | undefined {
   const id = block.split(":").at(-1)
   return ACTION_TYPES.find((type) => id === type || id?.endsWith(`_${type}`))
+}
+
+/** A readable name for a block ID such as `minecraft:oak_door`. */
+export function blockName(block: string): string {
+  const id = block.slice(block.indexOf(":") + 1)
+  if (isActionType(id)) return typeNames[id]
+  const words = id.replaceAll("_", " ")
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** An interactive block in the coordinates of the interaction file. A door is its lower half. */
@@ -173,13 +235,44 @@ export interface ActionTarget {
   at: Pos
 }
 
-/** The ID of the action already declared on a block. A file may name either half of a door. */
-export function actionOn(data: Config, { type, at: [x, y, z] }: ActionTarget): string | undefined {
-  return Object.entries(record(data.actions)).find(([, action]) => {
+/**
+ * The ID of the action already declared on a block, other than `except`. A file may name either
+ * half of a door.
+ */
+export function actionOn(
+  data: Config,
+  { type, at: [x, y, z] }: ActionTarget,
+  except?: string,
+): string | undefined {
+  return Object.entries(record(data.actions)).find(([id, action]) => {
     const { at } = record(action)
-    if (!isPosition(at) || at[0] !== x || at[2] !== z) return false
+    if (id === except || !isPosition(at) || at[0] !== x || at[2] !== z) return false
     return at[1] === y || (type === "door" && at[1] === y + 1)
   })?.[0]
+}
+
+/** The action an open form edits. `previous` is its ID in the file, absent for a new action. */
+export interface OpenAction {
+  id: string
+  previous?: string
+  at: unknown
+}
+
+/** The names to show in the picture, with the open action where its form puts it. */
+export function actionMarks(data: Config, open?: OpenAction): Mark[] {
+  const marks: Mark[] = []
+  const add = (label: string, pos: unknown, active: boolean) => {
+    if (isPosition(pos)) marks.push({ pos, label, active })
+  }
+  const actions = record(data.actions)
+  for (const [id, action] of Object.entries(actions)) {
+    if (id === open?.previous) add(id, open.at, true)
+    else add(id, record(action).at, false)
+  }
+  if (open && (open.previous === undefined || !Object.hasOwn(actions, open.previous))) {
+    add(open.id, open.at, true)
+  }
+  return marks
 }
 
 /** The next free ID for an action type, named as `gtmc-sim init` names them. */
@@ -209,14 +302,14 @@ export function putNode(
   if (!/^[a-z][a-z0-9.-]{0,127}$/.test(name)) {
     throw new Error(
       l10n.t(
-        "Use a lowercase node name of up to 128 letters, digits, dots or hyphens, starting with a letter.",
+        "Start the state name with a lowercase letter. Use up to 128 lowercase letters, digits, dots or hyphens.",
       ),
     )
   }
   if (data.nodes === undefined) data.nodes = Object.create(null)
   const nodes = object(data.nodes)
   if (name !== previous && Object.hasOwn(nodes, name)) {
-    throw new Error(l10n.t("Node “{0}” already exists.", name))
+    throw new Error(l10n.t("State “{0}” already exists.", name))
   }
   const target = previous === undefined ? {} : object(nodes[previous])
   const on = record(target.on)
@@ -232,7 +325,7 @@ export function putNode(
     const actions: Config = Object.create(null)
     for (const { from, action, to, ticks } of edges) {
       if (Object.hasOwn(actions, action)) {
-        throw new Error(l10n.t("Only one transition can use “{0}”.", action))
+        throw new Error(l10n.t("“{0}” can only be clicked once in a state.", action))
       }
       const old = from === undefined ? {} : record(on[from])
       actions[action] = { ...old, to, ticks }
@@ -252,10 +345,10 @@ export function putNode(
 
 export function removeNode(data: Config, name: string) {
   const nodes = object(data.nodes)
-  if (name === data.defaultRoot) throw new Error(l10n.t("Choose another starting node first."))
+  if (name === data.defaultRoot) throw new Error(l10n.t("Choose another starting state first."))
   for (const [label, value] of Object.entries(nodes)) {
     if (label !== name && transitions(value).some((edge) => edge.to === name)) {
-      throw new Error(l10n.t("Change the incoming transition from “{0}” first.", label))
+      throw new Error(l10n.t("The state “{0}” still leads here. Change that first.", label))
     }
   }
   delete nodes[name]

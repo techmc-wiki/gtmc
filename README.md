@@ -69,7 +69,7 @@ Property lookup supports selecting multiple enum values in one filter; entries m
 <div align="center">
 
 <sub>
-Code: <a href="LICENSE">Apache-2.0</a> | Articles: <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>
+Code: <a href="LICENSE">Apache-2.0</a> | Articles: <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> | <a href="https://modrinth.com/resourcepack/xk-redstone-display">XK Redstone Display</a> by XeKr: <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/">CC BY-NC-ND 4.0</a>
 </sub>
 
 </div>

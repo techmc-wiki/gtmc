@@ -227,6 +227,9 @@ importers:
       '@gtmc/renderer':
         specifier: workspace:*
         version: link:../../packages/renderer
+      '@gtmc/schematic':
+        specifier: workspace:*
+        version: link:../../packages/schematic
       '@vscode/l10n':
         specifier: ^0.0.18
         version: 0.0.18
@@ -239,6 +242,9 @@ importers:
       mermaid:
         specifier: ^13.0.0
         version: 13.0.0
+      nucleation:
+        specifier: 0.18.0
+        version: 0.18.0
       remark-parse:
         specifier: ^11.0.0
         version: 11.0.0
@@ -248,10 +254,16 @@ importers:
       unist-util-visit:
         specifier: ^5.2.0
         version: 5.2.0
+      vgpu:
+        specifier: 0.6.0
+        version: 0.6.0
     devDependencies:
       '@types/vscode':
         specifier: ~1.100.0
         version: 1.100.0
+      '@vgpu/wgsl':
+        specifier: 0.6.0
+        version: 0.6.0(@vgpu/adapter-node@0.6.0)
       '@vscode/l10n-dev':
         specifier: ^0.0.35
         version: 0.0.35

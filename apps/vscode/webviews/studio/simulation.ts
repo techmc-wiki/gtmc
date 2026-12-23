@@ -19,6 +19,7 @@ import * as l10n from "@vscode/l10n"
 import { type ActionTarget, actionType, blockName, message } from "./document"
 import type { Picture } from "./picture"
 import { local, mountScene, Scene } from "./scene"
+import type { Textures } from "./textures"
 import { button, check, el, hint, numeric, select, tools } from "./ui"
 
 // oxlint-disable-next-line import/no-unassigned-import
@@ -296,13 +297,19 @@ function mountPlayback(
   }
 }
 
+export interface SimulationPicture extends Picture {
+  /** Draw blocks with textures, or in flat colors without any. */
+  texture(textures?: Textures): void
+  dispose(): void
+}
+
 export function mountSimulation(
   root: HTMLElement,
   schematic: Uint8Array,
   interaction: string | undefined,
   onSelect: (pos: Pos, block: string) => void,
   declare?: HTMLButtonElement,
-): Picture & { dispose(): void } {
+): SimulationPicture {
   const simulation = openSimulation(schematic, interaction)
   const { scene, live, warning } = simulation
   const panel = el("div", "mt-simulation")
@@ -350,6 +357,7 @@ export function mountSimulation(
     pick: view.pick,
     watchTurn: view.watchTurn,
     target: (pos) => targetAt(simulation, pos),
+    texture: view.texture,
     dispose() {
       playback?.dispose()
       view.dispose()

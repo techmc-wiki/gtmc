@@ -22,7 +22,8 @@ import {
 import { editAction, interaction } from "./interaction"
 import type { Picture } from "./picture"
 import { presentation } from "./presentation"
-import { mountSimulation } from "./simulation"
+import { mountSimulation, type SimulationPicture } from "./simulation"
+import type { Textures } from "./textures"
 import { type Branch, branchesOf } from "./timeline"
 import {
   button,
@@ -54,6 +55,8 @@ export interface StudioContent {
 
 export interface Studio {
   update(content: StudioContent): void
+  /** Draw blocks with textures, or in flat colors without any. The caller disposes of them. */
+  texture(textures?: Textures): void
   dispose(): void
 }
 
@@ -541,7 +544,8 @@ export function mountStudio(
   let declared: Config | undefined
   let pick: Pos | undefined
   let target: ActionTarget | undefined
-  let picture: (Picture & { dispose(): void }) | undefined
+  let picture: SimulationPicture | undefined
+  let textures: Textures | undefined
   let editor: ReturnType<typeof mountEditor> | undefined
   const declare = button("", () => target && editor?.declare(target))
 
@@ -605,6 +609,7 @@ export function mountStudio(
           },
           mode === "interaction" ? declare : undefined,
         )
+        picture.texture(textures)
       } catch (error) {
         viewer.append(el("p", "mt-error", message(error)))
       }
@@ -657,6 +662,10 @@ export function mountStudio(
       compare()
       editor?.update(content)
       offerSibling(content.siblingExists)
+    },
+    texture(next) {
+      textures = next
+      picture?.texture(next)
     },
     dispose() {
       picture?.dispose()

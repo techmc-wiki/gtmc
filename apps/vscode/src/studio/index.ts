@@ -5,6 +5,7 @@ import { exists, openStudio, studioCommand } from "./commands"
 import { StudioEdits } from "./edits"
 import { hasSiblings, readInteraction, readSchematic, studioFiles } from "./files"
 import { siblingOf, type StudioMode, type StudioUpdate } from "./protocol"
+import { TexturePacks } from "./textures"
 
 class StudioDocument implements vscode.CustomDocument {
   readonly watcher: vscode.FileSystemWatcher
@@ -42,6 +43,7 @@ async function replaceWithInteraction(source: StudioDocument, panel: vscode.Webv
 
 function resolveStudio(
   extensionUri: vscode.Uri,
+  textures: TexturePacks,
   panel: vscode.WebviewPanel,
   mode: StudioMode,
   source: StudioDocument,
@@ -136,6 +138,13 @@ function resolveStudio(
   const loadSibling = mode === "interaction" ? findPresentation : loadInteraction
   const siblingMode = siblingOf(mode)
 
+  let texturesRequest = 0
+  async function loadTextures() {
+    const request = ++texturesRequest
+    const loaded = await textures.load(source.uri)
+    if (request === texturesRequest) send({ type: "textures", ...loaded })
+  }
+
   /** Both editors stay open, so the one left behind keeps its view and any unapplied input. */
   function openSibling() {
     if (mode === "schematic") return replaceWithInteraction(source, panel)
@@ -161,6 +170,11 @@ function resolveStudio(
       else changed(event.document.uri)
     }),
     vscode.workspace.onDidCloseTextDocument((closed) => changed(closed.uri)),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      // Until the webview asks, it may be unable to draw textures at all.
+      if (!texturesRequest) return
+      if (event.affectsConfiguration("gtmc.vanillaTextures", source.uri)) void loadTextures()
+    }),
     webview.onDidReceiveMessage((message: unknown) => {
       if (!message || typeof message !== "object" || !("type" in message)) return
       if (message.type === "ready") {
@@ -169,6 +183,8 @@ function resolveStudio(
         else send({ type: "document", mode, text: "", revision: 0 })
         void loadSchematic()
         void loadSibling()
+      } else if (message.type === "textures" && ready) {
+        void loadTextures()
       } else if (message.type === "openSibling" && !opening) {
         opening = true
         void openSibling().then(() => {
@@ -197,6 +213,7 @@ function resolveStudio(
 }
 
 export function registerStudio(context: vscode.ExtensionContext) {
+  const textures = new TexturePacks(context.globalStorageUri)
   const binary: vscode.CustomReadonlyEditorProvider<StudioDocument> = {
     openCustomDocument: (uri) => new StudioDocument(uri),
     async resolveCustomEditor(source, panel) {
@@ -205,7 +222,7 @@ export function registerStudio(context: vscode.ExtensionContext) {
         hasSiblings(source.uri) &&
         (await exists(studioFiles(source.uri).interaction).catch(() => false))
       if (found && schematicTab(source) && (await replaceWithInteraction(source, panel))) return
-      resolveStudio(context.extensionUri, panel, "schematic", source)
+      resolveStudio(context.extensionUri, textures, panel, "schematic", source)
     },
   }
   context.subscriptions.push(
@@ -217,7 +234,8 @@ export function registerStudio(context: vscode.ExtensionContext) {
   for (const mode of ["interaction", "presentation"] as const) {
     const editor: vscode.CustomTextEditorProvider = {
       resolveCustomTextEditor(document, panel) {
-        resolveStudio(context.extensionUri, panel, mode, new StudioDocument(document.uri), document)
+        const source = new StudioDocument(document.uri)
+        resolveStudio(context.extensionUri, textures, panel, mode, source, document)
       },
     }
     context.subscriptions.push(

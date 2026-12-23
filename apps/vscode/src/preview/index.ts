@@ -1,12 +1,16 @@
 import * as vscode from "vscode"
 
+import { type ArticleLocation, articleLocation } from "../location"
 import { configureWebview } from "../webview"
 import type { Asset, PreviewRequest, PreviewResponse } from "./messages"
 
-function resolveAsset(root: vscode.Uri, article: vscode.Uri, asset: Asset): vscode.Uri | undefined {
+export function resolveAsset(
+  { root, path: article }: ArticleLocation,
+  asset: Asset,
+): vscode.Uri | undefined {
   if (typeof asset?.path !== "string") return
   // asWebviewUri passes HTTP(S) through unchanged rather than serving a workspace resource.
-  if (root.scheme === "http" || root.scheme === "https") return
+  if (!root || root.scheme === "http" || root.scheme === "https") return
   let path: string
   try {
     path = decodeURIComponent(asset.path.trim().split(/[?#]/, 1)[0] ?? "")
@@ -25,9 +29,7 @@ function resolveAsset(root: vscode.Uri, article: vscode.Uri, asset: Asset): vsco
 
   // Litematica directives are relative to the Articles repository, unlike Markdown links.
   const parts =
-    asset.kind === "embed" || path.startsWith("/")
-      ? []
-      : article.path.slice(root.path.length).split("/").slice(0, -1).filter(Boolean)
+    asset.kind === "embed" || path.startsWith("/") ? [] : article.split("/").slice(0, -1)
   for (const part of path.split("/")) {
     if (part === "" || part === ".") continue
     if (part === "..") {
@@ -45,7 +47,8 @@ function createPreview(
   extensionUri: vscode.Uri,
   document: vscode.TextDocument,
 ): vscode.WebviewPanel {
-  const root = vscode.workspace.getWorkspaceFolder(document.uri)?.uri
+  const location = articleLocation(document.uri)
+  const { root } = location
   const panel = vscode.window.createWebviewPanel(
     "gtmc.preview",
     `GTMC Preview: ${document.uri.path.split("/").pop()}`,
@@ -76,7 +79,7 @@ function createPreview(
       if (closed === document) panel.dispose()
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
-      if (vscode.workspace.getWorkspaceFolder(document.uri)?.uri.toString() !== root?.toString()) {
+      if (articleLocation(document.uri).root?.toString() !== root?.toString()) {
         panel.dispose()
       }
     }),
@@ -90,7 +93,7 @@ function createPreview(
       if (message.type === "resolve" && Array.isArray(message.assets)) {
         schematics.clear()
         const assets = message.assets.map((asset, index): string | true | null => {
-          const uri = root && resolveAsset(root, document.uri, asset)
+          const uri = resolveAsset(location, asset)
           if (!uri) return null
           if (asset.kind === "image") return webview.asWebviewUri(uri).toString()
           schematics.set(index, uri)

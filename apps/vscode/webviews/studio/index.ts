@@ -188,13 +188,7 @@ function mountEditor(
         if (area.value !== loaded) {
           notice.textContent =
             "The file changed outside this form. Apply replaces the whole file with this JSON."
-          if (error === undefined) return
-          try {
-            readDocument(kind, text)
-            actions.append(cancel)
-          } catch {
-            // Still unusable, so there is no document to go back to.
-          }
+          if (!cancel.isConnected) actions.append(cancel)
         } else if (error === undefined) {
           area.value = text
           loaded = area.value

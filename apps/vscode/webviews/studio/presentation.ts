@@ -129,7 +129,9 @@ function branchFields(names: string[]) {
   } else fields.push(field(l10n.t("Branch key"), name))
   fields.push(
     hint(
-      l10n.t("Use node.action for a click or the source node name for an automatic transition."),
+      l10n.t(
+        "For a click, enter state.action. For a state that continues by itself, enter its name.",
+      ),
     ),
     field(l10n.t("Door track"), half),
   )

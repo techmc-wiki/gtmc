@@ -50,7 +50,7 @@ export async function checkSidecar(text: string, sidecar: Sidecar): Promise<Issu
         throw new SimError(
           "E_INTERACTION_SCHEMA",
           vscode.l10n.t(
-            "Live mode cannot use a presentation. Remove the sibling .presentation.json or use graph mode.",
+            "Free run cannot play a presentation. Remove the sibling .presentation.json, or choose Automatic or Manual.",
           ),
           { pointer: "/mode" },
         )
@@ -62,7 +62,7 @@ export async function checkSidecar(text: string, sidecar: Sidecar): Promise<Issu
         throw new SimError(
           "E_INTERACTION_SCHEMA",
           vscode.l10n.t(
-            "The sibling interaction uses live mode. Presentations require graph mode.",
+            "The sibling interaction uses Free run, which cannot play a presentation. Choose Automatic or Manual there.",
           ),
         )
       }

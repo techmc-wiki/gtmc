@@ -3,7 +3,7 @@ import type { Change, Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
 import { blockName } from "./document"
-import type { Mark, PickRequest } from "./picture"
+import type { Box as Bounds, Mark, PickRequest } from "./picture"
 import { button, el, hint, tools } from "./ui"
 
 // Positions in the editor are always blueprint coordinates, including after a live update.
@@ -83,7 +83,6 @@ function createTile(state: string): Tile {
 }
 
 type Block = { id: number; pos: Pos; tile: Tile }
-type Bounds = { min: Pos; max: Pos }
 
 // One dense array per region, not one bounding volume across potentially distant regions.
 class Region {
@@ -339,10 +338,44 @@ export function projection(
     if (px < 0 || px > width || py < 0 || py > height) return
     return [px, py - (Math.abs(down[0]) * w + Math.abs(down[1]) * h + Math.abs(down[2]) * d) / 2]
   }
+  /**
+   * The edges of a box that lie in front of its blocks, or the three behind them. Solid lines only:
+   * a box may span the whole world, and dashes would be cut along its full length.
+   */
+  function outline(ctx: CanvasRenderingContext2D, area: Bounds, front: boolean) {
+    // Each bit of a corner tells whether it is on the camera's side of that axis.
+    const corner = (bits: number): Point => {
+      const side = (axis: number) =>
+        ((bits >> axis) & 1) === (signs[axis] > 0 ? 1 : 0) ? area.max[axis] + 1 : area.min[axis]
+      const at: Pos = [side(0), side(1), side(2)]
+      return [originX + dot(right, ...at), originY + dot(down, ...at)]
+    }
+    ctx.beginPath()
+    for (let bits = 1; bits < 8; bits++) {
+      for (const bit of [1, 2, 4]) {
+        if (!(bits & bit) || (bits === bit) === front) continue
+        ctx.moveTo(...corner(bits))
+        ctx.lineTo(...corner(bits - bit))
+      }
+    }
+    // The dark casing keeps the line visible over light themes and blocks.
+    ctx.lineWidth = 4
+    ctx.strokeStyle = "#152039"
+    ctx.stroke()
+    ctx.lineWidth = 2
+    ctx.strokeStyle = "#e879f9"
+    ctx.stroke()
+  }
   /** With the answers of a pick, only accepted blocks keep their full color. */
-  function draw(ctx: CanvasRenderingContext2D, selected?: Pos, answers?: Uint8Array) {
+  function draw(
+    ctx: CanvasRenderingContext2D,
+    selected?: Pos,
+    answers?: Uint8Array,
+    framed?: Bounds,
+  ) {
     ctx.clearRect(0, 0, width, height)
     ctx.lineJoin = "round"
+    if (framed) outline(ctx, framed, false)
     for (const { id, pos, tile } of blocks) {
       const box = project(tile.box)
       const x = originX + dot(right, ...pos) + box.x
@@ -370,6 +403,7 @@ export function projection(
       }
     }
     ctx.globalAlpha = 1
+    if (framed) outline(ctx, framed, true)
     ctx.font = "bold 12px monospace"
     for (let i = 0; i < 3; i++) {
       const dx = right[i] / scale,
@@ -451,6 +485,8 @@ interface RunningPick {
   request: PickRequest
   /** ACCEPTED or REJECTED by block ID, 0 while the request was not asked about the block. */
   answers: Uint8Array
+  /** Whether any block was rejected. Until then the picture looks as usual. */
+  selective: boolean
   /** The focused element when the pick started. */
   opener: Element | null
   /** The block reached with the keys, or the last one refused. */
@@ -458,13 +494,16 @@ interface RunningPick {
 }
 
 /** Ask about the blocks not asked about yet, nearest first. False when the time ran out. */
-function survey({ request, answers }: RunningPick, blocks: Block[]) {
+function survey(current: RunningPick, blocks: Block[]) {
+  const { request, answers } = current
   const deadline = performance.now() + 20
   for (let i = blocks.length - 1; i >= 0; i--) {
     const { id, pos } = blocks[i]
     if (answers[id]) continue
     if (performance.now() > deadline) return false
-    answers[id] = request.reject(pos) === undefined ? ACCEPTED : REJECTED
+    const accepted = request.reject(pos) === undefined
+    answers[id] = accepted ? ACCEPTED : REJECTED
+    if (!accepted) current.selective = true
   }
   return true
 }
@@ -506,6 +545,7 @@ export function mountScene(
   const stage = el("div", "mt-picture", canvas, labels, banner)
   let selected: Pos | undefined
   let picking: RunningPick | undefined
+  let framed: Bounds | undefined
   let frame: number | undefined
   function view() {
     const top = layer.value === layer.max ? Infinity : layer.valueAsNumber
@@ -524,7 +564,12 @@ export function mountScene(
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
       const current = view()
       const surveyed = !picking || survey(picking, current.blocks)
-      current.draw(ctx, picking ? picking.reached : selected, picking?.answers)
+      current.draw(
+        ctx,
+        picking ? picking.reached : selected,
+        picking?.selective ? picking.answers : undefined,
+        framed,
+      )
       arrange(ctx, current.anchor)
       if (!surveyed) paint()
     })
@@ -622,6 +667,7 @@ export function mountScene(
     const current: RunningPick = {
       request,
       answers: new Uint8Array(scene.size),
+      selective: false,
       opener: document.activeElement,
     }
     picking = current
@@ -775,6 +821,10 @@ export function mountScene(
   return {
     update(pos: Pos | undefined) {
       selected = pos
+      paint()
+    },
+    frame(box?: Bounds) {
+      framed = box
       paint()
     },
     mark,

@@ -6,6 +6,7 @@ import {
   actionMarks,
   actionOn,
   blockName,
+  boxBetween,
   type Edit,
   editDocument,
   type FileKind,
@@ -41,6 +42,12 @@ function refusal(edit: Edit) {
 }
 
 const mark = (label: string, pos: number[], active = false) => ({ label, pos, active })
+
+it("puts the corners of a range in order on every axis", () => {
+  const box = { min: [-3, 1, 4], max: [2, 5, 9] }
+  expect(boxBetween([2, 1, 9], [-3, 5, 4])).toEqual(box)
+  expect(boxBetween([-3, 5, 4], [2, 1, 9])).toEqual(box)
+})
 
 describe("actions in the picture", () => {
   const data = {

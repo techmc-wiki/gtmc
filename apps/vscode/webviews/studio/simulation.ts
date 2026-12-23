@@ -206,11 +206,7 @@ function mountPlayback(
   const history = tools(el("label", "mt-event-label", l10n.t("Events for step"), at), full.element)
   if (live.mode === "graph") {
     root.append(
-      hint(
-        l10n.t(
-          "Live preview with the configured actions and rules. Graph transitions are not applied.",
-        ),
-      ),
+      hint(l10n.t("This preview uses your actions and rules. It does not follow the flow.")),
     )
   }
   const events = el("details", "mt-log", el("summary", "", l10n.t("Event log")), history, log)
@@ -346,6 +342,8 @@ export function mountSimulation(
   }
   redraw()
   return {
+    bounds: scene.bounds,
+    frame: view.frame,
     mark: view.mark,
     select: choose,
     pick: view.pick,

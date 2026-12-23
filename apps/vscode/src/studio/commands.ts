@@ -38,7 +38,7 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
     if (mode === "presentation") {
       const choice = await vscode.window.showInformationMessage(
         vscode.l10n.t(
-          "This schematic has no interaction. Create a graph interaction and its presentation together?",
+          "This schematic has no interaction. Create the interaction and its presentation together?",
         ),
         { modal: true },
         vscode.l10n.t("Create Both"),
@@ -67,7 +67,7 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
     if (sidecar.mode !== "graph") {
       throw new Error(
         vscode.l10n.t(
-          "Presentations require a graph interaction. This interaction uses live mode.",
+          "This interaction uses Free run, which cannot play a presentation. Choose Automatic or Manual first.",
         ),
       )
     }
@@ -75,7 +75,7 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
     const first = root?.kind === "root" ? root.on.keys().next().value : sidecar.explore?.[0]
     const action = first && sidecar.actions.get(first)
     if (!action) {
-      throw new Error(vscode.l10n.t("The interaction needs an action at its default root."))
+      throw new Error(vscode.l10n.t("The interaction needs an action at its starting state."))
     }
     const { min, max } = sidecar.bounds
     if (action.at.some((value, axis) => value < min[axis] || value > max[axis])) {

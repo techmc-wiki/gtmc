@@ -9,6 +9,12 @@ export interface Mark {
   active: boolean
 }
 
+/** Inclusive corners of a box of blocks. */
+export interface Box {
+  min: Pos
+  max: Pos
+}
+
 export interface PickRequest {
   prompt: string
   /** Why a block cannot be chosen, or undefined when it can. */
@@ -20,6 +26,10 @@ export interface PickRequest {
 
 /** The schematic as the forms use it. Every position is in schematic coordinates. */
 export interface Picture {
+  /** The box around the whole schematic. */
+  bounds: Box
+  /** Outline a box, or nothing. */
+  frame: (box?: Box) => void
   mark: (marks: Mark[]) => void
   select: (pos: Pos) => void
   /** Wait for one block. Returns a function that stops picking without calling the request. */

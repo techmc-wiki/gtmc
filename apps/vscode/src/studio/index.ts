@@ -103,7 +103,7 @@ function resolveStudio(
       const error =
         interaction === undefined && mode === "presentation"
           ? vscode.l10n.t(
-              "Missing {0}. Create a graph interaction to preview this presentation.",
+              "Missing {0}. Create the interaction to preview this presentation.",
               files.interaction.path,
             )
           : undefined

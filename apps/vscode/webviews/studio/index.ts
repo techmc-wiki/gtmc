@@ -73,7 +73,7 @@ function readSibling(text?: string | null) {
     sibling.offset = context.placementOffset
     if (context.mode === "live") {
       sibling.warning = l10n.t(
-        "Live interactions cannot play presentation cues. Switch the interaction to graph mode before publishing.",
+        "The interaction uses Free run, which cannot play a presentation. Choose Automatic or Manual in its simulation settings before publishing.",
       )
     } else sibling.branches = branchNames(context.source)
   } catch (error) {
@@ -123,7 +123,7 @@ function buildForm(fields: HTMLElement[], apply: () => void) {
     >("input, select, textarea, output")
     return JSON.stringify(
       Array.from(controls, (control) =>
-        control instanceof HTMLInputElement && control.type === "checkbox"
+        control instanceof HTMLInputElement && ["checkbox", "radio"].includes(control.type)
           ? control.checked
           : control.value,
       ),
@@ -278,7 +278,7 @@ function mountEditor(
   }
 
   function close(config?: StudioDocument) {
-    open?.spec?.stopPick?.()
+    open?.spec?.leavePicture?.()
     open = undefined
     render(true, config)
   }
@@ -354,7 +354,7 @@ function mountEditor(
     if (discard) actions.append(discard)
     element.setAttribute("aria-label", spec.title)
     const active = panel.ownerDocument.activeElement
-    open?.spec?.stopPick?.()
+    open?.spec?.leavePicture?.()
     open = {
       ...form,
       spec,
@@ -376,8 +376,10 @@ function mountEditor(
       },
     }
     render(true)
-    const first = element.querySelector<HTMLElement>("input, textarea, select") ?? cancel
-    first.focus({ preventScroll: true })
+    const first = element.querySelector<HTMLElement>(
+      'input:not([type="radio"]), input:checked, textarea, select',
+    )
+    ;(first ?? cancel).focus({ preventScroll: true })
     element.scrollIntoView({ block: "nearest" })
   }
 
@@ -476,7 +478,7 @@ function mountEditor(
       if (release()) editAction(editorFor(current, false), actionOn(current, target), target)
     },
     action: () => open?.spec?.action?.(),
-    stopPick: () => open?.spec?.stopPick?.(),
+    leavePicture: () => open?.spec?.leavePicture?.(),
     /** The picture appeared, restarted or went away. */
     refresh() {
       const form = open
@@ -555,7 +557,7 @@ export function mountStudio(
   }
 
   function preview() {
-    editor?.stopPick()
+    editor?.leavePicture()
     picture?.dispose()
     picture = pick = undefined
     viewer.replaceChildren()

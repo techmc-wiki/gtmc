@@ -15,7 +15,7 @@ import {
 } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import type { Mark } from "./picture"
+import type { Box, Mark } from "./picture"
 
 export type { Config }
 export type Edit = (data: Config) => void
@@ -40,7 +40,7 @@ function describe(problem: EditProblem): string {
         "A number cannot be rewritten without losing precision. Edit the JSON source instead.",
       )
     case "noFirstAction":
-      return l10n.t("Add an action before creating manual transitions.")
+      return l10n.t("Add an action before choosing Manual.")
     case "invalidActionId":
       return l10n.t(
         "Start the action name with a lowercase letter. Use up to 48 lowercase letters, digits or hyphens.",
@@ -177,6 +177,14 @@ export function fixInSource(key: string, expected: "a list" | "an object"): stri
 export function simulationBlock(pick: Block, offset: Pos): Block {
   const [x, y, z] = pick.pos
   return { block: pick.block, pos: [x + offset[0], y + offset[1], z + offset[2]] }
+}
+
+/** The box between two corners given in any order. */
+export function boxBetween([ax, ay, az]: Pos, [bx, by, bz]: Pos): Box {
+  return {
+    min: [Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz)],
+    max: [Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz)],
+  }
 }
 
 export function actionType(block: string): ActionType | undefined {

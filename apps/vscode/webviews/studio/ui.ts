@@ -2,7 +2,7 @@ import type { Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
 import { type Block, type Config, type Edit, isPosition, type OpenAction } from "./document"
-import type { Picture } from "./picture"
+import type { PickRequest, Picture } from "./picture"
 
 /** What an outside change did to the item an open form edits. */
 export interface Conflict {
@@ -26,8 +26,8 @@ export interface Form {
   save: (draft: Config) => Place
   conflict: (now: Editor) => Conflict | undefined
   remove?: (now: Editor) => void
-  /** Runs when the form closes and before the picture is replaced. */
-  stopPick?: () => void
+  /** Ends what the form does in the picture. Runs on close and before the picture is replaced. */
+  leavePicture?: () => void
   /** Runs after the picture was replaced or went away. */
   refresh?: () => void
   action?: () => OpenAction
@@ -163,6 +163,98 @@ export function check(label: string, checked = false) {
   return { control, element: el("label", "mt-check", control, label) }
 }
 
+export interface Choice<T> {
+  element: HTMLElement
+  value: () => T
+}
+
+/** Radio buttons, each with an optional line of explanation. */
+export function choice<T extends string>(
+  title: string,
+  options: [value: T, label: string, explanation?: string][],
+  value: T,
+): Choice<T> {
+  let current = value
+  const element = el("fieldset", "mt-choice", el("legend", "", title))
+  for (const [option, label, explanation] of options) {
+    const control = el("input", "")
+    control.type = "radio"
+    control.name = title
+    control.value = option
+    control.checked = option === value
+    control.addEventListener("change", () => {
+      current = option
+    })
+    const text = el("span", "", label)
+    if (explanation) text.append(el("span", "mt-hint", explanation))
+    element.append(el("label", "mt-check", control, text))
+  }
+  return { element, value: () => current }
+}
+
+/** A collapsed part of a form. A closed one cannot show why a control fails validation. */
+export function disclosure() {
+  const summary = el("summary", "")
+  const content = el("div", "mt-stack")
+  const element = el("details", "mt-advanced", summary, content)
+  element.addEventListener(
+    "invalid",
+    () => {
+      element.open = true
+    },
+    true,
+  )
+  return { element, summary, content }
+}
+
+/** A button that starts a pick, and cancels it while it runs. `request` runs at each start. */
+export function picker(
+  editor: Editor,
+  label: string,
+  request: (picture: Picture) => Omit<PickRequest, "cancel"> & { cancel?: () => void },
+) {
+  let running: { stop: () => void; cancel?: () => void } | undefined
+  const control = button(label, () => {
+    if (!running) {
+      start()
+      return
+    }
+    const { cancel } = running
+    stop()
+    cancel?.()
+  })
+  function ended() {
+    running = undefined
+    control.textContent = label
+  }
+  function stop() {
+    running?.stop()
+    ended()
+  }
+  function start() {
+    const picture = editor.picture()
+    if (!picture) return
+    const { prompt, reject, done, cancel } = request(picture)
+    control.textContent = l10n.t("Cancel picking")
+    running = {
+      cancel,
+      stop: picture.pick({
+        prompt,
+        reject,
+        done(pos) {
+          ended()
+          done(pos)
+        },
+        cancel() {
+          ended()
+          cancel?.()
+        },
+      }),
+    }
+  }
+  return { control, start, stop }
+}
+
 export function select(values: readonly (string | [string, string])[], value: unknown) {
   const node = el("select", "")
   for (const entry of values) {
@@ -208,9 +300,7 @@ export function coordinates(
             status.textContent = l10n.t("Select a block in the schematic first.")
             return
           }
-          inputs.forEach((control, axis) => {
-            control.value = String(pick.pos[axis])
-          })
+          write(pick.pos)
           status.textContent = pick.block
           onPick?.(pick.block)
         }),
@@ -218,8 +308,16 @@ export function coordinates(
       ),
     )
   }
+  function write(pos: Pos) {
+    inputs.forEach((control, axis) => {
+      control.value = String(pos[axis])
+    })
+    // Setting values sends no event. Forms listen for one.
+    row.dispatchEvent(new Event("input", { bubbles: true }))
+  }
   return {
     row,
     read: (): Pos => [inputs[0].valueAsNumber, inputs[1].valueAsNumber, inputs[2].valueAsNumber],
+    write,
   }
 }

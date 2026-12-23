@@ -1,21 +1,21 @@
+import { type ActionFields, addAction, removeAction, updateAction } from "@gtmc/microtiming/edit"
 import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
 import { describe, expect, it } from "vite-plus/test"
 
 import {
+  type Edit,
   editDocument,
-  putAction,
+  message,
   putNode,
   readDocument,
-  removeAction,
   removeNode,
-  setMode,
   simulationBlock,
 } from "./document"
 import { branchNames, moveCue, putCue, removeCue } from "./timeline"
 
 const bytes = new TextEncoder()
 const bounds = { min: [0, 0, 0], max: [4, 4, 4] }
-const flip = { type: "lever", at: [2, 0, 1] }
+const flip: ActionFields = { type: "lever", at: [2, 0, 1] }
 const graph = JSON.stringify({
   bounds,
   placementOffset: [10, 64, -8],
@@ -27,10 +27,18 @@ const graph = JSON.stringify({
   },
 })
 
+function refusal(edit: Edit) {
+  try {
+    editDocument("interaction", graph, edit)
+  } catch (error) {
+    return message(error)
+  }
+}
+
 describe("interaction edits", () => {
   it("keeps incoming edges, targets, and the initial state connected across renames", () => {
     const result = editDocument("interaction", graph, (draft) => {
-      putAction(draft, "flip", "toggle", flip)
+      updateAction(draft, "flip", "toggle", flip)
       putNode(draft, "cold", "idle", "on", [
         { from: "toggle", action: "toggle", to: "delay", ticks: 0 },
       ])
@@ -47,37 +55,20 @@ describe("interaction edits", () => {
     expect(sidecar.actions.get("toggle")?.at).toEqual([12, 64, -7])
   })
 
-  it("rejects destructive changes to referenced actions and nodes", () => {
-    expect(() =>
-      editDocument("interaction", graph, (draft) => removeAction(draft, "flip")),
-    ).toThrow(/cold/)
+  it("rejects destructive changes to referenced nodes", () => {
     expect(() => editDocument("interaction", graph, (draft) => removeNode(draft, "delay"))).toThrow(
       /cold/,
     )
     expect(() =>
       editDocument("interaction", graph, (draft) => putNode(draft, "delay", "cold", "stop", [])),
     ).toThrow(/already exists/)
-    expect(() =>
-      editDocument("interaction", graph, (draft) => putAction(draft, undefined, "flip", flip)),
-    ).toThrow(/already exists/)
   })
 
-  it("updates an explicit exploration subset without silently enabling the other actions", () => {
-    const text = JSON.stringify({
-      bounds,
-      defaultRoot: "cold",
-      actions: { flip, hidden: flip },
-      explore: { actions: ["flip"], seeds: 2 },
-    })
-    const renamed = editDocument("interaction", text, (draft) =>
-      putAction(draft, "flip", "toggle", flip),
+  it("explains a refused action edit", () => {
+    expect(refusal((draft) => addAction(draft, "flip", flip))).toBe("Action “flip” already exists.")
+    expect(refusal((draft) => removeAction(draft, "flip"))).toBe(
+      "Remove the “flip” transition from “cold” first.",
     )
-    expect(renamed.data.explore).toEqual({ actions: ["toggle"], seeds: 2 })
-    const removed = editDocument("interaction", renamed.text, (draft) =>
-      removeAction(draft, "toggle"),
-    )
-    expect(removed.data.explore).toEqual({ actions: [], seeds: 2 })
-    expect(removed.data.actions).toEqual({ hidden: flip })
   })
 
   it("preserves extra properties, valid game settings and the original line endings", () => {
@@ -94,7 +85,7 @@ describe("interaction edits", () => {
         "\t",
       ).replaceAll("\n", "\r\n") + "\r\n"
     const result = editDocument("interaction", text, (draft) =>
-      putAction(draft, "go", "reset", flip),
+      updateAction(draft, "go", "reset", flip),
     )
     expect(result.warning).toContain("/custom")
     expect(result.data.actions).toEqual({ reset: { ...flip, future: { value: 42 } } })
@@ -102,25 +93,6 @@ describe("interaction edits", () => {
     expect(result.data.rules).toEqual({ leavesNoDecay: true })
     expect(result.text).toContain('\r\n\t"bounds"')
     expect(result.text.endsWith("\r\n")).toBe(true)
-  })
-
-  it("converts between live, explored and manual modes without leaving forbidden options", () => {
-    const live = editDocument("interaction", graph, (draft) => {
-      setMode(draft, "live", "", "")
-      draft.seed = 7
-    })
-    expect(parseSidecar(bytes.encode(live.text)).mode).toBe("live")
-    const automatic = editDocument("interaction", live.text, (draft) =>
-      setMode(draft, "explore", "cold", ""),
-    )
-    expect(parseSidecar(bytes.encode(automatic.text))).toMatchObject({
-      mode: "graph",
-      explore: ["flip"],
-    })
-    const manual = editDocument("interaction", automatic.text, (draft) =>
-      setMode(draft, "manual", "done", "flip"),
-    )
-    expect(branchNames(manual.data)).toEqual(["done.flip"])
   })
 
   it("refuses duplicate JSON keys instead of rewriting a collapsed document", () => {

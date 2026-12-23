@@ -3,7 +3,7 @@ export { blueprintBounds, initSidecar } from "../graph/init"
 export { coldWorld, resolveBots } from "../import/cold"
 export { type Blueprint, decodeLitematic, LIMITS } from "../import/litematic"
 export { parsePresentation } from "../import/presentation"
-export { parseSidecar, parseStrictJson } from "../import/sidecar"
+export { parseSidecar } from "../import/sidecar"
 export { createRuleset, StateTable } from "../rules"
 export {
   type ActionInput,

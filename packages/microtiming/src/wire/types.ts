@@ -382,6 +382,9 @@ export const ACTION_TYPES: readonly ActionType[] = [
   "fence_gate",
   "trapdoor",
 ]
+export const isActionType = (v: unknown): v is ActionType =>
+  typeof v === "string" && ACTION_TYPES.some((type) => type === v)
+export const ACTION_ID = /^[a-z][a-z0-9-]{0,47}$/
 export const MAX_EDGE_GT = 1200
 
 export function isRecord(v: unknown): v is Record<string, unknown> {

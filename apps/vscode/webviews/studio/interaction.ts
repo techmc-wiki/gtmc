@@ -1,18 +1,22 @@
+import {
+  type ActionFields,
+  addAction,
+  incompatibleKeys,
+  type Mode,
+  modeOf,
+  removeAction,
+  setMode,
+  updateAction,
+} from "@gtmc/microtiming/edit"
 import { ACTION_TYPES, isRecord, MAX_EDGE_GT } from "@gtmc/microtiming/wire"
 
 import {
   actionType,
   type Config,
-  incompatibleKeys,
-  type Mode,
-  modeOf,
   object,
   position,
-  putAction,
   putNode,
-  removeAction,
   removeNode,
-  setMode,
   type Transition,
 } from "./document"
 import {
@@ -117,11 +121,12 @@ function editMode(editor: Editor, ids: string[]) {
   })
   editor.edit("Simulation mode", [field("Mode", mode), fields], (draft) => {
     const current = chosen()
-    setMode(draft, current, current === "manual" ? start.value : root.value, first.value)
     if (current === "live") {
+      setMode(draft, { mode: current })
       if (seed.value) draft.seed = seed.valueAsNumber
       else delete draft.seed
     } else if (current === "explore") {
+      setMode(draft, { mode: current, root: root.value })
       const options = object(draft.explore)
       if (restrict.control.checked) {
         options.actions = ids.filter((_, index) => actions[index].control.checked)
@@ -135,6 +140,12 @@ function editMode(editor: Editor, ids: string[]) {
         if (samples.value) draft.randomSamples = samples.valueAsNumber
         else delete draft.randomSamples
       }
+    } else {
+      setMode(draft, {
+        mode: current,
+        root: start.value,
+        firstAction: first.value || undefined,
+      })
     }
   })
 }
@@ -209,10 +220,22 @@ function editAction(editor: Editor, previous?: string) {
       ),
     ],
     (draft) => {
-      const value: Config = { type: type.value, at: at.read() }
-      if (type.value === "button" && cut.control.checked) value.cutUnpress = true
-      if (type.value === "door" && half.value) value.half = half.value
-      putAction(draft, previous, id.value, value)
+      // The options are ACTION_TYPES in order, so the index gives the typed value.
+      const kind = ACTION_TYPES[type.selectedIndex]
+      const target = at.read()
+      let fields: ActionFields
+      if (kind === "button") {
+        fields = { type: kind, at: target, cutUnpress: cut.control.checked || undefined }
+      } else if (kind === "door") {
+        const side = half.value
+        fields = {
+          type: kind,
+          at: target,
+          half: side === "lower" || side === "upper" ? side : undefined,
+        }
+      } else fields = { type: kind, at: target }
+      if (previous === undefined) addAction(draft, id.value, fields)
+      else updateAction(draft, previous, id.value, fields)
     },
   )
 }

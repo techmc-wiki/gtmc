@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./edit": "./src/edit/index.ts",
     "./live": "./src/live/index.ts",
     "./wire": "./src/wire/index.ts",
     "./ponder": "./src/ponder/index.ts"

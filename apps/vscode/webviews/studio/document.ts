@@ -1,25 +1,45 @@
-import { parsePresentation, parseSidecar, parseStrictJson } from "@gtmc/microtiming/live"
+import {
+  type Config,
+  editConfig,
+  EditError,
+  type EditProblem,
+  readConfig,
+} from "@gtmc/microtiming/edit"
+import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
 import { ACTION_TYPES, type ActionType, isRecord, type Pos } from "@gtmc/microtiming/wire"
 
-export type Config = Record<string, unknown>
+export type { Config }
 export type Edit = (data: Config) => void
 export type FileKind = "interaction" | "presentation"
 export type Block = { pos: Pos; block: string }
 
+function describe(problem: EditProblem): string {
+  switch (problem.code) {
+    case "notObject":
+      return "Expected an object. Check the JSON source."
+    case "unsafeNumber":
+      return "A number cannot be rewritten without losing precision. Edit the JSON source instead."
+    case "noFirstAction":
+      return "Add an action before creating manual transitions."
+    case "invalidActionId":
+      return "Start the action ID with a lowercase letter. Use up to 48 letters, digits or hyphens."
+    case "actionExists":
+      return `Action “${problem.id}” already exists.`
+    case "actionInUse":
+      return `Remove the “${problem.id}” transition from “${problem.node}” first.`
+  }
+}
+
 export function message(error: unknown): string {
+  if (error instanceof EditError) return describe(error.problem)
   const pointer = isRecord(error) && isRecord(error.details) && error.details.pointer
   const description = error instanceof Error ? error.message : String(error)
   return pointer ? `${pointer}: ${description}` : description
 }
 
 export function object(value: unknown): Config {
-  if (!isRecord(value)) throw new Error("Expected an object. Check the JSON source.")
+  if (!isRecord(value)) throw new EditError({ code: "notObject" })
   return value
-}
-
-function collection(data: Config, key: string): Config {
-  if (data[key] === undefined) data[key] = Object.create(null)
-  return object(data[key])
 }
 
 export interface StudioDocument {
@@ -43,31 +63,11 @@ export function readDocument(kind: FileKind, text: string): StudioDocument {
     }
     warning = message(error)
   }
-  return { data: object(parseStrictJson(text)), warning }
+  return { data: readConfig(text), warning }
 }
 
 export function editDocument(kind: FileKind, text: string, edit: Edit) {
-  const draft = object(parseStrictJson(text))
-  edit(draft)
-  const indent = /\n([\t ]+)"/.exec(text)?.[1] ?? 2
-  const formatted = JSON.stringify(
-    draft,
-    (_key, value: unknown) => {
-      if (
-        typeof value === "number" &&
-        (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER)
-      ) {
-        throw new Error(
-          "A number cannot be rewritten without losing precision. Edit the JSON source instead.",
-        )
-      }
-      return value
-    },
-    indent,
-  )
-  const eol = text.includes("\r\n") ? "\r\n" : "\n"
-  const next =
-    (eol === "\n" ? formatted : formatted.replaceAll("\n", eol)) + (text.endsWith("\n") ? eol : "")
+  const next = editConfig(text, edit)
   return { text: next, ...readDocument(kind, next) }
 }
 
@@ -88,84 +88,6 @@ export function simulationBlock(pick: Block, offset: Pos): Block {
 export function actionType(block: string): ActionType | undefined {
   const id = block.split(":").at(-1)
   return ACTION_TYPES.find((type) => id === type || id?.endsWith(`_${type}`))
-}
-
-function rename(table: Config, oldId: string, id: string) {
-  if (oldId === id || !Object.hasOwn(table, oldId)) return
-  if (Object.hasOwn(table, id)) throw new Error(`“${id}” is already in use.`)
-  table[id] = table[oldId]
-  delete table[oldId]
-}
-
-export function putAction(data: Config, previous: string | undefined, id: string, action: Config) {
-  if (!/^[a-z][a-z0-9-]{0,47}$/.test(id)) {
-    throw new Error(
-      "Start the action ID with a lowercase letter. Use up to 48 letters, digits or hyphens.",
-    )
-  }
-  const actions = collection(data, "actions")
-  if (previous === undefined) {
-    if (Object.hasOwn(actions, id)) throw new Error(`Action “${id}” already exists.`)
-    actions[id] = action
-    return
-  }
-  const target = object(actions[previous])
-  delete target.half
-  delete target.cutUnpress
-  Object.assign(target, action)
-  if (id === previous) return
-  rename(actions, previous, id)
-  if (isRecord(data.explore) && Array.isArray(data.explore.actions)) {
-    data.explore.actions = data.explore.actions.map((key) => (key === previous ? id : key))
-  }
-  if (isRecord(data.nodes)) {
-    for (const node of Object.values(data.nodes)) {
-      if (isRecord(node) && isRecord(node.on)) rename(node.on, previous, id)
-    }
-  }
-}
-
-export function removeAction(data: Config, id: string) {
-  if (isRecord(data.nodes)) {
-    for (const [label, node] of Object.entries(data.nodes)) {
-      if (isRecord(node) && isRecord(node.on) && Object.hasOwn(node.on, id)) {
-        throw new Error(`Remove the “${id}” transition from “${label}” first.`)
-      }
-    }
-  }
-  if (isRecord(data.explore) && Array.isArray(data.explore.actions)) {
-    data.explore.actions = data.explore.actions.filter((key) => key !== id)
-  }
-  delete object(data.actions)[id]
-}
-
-export type Mode = "live" | "explore" | "manual"
-export function modeOf(data: Config): Mode {
-  return data.mode === "live" ? "live" : data.nodes === undefined ? "explore" : "manual"
-}
-
-export function incompatibleKeys(data: Config, mode: Mode) {
-  const keys =
-    mode === "live"
-      ? ["nodes", "explore", "randomSamples"]
-      : ["seed", mode === "explore" ? "nodes" : "explore"]
-  return keys.filter((key) => Object.hasOwn(data, key))
-}
-
-export function setMode(data: Config, mode: Mode, root: string, firstAction: string) {
-  for (const key of incompatibleKeys(data, mode)) delete data[key]
-  if (mode === "live") {
-    data.mode = "live"
-    return
-  }
-  if (data.mode !== undefined) data.mode = "graph"
-  data.defaultRoot = root
-  if (mode === "explore") collection(data, "explore")
-  else if (data.nodes === undefined) {
-    if (!firstAction) throw new Error("Add an action before creating manual transitions.")
-    const stop = root === "done" ? "end" : "done"
-    data.nodes = { [root]: { on: { [firstAction]: { to: stop } } }, [stop]: { stop: true } }
-  }
 }
 
 export type Transition = { from?: string; action: string; to: string; ticks?: number | "quiet" }

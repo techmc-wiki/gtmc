@@ -1,22 +1,23 @@
 import type { RuntimeAnswer, RuntimeCalls, Simulated } from "@gtmc/microtiming/runtime"
 
+import { type LiveSource, localLiveSource } from "@/lib/microtiming/live-source"
 import { RuntimeClient } from "@/lib/microtiming/runtime-client"
 
 export type PlaygroundProblem =
   | "files"
   | "tooLarge"
   | "read"
-  | "live"
   | "worker"
   | Extract<RuntimeAnswer, { failure: unknown }>["failure"]
 
 export interface PlaygroundState {
-  readonly phase: "idle" | "loading" | "ready" | "building" | "built"
+  readonly phase: "idle" | "loading" | "ready" | "live" | "building" | "built"
   readonly input?: {
     readonly name: string
     readonly sidecar: string
     readonly init: RuntimeCalls["init"]["result"] | null
   }
+  readonly live?: LiveSource
   readonly output?: Simulated
   readonly problem?: PlaygroundProblem
 }
@@ -81,7 +82,7 @@ export class PlaygroundSession {
     const blueprint = new Uint8Array(buffers[0])
     try {
       let init: RuntimeCalls["init"]["result"] | null = null
-      let sidecar: Uint8Array
+      let sidecar: Uint8Array<ArrayBuffer>
       if (buffers[1]) {
         sidecar = new Uint8Array(buffers[1])
       } else {
@@ -96,19 +97,21 @@ export class PlaygroundSession {
       if ("failure" in validation) {
         return this.#publish({ phase: "idle", problem: validation.failure })
       }
+      const input = {
+        name: schematic.name,
+        sidecar: init?.sidecar ?? new TextDecoder().decode(sidecar),
+        init,
+      }
       if (validation.result.mode === "live") {
-        return this.#publish({ phase: "idle", problem: "live" })
+        return this.#publish({
+          phase: "live",
+          input,
+          live: localLiveSource(schematic.name, { blueprint, sidecar }, validation.result),
+        })
       }
 
       this.#bytes = { blueprint, sidecar }
-      this.#publish({
-        phase: "ready",
-        input: {
-          name: schematic.name,
-          sidecar: init?.sidecar ?? new TextDecoder().decode(sidecar),
-          init,
-        },
-      })
+      this.#publish({ phase: "ready", input })
     } catch {
       if (this.#state === loading) this.#publish({ phase: "idle", problem: "worker" })
     }

@@ -519,7 +519,6 @@
     "regionLimit": "Export fewer or smaller regions. A schematic can have up to 16 regions, with a volume of at most 262,144 blocks each and 1,048,576 blocks in total.",
     "domainLimit": "The simulation bounds exceed 1,048,576 blocks in volume, including gaps between regions. Export a smaller selection or move the regions closer together.",
     "read": "Could not read the files. Check that they are still available on your device, then select them again.",
-    "live": "The playground only supports graph mode. Use a graph configuration or select the schematic alone to generate one.",
     "worker": "The browser could not run the simulation. Reload the page and try a smaller schematic.",
     "unsupported": "The simulator does not support a block or mechanism in this schematic. Remove or replace it and try again.",
     "version": "Unsupported schematic version. Export the schematic from Minecraft 1.16–1.20.4 and try again.",

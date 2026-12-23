@@ -1,7 +1,8 @@
 "use client"
 
 import type { LiveProjection, LiveTick, PageMessage, WorkerMessage } from "@gtmc/microtiming/live"
-import { type Change, type DoorHalf, LIVE_LEAD, type LiveManifest } from "@gtmc/microtiming/wire"
+import type { SimFailure } from "@gtmc/microtiming/runtime"
+import { type Change, type DoorHalf, LIVE_LEAD } from "@gtmc/microtiming/wire"
 import {
   type RefObject,
   useCallback,
@@ -13,17 +14,21 @@ import {
   useSyncExternalStore,
 } from "react"
 
+import type { LiveSource } from "@/lib/microtiming/live-source"
 import { type LiveStage, liveStage, liveStageSource } from "@/lib/ponder/live-stage"
 import type { PonderPlayer, PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import type { PonderSceneSource } from "@/lib/ponder/render/source"
 
-import { loadLiveWorkerObjects } from "./microtiming-live-loader"
 import type { MicrotimingParticleHandle } from "./microtiming-particle-overlay"
 import type { PlaybackSpeed } from "./use-microtiming-session"
 
 type Mode = "tick" | "event"
 type Ready = Extract<WorkerMessage, { type: "ready" }>
-type Failure = { kind: "failed"; code: string; message: string; tick: number }
+type Failure = {
+  kind: "failed"
+  tick: number
+  cause: SimFailure | { code: "WORKER" | "ASSET"; message: string }
+}
 type Status = { kind: "opening" } | { kind: "running" } | { kind: "device-lost" } | Failure
 type Landing = "start" | "end"
 type BufferedTick = Extract<WorkerMessage, { type: "ticks" }>["items"][number]
@@ -138,7 +143,7 @@ export interface LiveSession extends LiveView {
   finishEvent: (projection: LiveProjection) => void
 }
 
-export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSession {
+export function useMicrotimingLive(source: LiveSource): LiveSession {
   const clockRef = useRef<LiveClock | null>(null)
   const clock = useCallback(() => clockRef.current!, [])
   const worker = useRef<Worker | null>(null)
@@ -162,9 +167,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
   const [view, setView] = useState<LiveView>(OPENING_VIEW)
   const particles = useRef<MicrotimingParticleHandle>(null)
   const cells = useRef<Change[] | null>(null)
-  const source = useMemo(
-    () => (ready ? liveStageSource(root, ready.cells, ready.bounds) : null),
-    [ready, root],
+  const sceneSource = useMemo(
+    () => (ready ? liveStageSource(source.key, ready.cells, ready.bounds) : null),
+    [ready, source.key],
   )
 
   const publish = useCallback(() => {
@@ -194,9 +199,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
   }, [])
 
   const fail = useCallback(
-    (error: Omit<Failure, "kind">) => {
+    (tick: number, cause: Failure["cause"]) => {
       const state = clock()
-      state.status = { kind: "failed", ...error }
+      state.status = { kind: "failed", tick, cause }
       state.playing = false
       state.pending = null
       state.replayFrom = null
@@ -281,7 +286,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
     })
     worker.current = host
     const onError = (error: ErrorEvent) =>
-      fail({ code: "WORKER", message: error.message, tick: state.tick })
+      fail(state.tick, { code: "WORKER", message: error.message })
     const onMessage = ({ data }: MessageEvent<WorkerMessage>) => {
       const request = state.pending
       if (
@@ -334,7 +339,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
           }
           break
         case "failed":
-          fail({ code: data.code, message: data.message, tick: data.tick })
+          fail(data.tick, { code: data.code, message: data.message, details: data.details })
           break
         case "snapshot":
           if (request?.kind === "event" && data.tick === request.tick - 1) {
@@ -395,7 +400,8 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
     }
     host.addEventListener("message", onMessage)
     host.addEventListener("error", onError)
-    void loadLiveWorkerObjects(root, manifest, signal)
+    void source
+      .load(signal)
       .then(({ blueprint, sidecar }) => {
         if (!signal.aborted) {
           host.postMessage({ type: "open", blueprint, sidecar } satisfies PageMessage, [
@@ -406,10 +412,9 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
       })
       .catch((error: unknown) => {
         if (!signal.aborted) {
-          fail({
+          fail(0, {
             code: "ASSET",
             message: error instanceof Error ? error.message : String(error),
-            tick: 0,
           })
         }
       })
@@ -420,19 +425,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
       host.terminate()
       worker.current = null
     }
-  }, [
-    advanceEvent,
-    deviceLost,
-    fail,
-    load,
-    manifest,
-    played,
-    publish,
-    root,
-    seekTo,
-    send,
-    showEvent,
-  ])
+  }, [advanceEvent, deviceLost, fail, load, played, publish, seekTo, send, showEvent, source])
 
   useLayoutEffect(() => {
     if (!player || view.status.kind !== "running" || !view.playing || view.mode !== "tick") return
@@ -470,11 +463,11 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
   const handlePlayer = useCallback(
     (next: PonderPlayer | null) => {
       playerRef.current = next
-      stage.current = next ? liveStage(next, manifest.bounds) : null
+      stage.current = next ? liveStage(next, source.bounds) : null
       if (cells.current) stage.current?.load(cells.current)
       setPlayer(next)
     },
-    [manifest],
+    [source.bounds],
   )
 
   const switchMode = () => {
@@ -567,7 +560,7 @@ export function useMicrotimingLive(root: string, manifest: LiveManifest): LiveSe
     playing: !deviceLost && view.playing,
     ready,
     event,
-    source,
+    source: sceneSource,
     stage,
     player,
     snapshot,

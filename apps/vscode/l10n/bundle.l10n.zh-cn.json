@@ -302,5 +302,8 @@
   "“{0}” has “{1}” beside its door halves. Fix it in the JSON source.": "“{0}”中除门的上下半外还有“{1}”。请在 JSON 源码中修正。",
   "“{0}” must be a list. Fix it in the JSON source.": "“{0}”必须是列表。请在 JSON 源码中修正。",
   "“{0}” must be an object. Fix it in the JSON source.": "“{0}”必须是对象。请在 JSON 源码中修正。",
-  "“{0}” was renamed or removed outside this form. Overwrite adds it again.": "“{0}”已在此表单外被重命名或移除。选择“覆盖”会重新添加。"
+  "“{0}” was renamed or removed outside this form. Overwrite adds it again.": "“{0}”已在此表单外被重命名或移除。选择“覆盖”会重新添加。",
+  "Could not load block textures: {0}": "无法加载方块材质：{0}",
+  "The resource pack is larger than {0} MiB.": "资源包超过 {0} MiB。",
+  "The download stopped responding.": "下载长时间没有响应。"
 }

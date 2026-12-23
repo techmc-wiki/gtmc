@@ -4,6 +4,7 @@ import * as l10n from "@vscode/l10n"
 
 import { blockName } from "./document"
 import type { Box as Bounds, Mark, PickRequest } from "./picture"
+import type { TexturedPicture, Textures } from "./textures"
 import { button, el, hint, tools } from "./ui"
 
 // Positions in the editor are always blueprint coordinates, including after a live update.
@@ -84,6 +85,14 @@ function createTile(state: string): Tile {
 
 type Block = { id: number; pos: Pos; tile: Tile }
 
+/** A cell of the scene as a copy of it needs it. An empty cell has no state. */
+export interface Cell {
+  /** Tells the regions apart, which may be too distant for one bounding volume. */
+  region: number
+  pos: Pos
+  state?: string
+}
+
 // One dense array per region, not one bounding volume across potentially distant regions.
 class Region {
   readonly cells: (Tile | undefined)[] = []
@@ -104,6 +113,14 @@ class Region {
     z -= this.min[2]
     if (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) return -1
     return (y * sz + z) * sx + x
+  }
+
+  /** The inverse of `index`. */
+  position(index: number): Pos {
+    const [sx, , sz] = this.size
+    const [mx, my, mz] = this.min
+    const row = Math.floor(index / sx)
+    return [mx + (index % sx), my + Math.floor(row / sz), mz + (row % sz)]
   }
 
   surface(top: number, blocks: Block[]) {
@@ -151,12 +168,21 @@ export class Scene {
   private readonly surface: Block[] = []
   private top?: number
   private order = -1
+  /** Live cells written since the last `takeChanges`, undefined when all may have changed. */
+  private written?: Set<number>
+  /** The box around all cells. The simulated range can be larger than the schematic. */
+  readonly reach: Bounds
 
   constructor(blueprint: Blueprint, cold?: CheckpointRecord) {
-    this.bounds = blueprintBounds(blueprint)
+    this.bounds = this.reach = blueprintBounds(blueprint)
     if (cold) {
       const min = local(cold.bounds.min, cold.placementOffset)
       const max = local(cold.bounds.max, cold.placementOffset)
+      const { min: low, max: high } = this.bounds
+      this.reach = {
+        min: [Math.min(min[0], low[0]), Math.min(min[1], low[1]), Math.min(min[2], low[2])],
+        max: [Math.max(max[0], high[0]), Math.max(max[1], high[1]), Math.max(max[2], high[2])],
+      }
       this.live = this.add(min, [max[0] - min[0] + 1, max[1] - min[1] + 1, max[2] - min[2] + 1])
       for (const [pos, state] of cold.cells) {
         this.live.cells[this.live.index(local(pos, cold.placementOffset))] = this.material(state)
@@ -224,12 +250,49 @@ export class Scene {
     return `${blockName(this.nameAt(pos))} · ${pos.join(", ")}`
   }
 
+  /** Every block above the layer `after`, up to the layer `top`. */
+  *cells(after: number, top: number): Generator<Cell> {
+    for (const region of this.regions) {
+      const { cells, first, min, size } = region
+      const layer = size[0] * size[2]
+      const end = Math.min(cells.length, (top - min[1] + 1) * layer)
+      for (let i = Math.max(0, (after - min[1] + 1) * layer); i < end; i++) {
+        const tile = cells[i]
+        if (tile) yield { region: first, pos: region.position(i), state: tile.state }
+      }
+    }
+  }
+
+  /** Whether any block may have changed since the last `takeChanges`. */
+  get changed() {
+    return this.written?.size !== 0
+  }
+
+  /**
+   * The cells written since the last call, or undefined when all blocks have to be read again. Only
+   * one copy of the scene can follow it this way.
+   */
+  takeChanges(): Cell[] | undefined {
+    const { live, written } = this
+    this.written = new Set()
+    if (!live || !written) return written && []
+    return Array.from(written, (i) => ({
+      region: live.first,
+      pos: live.position(i),
+      state: live.cells[i]?.state,
+    }))
+  }
+
   apply(changes: Change[], offset: Pos, reset = false) {
     if (!this.live || (!reset && !changes.length)) return
-    if (reset) this.live.cells.fill(undefined)
+    if (reset) {
+      this.live.cells.fill(undefined)
+      this.written = undefined
+    }
     for (const { pos, state } of changes) {
       const i = this.live.index(local(pos, offset))
       this.live.cells[i] = state === null ? undefined : this.material(state)
+      this.written?.add(i)
     }
     this.top = undefined
   }
@@ -263,6 +326,14 @@ function contains([a, b]: Face, x: number, y: number) {
   const u = (x * b[1] - y * b[0]) / det
   const v = (y * a[0] - x * a[1]) / det
   return u >= 0 && u <= 1 && v >= 0 && v <= 1
+}
+
+/** What the textures need to be drawn exactly below the 2D picture. */
+export interface Camera {
+  /** Column-major. Depth runs from 0 on the viewer's side to 1. */
+  viewProjection: Float32Array
+  /** A distant point towards the viewer. */
+  eye: Float32Array
 }
 
 function dot(v: Pos, x: number, y: number, z: number) {
@@ -300,7 +371,6 @@ export function projection(
   const center: Pos = [min[0] + sx / 2, min[1] + sy / 2, min[2] + sz / 2]
   const originX = width / 2 + pan[0] - dot(right, ...center)
   const originY = height / 2 + pan[1] - dot(down, ...center)
-  const blocks = scene.ordered(top, signs)
   const shapes = new Map<Box, { x: number; y: number; faces: Face[] }>()
   function project(box: Box) {
     let projected = shapes.get(box)
@@ -366,17 +436,64 @@ export function projection(
     ctx.strokeStyle = "#e879f9"
     ctx.stroke()
   }
-  /** With the answers of a pick, only accepted blocks keep their full color. */
+  function camera(): Camera {
+    const toward: Pos = [s * q, p, c * q]
+    const { min: low, max: high } = scene.reach
+    const middle: Pos = [
+      (low[0] + high[0] + 1) / 2,
+      (low[1] + high[1] + 1) / 2,
+      (low[2] + high[2] + 1) / 2,
+    ]
+    // Some models stick out of their cell, so leave room for one more block on every side.
+    const depth =
+      Math.abs(toward[0]) * (high[0] - low[0] + 3) +
+      Math.abs(toward[1]) * (high[1] - low[1] + 3) +
+      Math.abs(toward[2]) * (high[2] - low[2] + 3)
+    const column = (axis: number) => [
+      (2 * right[axis]) / width,
+      (-2 * down[axis]) / height,
+      -toward[axis] / depth,
+      0,
+    ]
+    return {
+      viewProjection: new Float32Array([
+        ...column(0),
+        ...column(1),
+        ...column(2),
+        (2 * originX) / width - 1,
+        1 - (2 * originY) / height,
+        0.5 + dot(toward, ...middle) / depth,
+        1,
+      ]),
+      eye: new Float32Array(middle.map((n, axis) => n + toward[axis] * depth * 1000)),
+    }
+  }
+  /** The selected block alone, unless it is cut away or gone. */
+  function only(pos?: Pos): Block[] {
+    const tile = pos && pos[1] <= top ? scene.at(pos) : undefined
+    return pos && tile ? [{ id: -1, pos, tile }] : []
+  }
+  /**
+   * With the answers of a pick, only accepted blocks keep their full color. When the blocks are
+   * `textured`, on the canvas below, this one only marks the accepted and the selected ones.
+   */
   function draw(
     ctx: CanvasRenderingContext2D,
     selected?: Pos,
     answers?: Uint8Array,
     framed?: Bounds,
+    textured = false,
   ) {
     ctx.clearRect(0, 0, width, height)
     ctx.lineJoin = "round"
-    if (framed) outline(ctx, framed, false)
-    for (const { id, pos, tile } of blocks) {
+    if (framed) {
+      // Textured blocks cannot cover the far edges, so these have to look distant.
+      if (textured) ctx.globalAlpha = 0.3
+      outline(ctx, framed, false)
+      ctx.globalAlpha = 1
+    }
+    const shown = textured && !answers ? only(selected) : scene.ordered(top, signs)
+    for (const { id, pos, tile } of shown) {
       const box = project(tile.box)
       const x = originX + dot(right, ...pos) + box.x
       const y = originY + dot(down, ...pos) + box.y
@@ -386,6 +503,7 @@ export function projection(
       const active =
         selected && pos[0] === selected[0] && pos[1] === selected[1] && pos[2] === selected[2]
       const accepted = answers?.[id] === ACCEPTED
+      if (textured && !accepted && !active) continue
       ctx.globalAlpha = !answers || accepted || active ? 1 : 0.2
       ctx.lineWidth = active ? 2.5 : accepted ? 1.5 : 0.7
       ctx.strokeStyle = active ? "#fff692" : accepted ? "#3794ff" : "#15203999"
@@ -397,8 +515,10 @@ export function projection(
         ctx.lineTo(x + a[0] + b[0], y + a[1] + b[1])
         ctx.lineTo(x + b[0], y + b[1])
         ctx.closePath()
-        ctx.fillStyle = tile.shades[i]
-        ctx.fill()
+        if (!textured) {
+          ctx.fillStyle = tile.shades[i]
+          ctx.fill()
+        } else if (accepted) tint(ctx)
         ctx.stroke()
       }
     }
@@ -418,6 +538,7 @@ export function projection(
     }
   }
   function pick(px: number, py: number) {
+    const blocks = scene.ordered(top, signs)
     for (let i = blocks.length - 1; i >= 0; i--) {
       const { pos, tile } = blocks[i]
       const box = project(tile.box)
@@ -428,6 +549,7 @@ export function projection(
     }
   }
   function cycle(selected: Pos | undefined, step: number) {
+    const blocks = scene.ordered(top, signs)
     if (!blocks.length) return
     const i = selected
       ? blocks.findIndex(({ pos }) => pos.every((n, axis) => n === selected[axis]))
@@ -436,7 +558,27 @@ export function projection(
       i < 0 ? (step > 0 ? 0 : blocks.length - 1) : (i + step + blocks.length) % blocks.length
     return blocks[next].pos
   }
-  return { blocks, anchor, draw, pick, cycle }
+  return {
+    /** Farthest first. Sorted on demand, because textured blocks are drawn without it. */
+    get blocks() {
+      return scene.ordered(top, signs)
+    },
+    anchor,
+    camera,
+    draw,
+    pick,
+    cycle,
+  }
+}
+
+/** Fill the current path with a light blue in place of what this canvas shows there. */
+function tint(ctx: CanvasRenderingContext2D) {
+  ctx.globalCompositeOperation = "destination-out"
+  ctx.fillStyle = "#000"
+  ctx.fill()
+  ctx.globalCompositeOperation = "source-over"
+  ctx.fillStyle = "#3794ff66"
+  ctx.fill()
 }
 
 interface Label {
@@ -548,32 +690,50 @@ export function mountScene(
   let framed: Bounds | undefined
   let turned: (() => void) | undefined
   let frame: number | undefined
+  let backdrop: HTMLCanvasElement | undefined
+  let textured: TexturedPicture | undefined
+  /** The highest layer to draw. */
+  let cutoff = Infinity
   function view() {
-    const top = layer.value === layer.max ? Infinity : layer.valueAsNumber
-    return projection(scene, canvas.clientWidth, canvas.clientHeight, yaw, pitch, zoom, pan, top)
+    const { clientWidth, clientHeight } = canvas
+    return projection(scene, clientWidth, clientHeight, yaw, pitch, zoom, pan, cutoff)
   }
   const paint = () => {
     if (frame !== undefined) return
     frame = requestAnimationFrame(() => {
       frame = undefined
+      const { clientWidth, clientHeight } = canvas
       const ratio = Math.min(devicePixelRatio, 2)
-      const w = Math.round(canvas.clientWidth * ratio)
-      const h = Math.round(canvas.clientHeight * ratio)
+      const w = Math.round(clientWidth * ratio)
+      const h = Math.round(clientHeight * ratio)
       if (!w || !h) return
       if (canvas.width !== w) canvas.width = w
       if (canvas.height !== h) canvas.height = h
-      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      // Not `ratio`: rounding the size would then shift this picture against the textures.
+      ctx.setTransform(w / clientWidth, 0, 0, h / clientHeight, 0, 0)
       const current = view()
       const surveyed = !picking || survey(picking, current.blocks)
-      current.draw(
-        ctx,
-        picking ? picking.reached : selected,
-        picking?.selective ? picking.answers : undefined,
-        framed,
-      )
+      const answers = picking?.selective ? picking.answers : undefined
+      const covered = textured?.draw(current.camera(), cutoff) ?? false
+      stage.classList.toggle("mt-textured", covered)
+      stage.classList.toggle("mt-dimmed", covered && answers !== undefined)
+      current.draw(ctx, picking ? picking.reached : selected, answers, framed, covered)
       arrange(ctx, current.anchor)
       if (!surveyed) paint()
     })
+  }
+  /** Draw the blocks with textures, or in flat colors without any. */
+  function texture(textures?: Textures) {
+    textured?.dispose()
+    backdrop?.remove()
+    textured = backdrop = undefined
+    if (textures) {
+      backdrop = el("canvas", "mt-texture")
+      backdrop.setAttribute("aria-hidden", "true")
+      canvas.before(backdrop)
+      textured = textures.show(backdrop, scene, paint)
+    }
+    paint()
   }
   function arrange(brush: CanvasRenderingContext2D, anchor: (pos: Pos) => Point | undefined) {
     const visible: { node: HTMLButtonElement; at: Point }[] = []
@@ -821,7 +981,8 @@ export function mountScene(
     event.preventDefault()
   })
   layer.addEventListener("input", () => {
-    label.textContent = layer.value === layer.max ? l10n.t("All layers") : `Y ≤ ${layer.value}`
+    cutoff = layer.value === layer.max ? Infinity : layer.valueAsNumber
+    label.textContent = cutoff === Infinity ? l10n.t("All layers") : `Y ≤ ${cutoff}`
     paint()
   })
   const bar = tools(
@@ -846,8 +1007,10 @@ export function mountScene(
     mark,
     pick,
     watchTurn,
+    texture,
     dispose() {
       if (picking) end()
+      textured?.dispose()
       resize.disconnect()
       if (frame !== undefined) cancelAnimationFrame(frame)
     },

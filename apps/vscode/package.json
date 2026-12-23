@@ -50,16 +50,20 @@
     "@gtmc/microtiming": "workspace:*",
     "@gtmc/preprocess": "workspace:*",
     "@gtmc/renderer": "workspace:*",
+    "@gtmc/schematic": "workspace:*",
     "@vscode/l10n": "^0.0.18",
     "js-yaml": "^5.6.1",
     "jsonc-parser": "^3.3.1",
     "mermaid": "^13.0.0",
+    "nucleation": "0.18.0",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",
-    "unist-util-visit": "^5.2.0"
+    "unist-util-visit": "^5.2.0",
+    "vgpu": "0.6.0"
   },
   "devDependencies": {
     "@types/vscode": "~1.100.0",
+    "@vgpu/wgsl": "0.6.0",
     "@vscode/l10n-dev": "^0.0.35",
     "@vscode/vsce": "^4.1.1",
     "typescript": "^7.1.2",
@@ -68,6 +72,17 @@
   },
   "l10n": "./l10n",
   "contributes": {
+    "configuration": {
+      "title": "GTMC",
+      "properties": {
+        "gtmc.vanillaTextures": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "%configuration.vanillaTextures%"
+        }
+      }
+    },
     "commands": [
       {
         "command": "gtmc.preview",

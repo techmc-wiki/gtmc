@@ -1,6 +1,7 @@
 {
   "displayName": "GTMC Authoring Tools",
   "description": "Preview GTMC Markdown, inspect Litematica schematics and edit microtiming interactions and presentations.",
+  "configuration.vanillaTextures": "Draw schematics with Minecraft's block textures. They are downloaded from [www.techmc.wiki](https://www.techmc.wiki). When off, or when textures cannot be loaded, blocks are drawn in flat colors.",
   "command.preview": "Open Article Preview to the Side",
   "command.openSchematic": "Open Schematic",
   "command.createInteraction": "Create Interaction",

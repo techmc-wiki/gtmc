@@ -11,15 +11,38 @@
 
 .mt-picture {
   position: relative;
-}
-
-.mt-canvas {
-  display: block;
-  width: 100%;
-  height: clamp(260px, 46vh, 640px);
   background:
     radial-gradient(circle, #94a3b730 1px, transparent 1px) 50% 50% / 18px 18px,
     var(--vscode-textCodeBlock-background, #80808012);
+  border-radius: 4px;
+}
+
+/* The textured blocks, below the canvas that draws everything else and takes the input. */
+.mt-texture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* The renderer reads this color, because it needs an opaque background of its own. */
+  background: var(--vscode-editor-background, Canvas);
+  border-radius: 4px;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.mt-textured .mt-texture {
+  visibility: visible;
+}
+
+.mt-dimmed .mt-texture {
+  opacity: 0.35;
+}
+
+.mt-canvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(260px, 46vh, 640px);
   box-shadow: inset 0 0 0 1px var(--mt-border);
   border-radius: 4px;
   cursor: grab;

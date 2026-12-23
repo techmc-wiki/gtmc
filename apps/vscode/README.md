@@ -19,6 +19,12 @@ Use **Trigger Suggest** for completions and snippets. Check the **Problems** pan
 
 The viewer does not modify the schematic. Save the JSON files in VS Code. To edit their source directly, use **Reopen Editor With… → Text Editor**. The JSON schemas also provide validation and suggestions there.
 
+## Block textures
+
+Schematics are drawn with Minecraft's block textures. The extension downloads them from [www.techmc.wiki](https://www.techmc.wiki) when you open a schematic, and keeps a copy for offline use. Turn off `gtmc.vanillaTextures` to draw blocks in flat colors without a download.
+
+Textures need WebGPU. Without it, or when the textures cannot be loaded, blocks are drawn in flat colors and everything else works the same. A gray cube stands for a block that has no model of its own, such as one that a piston is moving, or that the textures do not include.
+
 ## Build a local VSIX
 
 From the [GTMC repository](https://github.com/techmc-wiki/gtmc) root, run:

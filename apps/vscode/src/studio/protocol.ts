@@ -7,6 +7,8 @@ export function siblingOf(mode: StudioMode) {
 
 export type StudioRequest =
   | { type: "ready" }
+  // Sent only when the webview can draw textures, so that other hosts never download a pack.
+  | { type: "textures" }
   | { type: "openSibling" }
   | { type: "edit"; revision: number; text: string }
 
@@ -16,3 +18,5 @@ export type StudioUpdate =
   | { type: "schematic"; schematic?: Uint8Array | null; error?: string }
   | { type: "interaction"; interaction?: string | null; error?: string }
   | { type: "sibling"; exists: boolean | null }
+  // Resource pack ZIP files, lowest priority first. Without any, blocks keep their flat colors.
+  | { type: "textures"; packs: Uint8Array[]; error?: string }

@@ -124,7 +124,10 @@
   outline-offset: 2px;
 }
 
-.gtmc-studio [hidden],
+.gtmc-studio [hidden] {
+  display: none !important;
+}
+
 .gtmc-studio :is(.mt-error, .mt-warning, .mt-stack):empty {
   display: none;
 }

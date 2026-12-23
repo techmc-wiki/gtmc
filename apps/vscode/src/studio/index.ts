@@ -169,7 +169,10 @@ export function registerStudio(context: vscode.ExtensionContext) {
   const binary: vscode.CustomReadonlyEditorProvider<StudioDocument> = {
     openCustomDocument: (uri) => new StudioDocument(uri),
     async resolveCustomEditor(source, panel) {
-      const found = hasSiblings(source.uri) && (await exists(studioFiles(source.uri).interaction))
+      // The viewer works without the interaction, so a failed lookup must not keep it closed.
+      const found =
+        hasSiblings(source.uri) &&
+        (await exists(studioFiles(source.uri).interaction).catch(() => false))
       if (found && schematicTab(source) && (await replaceWithInteraction(source, panel))) return
       resolveStudio(context.extensionUri, panel, "schematic", source)
     },

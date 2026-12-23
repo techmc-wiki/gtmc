@@ -166,7 +166,14 @@ function mountPlayback(
   const time = el("strong", "mt-tick", "GT 0")
   const status = el("span", "mt-hint")
   status.setAttribute("role", "status")
-  const use = button(l10n.t("Use block"), () => advance(action), "mt-primary")
+  const use = button(
+    l10n.t("Use block"),
+    () => {
+      play()
+      advance(action)
+    },
+    "mt-primary",
+  )
   const run = button(l10n.t("Run"), toggle)
   const step = button(l10n.t("Step"), () => {
     pause()

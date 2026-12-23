@@ -310,7 +310,11 @@ function mountEditor(
 /** Mount a self-contained authoring surface. The host owns the document and undo history. */
 export function mountStudio(
   root: HTMLElement,
-  options: StudioContent & { mode: StudioMode; onEdit: (text: string) => void },
+  options: StudioContent & {
+    mode: StudioMode
+    onEdit: (text: string) => void
+    onOpenInteraction: () => void
+  },
 ): Studio {
   const { mode, onEdit } = options
   const viewer = el("div", "mt-viewer")
@@ -364,9 +368,19 @@ export function mountStudio(
 
   load(options.schematic)
   let updateEditor: ((content: StudioContent) => void) | undefined
-  if (mode !== "schematic") {
-    const panel = el("div", "mt-panel")
-    shell.append(panel)
+  const panel = el("div", "mt-panel")
+  shell.append(panel)
+  if (mode === "schematic") {
+    const open = button("", options.onOpenInteraction, "mt-primary")
+    panel.append(
+      el("div", "mt-heading mt-panel-title", el("h2", "", "Interaction")),
+      el("div", "mt-section", open),
+    )
+    updateEditor = ({ interaction: text }) => {
+      open.textContent = text === undefined ? "Create interaction" : "Open interaction"
+    }
+    updateEditor(options)
+  } else {
     updateEditor = mountEditor(
       panel,
       mode,

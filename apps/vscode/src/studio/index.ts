@@ -1,7 +1,7 @@
 import * as vscode from "vscode"
 
 import { configureWebview } from "../webview"
-import { studioCommand } from "./commands"
+import { exists, openStudio, studioCommand } from "./commands"
 import { StudioEdits } from "./edits"
 import { readInteraction, readSchematic, studioFiles } from "./files"
 import type { StudioMode, StudioUpdate } from "./protocol"
@@ -20,6 +20,26 @@ class StudioDocument implements vscode.CustomDocument {
   }
 }
 
+/** The tab showing only this schematic. A diff has none, and must keep its plain viewer. */
+function schematicTab({ uri }: StudioDocument) {
+  const key = uri.toString()
+  return vscode.window.tabGroups.all
+    .map((tabs) => tabs.activeTab)
+    .find((tab) => tab?.input instanceof vscode.TabInputCustom && tab.input.uri.toString() === key)
+}
+
+/** Continue in the interaction editor, which shows the same schematic and owns save and undo. */
+async function replaceWithInteraction(source: StudioDocument, panel: vscode.WebviewPanel) {
+  const tab = schematicTab(source)
+  const opened = await openStudio(source.uri, "interaction", {
+    viewColumn: tab?.group.viewColumn,
+    preview: tab?.isPreview,
+    preserveFocus: !panel.active,
+  })
+  if (opened && tab) panel.dispose()
+  return opened
+}
+
 function resolveStudio(
   extensionUri: vscode.Uri,
   panel: vscode.WebviewPanel,
@@ -31,6 +51,7 @@ function resolveStudio(
   const { webview } = panel
   let disposed = false
   let ready = false
+  let opening = false
   function send(message: StudioUpdate) {
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- VS Code Webview has no target origin.
     if (!disposed && ready) void webview.postMessage(message)
@@ -103,6 +124,11 @@ function resolveStudio(
         else send({ type: "document", mode, text: "", revision: 0 })
         void loadSchematic()
         if (mode !== "interaction") void loadInteraction()
+      } else if (message.type === "openInteraction" && !opening) {
+        opening = true
+        void replaceWithInteraction(source, panel).then(() => {
+          opening = false
+        })
       } else if (
         message.type === "edit" &&
         ready &&
@@ -128,8 +154,11 @@ function resolveStudio(
 export function registerStudio(context: vscode.ExtensionContext) {
   const binary: vscode.CustomReadonlyEditorProvider<StudioDocument> = {
     openCustomDocument: (uri) => new StudioDocument(uri),
-    resolveCustomEditor: (source, panel) =>
-      resolveStudio(context.extensionUri, panel, "schematic", source),
+    async resolveCustomEditor(source, panel) {
+      const found = await exists(studioFiles(source.uri).interaction)
+      if (found && schematicTab(source) && (await replaceWithInteraction(source, panel))) return
+      resolveStudio(context.extensionUri, panel, "schematic", source)
+    },
   }
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider("gtmc.schematic", binary),

@@ -12,8 +12,8 @@ Use **Trigger Suggest** for completions and snippets. Check the **Problems** pan
 
 ## Edit a schematic
 
-1. Open a `.litematic` file in Explorer or run **GTMC: Open Schematic**.
-2. Right-click the schematic in Explorer and choose **GTMC: Create Interaction** to configure actions, or **GTMC: Create Presentation** to edit the presentation timeline.
+1. Open a `.litematic` file in Explorer or run **GTMC: Open Schematic**. If it has an interaction, the interaction editor opens with the schematic. Otherwise choose **Create interaction** beside the schematic.
+2. To edit the presentation timeline, right-click the schematic in Explorer and choose **GTMC: Create Presentation**.
 3. Keep the files together with the same base name. For example, `clock.litematic`, `clock.interaction.json` and `clock.presentation.json` belong in the same folder.
 
 The viewer does not modify the schematic. Save the JSON files in VS Code. To edit their source directly, use **Reopen Editor With… → Text Editor**. The JSON schemas also provide validation and suggestions there.

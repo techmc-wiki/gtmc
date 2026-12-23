@@ -48,7 +48,12 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
     return
   }
   try {
-    studio = mountStudio(root, { ...content, mode: source.mode, onEdit })
+    studio = mountStudio(root, {
+      ...content,
+      mode: source.mode,
+      onEdit,
+      onOpenInteraction: () => sendToHost({ type: "openInteraction" }),
+    })
   } catch (error) {
     root.textContent = `Could not open the studio: ${String(error)}`
   }

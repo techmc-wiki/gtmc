@@ -22,7 +22,7 @@ function encodeConfig(value: string | object) {
   return encoder.encode(typeof value === "string" ? value : JSON.stringify(value, null, 2) + "\n")
 }
 
-async function exists(uri: vscode.Uri) {
+export async function exists(uri: vscode.Uri) {
   return (
     openDocument(uri) !== undefined || (await optional(vscode.workspace.fs.stat(uri))) !== undefined
   )
@@ -98,18 +98,28 @@ async function create(files: Record<StudioMode, vscode.Uri>, mode: "interaction"
   return true
 }
 
+/** Open a studio editor, creating its file first when needed. Reports errors itself. */
+export async function openStudio(
+  source: vscode.Uri,
+  mode: StudioMode,
+  options?: vscode.TextDocumentShowOptions,
+): Promise<boolean> {
+  try {
+    const files = studioFiles(source)
+    if (mode !== "schematic" && !(await exists(files[mode])) && !(await create(files, mode))) {
+      return false
+    }
+    await vscode.commands.executeCommand("vscode.openWith", files[mode], `gtmc.${mode}`, options)
+    return true
+  } catch (error) {
+    void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error))
+    return false
+  }
+}
+
 export function studioCommand(command: string, mode: StudioMode) {
   return vscode.commands.registerCommand(command, async (uri?: vscode.Uri) => {
-    try {
-      const source = await selectSource(uri)
-      if (!source) return
-      const files = studioFiles(source)
-      if (mode !== "schematic" && !(await exists(files[mode])) && !(await create(files, mode))) {
-        return
-      }
-      await vscode.commands.executeCommand("vscode.openWith", files[mode], `gtmc.${mode}`)
-    } catch (error) {
-      void vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error))
-    }
+    const source = await selectSource(uri)
+    if (source) await openStudio(source, mode)
   })
 }

@@ -118,6 +118,71 @@ function BuildReminder() {
   return slow ? <p className="text-warning">{t("slow")}</p> : null
 }
 
+function SchematicCard({
+  input,
+  busy,
+  onBuild,
+}: {
+  input: Schematic
+  busy: boolean
+  onBuild: () => void
+}) {
+  const t = useTranslations("MicrotimingPlayground")
+
+  return (
+    <Card className="space-y-4">
+      <CardHeader>
+        <CardTitle className="wrap-anywhere">
+          <bdi>{input.name}</bdi>
+        </CardTitle>
+        <CardDescription>{input.init ? t("generated") : t("custom")}</CardDescription>
+      </CardHeader>
+      {input.init?.actions.length === 0 && (
+        <p className="type-ui text-muted-foreground">{t("noActions")}</p>
+      )}
+      {input.init && (input.init.actions.length > 0 || input.init.skipped.length > 0) && (
+        <Discovery init={input.init} />
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button disabled={busy} onClick={onBuild}>
+          <Play aria-hidden="true" />
+          {t("build")}
+        </Button>
+        <Button
+          variant="outline"
+          className="max-w-full wrap-anywhere whitespace-normal"
+          onClick={() => downloadSidecar(input)}>
+          <Download aria-hidden="true" />
+          {t("download")}
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
+function BuildProgress({
+  phase,
+  onCancel,
+}: {
+  phase: "loading" | "building"
+  onCancel: () => void
+}) {
+  const t = useTranslations("MicrotimingPlayground")
+
+  return (
+    <>
+      <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
+      <div className="min-w-0 flex-1">
+        <p>{phase === "loading" ? t("loading") : t("building")}</p>
+        {phase === "building" && <BuildReminder />}
+      </div>
+      <Button variant="outline" onClick={onCancel}>
+        {t("cancel")}
+      </Button>
+    </>
+  )
+}
+
 export function Playground() {
   const t = useTranslations("MicrotimingPlayground")
   const [session] = useState(() => new PlaygroundSession())
@@ -130,7 +195,7 @@ export function Playground() {
   )
   useEffect(() => () => session.cancel(), [session])
 
-  const busy = phase === "loading" || phase === "building"
+  const busyPhase = phase === "loading" || phase === "building" ? phase : null
 
   return (
     <div className="min-w-0 space-y-6" data-clarity-mask="true">
@@ -148,59 +213,24 @@ export function Playground() {
         }}
       />
       {input && (
-        <Card className="space-y-4">
-          <CardHeader>
-            <CardTitle className="wrap-anywhere">
-              <bdi>{input.name}</bdi>
-            </CardTitle>
-            <CardDescription>{input.init ? t("generated") : t("custom")}</CardDescription>
-          </CardHeader>
-          {input.init?.actions.length === 0 && (
-            <p className="type-ui text-muted-foreground">{t("noActions")}</p>
-          )}
-          {input.init && (input.init.actions.length > 0 || input.init.skipped.length > 0) && (
-            <Discovery init={input.init} />
-          )}
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              disabled={busy}
-              onClick={() => {
-                setCancelled(false)
-                void session.build()
-              }}>
-              <Play aria-hidden="true" />
-              {t("build")}
-            </Button>
-            <Button
-              variant="outline"
-              className="max-w-full wrap-anywhere whitespace-normal"
-              onClick={() => downloadSidecar(input)}>
-              <Download aria-hidden="true" />
-              {t("download")}
-            </Button>
-          </div>
-        </Card>
+        <SchematicCard
+          input={input}
+          busy={busyPhase !== null}
+          onBuild={() => {
+            setCancelled(false)
+            void session.build()
+          }}
+        />
       )}
       <div className="type-ui flex flex-wrap items-center gap-3 empty:hidden" aria-live="polite">
-        {busy && (
-          <>
-            <LoaderCircle
-              aria-hidden="true"
-              className="size-4 animate-spin motion-reduce:animate-none"
-            />
-            <div className="min-w-0 flex-1">
-              <p>{phase === "loading" ? t("loading") : t("building")}</p>
-              {phase === "building" && <BuildReminder />}
-            </div>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setCancelled(true)
-                session.cancel()
-              }}>
-              {t("cancel")}
-            </Button>
-          </>
+        {busyPhase && (
+          <BuildProgress
+            phase={busyPhase}
+            onCancel={() => {
+              setCancelled(true)
+              session.cancel()
+            }}
+          />
         )}
       </div>
       {problem && <PlaygroundReport problem={problem} />}

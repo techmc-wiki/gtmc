@@ -1,8 +1,13 @@
 export type StudioMode = "schematic" | "interaction" | "presentation"
 
+/** The editor a panel leads to: a presentation from an interaction, an interaction from the others. */
+export function siblingOf(mode: StudioMode) {
+  return mode === "interaction" ? "presentation" : "interaction"
+}
+
 export type StudioRequest =
   | { type: "ready" }
-  | { type: "openInteraction" }
+  | { type: "openSibling" }
   | { type: "edit"; revision: number; text: string }
 
 export type StudioUpdate =
@@ -10,3 +15,4 @@ export type StudioUpdate =
   // A null file cannot be looked up, unlike one that does not exist.
   | { type: "schematic"; schematic?: Uint8Array | null; error?: string }
   | { type: "interaction"; interaction?: string | null; error?: string }
+  | { type: "sibling"; exists: boolean | null }

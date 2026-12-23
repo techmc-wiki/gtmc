@@ -4,7 +4,7 @@ import { configureWebview } from "../webview"
 import { exists, openStudio, studioCommand } from "./commands"
 import { StudioEdits } from "./edits"
 import { hasSiblings, readInteraction, readSchematic, studioFiles } from "./files"
-import type { StudioMode, StudioUpdate } from "./protocol"
+import { siblingOf, type StudioMode, type StudioUpdate } from "./protocol"
 
 class StudioDocument implements vscode.CustomDocument {
   readonly watcher: vscode.FileSystemWatcher
@@ -118,13 +118,29 @@ function resolveStudio(
     }
   }
 
+  const siblingMode = siblingOf(mode)
+  let siblingRequest = 0
+  async function findSibling() {
+    const request = ++siblingRequest
+    const found = siblings ? await exists(files[siblingMode]) : null
+    if (request === siblingRequest) send({ type: "sibling", exists: found })
+  }
+
+  /** Both editors stay open, so the one left behind keeps its view and any unapplied input. */
+  function openSibling() {
+    if (mode === "schematic") return replaceWithInteraction(source, panel)
+    return openStudio(source.uri, siblingMode, { viewColumn: panel.viewColumn, preview: false })
+  }
+
   const schematicKey = files.schematic.toString()
   const interactionKey = files.interaction.toString()
+  const siblingKey = files[siblingMode].toString()
   function changed(uri: vscode.Uri) {
     if (!ready) return
     const key = uri.toString()
     if (key === schematicKey) void loadSchematic()
     if (mode !== "interaction" && key === interactionKey) void loadInteraction()
+    if (key === siblingKey) void findSibling()
   }
 
   const listeners = [
@@ -145,9 +161,10 @@ function resolveStudio(
         else send({ type: "document", mode, text: "", revision: 0 })
         void loadSchematic()
         if (mode !== "interaction") void loadInteraction()
-      } else if (message.type === "openInteraction" && !opening) {
+        void findSibling()
+      } else if (message.type === "openSibling" && !opening) {
         opening = true
-        void replaceWithInteraction(source, panel).then(() => {
+        void openSibling().then(() => {
           opening = false
         })
       } else if (

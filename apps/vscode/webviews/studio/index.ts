@@ -3,7 +3,7 @@ import { parseSidecar } from "@gtmc/microtiming/live"
 import type { Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import type { StudioMode } from "../../src/studio/protocol"
+import { siblingOf, type StudioMode } from "../../src/studio/protocol"
 import {
   actionMarks,
   actionOn,
@@ -45,6 +45,11 @@ export interface StudioContent {
   text: string
   /** Undefined when the file does not exist, null when it cannot be looked up. */
   interaction?: string | null
+  /**
+   * Whether the file of `siblingOf(mode)` exists: undefined until the host has looked, null when it
+   * cannot be looked up.
+   */
+  siblingExists?: boolean | null
 }
 
 export interface Studio {
@@ -167,6 +172,7 @@ function mountEditor(
   selected: () => Pos | undefined,
   mark: () => void,
   notify: (text: string) => void,
+  switcher: HTMLButtonElement,
 ) {
   let { text, interaction: siblingText } = content
   let sibling = kind === "presentation" ? readSibling(siblingText) : undefined
@@ -179,7 +185,7 @@ function mountEditor(
     if (release() && !open) openSource()
   })
   const cancel = button(l10n.t("Cancel"), () => finish())
-  const header = el("div", "mt-heading mt-panel-title", heading, source)
+  const header = el("div", "mt-heading mt-panel-title", heading, tools(switcher, source))
   panel.append(header, diagnostic, body)
   // Marks the place of the open form in a newly built list.
   const slot = el("div", "")
@@ -231,7 +237,7 @@ function mountEditor(
       }
       // The rows are out of date now, so none of them may edit the file.
       for (const target of before) {
-        if (target !== source && !open.element.contains(target)) target.disabled = true
+        if (body.contains(target) && !open.element.contains(target)) target.disabled = true
       }
       diagnostic.textContent = message(error)
       return
@@ -510,7 +516,7 @@ export function mountStudio(
   options: StudioContent & {
     mode: StudioMode
     onEdit: (text: string) => void
-    onOpenInteraction: () => void
+    onOpenSibling: () => void
   },
 ): Studio {
   const { mode, onEdit } = options
@@ -537,8 +543,19 @@ export function mountStudio(
   let target: ActionTarget | undefined
   let picture: (Picture & { dispose(): void }) | undefined
   let editor: ReturnType<typeof mountEditor> | undefined
-  let updateEditor: ((content: StudioContent) => void) | undefined
   const declare = button("", () => target && editor?.declare(target))
+
+  const switcher = button("", options.onOpenSibling, mode === "schematic" ? "mt-primary" : "")
+  function offerSibling(exists?: boolean | null) {
+    switcher.hidden = exists === undefined
+    switcher.disabled = exists === null
+    if (siblingOf(mode) === "interaction") {
+      switcher.textContent = exists ? l10n.t("Open interaction") : l10n.t("Create interaction")
+    } else {
+      switcher.textContent = exists ? l10n.t("Open presentation") : l10n.t("Create presentation")
+    }
+  }
+  offerSibling(options.siblingExists)
 
   function configure(text?: string) {
     settings = text
@@ -610,17 +627,10 @@ export function mountStudio(
   const panel = el("div", "mt-panel")
   shell.append(panel)
   if (mode === "schematic") {
-    const open = button("", options.onOpenInteraction, "mt-primary")
     panel.append(
       el("div", "mt-heading mt-panel-title", el("h2", "", l10n.t("Interaction"))),
-      el("div", "mt-section", open),
+      el("div", "mt-section", switcher),
     )
-    updateEditor = ({ interaction: text }) => {
-      open.textContent =
-        typeof text === "string" ? l10n.t("Open interaction") : l10n.t("Create interaction")
-      open.disabled = text === null
-    }
-    updateEditor(options)
   } else {
     editor = mountEditor(
       panel,
@@ -636,8 +646,8 @@ export function mountStudio(
         }
         onEdit(text)
       },
+      switcher,
     )
-    updateEditor = editor.update
   }
 
   return {
@@ -645,7 +655,8 @@ export function mountStudio(
       configure(mode === "interaction" ? content.text : (content.interaction ?? undefined))
       load(content.schematic)
       compare()
-      updateEditor?.(content)
+      editor?.update(content)
+      offerSibling(content.siblingExists)
     },
     dispose() {
       picture?.dispose()

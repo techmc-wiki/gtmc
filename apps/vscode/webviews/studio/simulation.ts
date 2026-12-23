@@ -195,7 +195,7 @@ function mountPlayback(
       ["5", "5 GT/s"],
       ["20", "20 GT/s"],
     ],
-    "5",
+    "20",
   )
   speed.setAttribute("aria-label", l10n.t("Game ticks per second"))
   controls.append(tools(step, run, reset, speed, time, status))

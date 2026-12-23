@@ -1,5 +1,5 @@
 import { SimError } from "../errors"
-import { coldWorld, unsupportedBlocks } from "../import/cold"
+import { coldWorld } from "../import/cold"
 import { type Blueprint, decodeLitematic } from "../import/litematic"
 import { parseGraphSidecar } from "../import/sidecar"
 import { createRuleset, StateTable } from "../rules"
@@ -45,10 +45,7 @@ export function blueprintBounds(decoded: Blueprint) {
   return { min, max }
 }
 
-/**
- * Declares every clickable block of a blueprint. Blocks without rules fail together with
- * `E_UNSUPPORTED_MECHANISM`, listed as `UnsupportedBlock[]` in `details.blocks`.
- */
+/** Declares every clickable block of a blueprint. */
 export function initSidecar(blueprint: Uint8Array): InitResult {
   const decoded = decodeLitematic(blueprint)
   const bounds = blueprintBounds(decoded)
@@ -66,11 +63,6 @@ export function initSidecar(blueprint: Uint8Array): InitResult {
     gamerules: sidecar.gamerules,
     frameWorkLimit: sidecar.frameWorkLimit,
     lightLevel: sidecar.lightLevel,
-  }
-  const blocks = unsupportedBlocks(ctx, decoded)
-  if (blocks.length) {
-    const names = blocks.map(({ block }) => block).join(", ")
-    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported blocks: ${names}`, { blocks })
   }
   const world = coldWorld(ctx, decoded)
   const actions: FoundAction[] = []

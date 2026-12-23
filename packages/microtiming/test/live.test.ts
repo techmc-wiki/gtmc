@@ -373,6 +373,39 @@ it("waits only while nothing, random ticks included, can change the world", () =
   expect(idle.waiting).toBe(false)
 })
 
+it("posts every unsupported block inside the bounds when opening fails", () => {
+  const posted: WorkerMessage[] = []
+  const scope: Parameters<typeof startWorker>[0] = {
+    postMessage(message) {
+      posted.push(message)
+    },
+    onmessage: null,
+  }
+  startWorker(scope)
+  const blueprint = blueprintOf([
+    [[0, 0, 0], "minecraft:lava[level=0]"],
+    [[1, 0, 0], "example:machine"],
+    [[2, 0, 0], "minecraft:lava[level=8]"],
+    [[6, 0, 0], "example:outside"],
+  ])
+  const sidecar = json({ mode: "live", bounds, placementOffset: [4, 30, -8] })
+  scope.onmessage!(new MessageEvent("message", { data: { type: "open", blueprint, sidecar } }))
+  expect(posted).toEqual([
+    {
+      type: "failed",
+      tick: 0,
+      code: "E_UNSUPPORTED_MECHANISM",
+      message: "unsupported blocks: minecraft:lava, example:machine",
+      details: {
+        blocks: [
+          { block: "minecraft:lava", count: 2, at: [0, 0, 0] },
+          { block: "example:machine", count: 1, at: [1, 0, 0] },
+        ],
+      },
+    },
+  ])
+})
+
 it("waits at a frozen cold state, then batches no more than two ticks ahead of playback", async () => {
   vi.useFakeTimers()
   try {

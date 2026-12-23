@@ -19,6 +19,8 @@ import type { BotDecl } from "./sidecar"
 /**
  * Builds the cold world for the default root: only cells inside the simulation domain are
  * imported, no lifecycle runs, and every state must be a settled one the rules can verify.
+ * Blocks without rules fail together with `E_UNSUPPORTED_MECHANISM`, listed as
+ * `UnsupportedBlock[]` in `details.blocks`.
  */
 export function coldWorld(
   ctx: SimContext,
@@ -30,6 +32,7 @@ export function coldWorld(
   const offset = ctx.placementOffset
   const placed: Pos[] = []
   const tileEntities = new JavaHashMap<Parameters<World["placeInventory"]>[1] | null>()
+  const unsupported = new Map<string, UnsupportedBlock>()
   for (const region of blueprint.regions) {
     const origin: Pos = [
       region.min[0] + offset[0],
@@ -39,26 +42,43 @@ export function coldWorld(
     const lo = origin.map((c, a) => Math.max(c, min[a]!))
     const hi = origin.map((c, a) => Math.min(c + region.size[a]! - 1, max[a]!))
     if (lo.some((c, a) => c > hi[a]!)) continue
-    const resolved = new Map<number, StateId>()
+    const resolved = new Map<number, StateId | UnsupportedBlock>()
     for (let y = lo[1]!; y <= hi[1]!; y++) {
       for (let z = lo[2]!; z <= hi[2]!; z++) {
         for (let x = lo[0]!; x <= hi[0]!; x++) {
           const index = region.paletteIndex(x - origin[0], y - origin[1], z - origin[2])
-          let state = resolved.get(index)
-          if (state === undefined) {
-            state = resolve(ctx, region.palette[index]!, {
-              pos: [x, y, z],
-              nbtPath: `.Regions.${region.name}.BlockStatePalette[${index}]`,
-            })
-            resolved.set(index, state)
+          let cell = resolved.get(index)
+          if (cell === undefined) {
+            const entry = region.palette[index]!
+            try {
+              cell = resolve(ctx, entry, {
+                pos: [x, y, z],
+                nbtPath: `.Regions.${region.name}.BlockStatePalette[${index}]`,
+              })
+            } catch (error) {
+              if (!(error instanceof SimError) || error.code !== "E_UNSUPPORTED_MECHANISM") {
+                throw error
+              }
+              cell = unsupported.get(entry.name) ?? {
+                block: entry.name,
+                count: 0,
+                at: [x - offset[0], y - offset[1], z - offset[2]],
+              }
+              unsupported.set(entry.name, cell)
+            }
+            resolved.set(index, cell)
           }
-          if (state !== AIR) {
-            world.place([x, y, z], state)
+          if (typeof cell === "object") {
+            cell.count++
+          } else if (cell !== AIR) {
+            world.place([x, y, z], cell)
             placed.push([x, y, z])
           }
         }
       }
     }
+    // Unsupported cells were left as air, so their block entities would fail with another error.
+    if (unsupported.size) continue
     if (region.entities.length) {
       const entityOrigin: Pos = [
         region.position[0] + offset[0],
@@ -141,6 +161,11 @@ export function coldWorld(
         }
       }
     }
+  }
+  if (unsupported.size) {
+    const blocks = [...unsupported.values()]
+    const names = blocks.map(({ block }) => block).join(", ")
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported blocks: ${names}`, { blocks })
   }
   for (const [bot, spec] of (ctx.bots ?? []).entries()) {
     const next = spec.use.kind === "interval" ? spec.use.ticks : 1
@@ -426,52 +451,6 @@ export interface UnsupportedBlock {
   block: string
   count: number
   at: Pos
-}
-
-/** Every unsupported block of a blueprint; `coldWorld` stops at the first one. */
-export function unsupportedBlocks(
-  ctx: Pick<SimContext, "ruleset" | "states">,
-  blueprint: Blueprint,
-): UnsupportedBlock[] {
-  const found = new Map<string, UnsupportedBlock>()
-  for (const { name, palette, min, size, paletteIndex } of blueprint.regions) {
-    // By palette index, `null` when supported. Unused entries are never resolved, as in `coldWorld`.
-    const used = new Map<number, UnsupportedBlock | null>()
-    for (let y = 0; y < size[1]; y++) {
-      for (let z = 0; z < size[2]; z++) {
-        for (let x = 0; x < size[0]; x++) {
-          const index = paletteIndex(x, y, z)
-          let entry = used.get(index)
-          if (entry === undefined) {
-            const block = palette[index]!.name
-            const at: Pos = [min[0] + x, min[1] + y, min[2] + z]
-            const details = { pos: at, nbtPath: `.Regions.${name}.BlockStatePalette[${index}]` }
-            entry = isSupported(ctx, palette[index]!, details)
-              ? null
-              : (found.get(block) ?? { block, count: 0, at })
-            if (entry) found.set(block, entry)
-            used.set(index, entry)
-          }
-          if (entry) entry.count++
-        }
-      }
-    }
-  }
-  return [...found.values()]
-}
-
-function isSupported(
-  ctx: Pick<SimContext, "ruleset" | "states">,
-  entry: PaletteEntry,
-  details: Record<string, unknown>,
-): boolean {
-  try {
-    resolve(ctx, entry, details)
-    return true
-  } catch (error) {
-    if (error instanceof SimError && error.code === "E_UNSUPPORTED_MECHANISM") return false
-    throw error
-  }
 }
 
 function resolve(

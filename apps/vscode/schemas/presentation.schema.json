@@ -20,7 +20,7 @@
       "body": {
         "branches": {
           "cold.toggle": [
-            { "at": { "gameTick": 0 }, "outline": { "pos": [0, 1, 0], "color": "#ffcc00" } },
+            { "at": { "gameTick": 0 }, "outline": { "pos": [0, 1, 0], "color": "red" } },
             {
               "at": { "event": "world.write", "pos": [0, 1, 0], "nth": 1 },
               "text": { "en": "The lever turns on.", "zh": "拉杆已开启。" },
@@ -97,24 +97,27 @@
       "examples": [[0, 1, 0]]
     },
     "camera": {
-      "description": "Set the camera orientation and the duration of the move.",
+      "description": "Turn the view around the schematic.",
       "type": "object",
       "additionalProperties": false,
       "required": ["yaw", "pitch", "ticks"],
       "properties": {
         "yaw": {
-          "description": "Horizontal angle in degrees.",
+          "description": "Degrees to turn by. Turns add up. A positive number turns the view the way dragging to the right does.",
           "type": "number",
           "minimum": -360,
           "maximum": 360
         },
         "pitch": {
-          "description": "Vertical angle in degrees.",
+          "description": "Vertical angle in degrees. Required, but the player does not use it yet.",
           "type": "number",
           "minimum": -360,
           "maximum": 360
         },
-        "ticks": { "$ref": "#/definitions/ticks" }
+        "ticks": {
+          "description": "Duration in game ticks, from 1 to 1,200. Required, but the player does not use it yet.",
+          "allOf": [{ "$ref": "#/definitions/ticks" }]
+        }
       },
       "defaultSnippets": [{ "body": { "yaw": 45, "pitch": 30, "ticks": 20 } }]
     },
@@ -160,10 +163,10 @@
             "properties": {
               "pos": { "$ref": "#/definitions/position" },
               "color": {
-                "description": "Outline color.",
+                "description": "Outline color: white, black, red, green, blue, slow, medium, fast, input or output. Any other value shows as white.",
                 "type": "string",
                 "minLength": 1,
-                "examples": ["#ffcc00"]
+                "examples": ["red", "green", "blue", "black"]
               }
             }
           }
@@ -185,7 +188,7 @@
             "label": "Outline on a block change",
             "body": {
               "at": { "event": "world.write", "pos": [0, 1, 0], "nth": 1 },
-              "outline": { "pos": [0, 1, 0], "color": "#ffcc00" }
+              "outline": { "pos": [0, 1, 0], "color": "red" }
             }
           }
         ]

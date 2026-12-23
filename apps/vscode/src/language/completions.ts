@@ -39,6 +39,8 @@ interface FileRequest {
   syntax: "markdown" | "wiki" | "yaml" | "directive"
   rooted: boolean
   quote: string
+  /** Text to insert before the path. */
+  lead: string
 }
 interface Snippets {
   start: number
@@ -50,6 +52,7 @@ export function complete(
   prefix: string,
   offset: number,
   next: string,
+  trigger?: string,
 ): FileRequest | Snippets | undefined {
   const { metadata } = article
   function files(
@@ -66,17 +69,21 @@ export function complete(
       start: offset - path.length,
       rooted: path.startsWith("/"),
       quote,
+      lead: "",
     }
   }
 
   if (metadata && metadata.start > 0 && offset <= metadata.end) {
     if (offset < metadata.start) return
-    const value = /^(translates|[ \t]+src):\s*(["']?)([^"']*)$/.exec(prefix)
-    if (value && value[1] === "translates" && metadata.fields.includes("translates")) {
-      return files("source", "yaml", value[3], value[2])
-    }
-    if (value && value[1].trim() === "src" && metadata.fields.includes("banner")) {
-      return files("image", "yaml", value[3], value[2])
+    const value = /^(translates|[ \t]+src):(\s*)(["']?)([^"']*)$/.exec(prefix)
+    if (value) {
+      const [, key, space, quote, path] = value
+      const source = key === "translates"
+      if (!metadata.fields.includes(source ? "translates" : "banner")) return
+      const plan = files(source ? "source" : "image", "yaml", path, quote)
+      if (!plan || space) return plan
+      // YAML reads "key:value" as plain text. Insert the missing space, before any opening quote.
+      return { ...plan, start: plan.start - quote.length, lead: ` ${quote}` }
     }
     if (!/^[a-z-]*$/.test(prefix)) return
     return {
@@ -151,6 +158,8 @@ export function complete(
   }
   const directive = /(?<![:\\]):[a-z-]*$/.exec(prefix)
   if (!directive) return
+  // Enter would accept a suggestion after an ordinary colon, as in "Steps:".
+  if (trigger === ":" && /\S:$/.test(prefix)) return
   const items = /^ {0,3}#{1,6}\s/.test(prefix)
     ? [{ label: ":advanced", body: ":advanced" }, ...inline]
     : inline
@@ -160,7 +169,7 @@ export function complete(
 /** Viewers resolve assets from the Articles root. Markdown, wiki and translation links are file-relative. */
 export function insertPath(request: FileRequest, from: string, target: string): string | undefined {
   if (target === from) return
-  const { kind, syntax, quote } = request
+  const { kind, syntax, quote, lead } = request
   if (kind === "source") {
     const sourceChapter = isReadmeLocaleFile(target.slice(target.lastIndexOf("/") + 1))
     const currentChapter = isReadmeLocaleFile(from.slice(from.lastIndexOf("/") + 1))
@@ -179,9 +188,9 @@ export function insertPath(request: FileRequest, from: string, target: string): 
   }
   if (syntax === "wiki") return /[\]|]/.test(path) ? undefined : path
   if (syntax === "yaml") {
-    if (quote === "'") return path.replaceAll("'", "''")
-    if (quote === '"') return JSON.stringify(path).slice(1, -1)
-    return /[:#\n]/.test(path) ? JSON.stringify(path) : path
+    if (quote === "'") return lead + path.replaceAll("'", "''")
+    if (quote === '"') return lead + JSON.stringify(path).slice(1, -1)
+    return lead + (/[:#\n]/.test(path) ? JSON.stringify(path) : path)
   }
   // Keep non-ASCII names legible, but don't let a filename end a link or start a fragment.
   const encoded = path.replaceAll(/[\s%?#()"'<>\\&]/gu, (char) =>

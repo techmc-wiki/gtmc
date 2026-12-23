@@ -136,6 +136,7 @@ export function registerLanguage(context: vscode.ExtensionContext): void {
         prefix,
         document.offsetAt(position),
         line.charAt(position.character),
+        trigger.triggerCharacter,
       )
       if (!plan) return
       const range = new vscode.Range(document.positionAt(plan.start), position)
@@ -164,7 +165,7 @@ export function registerLanguage(context: vscode.ExtensionContext): void {
         const item = new vscode.CompletionItem(target, vscode.CompletionItemKind.File)
         item.range = range
         item.insertText = insert
-        item.filterText = insert
+        item.filterText = insert.trimStart()
         items.push(item)
       }
       return items

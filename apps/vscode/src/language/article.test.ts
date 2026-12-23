@@ -78,6 +78,13 @@ function apply(prefix: string, target: string) {
   return source.slice(header.length, result.start) + insertPath(result, article, target)
 }
 
+function offered(prefix: string, trigger?: string) {
+  const source = header + prefix
+  return (
+    complete(analyzeArticle(article, source)!, prefix, source.length, "", trigger) !== undefined
+  )
+}
+
 describe("GTMC completion edits", () => {
   it("uses the repository root for embeds and the article directory for Markdown and wiki links", () => {
     expect(apply('::litematica{url="Me', "Mechanics/farm.litematic")).toBe(
@@ -86,6 +93,28 @@ describe("GTMC completion edits", () => {
     expect(apply("![view](im", "Mechanics/img/红石 #1.png")).toBe("![view](./img/红石%20%231.png")
     expect(apply("[[Intro|A", "A/Intro.zh.md")).toBe("[[Intro|../A/Intro.zh.md")
     expect(apply("[Intro](/A", "A/Intro.zh.md")).toBe("[Intro](/A/Intro.zh.md")
+  })
+
+  it("separates a path from its YAML key", () => {
+    const path = "A/Rails.en.md"
+    function translate(prefix: string) {
+      const source = `---\n${prefix}`
+      const plan = complete(analyzeArticle(path, source, true)!, prefix, source.length, "")
+      if (!plan || !("glob" in plan)) throw new Error("Expected a source path")
+      return source.slice(4, plan.start) + insertPath(plan, path, "A/Rails.zh.md")
+    }
+    expect(translate("translates:")).toBe("translates: ./Rails.zh.md")
+    expect(translate('translates:"./R')).toBe('translates: "./Rails.zh.md')
+    expect(translate("translates: ./R")).toBe("translates: ./Rails.zh.md")
+  })
+
+  it("does not offer directives while typing a colon after a word", () => {
+    for (const prefix of ["Steps:", "注意:", "**Steps**:", "- at 12:"]) {
+      expect(offered(prefix, ":")).toBe(false)
+      expect(offered(prefix)).toBe(true)
+    }
+    expect(offered("See :", ":")).toBe(true)
+    expect(offered("::", ":")).toBe(true)
   })
 
   it("only offers source chapters for a chapter translation", () => {

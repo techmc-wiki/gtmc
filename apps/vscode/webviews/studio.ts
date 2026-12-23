@@ -46,6 +46,7 @@ async function loadTextures(packs: Uint8Array[], error?: string) {
       // The renderer and its WebAssembly are far larger than the rest of the studio.
       const renderer = await import("./studio/textures")
       next = await renderer.loadTextures(packs)
+      if (next.incomplete) errors.push(l10n.t("Some resource packs could not be read."))
     } catch (error_) {
       console.error(error_)
       errors.push(l10n.t("Could not load block textures: {0}", message(error_)))

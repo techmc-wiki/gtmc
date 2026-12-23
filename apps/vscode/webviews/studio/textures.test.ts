@@ -225,3 +225,16 @@ it("has no mesh for a schematic of air", () => {
   )
   expect(new SceneMesher(pack, scene).mesh(Infinity)).toBeNull()
 })
+
+it("draws with the other packs when one is damaged", () => {
+  const damaged = new BlockPack([file, file.subarray(0, 1000)])
+  const { scene } = openSimulation(
+    litematic([
+      { position: [0, 0, 0], size: [1, 1, 1], palette: ["minecraft:stone"], block: () => 0 },
+    ]),
+  )
+  expect(damaged.incomplete).toBe(true)
+  expect(surface(mesh(new SceneMesher(damaged, scene)))).toEqual(
+    surface(mesh(new SceneMesher(pack, scene))),
+  )
+})

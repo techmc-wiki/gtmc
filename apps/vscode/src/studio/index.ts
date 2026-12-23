@@ -173,7 +173,8 @@ function resolveStudio(
     vscode.workspace.onDidChangeConfiguration((event) => {
       // Until the webview asks, it may be unable to draw textures at all.
       if (!texturesRequest) return
-      if (event.affectsConfiguration("gtmc.vanillaTextures", source.uri)) void loadTextures()
+      const settings = ["gtmc.vanillaTextures", "gtmc.resourcePacks"]
+      if (settings.some((key) => event.affectsConfiguration(key, source.uri))) void loadTextures()
     }),
     webview.onDidReceiveMessage((message: unknown) => {
       if (!message || typeof message !== "object" || !("type" in message)) return

@@ -121,7 +121,9 @@ window.addEventListener("message", ({ data }: MessageEvent<PreviewResponse>) => 
     data.assets.forEach((result, index) => {
       const target = targets[index]
       if (target instanceof HTMLImageElement) {
-        if (typeof result === "string") target.src = result
+        // VS Code serves workspace files to webviews over HTTPS only.
+        const url = typeof result === "string" ? new URL(result) : undefined
+        if (url?.protocol === "https:") target.src = url.href
         else target.title = "Only local images inside this workspace can be previewed."
       } else if (target instanceof HTMLButtonElement && result === true) {
         target.disabled = false

@@ -84,6 +84,54 @@ it("presses an undeclared button, refuses repeats and shows its scheduled releas
   expect(live.session.waiting).toBe(true)
 })
 
+const doorState = (half: string) =>
+  `minecraft:oak_door[facing=north,half=${half},hinge=left,open=false,powered=false]`
+const lower: Pos = [0, 1, 0]
+const upper: Pos = [0, 2, 0]
+function openDoor(action: { at: Pos; half?: "lower" | "upper" }) {
+  const bytes = litematic([
+    {
+      position: [0, 0, 0],
+      size: [1, 3, 1],
+      palette: ["minecraft:stone", doorState("lower"), doorState("upper")],
+      block: (_x, y) => y,
+    },
+  ])
+  const { scene, live } = openSimulation(
+    bytes,
+    JSON.stringify({
+      mode: "live",
+      bounds: { min: [0, 0, 0], max: upper },
+      placementOffset: [4, 64, -11],
+      actions: { open: { type: "door", ...action } },
+    }),
+  )
+  if (!live) throw new Error("Expected door simulation")
+  return { scene, live }
+}
+
+it("uses a door from either half when the action declares none, whichever half it names", () => {
+  for (const at of [lower, upper]) {
+    const { scene, live } = openDoor({ at })
+    for (const [pos, half, open] of [
+      [lower, "lower", true],
+      [upper, "upper", false],
+    ] as const) {
+      const input = live.actionAt(pos)
+      expect(input).toMatchObject({ id: "open", half, at: [4, 64 + pos[1], -11] })
+      live.step(input)
+      expect(scene.at(lower)?.state).toContain(`open=${open}`)
+      expect(scene.at(upper)?.state).toContain(`open=${open}`)
+    }
+  }
+})
+
+it("uses a door only from its declared half", () => {
+  const { live } = openDoor({ at: lower, half: "upper" })
+  expect(live.actionAt(lower)).toBeUndefined()
+  expect(live.actionAt(upper)).toMatchObject({ id: "open", half: "upper" })
+})
+
 it("picks exposed faces rather than empty parts of a control cell after pan, zoom and rotation", () => {
   const bytes = litematic([
     {

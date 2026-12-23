@@ -39,8 +39,12 @@ class Playback {
     this.session = new LiveSession(ctx, record, config.mode === "live" ? config.seed : 0)
     this.session.setDetail(true)
     for (const [id, action] of config.actions) {
-      const input = resolveLiveClick({ ...action, id }, doors)
-      this.actions.push({ pos: local(input.at, ctx.placementOffset), input })
+      const halves =
+        action.type === "door" && !action.half ? (["lower", "upper"] as const) : [action.half]
+      for (const half of halves) {
+        const input = resolveLiveClick({ ...action, id }, doors, half)
+        this.actions.push({ pos: local(input.at, ctx.placementOffset), input })
+      }
     }
   }
 
@@ -152,7 +156,8 @@ function mountPlayback(
   if (live.actions.length) {
     const entries: [string, string][] = [["", "Select action…"]]
     for (const { pos, input } of live.actions) {
-      entries.push([input.id, `${input.id} · ${pos.join()}`])
+      const half = input.half ? ` · ${input.half}` : ""
+      entries.push([input.id, `${input.id}${half} · ${pos.join()}`])
     }
     const choices = select(entries, "")
     choices.setAttribute("aria-label", "Select an action target")

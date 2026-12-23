@@ -58,6 +58,13 @@ function readSibling(text?: string) {
   return sibling
 }
 
+/** Name a button and its row. A cue has no ID, so the text of its whole row stands in for one. */
+function identify(target: HTMLButtonElement) {
+  const title = target.closest("section")?.querySelector("h3")
+  const row = target.closest("li") ?? target.closest(".mt-item")?.querySelector("strong")
+  return [title, row, target].map((node) => node?.textContent).join("\n")
+}
+
 function mountEditor(
   panel: HTMLElement,
   kind: FileKind,
@@ -78,6 +85,9 @@ function mountEditor(
   const header = el("div", "mt-heading mt-panel-title", heading, source)
   panel.append(header, diagnostic, body)
   let previousFocus = -1
+  let previousButton = ""
+  // The file changed since the panel last showed it, so an index may now point at another item.
+  let external = false
   let scroll = 0
   // The open form's response to a change of the file. Undefined while the panel shows the document.
   let fileChanged: (() => void) | undefined
@@ -104,7 +114,9 @@ function mountEditor(
 
   function rememberPosition() {
     const active = panel.ownerDocument.activeElement
-    previousFocus = Array.prototype.indexOf.call(panel.querySelectorAll("button"), active)
+    const buttons = [...panel.querySelectorAll("button")]
+    previousFocus = buttons.findIndex((target) => target === active)
+    previousButton = previousFocus < 0 ? "" : identify(buttons[previousFocus])
     scroll = panel.scrollTop
   }
 
@@ -241,9 +253,11 @@ function mountEditor(
       diagnostic.textContent = ""
       body.replaceChildren(...fields)
       panel.scrollTop = scroll
-      if (focus && previousFocus >= 0) {
-        panel.querySelectorAll("button")[previousFocus]?.focus({ preventScroll: true })
+      const target = panel.querySelectorAll("button")[previousFocus]
+      if (focus && target && (!external || identify(target) === previousButton)) {
+        target.focus({ preventScroll: true })
       }
+      external = false
     } catch (error) {
       openSource(error)
     }
@@ -254,6 +268,7 @@ function mountEditor(
     const textChanged = next.text !== text
     const siblingChanged = sibling !== undefined && next.interaction !== siblingText
     text = next.text
+    if (textChanged) external = true
     if (siblingChanged) {
       siblingText = next.interaction
       sibling = readSibling(siblingText)

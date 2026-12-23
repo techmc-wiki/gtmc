@@ -1,5 +1,6 @@
 import { type Blueprint, blueprintBounds, type CheckpointRecord } from "@gtmc/microtiming/live"
 import type { Change, Pos } from "@gtmc/microtiming/wire"
+import * as l10n from "@vscode/l10n"
 
 import { button, el, hint, tools } from "./ui"
 
@@ -375,16 +376,18 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
   canvas.tabIndex = 0
   canvas.setAttribute(
     "aria-label",
-    "Schematic. Arrow keys rotate, Shift and arrows pan, plus and minus zoom. Use [ and ] to select blocks.",
+    l10n.t(
+      "Schematic. Arrow keys rotate, Shift and arrows pan, plus and minus zoom. Use [ and ] to select blocks.",
+    ),
   )
   const ctx = canvas.getContext("2d")
-  if (!ctx) throw new Error("A 2D canvas is required to view this schematic.")
+  if (!ctx) throw new Error(l10n.t("A 2D canvas is required to view this schematic."))
   const layer = el("input", "")
   layer.type = "range"
   layer.min = String(scene.bounds.min[1])
   layer.max = String(scene.bounds.max[1])
   layer.value = layer.max
-  const label = el("span", "", "All layers")
+  const label = el("span", "", l10n.t("All layers"))
   const cut = el("label", "mt-cut", label, layer)
   let { yaw, pitch } = home
   let zoom = 1
@@ -519,11 +522,11 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
     event.preventDefault()
   })
   layer.addEventListener("input", () => {
-    label.textContent = layer.value === layer.max ? "All layers" : `Y ≤ ${layer.value}`
+    label.textContent = layer.value === layer.max ? l10n.t("All layers") : `Y ≤ ${layer.value}`
     paint()
   })
   const bar = tools(
-    button("Fit", fit),
+    button(l10n.t("Fit"), fit),
     button("−", () => magnify(0.8)),
     button("+", () => magnify(1.25)),
   )
@@ -531,7 +534,7 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
   root.append(
     canvas,
     bar,
-    hint("Click to select · Drag to rotate · Shift-drag to pan · Scroll to zoom"),
+    hint(l10n.t("Click to select · Drag to rotate · Shift-drag to pan · Scroll to zoom")),
   )
   const resize = new ResizeObserver(paint)
   resize.observe(canvas)

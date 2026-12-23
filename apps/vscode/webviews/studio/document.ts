@@ -7,6 +7,7 @@ import {
 } from "@gtmc/microtiming/edit"
 import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
 import { ACTION_TYPES, type ActionType, isRecord, type Pos } from "@gtmc/microtiming/wire"
+import * as l10n from "@vscode/l10n"
 
 export type { Config }
 export type Edit = (data: Config) => void
@@ -16,17 +17,21 @@ export type Block = { pos: Pos; block: string }
 function describe(problem: EditProblem): string {
   switch (problem.code) {
     case "notObject":
-      return "Expected an object. Check the JSON source."
+      return l10n.t("Expected an object. Check the JSON source.")
     case "unsafeNumber":
-      return "A number cannot be rewritten without losing precision. Edit the JSON source instead."
+      return l10n.t(
+        "A number cannot be rewritten without losing precision. Edit the JSON source instead.",
+      )
     case "noFirstAction":
-      return "Add an action before creating manual transitions."
+      return l10n.t("Add an action before creating manual transitions.")
     case "invalidActionId":
-      return "Start the action ID with a lowercase letter. Use up to 48 letters, digits or hyphens."
+      return l10n.t(
+        "Start the action ID with a lowercase letter. Use up to 48 letters, digits or hyphens.",
+      )
     case "actionExists":
-      return `Action “${problem.id}” already exists.`
+      return l10n.t("Action “{0}” already exists.", problem.id)
     case "actionInUse":
-      return `Remove the “${problem.id}” transition from “${problem.node}” first.`
+      return l10n.t("Remove the “{0}” transition from “{1}” first.", problem.id, problem.node)
   }
 }
 
@@ -113,7 +118,9 @@ export function same(a: unknown, b: unknown): boolean {
 
 // Parsed objects have no prototype, so interpolating one into a string throws.
 export function fault(label: string, value: unknown): string {
-  return value === undefined ? `${label} missing` : `${label} invalid: ${JSON.stringify(value)}`
+  return value === undefined
+    ? l10n.t("{0} missing", label)
+    : l10n.t("{0} invalid: {1}", label, JSON.stringify(value))
 }
 
 export function shown<T>(
@@ -130,7 +137,7 @@ export function shownPosition(label: string, value: unknown): string {
 }
 
 export function shownTicks(value: unknown): string {
-  return shown("Duration", value, isNumber, (ticks) => `${ticks} gt`)
+  return shown(l10n.t("Duration"), value, isNumber, (ticks) => `${ticks} gt`)
 }
 
 /** Faults of optional values, which rows of valid files do not mention. */
@@ -143,7 +150,9 @@ export function faults(
 }
 
 export function fixInSource(key: string, expected: "a list" | "an object"): string {
-  return `“${key}” must be ${expected}. Fix it in the JSON source.`
+  return expected === "a list"
+    ? l10n.t("“{0}” must be a list. Fix it in the JSON source.", key)
+    : l10n.t("“{0}” must be an object. Fix it in the JSON source.", key)
 }
 
 // Action targets are blueprint coordinates. Published outline and event anchors use
@@ -199,13 +208,15 @@ export function putNode(
 ) {
   if (!/^[a-z][a-z0-9.-]{0,127}$/.test(name)) {
     throw new Error(
-      "Use a lowercase node name of up to 128 letters, digits, dots or hyphens, starting with a letter.",
+      l10n.t(
+        "Use a lowercase node name of up to 128 letters, digits, dots or hyphens, starting with a letter.",
+      ),
     )
   }
   if (data.nodes === undefined) data.nodes = Object.create(null)
   const nodes = object(data.nodes)
   if (name !== previous && Object.hasOwn(nodes, name)) {
-    throw new Error(`Node “${name}” already exists.`)
+    throw new Error(l10n.t("Node “{0}” already exists.", name))
   }
   const target = previous === undefined ? {} : object(nodes[previous])
   const on = record(target.on)
@@ -221,7 +232,7 @@ export function putNode(
     const actions: Config = Object.create(null)
     for (const { from, action, to, ticks } of edges) {
       if (Object.hasOwn(actions, action)) {
-        throw new Error(`Only one transition can use “${action}”.`)
+        throw new Error(l10n.t("Only one transition can use “{0}”.", action))
       }
       const old = from === undefined ? {} : record(on[from])
       actions[action] = { ...old, to, ticks }
@@ -241,10 +252,10 @@ export function putNode(
 
 export function removeNode(data: Config, name: string) {
   const nodes = object(data.nodes)
-  if (name === data.defaultRoot) throw new Error("Choose another starting node first.")
+  if (name === data.defaultRoot) throw new Error(l10n.t("Choose another starting node first."))
   for (const [label, value] of Object.entries(nodes)) {
     if (label !== name && transitions(value).some((edge) => edge.to === name)) {
-      throw new Error(`Change the incoming transition from “${label}” first.`)
+      throw new Error(l10n.t("Change the incoming transition from “{0}” first.", label))
     }
   }
   delete nodes[name]

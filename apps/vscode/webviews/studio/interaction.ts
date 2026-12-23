@@ -8,7 +8,14 @@ import {
   setMode,
   updateAction,
 } from "@gtmc/microtiming/edit"
-import { ACTION_TYPES, isActionType, isRecord, MAX_EDGE_GT } from "@gtmc/microtiming/wire"
+import {
+  ACTION_TYPES,
+  type ActionType,
+  isActionType,
+  isRecord,
+  MAX_EDGE_GT,
+} from "@gtmc/microtiming/wire"
+import * as l10n from "@vscode/l10n"
 
 import {
   type ActionTarget,
@@ -52,9 +59,18 @@ import {
 } from "./ui"
 
 const titles = {
-  live: "Live",
-  explore: "Graph · Explore automatically",
-  manual: "Graph · Manual transitions",
+  live: l10n.t("Live"),
+  explore: l10n.t("Graph · Explore automatically"),
+  manual: l10n.t("Graph · Manual transitions"),
+}
+
+const typeNames: Record<ActionType, string> = {
+  button: l10n.t("button"),
+  lever: l10n.t("lever"),
+  note_block: l10n.t("note_block"),
+  door: l10n.t("door"),
+  fence_gate: l10n.t("fence_gate"),
+  trapdoor: l10n.t("trapdoor"),
 }
 
 /** Keeps a deleted entry selectable, so that editing its neighbours cannot change it. */
@@ -74,13 +90,20 @@ function entryConflict(
   const entries = record(table)
   if (!Object.hasOwn(entries, id)) {
     return {
-      notice: `“${id}” was renamed or removed outside this form. Overwrite adds it again.`,
+      notice: l10n.t(
+        "“{0}” was renamed or removed outside this form. Overwrite adds it again.",
+        id,
+      ),
     }
   }
   const entry = entries[id]
   if (same(entry, opened)) return undefined
   return {
-    notice: `“${id}” changed outside this form. It is now:\n${describe(entry)}\nOverwrite replaces it.`,
+    notice: l10n.t(
+      "“{0}” changed outside this form. It is now:\n{1}\nOverwrite replaces it.",
+      id,
+      describe(entry),
+    ),
     reopen: editable(entry) ? reopen : undefined,
   }
 }
@@ -118,10 +141,13 @@ function editMode(editor: Editor) {
     (!isRecord(data.explore) ||
       (explore.actions !== undefined &&
         !(Array.isArray(explore.actions) && explore.actions.every(isText))))
-  const restrict = check("Only explore selected actions", Boolean(subset))
+  const restrict = check(l10n.t("Only explore selected actions"), Boolean(subset))
   const listed = [...new Set([...ids, ...(subset ?? [])])]
   const actions = listed.map((key) =>
-    check(ids.includes(key) ? key : `${key} · No such action`, subset?.includes(key) ?? true),
+    check(
+      ids.includes(key) ? key : l10n.t("{0} · No such action", key),
+      subset?.includes(key) ?? true,
+    ),
   )
   const choices = dependent(restrict.control, () =>
     restrict.control.checked ? actions.map((action) => action.element) : [],
@@ -131,39 +157,45 @@ function editMode(editor: Editor) {
   samples.placeholder = "4"
   const randomness = select(
     [
-      ["enumerate", "Enumerate outcomes"],
-      ["seeds", "Seeded runs"],
+      ["enumerate", l10n.t("Enumerate outcomes")],
+      ["seeds", l10n.t("Seeded runs")],
     ],
     explore.seeds === undefined ? "enumerate" : "seeds",
   )
   const count = dependent(randomness, () => [
-    randomness.value === "seeds" ? field("Seeds", seeds) : field("Samples", samples),
+    randomness.value === "seeds"
+      ? field(l10n.t("Seeds"), seeds)
+      : field(l10n.t("Samples"), samples),
   ])
-  const confirm = check("Replace the incompatible settings listed above")
+  const confirm = check(l10n.t("Replace the incompatible settings listed above"))
   confirm.control.required = true
   const fields = dependent(mode, () => {
     const current = chosen()
     let result: HTMLElement[]
     if (current === "live") {
       result = [
-        hint("Simulate freely without a branch graph. Presentation files require graph mode."),
-        field("Random seed", seed),
+        hint(
+          l10n.t("Simulate freely without a branch graph. Presentation files require graph mode."),
+        ),
+        field(l10n.t("Random seed"), seed),
       ]
     } else if (current === "explore") {
       result = [
-        hint("Try each available action in every settled state."),
-        field("Starting node", root),
+        hint(l10n.t("Try each available action in every settled state.")),
+        field(l10n.t("Starting node"), root),
         restrict.element,
         choices,
-        group(field("Randomness", randomness), count),
+        group(field(l10n.t("Randomness"), randomness), count),
       ]
     } else {
-      result = [field("Starting node", start)]
+      result = [field(l10n.t("Starting node"), start)]
       if (data.nodes === undefined) {
         result.push(
-          field("First action", first),
+          field(l10n.t("First action"), first),
           hint(
-            "Start with one transition to a stop node. Edit its target and duration in Transitions.",
+            l10n.t(
+              "Start with one transition to a stop node. Edit its target and duration in Transitions.",
+            ),
           ),
         )
       } else if (!nodes) {
@@ -178,7 +210,10 @@ function editMode(editor: Editor) {
         el(
           "p",
           "mt-warning",
-          `This replaces ${keys.join(", ")} in the file. Use Undo to restore the previous configuration.`,
+          l10n.t(
+            "This replaces {0} in the file. Use Undo to restore the previous configuration.",
+            keys.join(", "),
+          ),
         ),
         confirm.element,
       )
@@ -209,7 +244,7 @@ function editMode(editor: Editor) {
         else delete draft.randomSamples
       }
     } else {
-      if (!start.value) throw new Error("Give a node the On action policy first.")
+      if (!start.value) throw new Error(l10n.t("Give a node the On action policy first."))
       setMode(draft, {
         mode: current,
         root: start.value,
@@ -217,12 +252,13 @@ function editMode(editor: Editor) {
       })
     }
   }
-  editor.edit("Simulation mode", [field("Mode", mode), fields], save, (now) => {
+  editor.edit(l10n.t("Simulation mode"), [field(l10n.t("Mode"), mode), fields], save, (now) => {
     const keys = ["mode", "defaultRoot", "seed", "randomSamples", "explore", "nodes"]
     if (!differs(data, now.data, keys)) return undefined
     return {
-      notice:
+      notice: l10n.t(
         "The simulation mode or its settings changed outside this form. Overwrite applies this mode and removes the settings it cannot use.",
+      ),
       reopen: () => editMode(now),
     }
   })
@@ -231,21 +267,21 @@ function editMode(editor: Editor) {
 function editBounds(editor: Editor) {
   const { data, selected } = editor
   const bounds = record(data.bounds)
-  const min = coordinates("Minimum · inclusive", bounds.min, selected)
-  const max = coordinates("Maximum · inclusive", bounds.max, selected)
-  const offset = coordinates("Placement offset", data.placementOffset)
+  const min = coordinates(l10n.t("Minimum · inclusive"), bounds.min, selected)
+  const max = coordinates(l10n.t("Maximum · inclusive"), bounds.max, selected)
+  const offset = coordinates(l10n.t("Placement offset"), data.placementOffset)
   const light = numeric(readAs(isNumber, data.lightLevel), 0, 15, false)
   light.placeholder = "15"
   const work = numeric(readAs(isNumber, data.frameWorkLimit), 1, 1_048_576, false)
   work.placeholder = "32768"
   editor.edit(
-    "Simulation domain",
+    l10n.t("Simulation domain"),
     [
-      hint("Use schematic coordinates. The offset applies to bounds and actions together."),
+      hint(l10n.t("Use schematic coordinates. The offset applies to bounds and actions together.")),
       min.row,
       max.row,
       offset.row,
-      group(field("Light level", light), field("Work per tick", work)),
+      group(field(l10n.t("Light level"), light), field(l10n.t("Work per tick"), work)),
     ],
     (draft) => {
       const area = record(draft.bounds)
@@ -263,8 +299,9 @@ function editBounds(editor: Editor) {
       const keys = ["bounds", "placementOffset", "lightLevel", "frameWorkLimit"]
       if (!differs(data, now.data, keys)) return undefined
       return {
-        notice:
+        notice: l10n.t(
           "These settings changed outside this form. Overwrite replaces them with this form’s values.",
+        ),
         reopen: () => editBounds(now),
       }
     },
@@ -279,19 +316,29 @@ export function editAction(editor: Editor, previous?: string, target?: ActionTar
     previous === undefined ? { ...target } : record(record(data.actions)[previous])
   const id = input(previous ?? (target && freeActionId(data, target.type)))
   id.maxLength = 48
-  id.placeholder = "e.g. reset"
+  id.placeholder = l10n.t("e.g. reset")
   const type = select(
-    ACTION_TYPES,
+    ACTION_TYPES.map((kind): [string, string] => [kind, typeNames[kind]]),
     readAs(isActionType, action.type) ?? (pick && actionType(pick.block)),
   )
-  const half = select([["", "Both halves"], "lower", "upper"], action.half)
-  const cut = check("Leave pressed when only the release tick remains", action.cutUnpress === true)
+  const half = select(
+    [
+      ["", l10n.t("Both halves")],
+      ["lower", l10n.t("lower")],
+      ["upper", l10n.t("upper")],
+    ],
+    action.half,
+  )
+  const cut = check(
+    l10n.t("Leave pressed when only the release tick remains"),
+    action.cutUnpress === true,
+  )
   const options = dependent(type, () => {
-    if (type.value === "door") return [field("Door half", half)]
+    if (type.value === "door") return [field(l10n.t("Door half"), half)]
     return type.value === "button" ? [cut.element] : []
   })
   const at = coordinates(
-    "Target block",
+    l10n.t("Target block"),
     readAs(isPosition, action.at) ?? pick?.pos ?? record(data.bounds).min,
     selected,
     (block) => {
@@ -303,13 +350,15 @@ export function editAction(editor: Editor, previous?: string, target?: ActionTar
     },
   )
   editor.edit(
-    previous === undefined ? "Add action" : `Edit ${previous}`,
+    previous === undefined ? l10n.t("Add action") : l10n.t("Edit {0}", previous),
     [
-      group(field("Action ID", id), field("Block type", type)),
+      group(field(l10n.t("Action ID"), id), field(l10n.t("Block type"), type)),
       options,
       at.row,
       hint(
-        "Use the lower block of a door. Renaming updates this file’s transitions, not separate presentation files.",
+        l10n.t(
+          "Use the lower block of a door. Renaming updates this file’s transitions, not separate presentation files.",
+        ),
       ),
     ],
     (draft) => {
@@ -343,7 +392,9 @@ export function editAction(editor: Editor, previous?: string, target?: ActionTar
 function transitionsOf(data: Config, id: string) {
   return Object.entries(record(data.nodes)).flatMap(([name, node]) => {
     const on = record(record(node).on)
-    return Object.hasOwn(on, id) ? [`${name} → ${shown("Target", record(on[id]).to, isText)}`] : []
+    return Object.hasOwn(on, id)
+      ? [`${name} → ${shown(l10n.t("Target"), record(on[id]).to, isText)}`]
+      : []
   })
 }
 
@@ -355,14 +406,22 @@ function confirmRemoval(editor: Editor, id: string) {
   save(after)
   const outcome =
     after.nodes === undefined
-      ? "The starting node has no other transition. All transitions are removed and the file switches to automatic exploration."
-      : "A node left without transitions becomes a stop node."
-  const lines = ["This also removes these transitions:", ...transitionsOf(data, id), outcome]
-  editor.edit(`Remove ${id}`, [el("p", "mt-warning", lines.join("\n"))], save, (now) =>
+      ? l10n.t(
+          "The starting node has no other transition. All transitions are removed and the file switches to automatic exploration.",
+        )
+      : l10n.t("A node left without transitions becomes a stop node.")
+  const lines = [
+    l10n.t("This also removes these transitions:"),
+    ...transitionsOf(data, id),
+    outcome,
+  ]
+  editor.edit(l10n.t("Remove {0}", id), [el("p", "mt-warning", lines.join("\n"))], save, (now) =>
     same(data.nodes, now.data.nodes) && same(data.defaultRoot, now.data.defaultRoot)
       ? undefined
       : {
-          notice: "The transitions changed outside this form. Reopen to see what is removed now.",
+          notice: l10n.t(
+            "The transitions changed outside this form. Reopen to see what is removed now.",
+          ),
           reopen: Object.hasOwn(record(now.data.actions), id)
             ? () => confirmRemoval(now, id)
             : undefined,
@@ -379,9 +438,9 @@ function editNode(editor: Editor, previous?: string) {
   name.maxLength = 128
   const policy = select(
     [
-      ["on", "On action"],
-      ["next", "After a delay"],
-      ["stop", "Stop"],
+      ["on", l10n.t("On action")],
+      ["next", l10n.t("After a delay")],
+      ["stop", l10n.t("Stop")],
     ],
     node.on !== undefined ? "on" : node.next !== undefined ? "next" : "stop",
   )
@@ -390,7 +449,7 @@ function editNode(editor: Editor, previous?: string) {
   const targets = Object.keys(nodes)
   if (previous === undefined) targets.push("")
   const targetOptions = (current: unknown) =>
-    withCurrent(targets, current).map((key): [string, string] => [key, key || "This node"])
+    withCurrent(targets, current).map((key): [string, string] => [key, key || l10n.t("This node")])
   const next = record(node.next)
   const to = select(targetOptions(next.to), next.to)
   const ticks = numeric(readAs(isNumber, next.ticks) ?? 1, 1, MAX_EDGE_GT)
@@ -398,7 +457,7 @@ function editNode(editor: Editor, previous?: string) {
   const goTo = ({ value }: HTMLSelectElement) => (value && value !== previous ? value : name.value)
   const transitions = el("div", "mt-stack")
   const rows = new Map<HTMLElement, () => Transition>()
-  const add = button("Add transition", () => append())
+  const add = button(l10n.t("Add transition"), () => append())
   const limit = () => {
     add.disabled = rows.size >= ids.length
   }
@@ -408,15 +467,15 @@ function editNode(editor: Editor, previous?: string) {
     const action = select(withCurrent(ids, from), from ?? ids.find((id) => !used.has(id)))
     const target = select(targetOptions(edge.to), edge.to)
     const duration = numeric(readAs(isNumber, edge.ticks), 0, MAX_EDGE_GT, false)
-    duration.placeholder = "Until quiet"
+    duration.placeholder = l10n.t("Until quiet")
     const row = el(
       "div",
       "mt-transition",
-      group(field("Action", action), field("Go to", target)),
+      group(field(l10n.t("Action"), action), field(l10n.t("Go to"), target)),
       group(
-        field("Game ticks", duration),
+        field(l10n.t("Game ticks"), duration),
         button(
-          "Remove",
+          l10n.t("Remove"),
           () => {
             row.remove()
             rows.delete(row)
@@ -441,22 +500,28 @@ function editNode(editor: Editor, previous?: string) {
   }
   for (const [action, edge] of Object.entries(record(node.on))) append(action, record(edge))
   const options = dependent(policy, () => {
-    if (policy.value === "stop") return [hint("Playback ends when it reaches this node.")]
-    if (policy.value === "next") return [group(field("Go to", to), field("Game ticks", ticks))]
+    if (policy.value === "stop") {
+      return [hint(l10n.t("Playback ends when it reaches this node."))]
+    }
+    if (policy.value === "next") {
+      return [group(field(l10n.t("Go to"), to), field(l10n.t("Game ticks"), ticks))]
+    }
     if (rows.size === 0 && ids.length) append()
     return [
-      hint("Leave game ticks blank to run until quiet. Enter 0 for just the click."),
+      hint(l10n.t("Leave game ticks blank to run until quiet. Enter 0 for just the click.")),
       transitions,
       tools(add),
     ]
   })
   editor.edit(
-    previous === undefined ? "Add node" : `Edit ${previous}`,
-    [group(field("Node name", name), field("Policy", policy)), options],
+    previous === undefined ? l10n.t("Add node") : l10n.t("Edit {0}", previous),
+    [group(field(l10n.t("Node name"), name), field(l10n.t("Policy"), policy)), options],
     (draft) => {
       const entry = entryToUpdate(draft.nodes, previous)
       if (policy.value === "on") {
-        if (!rows.size) throw new Error("Add a transition or change the policy to Stop.")
+        if (!rows.size) {
+          throw new Error(l10n.t("Add a transition or change the policy to Stop."))
+        }
         putNode(
           draft,
           entry,
@@ -480,20 +545,20 @@ function editNode(editor: Editor, previous?: string) {
 }
 
 function describeAction(action: unknown) {
-  if (!isRecord(action)) return fault("Action", action)
+  if (!isRecord(action)) return fault(l10n.t("Action"), action)
   return [
-    shown("Type", action.type, isActionType),
-    shownPosition("Position", action.at),
+    shown(l10n.t("Type"), action.type, isActionType, (type) => typeNames[type]),
+    shownPosition(l10n.t("Position"), action.at),
     ...faults([
-      ["Door half", action.half, (value) => value === "lower" || value === "upper"],
-      ["Leave pressed", action.cutUnpress, (value) => value === true],
+      [l10n.t("Door half"), action.half, (value) => value === "lower" || value === "upper"],
+      [l10n.t("Leave pressed"), action.cutUnpress, (value) => value === true],
     ]),
   ].join(" · ")
 }
 
 function describeEdge(label: string, value: unknown, duration: (ticks: unknown) => string) {
-  if (!isRecord(value)) return `${label} → ${fault("Transition", value)}`
-  return `${label} → ${shown("Target", value.to, isText)} · ${duration(value.ticks)}`
+  if (!isRecord(value)) return `${label} → ${fault(l10n.t("Transition"), value)}`
+  return `${label} → ${shown(l10n.t("Target"), value.to, isText)} · ${duration(value.ticks)}`
 }
 
 /** A form edits one policy, so it would drop the others. */
@@ -505,17 +570,19 @@ function isEditableNode(node: unknown) {
 }
 
 function describeNode(node: unknown) {
-  if (!isRecord(node)) return fault("Node", node)
+  if (!isRecord(node)) return fault(l10n.t("Node"), node)
   const edges = Object.entries(record(node.on))
   const lines = edges.map(([action, edge]) =>
     describeEdge(action, edge, (ticks) =>
-      ticks === undefined || ticks === "quiet" ? "until quiet" : shownTicks(ticks),
+      ticks === undefined || ticks === "quiet" ? l10n.t("until quiet") : shownTicks(ticks),
     ),
   )
-  if (node.on !== undefined && !edges.length) lines.push(fault("Transitions", node.on))
-  if (node.next !== undefined) lines.push(describeEdge("Next", node.next, shownTicks))
-  if (node.stop !== undefined) lines.push(node.stop === true ? "Stop" : fault("Stop", node.stop))
-  return lines.length ? lines.join("\n") : fault("Policy", undefined)
+  if (node.on !== undefined && !edges.length) lines.push(fault(l10n.t("Transitions"), node.on))
+  if (node.next !== undefined) lines.push(describeEdge(l10n.t("Next"), node.next, shownTicks))
+  if (node.stop !== undefined) {
+    lines.push(node.stop === true ? l10n.t("Stop") : fault(l10n.t("Stop"), node.stop))
+  }
+  return lines.length ? lines.join("\n") : fault(l10n.t("Policy"), undefined)
 }
 
 function describeSettings(data: Config, current: Mode, ids: string[]) {
@@ -523,31 +590,31 @@ function describeSettings(data: Config, current: Mode, ids: string[]) {
   const explore = record(data.explore)
   const lines = [
     isRecord(bounds)
-      ? `${shownPosition("Minimum", bounds.min)} → ${shownPosition("Maximum", bounds.max)}`
-      : fault("Bounds", bounds),
+      ? `${shownPosition(l10n.t("Minimum"), bounds.min)} → ${shownPosition(l10n.t("Maximum"), bounds.max)}`
+      : fault(l10n.t("Bounds"), bounds),
     ...faults([
-      ["Placement offset", data.placementOffset, isPosition],
-      ["Light level", data.lightLevel, isNumber],
-      ["Work per tick", data.frameWorkLimit, isNumber],
-      ["Mode", data.mode, (value) => value === "graph" || value === "live"],
-      ["Random seed", data.seed, isNumber],
-      ["Explore settings", data.explore, isRecord],
+      [l10n.t("Placement offset"), data.placementOffset, isPosition],
+      [l10n.t("Light level"), data.lightLevel, isNumber],
+      [l10n.t("Work per tick"), data.frameWorkLimit, isNumber],
+      [l10n.t("Mode"), data.mode, (value) => value === "graph" || value === "live"],
+      [l10n.t("Random seed"), data.seed, isNumber],
+      [l10n.t("Explore settings"), data.explore, isRecord],
       [
-        "Explored actions",
+        l10n.t("Explored actions"),
         explore.actions,
         (value) => Array.isArray(value) && value.every((id) => ids.includes(id)),
       ],
-      ["Enumerate outcomes", explore.enumerate, (value) => value === true],
-      ["Seeds", explore.seeds, isNumber],
-      ["Samples", data.randomSamples, isNumber],
+      [l10n.t("Enumerate outcomes"), explore.enumerate, (value) => value === true],
+      [l10n.t("Seeds"), explore.seeds, isNumber],
+      [l10n.t("Samples"), data.randomSamples, isNumber],
     ]),
   ]
   // Live mode ignores the starting node.
   if (current !== "live" && !isText(data.defaultRoot)) {
-    lines.push(fault("Starting node", data.defaultRoot))
+    lines.push(fault(l10n.t("Starting node"), data.defaultRoot))
   }
   if (current === "explore" && data.explore === undefined) {
-    lines.push(fault("Explore settings", undefined))
+    lines.push(fault(l10n.t("Explore settings"), undefined))
   }
   return lines.join("\n")
 }
@@ -558,51 +625,57 @@ export function interaction(editor: Editor) {
   const ids = Object.keys(actions)
   const current = modeOf(data)
   const settings = section(
-    "Simulation",
-    button("Change mode", () => editMode(editor)),
+    l10n.t("Simulation"),
+    button(l10n.t("Change mode"), () => editMode(editor)),
   )
   settings.append(
     item(
       titles[current],
       describeSettings(data, current, ids),
-      button("Bounds", () => editBounds(editor)),
+      button(l10n.t("Bounds"), () => editBounds(editor)),
     ),
   )
-  const add = button("Add action", () => editAction(editor), "mt-primary")
-  const list = section("Actions", add)
+  const add = button(l10n.t("Add action"), () => editAction(editor), "mt-primary")
+  const list = section(l10n.t("Actions"), add)
   if (data.actions !== undefined && !isRecord(data.actions)) {
     add.disabled = true
     list.append(el("p", "mt-warning", fixInSource("actions", "an object")))
   } else if (!ids.length) {
     list.append(
       hint(
-        "Select an interactive block in the schematic or enter its coordinates when adding an action.",
+        l10n.t(
+          "Select an interactive block in the schematic or enter its coordinates when adding an action.",
+        ),
       ),
     )
   }
   for (const [id, value] of Object.entries(actions)) {
     const remove = button(
-      "Remove",
+      l10n.t("Remove"),
       () => {
         if (transitionsOf(data, id).length) confirmRemoval(editor, id)
         else change((draft) => removeAction(draft, id))
       },
       "mt-danger",
     )
-    const edit = button("Edit", () => editAction(editor, id))
+    const edit = button(l10n.t("Edit"), () => editAction(editor, id))
     list.append(item(id, describeAction(value), ...(isRecord(value) ? [edit, remove] : [remove])))
   }
   if (data.nodes === undefined) return [settings, list]
-  const addNode = button("Add node", () => editNode(editor))
-  const graph = section("Transitions", addNode)
+  const addNode = button(l10n.t("Add node"), () => editNode(editor))
+  const graph = section(l10n.t("Transitions"), addNode)
   if (!isRecord(data.nodes)) {
     addNode.disabled = true
     graph.append(el("p", "mt-warning", fixInSource("nodes", "an object")))
   }
   for (const [key, value] of Object.entries(record(data.nodes))) {
-    const label = key === data.defaultRoot ? `${key} · Start` : key
-    const remove = button("Remove", () => change((draft) => removeNode(draft, key)), "mt-danger")
-    const edit = button("Edit", () => editNode(editor, key))
+    const label = key === data.defaultRoot ? l10n.t("{0} · Start", key) : key
+    const remove = button(
+      l10n.t("Remove"),
+      () => change((draft) => removeNode(draft, key)),
+      "mt-danger",
+    )
+    const edit = button(l10n.t("Edit"), () => editNode(editor, key))
     graph.append(
       item(label, describeNode(value), ...(isEditableNode(value) ? [edit, remove] : [remove])),
     )

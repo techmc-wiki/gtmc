@@ -1,3 +1,7 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Load translations before other modules.
+import "./l10n"
+import * as l10n from "@vscode/l10n"
+
 import type { StudioRequest, StudioUpdate } from "../src/studio/protocol"
 import { mountStudio, type Studio } from "./studio/index"
 
@@ -55,7 +59,7 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
       onOpenInteraction: () => sendToHost({ type: "openInteraction" }),
     })
   } catch (error) {
-    root.textContent = `Could not open the studio: ${String(error)}`
+    root.textContent = l10n.t("Could not open the studio: {0}", String(error))
   }
 }
 

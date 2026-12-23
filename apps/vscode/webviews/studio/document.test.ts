@@ -13,7 +13,7 @@ import {
   replaceDocument,
   simulationBlock,
 } from "./document"
-import { branchNames, cueType, moveCue, putCue, removeCue } from "./timeline"
+import { branchNames, cueType, findCue, moveCue, putCue, removeCue, saveCue } from "./timeline"
 
 const bytes = new TextEncoder()
 const bounds = { min: [0, 0, 0], max: [4, 4, 4] }
@@ -294,5 +294,40 @@ describe("presentation tracks", () => {
         putCue(draft, "cues", undefined, { ...text, text: { en: "", zh: "开始" } }),
       ),
     ).toThrow(/characters/)
+  })
+
+  describe("saving a cue after its track changed", () => {
+    const [first, original, last, edited] = [1, 2, 3, 4].map((gameTick) => ({
+      at: { gameTick },
+      camera: camera.camera,
+    }))
+
+    it.each<[string, object[], number | undefined, object[]]>([
+      ["unchanged", [first, original, last], 1, [first, edited, last]],
+      ["moved", [original, first, last], 0, [edited, first, last]],
+      ["edited in place", [first, text, last], undefined, [first, edited, last]],
+      ["removed before another cue", [first, last], undefined, [first, edited]],
+      ["removed from the end", [first], undefined, [first, edited]],
+      ["unchanged beside a duplicate", [original, original], 1, [original, edited]],
+      [
+        "one of two duplicates",
+        [original, first, original],
+        undefined,
+        [original, edited, original],
+      ],
+    ])("handles a cue that is %s", (_change, cues, found, saved) => {
+      expect(findCue(cues, 1, original)).toBe(found)
+      const result = editDocument("presentation", JSON.stringify({ cues }), (draft) =>
+        saveCue(draft, "cues", 1, original, edited),
+      )
+      expect(result.data.cues).toEqual(saved)
+    })
+
+    it("restores a removed door track", () => {
+      const result = editDocument("presentation", "{}", (draft) =>
+        saveCue(draft, lower, 1, original, edited),
+      )
+      expect(result.data.branches).toEqual({ "cold.open": { lower: [edited] } })
+    })
   })
 })

@@ -24,6 +24,7 @@ import {
   readAs,
   record,
   removeNode,
+  same,
   shown,
   shownPosition,
   shownTicks,
@@ -32,6 +33,7 @@ import {
 import {
   button,
   check,
+  type Conflict,
   coordinates,
   dependent,
   type Editor,
@@ -58,8 +60,44 @@ function withCurrent(names: string[], current: unknown): string[] {
   return isText(current) && current && !names.includes(current) ? [...names, current] : names
 }
 
-function editMode(editor: Editor, ids: string[]) {
+/** Compares an action or node with the entry its form was opened on. */
+function entryConflict(
+  id: string,
+  opened: Config,
+  table: unknown,
+  describe: (entry: unknown) => string,
+  editable: (entry: unknown) => boolean,
+  reopen: () => void,
+): Conflict | undefined {
+  const entries = record(table)
+  if (!Object.hasOwn(entries, id)) {
+    return {
+      notice: `“${id}” was renamed or removed outside this form. Overwrite adds it again.`,
+    }
+  }
+  const entry = entries[id]
+  if (same(entry, opened)) return undefined
+  return {
+    notice: `“${id}” changed outside this form. It is now:\n${describe(entry)}\nOverwrite replaces it.`,
+    reopen: editable(entry) ? reopen : undefined,
+  }
+}
+
+/** The entry a form updates, made an object, or undefined when the form has to add one. */
+function entryToUpdate(table: unknown, id?: string): string | undefined {
+  const entries = record(table)
+  if (id === undefined || !Object.hasOwn(entries, id)) return undefined
+  entries[id] = record(entries[id])
+  return id
+}
+
+function differs(before: Config, now: Config, keys: string[]) {
+  return keys.some((key) => !same(before[key], now[key]))
+}
+
+function editMode(editor: Editor) {
   const { data } = editor
+  const ids = Object.keys(record(data.actions))
   const mode = select(Object.entries(titles), modeOf(data))
   const chosen = (): Mode =>
     mode.value === "live" || mode.value === "manual" ? mode.value : "explore"
@@ -145,7 +183,7 @@ function editMode(editor: Editor, ids: string[]) {
     }
     return result
   })
-  editor.edit("Simulation mode", [field("Mode", mode), fields], (draft) => {
+  const save = (draft: Config) => {
     const current = chosen()
     if (current === "live") {
       setMode(draft, { mode: current })
@@ -175,6 +213,15 @@ function editMode(editor: Editor, ids: string[]) {
         root: start.value,
         firstAction: first.value || undefined,
       })
+    }
+  }
+  editor.edit("Simulation mode", [field("Mode", mode), fields], save, (now) => {
+    const keys = ["mode", "defaultRoot", "seed", "randomSamples", "explore", "nodes"]
+    if (!differs(data, now.data, keys)) return undefined
+    return {
+      notice:
+        "The simulation mode or its settings changed outside this form. Overwrite applies this mode and removes the settings it cannot use.",
+      reopen: () => editMode(now),
     }
   })
 }
@@ -209,6 +256,15 @@ function editBounds(editor: Editor) {
       else delete draft.lightLevel
       if (work.value) draft.frameWorkLimit = work.valueAsNumber
       else delete draft.frameWorkLimit
+    },
+    (now) => {
+      const keys = ["bounds", "placementOffset", "lightLevel", "frameWorkLimit"]
+      if (!differs(data, now.data, keys)) return undefined
+      return {
+        notice:
+          "These settings changed outside this form. Overwrite replaces them with this form’s values.",
+        reopen: () => editBounds(now),
+      }
     },
   )
 }
@@ -267,14 +323,22 @@ function editAction(editor: Editor, previous?: string) {
           half: side === "lower" || side === "upper" ? side : undefined,
         }
       } else fields = { type: kind, at: target }
-      if (previous === undefined) addAction(draft, id.value, fields)
-      else updateAction(draft, previous, id.value, fields)
+      const entry = entryToUpdate(draft.actions, previous)
+      if (entry === undefined) addAction(draft, id.value, fields)
+      else updateAction(draft, entry, id.value, fields)
     },
+    (now) =>
+      previous === undefined
+        ? undefined
+        : entryConflict(previous, action, now.data.actions, describeAction, isRecord, () =>
+            editAction(now, previous),
+          ),
   )
 }
 
-function editNode(editor: Editor, ids: string[], previous?: string) {
+function editNode(editor: Editor, previous?: string) {
   const { data } = editor
+  const ids = Object.keys(record(data.actions))
   const nodes = record(data.nodes)
   const node = previous === undefined ? {} : record(nodes[previous])
   const name = input(previous)
@@ -296,6 +360,8 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
   const next = record(node.next)
   const to = select(targetOptions(next.to), next.to)
   const ticks = numeric(readAs(isNumber, next.ticks) ?? 1, 1, MAX_EDGE_GT)
+  // A target naming this node follows its new name, even when Overwrite has to add the node again.
+  const goTo = ({ value }: HTMLSelectElement) => (value && value !== previous ? value : name.value)
   const transitions = el("div", "mt-stack")
   const rows = new Map<HTMLElement, () => Transition>()
   const add = button("Add transition", () => append())
@@ -329,7 +395,7 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
     rows.set(row, () => ({
       from,
       action: action.value,
-      to: target.value || name.value,
+      to: goTo(target),
       ticks: duration.value
         ? duration.valueAsNumber
         : edge.ticks === undefined
@@ -354,25 +420,33 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
     previous === undefined ? "Add node" : `Edit ${previous}`,
     [group(field("Node name", name), field("Policy", policy)), options],
     (draft) => {
+      const entry = entryToUpdate(draft.nodes, previous)
       if (policy.value === "on") {
         if (!rows.size) throw new Error("Add a transition or change the policy to Stop.")
         putNode(
           draft,
-          previous,
+          entry,
           name.value,
           "on",
           Array.from(rows.values(), (read) => read()),
         )
       } else if (policy.value === "next") {
-        putNode(draft, previous, name.value, "next", [
-          { action: "", to: to.value || name.value, ticks: ticks.valueAsNumber },
+        putNode(draft, entry, name.value, "next", [
+          { action: "", to: goTo(to), ticks: ticks.valueAsNumber },
         ])
-      } else putNode(draft, previous, name.value, "stop", [])
+      } else putNode(draft, entry, name.value, "stop", [])
     },
+    (now) =>
+      previous === undefined
+        ? undefined
+        : entryConflict(previous, node, now.data.nodes, describeNode, isEditableNode, () =>
+            editNode(now, previous),
+          ),
   )
 }
 
-function describeAction(action: Config) {
+function describeAction(action: unknown) {
+  if (!isRecord(action)) return fault("Action", action)
   return [
     shown("Type", action.type, isActionType),
     shownPosition("Position", action.at),
@@ -388,7 +462,16 @@ function describeEdge(label: string, value: unknown, duration: (ticks: unknown) 
   return `${label} → ${shown("Target", value.to, isText)} · ${duration(value.ticks)}`
 }
 
-function describeNode(node: Config) {
+/** A form edits one policy, so it would drop the others. */
+function isEditableNode(node: unknown) {
+  return (
+    isRecord(node) &&
+    ["on", "next", "stop"].filter((policy) => node[policy] !== undefined).length < 2
+  )
+}
+
+function describeNode(node: unknown) {
+  if (!isRecord(node)) return fault("Node", node)
   const edges = Object.entries(record(node.on))
   const lines = edges.map(([action, edge]) =>
     describeEdge(action, edge, (ticks) =>
@@ -442,7 +525,7 @@ export function interaction(editor: Editor) {
   const current = modeOf(data)
   const settings = section(
     "Simulation",
-    button("Change mode", () => editMode(editor, ids)),
+    button("Change mode", () => editMode(editor)),
   )
   settings.append(
     item(
@@ -466,14 +549,10 @@ export function interaction(editor: Editor) {
   for (const [id, value] of Object.entries(actions)) {
     const remove = button("Remove", () => change((draft) => removeAction(draft, id)), "mt-danger")
     const edit = button("Edit", () => editAction(editor, id))
-    list.append(
-      isRecord(value)
-        ? item(id, describeAction(value), edit, remove)
-        : item(id, fault("Action", value), remove),
-    )
+    list.append(item(id, describeAction(value), ...(isRecord(value) ? [edit, remove] : [remove])))
   }
   if (data.nodes === undefined) return [settings, list]
-  const addNode = button("Add node", () => editNode(editor, ids))
+  const addNode = button("Add node", () => editNode(editor))
   const graph = section("Transitions", addNode)
   if (!isRecord(data.nodes)) {
     addNode.disabled = true
@@ -482,17 +561,9 @@ export function interaction(editor: Editor) {
   for (const [key, value] of Object.entries(record(data.nodes))) {
     const label = key === data.defaultRoot ? `${key} · Start` : key
     const remove = button("Remove", () => change((draft) => removeNode(draft, key)), "mt-danger")
-    const edit = button("Edit", () => editNode(editor, ids, key))
-    // A form edits one policy, so it would drop the others.
-    const editable =
-      isRecord(value) &&
-      ["on", "next", "stop"].filter((policy) => value[policy] !== undefined).length < 2
+    const edit = button("Edit", () => editNode(editor, key))
     graph.append(
-      item(
-        label,
-        isRecord(value) ? describeNode(value) : fault("Node", value),
-        ...(editable ? [edit, remove] : [remove]),
-      ),
+      item(label, describeNode(value), ...(isEditableNode(value) ? [edit, remove] : [remove])),
     )
   }
   return [settings, list, graph]

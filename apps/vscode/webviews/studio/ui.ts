@@ -2,10 +2,24 @@ import type { Pos } from "@gtmc/microtiming/wire"
 
 import { type Block, type Config, type Edit, isPosition } from "./document"
 
+/** What an outside change did to the item an open form edits. */
+export interface Conflict {
+  notice: string
+  /** Opens the form again on the current item. Absent when there is no item to edit. */
+  reopen?: () => void
+}
+
 export interface Editor {
   data: Config
+  /** Branch names of the interaction file beside a presentation, undefined while it is invalid. */
+  branches?: string[]
   selected: () => Block | undefined
-  edit: (title: string, fields: HTMLElement[], save: Edit) => void
+  edit: (
+    title: string,
+    fields: HTMLElement[],
+    save: Edit,
+    conflict: (now: Editor) => Conflict | undefined,
+  ) => void
   change: (save: Edit) => void
 }
 

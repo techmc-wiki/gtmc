@@ -106,6 +106,11 @@ export function record(value: unknown): Config {
   return isRecord(value) ? value : {}
 }
 
+/** Compares parsed JSON. Key order counts, because the panel lists entries in file order. */
+export function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
 // Parsed objects have no prototype, so interpolating one into a string throws.
 export function fault(label: string, value: unknown): string {
   return value === undefined ? `${label} missing` : `${label} invalid: ${JSON.stringify(value)}`
@@ -173,6 +178,7 @@ export function putNode(
       "Use a lowercase node name of up to 128 letters, digits, dots or hyphens, starting with a letter.",
     )
   }
+  if (data.nodes === undefined) data.nodes = Object.create(null)
   const nodes = object(data.nodes)
   if (name !== previous && Object.hasOwn(nodes, name)) {
     throw new Error(`Node “${name}” already exists.`)

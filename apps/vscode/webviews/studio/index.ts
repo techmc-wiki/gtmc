@@ -1,9 +1,11 @@
+import { readConfig } from "@gtmc/microtiming/edit"
 import { parseSidecar } from "@gtmc/microtiming/live"
 import type { Pos } from "@gtmc/microtiming/wire"
 
 import type { StudioMode } from "../../src/studio/protocol"
 import {
   type Block,
+  type Config,
   type Edit,
   editDocument,
   type FileKind,
@@ -17,7 +19,7 @@ import { interaction } from "./interaction"
 import { presentation } from "./presentation"
 import { mountSimulation } from "./simulation"
 import { branchNames } from "./timeline"
-import { button, type Editor, el, hint, tools } from "./ui"
+import { button, type Conflict, type Editor, el, hint, tools } from "./ui"
 
 // oxlint-disable-next-line import/no-unassigned-import
 import "./studio.css"
@@ -35,7 +37,7 @@ export interface Studio {
 
 /** What a presentation needs from the interaction file beside it. */
 function readSibling(text?: string) {
-  const sibling: { offset: Pos; branches: string[]; warning: string } = {
+  const sibling: { offset: Pos; branches?: string[]; warning: string } = {
     offset: [0, 0, 0],
     branches: [],
     warning: "",
@@ -53,6 +55,7 @@ function readSibling(text?: string) {
         "Live interactions cannot play presentation cues. Switch the interaction to graph mode before publishing."
     } else sibling.branches = branchNames(context.source)
   } catch (error) {
+    sibling.branches = undefined
     sibling.warning = `Check the associated interaction before using block coordinates: ${message(error)}`
   }
   return sibling
@@ -89,8 +92,9 @@ function mountEditor(
   // The file changed since the panel last showed it, so an index may now point at another item.
   let external = false
   let scroll = 0
-  // The open form's response to a change of the file. Undefined while the panel shows the document.
-  let fileChanged: (() => void) | undefined
+  // The open form's response to an outside change of the file or its sibling. Undefined while the
+  // panel shows the document.
+  let outsideChange: ((textChanged: boolean) => void) | undefined
 
   function showError(error: unknown) {
     diagnostic.textContent = message(error)
@@ -131,24 +135,21 @@ function mountEditor(
     title: string,
     fields: HTMLElement[],
     apply: () => void,
-    onFileChange: () => void,
+    onOutsideChange: (textChanged: boolean) => void,
     cancellable = true,
   ) {
-    if (!fileChanged) rememberPosition()
-    fileChanged = onFileChange
+    if (!outsideChange) rememberPosition()
+    outsideChange = onOutsideChange
     const focus = cancellable || hasFocus()
     heading.textContent = title
     source.hidden = true
     diagnostic.textContent = notice.textContent = ""
     // VS Code disables form navigation. Run native validation without submitting the form.
     const form = el("form", "mt-stack", ...fields)
-    const submit = button(
-      "Apply",
-      () => {
-        if (form.reportValidity()) apply()
-      },
-      "mt-primary",
-    )
+    const run = () => {
+      if (form.reportValidity()) apply()
+    }
+    const submit = button("Apply", run, "mt-primary")
     const actions = tools(submit)
     if (cancellable) actions.append(cancel)
     form.append(notice, actions)
@@ -168,7 +169,51 @@ function mountEditor(
     if (focus) {
       form.querySelector<HTMLElement>("input, textarea, select")?.focus({ preventScroll: true })
     }
-    return actions
+    return { actions, submit, run }
+  }
+
+  const openFields: Editor["edit"] = (title, fields, save, conflict) => {
+    let stale = false
+    let found: Conflict | undefined
+    const { submit, run } = openForm(
+      title,
+      fields,
+      () => change(save),
+      (textChanged) => {
+        stale ||= textChanged
+        let data: Config | undefined
+        try {
+          data = readConfig(text)
+        } catch {
+          // There is nothing to compare with. Apply reports the error.
+        }
+        found = data && conflict(editorFor(data))
+        submit.disabled = found !== undefined
+        overwrite.hidden = !found
+        reopen.hidden = !found?.reopen
+        const general = stale
+          ? "The file changed outside this form. Apply writes this form’s values over the current file."
+          : ""
+        notice.textContent = found?.notice ?? general
+      },
+    )
+    const overwrite = button("Overwrite", run, "mt-danger")
+    const reopen = button("Reopen", () => found?.reopen?.())
+    overwrite.hidden = reopen.hidden = true
+    submit.after(overwrite, reopen)
+  }
+
+  function editorFor(data: Config): Editor {
+    return {
+      data,
+      branches: sibling?.branches,
+      selected: () => {
+        const pick = selected()
+        return pick && sibling ? simulationBlock(pick, sibling.offset) : pick
+      },
+      edit: openFields,
+      change,
+    }
   }
 
   /** Without an error the user asked for the source. With one, the panel cannot show the text. */
@@ -180,7 +225,7 @@ function mountEditor(
     area.required = true
     area.spellcheck = false
     area.setAttribute("aria-label", "Configuration JSON")
-    const actions = openForm(
+    const { actions } = openForm(
       "JSON source",
       [
         area,
@@ -196,7 +241,8 @@ function mountEditor(
           showError(error_)
         }
       },
-      () => {
+      (textChanged) => {
+        if (!textChanged) return
         if (area.value !== loaded) {
           notice.textContent =
             "The file changed outside this form. Apply replaces the whole file with this JSON."
@@ -213,29 +259,11 @@ function mountEditor(
   }
 
   function show(config?: StudioDocument) {
-    if (!fileChanged) rememberPosition()
+    if (!outsideChange) rememberPosition()
     try {
       const { data, warning } = config ?? readDocument(kind, text)
-      const editor: Editor = {
-        data,
-        selected: () => {
-          const pick = selected()
-          return pick && sibling ? simulationBlock(pick, sibling.offset) : pick
-        },
-        edit: (title, fields, save) => {
-          openForm(
-            title,
-            fields,
-            () => change(save),
-            () => {
-              notice.textContent =
-                "The file changed outside this form. Apply writes this form’s values over the current file."
-            },
-          )
-        },
-        change,
-      }
-      const fields = sibling ? presentation(editor, sibling.branches) : interaction(editor)
+      const editor = editorFor(data)
+      const fields = sibling ? presentation(editor) : interaction(editor)
       if (sibling?.warning) fields.unshift(el("p", "mt-warning", sibling.warning))
       if (warning) {
         fields.unshift(
@@ -247,7 +275,7 @@ function mountEditor(
         )
       }
       const focus = hasFocus()
-      fileChanged = undefined
+      outsideChange = undefined
       heading.textContent = kind === "interaction" ? "Interaction" : "Presentation timeline"
       source.hidden = false
       diagnostic.textContent = ""
@@ -273,9 +301,9 @@ function mountEditor(
       siblingText = next.interaction
       sibling = readSibling(siblingText)
     }
-    if (!fileChanged) {
-      if (textChanged || siblingChanged) show()
-    } else if (textChanged) fileChanged()
+    if (!textChanged && !siblingChanged) return
+    if (outsideChange) outsideChange(textChanged)
+    else show()
   }
 }
 

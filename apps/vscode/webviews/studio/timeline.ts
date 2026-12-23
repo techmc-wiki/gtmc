@@ -1,6 +1,6 @@
 import { type DoorHalf, isRecord } from "@gtmc/microtiming/wire"
 
-import { type Config, object, record } from "./document"
+import { type Config, object, record, same } from "./document"
 
 export type Track = "intro" | "cues" | { branch: string; half?: DoorHalf }
 export type CueType = "camera" | "text" | "outline"
@@ -63,6 +63,36 @@ export function putCue(data: Config, track: Track, index: number | undefined, cu
     for (const key of ["event", "gameTick", "block", "nth", "pos"]) delete at[key]
     previous.at = Object.assign(at, cue.at)
   }
+}
+
+/** The cues of a track, without creating it. */
+export function trackCues(data: Config, track: Track): unknown[] {
+  let cues: unknown
+  if (typeof track === "string") cues = data[track]
+  else {
+    const branch = record(data.branches)[track.branch]
+    cues = track.half ? record(branch)[track.half] : branch
+  }
+  return Array.isArray(cues) ? cues : []
+}
+
+/** Where the cue that was at `index` is now, or undefined when that is not certain. */
+export function findCue(cues: unknown[], index: number, cue: Config): number | undefined {
+  if (same(cues[index], cue)) return index
+  const matches = cues.flatMap((value, at) => (same(value, cue) ? [at] : []))
+  return matches.length === 1 ? matches[0] : undefined
+}
+
+/** Saves an edit of `original`, or puts it at that position or the end if the cue is gone. */
+export function saveCue(data: Config, track: Track, index: number, original: Config, cue: Config) {
+  const list = entries(data, track)
+  let at = findCue(list, index, original)
+  if (at === undefined) {
+    at = Math.min(index, list.length)
+    // Edit a copy of the original, so that nothing of another cue is merged into it.
+    list[at] = structuredClone(original)
+  }
+  putCue(data, track, at, cue)
 }
 
 export function removeCue(data: Config, track: Track, index: number) {

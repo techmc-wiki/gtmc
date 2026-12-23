@@ -14,9 +14,21 @@ import {
   shownPosition,
   shownTicks,
 } from "./document"
-import { type CueType, cueType, cueTypes, moveCue, putCue, removeCue, type Track } from "./timeline"
+import {
+  type CueType,
+  cueType,
+  cueTypes,
+  findCue,
+  moveCue,
+  putCue,
+  removeCue,
+  saveCue,
+  type Track,
+  trackCues,
+} from "./timeline"
 import {
   button,
+  type Conflict,
   coordinates,
   dependent,
   type Editor,
@@ -116,17 +128,48 @@ function branchFields(names: string[]) {
   return { fields, read }
 }
 
-function editCue(
+interface OpenedCue {
+  index: number
+  cue: Config
+  type: CueType
+}
+
+function cueConflict(
   editor: Editor,
-  names: string[],
+  now: Editor,
   track?: Track,
-  cue: Config = {},
-  index?: number,
-  current: CueType = "camera",
-) {
+  opened?: OpenedCue,
+): Conflict | undefined {
+  if (track === undefined) {
+    const { branches } = now
+    const gone = branches && editor.branches?.filter((name) => !branches.includes(name))
+    if (!gone?.length) return undefined
+    return {
+      notice: `The interaction file changed and no longer has these branches: ${gone.join(", ")}. Overwrite adds the cue to the chosen branch anyway.`,
+      reopen: () => editCue(now),
+    }
+  }
+  if (!opened) return undefined
+  const { index } = opened
+  const cues = trackCues(now.data, track)
+  if (findCue(cues, index, opened.cue) !== undefined) return undefined
+  if (index >= cues.length) {
+    return {
+      notice: "This cue was removed outside this form. Overwrite adds it at the end of its track.",
+    }
+  }
+  const { type, when, title, description } = describeRow(track, cues[index], index)
+  return {
+    notice: `This cue changed outside this form. Its position now holds:\n${when} · ${title}\n${description}\nOverwrite replaces that cue.`,
+    reopen: type ? () => editCue(now, track, { index, cue: record(cues[index]), type }) : undefined,
+  }
+}
+
+function editCue(editor: Editor, track?: Track, opened?: OpenedCue) {
   const intro = track === "intro"
-  const type = select(cueTypes(track), current)
-  const branch = track === undefined ? branchFields(names) : undefined
+  const cue = opened?.cue ?? {}
+  const type = select(cueTypes(track), opened?.type ?? "camera")
+  const branch = track === undefined ? branchFields(editor.branches ?? []) : undefined
   const anchor = intro ? undefined : anchorFields(editor, record(cue.at))
   const camera = record(cue.camera)
   const yaw = numeric(readAs(isNumber, camera.yaw) ?? 0, -360, 360)
@@ -163,7 +206,7 @@ function editCue(
     return controls
   })
   const fields = [...(branch?.fields ?? []), field("Cue", type), ...(anchor?.fields ?? []), body]
-  editor.edit(index === undefined ? "Add cue" : "Edit cue", fields, (draft) => {
+  const save = (draft: Config) => {
     const value: Config = {}
     if (anchor) value.at = anchor.read()
     if (type.value === "camera") {
@@ -178,8 +221,12 @@ function editCue(
     } else {
       value.outline = color.value ? { pos: pos.read(), color: color.value } : { pos: pos.read() }
     }
-    putCue(draft, track ?? branch!.read(), index, value)
-  })
+    if (track && opened) saveCue(draft, track, opened.index, opened.cue, value)
+    else putCue(draft, track ?? branch!.read(), undefined, value)
+  }
+  editor.edit(opened ? "Edit cue" : "Add cue", fields, save, (now) =>
+    cueConflict(editor, now, track, opened),
+  )
 }
 
 function describeAnchor(at: unknown) {
@@ -221,10 +268,22 @@ function describeCue(track: Track, cue: Config, type: CueType) {
   return `${shownPosition("Position", body.pos)}${color}`
 }
 
-export function presentation(editor: Editor, names: string[]) {
+function describeRow(track: Track, value: unknown, index: number) {
+  const cue = record(value)
+  const type = cueType(track, value)
+  const step = !isRecord(value) || (track === "intro" && cue.at === undefined)
+  return {
+    type,
+    when: step ? `Step ${index + 1}` : describeAnchor(cue.at),
+    title: type ?? "Unrecognized",
+    description: type ? describeCue(track, cue, type) : fault("Cue", value),
+  }
+}
+
+export function presentation(editor: Editor) {
   const { data, change } = editor
   function lane(title: string, track: Track, cues: unknown) {
-    const add = button("Add cue", () => editCue(editor, names, track), "mt-primary")
+    const add = button("Add cue", () => editCue(editor, track), "mt-primary")
     const box = section(title, add)
     if (cues !== undefined && !Array.isArray(cues)) {
       const key = typeof track === "string" ? track : (track.half ?? track.branch)
@@ -244,10 +303,7 @@ export function presentation(editor: Editor, names: string[]) {
     }
     const timeline = el("ol", "mt-timeline")
     cues.forEach((value: unknown, index) => {
-      const cue = record(value)
-      const type = cueType(track, value)
-      const step = !isRecord(value) || (track === "intro" && cue.at === undefined)
-      const when = step ? `Step ${index + 1}` : describeAnchor(cue.at)
+      const { type, when, title: name, description } = describeRow(track, value, index)
       const earlier = button("↑", () => change((draft) => moveCue(draft, track, index, -1)))
       const later = button("↓", () => change((draft) => moveCue(draft, track, index, 1)))
       earlier.disabled = index === 0
@@ -261,20 +317,17 @@ export function presentation(editor: Editor, names: string[]) {
         () => change((draft) => removeCue(draft, track, index)),
         "mt-danger",
       )
-      const row = type
-        ? item(
-            type,
-            describeCue(track, cue, type),
-            button("Edit", () => editCue(editor, names, track, cue, index, type)),
-            remove,
-          )
-        : item("Unrecognized", fault("Cue", value), remove)
+      const actions = [remove]
+      if (type) {
+        const opened = { index, cue: record(value), type }
+        actions.unshift(button("Edit", () => editCue(editor, track, opened)))
+      }
       timeline.append(
         el(
           "li",
           "mt-cue",
           el("div", "mt-heading", el("span", "mt-when", when), tools(earlier, later)),
-          row,
+          item(name, description, ...actions),
         ),
       )
     })
@@ -282,7 +335,7 @@ export function presentation(editor: Editor, names: string[]) {
     return box
   }
   const tracks = [lane("Intro", "intro", data.intro), lane("All branches", "cues", data.cues)]
-  const add = button("Add branch cue", () => editCue(editor, names))
+  const add = button("Add branch cue", () => editCue(editor))
   const branches = section("Specific branches", add)
   branches.append(
     hint("Cues play at their anchors. Reorder cues to control their order at the same anchor."),

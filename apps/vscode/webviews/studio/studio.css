@@ -165,6 +165,7 @@
   padding: 8px 10px;
   margin: 12px;
   background: var(--vscode-inputValidation-warningBackground, var(--mt-bg));
+  white-space: pre-line;
 }
 
 .gtmc-studio .mt-error {

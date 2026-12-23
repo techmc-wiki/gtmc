@@ -4,11 +4,11 @@ import path from "node:path"
 import * as nuc from "nucleation"
 import { describe, expect, test } from "vite-plus/test"
 
-import { MESH_BLOCK_OFFSET, SchematicMesher, schematicBox } from "./viewer-mesh"
+import { MESH_BLOCK_OFFSET, SchematicMesher, schematicBox } from "../src/mesh"
 
 function loadPack() {
   return nuc.ResourcePack.fromBytes([
-    ...fs.readFileSync(path.join(__dirname, "../../public/pack.zip")),
+    ...fs.readFileSync(path.join(__dirname, "../../../apps/web/public/pack.zip")),
   ])
 }
 

@@ -17,10 +17,10 @@ import {
   uniforms,
 } from "vgpu"
 
+import { MESH_BLOCK_OFFSET } from "./mesh"
 import { buildMipChain, type MeshData } from "./mesh-data"
 import blockShader from "./shaders/block.wgsl"
 import lineShader from "./shaders/line.wgsl"
-import { MESH_BLOCK_OFFSET } from "./viewer-mesh"
 
 const IDENTITY: ArrayLike<number> = new Float32Array([
   1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1,

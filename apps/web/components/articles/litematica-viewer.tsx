@@ -1,6 +1,16 @@
 "use client"
 
 import {
+  clampLayer,
+  frameBox,
+  gridSegments,
+  type BlockBox,
+  type LayerFilter,
+} from "@gtmc/schematic/geometry"
+import { SchematicMesher, schematicBox } from "@gtmc/schematic/mesh"
+import type { MeshData } from "@gtmc/schematic/mesh-data"
+import { SchematicRenderer } from "@gtmc/schematic/renderer"
+import {
   ArrowRight,
   Focus,
   ListFilter,
@@ -27,18 +37,8 @@ import { cn } from "@/lib/cn"
 import { getSharedGpu, onGpuLost } from "@/lib/gpu/shared"
 import { resolveSchematicAsset } from "@/lib/schematic/assets"
 import { loadSchematicByFileName } from "@/lib/schematic/formats"
-import type { MeshData } from "@/lib/schematic/mesh-data"
 import { getSharedResourcePack } from "@/lib/schematic/pack"
-import { SchematicRenderer } from "@/lib/schematic/renderer"
 import { ViewControls } from "@/lib/schematic/viewer-controls"
-import {
-  clampLayer,
-  frameBox,
-  gridSegments,
-  type BlockBox,
-  type LayerFilter,
-} from "@/lib/schematic/viewer-geometry"
-import { SchematicMesher, schematicBox } from "@/lib/schematic/viewer-mesh"
 import { useTheme } from "@/lib/theme"
 
 import { useTouchPrimary, ViewerLegend } from "./viewer-hud"

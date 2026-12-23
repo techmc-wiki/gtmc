@@ -96,6 +96,25 @@ describe("renderArticle", () => {
     expect(html).not.toMatch(/<img\b|<litematicaviewer\b/)
   })
 
+  test("keeps rooted paths and file names that contain an encoded ? or #", async () => {
+    const html = await renderArticle(
+      [
+        "![](./img/红石%20%231.png) ![](/img/a%3F.png?raw=1#top)",
+        "[farm](/Mechanics/farm.litematic) [guide](/A/Intro.zh.md#rails)",
+        '::litematica{url="/Mechanics/farm.litematic"}',
+        "![](/%2fbad/a.png) ![](/\\bad/a.png) ![](a%253F.png) ![](a.txt?b.png)",
+        '::litematica{url="/Mechanics/../../farm.litematic"}',
+      ].join("\n\n"),
+    )
+    expect(html.match(/<img\b/g)).toHaveLength(2)
+    expect(html).toContain("/img/a%3F.png?raw=1#top")
+    expect(html.match(/href="[^"]*"/g)).toEqual([
+      'href="/Mechanics/farm.litematic"',
+      'href="/A/Intro.zh.md#rails"',
+    ])
+    expect(html.match(/<litematicaviewer\b/g)).toHaveLength(1)
+  })
+
   test("checks each nested link and shows only authored text for blocked images", async () => {
     const html = await renderArticle(
       [

@@ -1,6 +1,8 @@
 import * as vscode from "vscode"
 
 const VANILLA_PACK = "https://www.techmc.wiki/pack.zip"
+/** By XeKr, CC BY-NC-ND 4.0. Users download the author's ZIP; the VSIX must not contain it. */
+const REDSTONE_DISPLAY_PACK = "https://www.techmc.wiki/xk-redstone-display.zip"
 const MAX_PACK_MIB = 64
 const STALL_MS = 30_000
 
@@ -81,19 +83,26 @@ export class TexturePacks {
   async load(resource: vscode.Uri): Promise<{ packs: Uint8Array[]; error?: string }> {
     const config = vscode.workspace.getConfiguration("gtmc", resource)
     const errors: string[] = []
-    const sources = config.get<string[]>("resourcePacks", [])
-    // VS Code only warns about a value of another type.
-    const overlays = (Array.isArray(sources) ? sources : []).map(async (source) => {
+    const overlay = async (source: string, load: () => PromiseLike<Uint8Array>) => {
       try {
-        return await (/^https:/i.test(source)
-          ? this.loadPack(source)
-          : readWorkspacePack(source, resource))
+        return await load()
       } catch (error) {
         errors.push(vscode.l10n.t("Cannot load {0}: {1}", source, reasonOf(error)))
       }
-    })
+    }
+    const sources = config.get<string[]>("resourcePacks", [])
+    // VS Code only warns about a value of another type.
+    const overlays = (Array.isArray(sources) ? sources : []).map((source) =>
+      overlay(source, () =>
+        /^https:/i.test(source) ? this.loadPack(source) : readWorkspacePack(source, resource),
+      ),
+    )
     const packs: Uint8Array[] = []
     if (config.get<boolean>("vanillaTextures", true)) {
+      // Below the user's packs, which may change its look.
+      if (config.get<boolean>("redstoneDisplay", false)) {
+        overlays.unshift(overlay("XK Redstone Display", () => this.loadPack(REDSTONE_DISPLAY_PACK)))
+      }
       try {
         packs.push(await this.loadPack(VANILLA_PACK))
       } catch (error) {

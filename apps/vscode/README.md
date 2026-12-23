@@ -23,6 +23,8 @@ The viewer does not modify the schematic. Save the JSON files in VS Code. To edi
 
 Schematics are drawn with Minecraft's block textures. The extension downloads them from [www.techmc.wiki](https://www.techmc.wiki) when you open a schematic, and keeps a copy for offline use. Turn off `gtmc.vanillaTextures` to draw blocks in flat colors without a download.
 
+Turn on `gtmc.redstoneDisplay` to show signal strength, note pitch, direction and other redstone states on the blocks. It draws the [XK Redstone Display](https://modrinth.com/resourcepack/xk-redstone-display) resource pack by XeKr over Minecraft's textures. The pack is licensed under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/) and downloaded unmodified from [www.techmc.wiki](https://www.techmc.wiki). It is not part of the extension.
+
 To draw other textures over them, list resource packs in `gtmc.resourcePacks`, lowest priority first:
 
 ```json

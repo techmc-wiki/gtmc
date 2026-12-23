@@ -5,6 +5,7 @@ import { TexturePacks } from "./textures"
 
 const host = vi.hoisted(() => ({
   vanillaTextures: true,
+  redstoneDisplay: false,
   resourcePacks: [] as string[],
   readOnly: false,
   files: new Map<string, Uint8Array>(),
@@ -22,7 +23,7 @@ vi.mock("vscode", () => ({
   },
   workspace: {
     getConfiguration: () => ({
-      get: (key: "vanillaTextures" | "resourcePacks") => host[key],
+      get: (key: "vanillaTextures" | "redstoneDisplay" | "resourcePacks") => host[key],
     }),
     getWorkspaceFolder: () => ({ uri: { path: "/articles" } }),
     fs: {
@@ -64,6 +65,7 @@ function offline() {
 beforeEach(() => {
   vi.resetAllMocks()
   host.vanillaTextures = true
+  host.redstoneDisplay = false
   host.resourcePacks = []
   host.readOnly = false
   host.files.clear()
@@ -189,6 +191,38 @@ it("uses configured packs alone when vanilla textures are off", async () => {
   host.resourcePacks = ["good.zip"]
 
   expect(await openSession().load(schematic)).toEqual({ packs: [newerPack] })
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it("puts the redstone display between the vanilla pack and the user's packs", async () => {
+  const display = new Uint8Array([7])
+  fetchMock.mockImplementation(
+    async (url) => new Response(String(url).endsWith("/pack.zip") ? pack : display),
+  )
+  host.files.set("/articles/good.zip", newerPack)
+  host.resourcePacks = ["good.zip"]
+  host.redstoneDisplay = true
+
+  expect(await openSession().load(schematic)).toEqual({ packs: [pack, display, newerPack] })
+})
+
+it("keeps the vanilla textures when the redstone display is unavailable", async () => {
+  fetchMock.mockImplementation(async (url) =>
+    String(url).endsWith("/pack.zip") ? new Response(pack) : new Response(null, { status: 404 }),
+  )
+  host.redstoneDisplay = true
+
+  expect(await openSession().load(schematic)).toEqual({
+    packs: [pack],
+    error: expect.stringContaining("XK Redstone Display"),
+  })
+})
+
+it("does not download the redstone display without the vanilla textures", async () => {
+  host.vanillaTextures = false
+  host.redstoneDisplay = true
+
+  expect(await openSession().load(schematic)).toEqual({ packs: [] })
   expect(fetchMock).not.toHaveBeenCalled()
 })
 

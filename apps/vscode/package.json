@@ -81,6 +81,12 @@
           "scope": "resource",
           "markdownDescription": "%configuration.vanillaTextures%"
         },
+        "gtmc.redstoneDisplay": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "markdownDescription": "%configuration.redstoneDisplay%"
+        },
         "gtmc.resourcePacks": {
           "type": "array",
           "default": [],

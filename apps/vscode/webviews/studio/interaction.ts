@@ -8,15 +8,25 @@ import {
   setMode,
   updateAction,
 } from "@gtmc/microtiming/edit"
-import { ACTION_TYPES, isRecord, MAX_EDGE_GT } from "@gtmc/microtiming/wire"
+import { ACTION_TYPES, isActionType, isRecord, MAX_EDGE_GT } from "@gtmc/microtiming/wire"
 
 import {
   actionType,
   type Config,
+  fault,
+  faults,
+  fixInSource,
+  isNumber,
+  isPosition,
+  isText,
   object,
-  position,
   putNode,
+  readAs,
+  record,
   removeNode,
+  shown,
+  shownPosition,
+  shownTicks,
   type Transition,
 } from "./document"
 import {
@@ -43,28 +53,36 @@ const titles = {
   manual: "Graph · Manual transitions",
 }
 
+/** Keeps a deleted entry selectable, so that editing its neighbours cannot change it. */
+function withCurrent(names: string[], current: unknown): string[] {
+  return isText(current) && current && !names.includes(current) ? [...names, current] : names
+}
+
 function editMode(editor: Editor, ids: string[]) {
   const { data } = editor
   const mode = select(Object.entries(titles), modeOf(data))
   const chosen = (): Mode =>
     mode.value === "live" || mode.value === "manual" ? mode.value : "explore"
-  const seed = numeric(data.seed, 0, 2 ** 31 - 1, false)
+  const seed = numeric(readAs(isNumber, data.seed), 0, 2 ** 31 - 1, false)
   seed.placeholder = "0"
-  const root = input(data.defaultRoot ?? "cold")
+  const root = input(readAs(isText, data.defaultRoot) ?? "cold")
   const first = select(ids, ids[0])
   const nodes = isRecord(data.nodes) ? data.nodes : undefined
   const roots =
     nodes && Object.keys(nodes).filter((key) => isRecord(nodes[key]) && isRecord(nodes[key].on))
   const start = roots ? select(roots, data.defaultRoot) : root
-  const explore = isRecord(data.explore) ? data.explore : {}
-  const subset = Array.isArray(explore.actions) ? explore.actions : undefined
+  const explore = record(data.explore)
+  const subset = Array.isArray(explore.actions) ? explore.actions.filter(isText) : undefined
   const restrict = check("Only explore selected actions", Boolean(subset))
-  const actions = ids.map((key) => check(key, subset?.includes(key) ?? true))
+  const listed = [...new Set([...ids, ...(subset ?? [])])]
+  const actions = listed.map((key) =>
+    check(ids.includes(key) ? key : `${key} · No such action`, subset?.includes(key) ?? true),
+  )
   const choices = dependent(restrict.control, () =>
     restrict.control.checked ? actions.map((action) => action.element) : [],
   )
-  const seeds = numeric(explore.seeds ?? 1, 1, 8)
-  const samples = numeric(data.randomSamples, 1, 16, false)
+  const seeds = numeric(readAs(isNumber, explore.seeds) ?? 1, 1, 8)
+  const samples = numeric(readAs(isNumber, data.randomSamples), 1, 16, false)
   samples.placeholder = "4"
   const randomness = select(
     [
@@ -96,13 +114,15 @@ function editMode(editor: Editor, ids: string[]) {
       ]
     } else {
       result = [field("Starting node", start)]
-      if (!nodes) {
+      if (data.nodes === undefined) {
         result.push(
           field("First action", first),
           hint(
             "Start with one transition to a stop node. Edit its target and duration in Transitions.",
           ),
         )
+      } else if (!nodes) {
+        result.push(el("p", "mt-warning", fixInSource("nodes", "an object")))
       }
     }
     const keys = incompatibleKeys(data, current)
@@ -126,10 +146,11 @@ function editMode(editor: Editor, ids: string[]) {
       if (seed.value) draft.seed = seed.valueAsNumber
       else delete draft.seed
     } else if (current === "explore") {
+      if (!isRecord(draft.explore)) delete draft.explore
       setMode(draft, { mode: current, root: root.value })
       const options = object(draft.explore)
       if (restrict.control.checked) {
-        options.actions = ids.filter((_, index) => actions[index].control.checked)
+        options.actions = listed.filter((_, index) => actions[index].control.checked)
       } else delete options.actions
       if (randomness.value === "seeds") {
         delete options.enumerate
@@ -137,10 +158,12 @@ function editMode(editor: Editor, ids: string[]) {
         options.seeds = seeds.valueAsNumber
       } else {
         delete options.seeds
+        if (options.enumerate !== undefined) options.enumerate = true
         if (samples.value) draft.randomSamples = samples.valueAsNumber
         else delete draft.randomSamples
       }
     } else {
+      if (!start.value) throw new Error("Give a node the On action policy first.")
       setMode(draft, {
         mode: current,
         root: start.value,
@@ -152,13 +175,13 @@ function editMode(editor: Editor, ids: string[]) {
 
 function editBounds(editor: Editor) {
   const { data, selected } = editor
-  const bounds = object(data.bounds)
+  const bounds = record(data.bounds)
   const min = coordinates("Minimum · inclusive", bounds.min, selected)
   const max = coordinates("Maximum · inclusive", bounds.max, selected)
-  const offset = coordinates("Placement offset", data.placementOffset ?? [0, 0, 0])
-  const light = numeric(data.lightLevel, 0, 15, false)
+  const offset = coordinates("Placement offset", data.placementOffset)
+  const light = numeric(readAs(isNumber, data.lightLevel), 0, 15, false)
   light.placeholder = "15"
-  const work = numeric(data.frameWorkLimit, 1, 1_048_576, false)
+  const work = numeric(readAs(isNumber, data.frameWorkLimit), 1, 1_048_576, false)
   work.placeholder = "32768"
   editor.edit(
     "Simulation domain",
@@ -170,9 +193,10 @@ function editBounds(editor: Editor) {
       group(field("Light level", light), field("Work per tick", work)),
     ],
     (draft) => {
-      const area = object(draft.bounds)
+      const area = record(draft.bounds)
       area.min = min.read()
       area.max = max.read()
+      draft.bounds = area
       const shift = offset.read()
       if (draft.placementOffset !== undefined || shift.some(Boolean)) draft.placementOffset = shift
       if (light.value) draft.lightLevel = light.valueAsNumber
@@ -186,11 +210,14 @@ function editBounds(editor: Editor) {
 function editAction(editor: Editor, previous?: string) {
   const { data, selected } = editor
   const pick = selected?.()
-  const action = previous === undefined ? {} : object(object(data.actions)[previous])
+  const action = previous === undefined ? {} : record(record(data.actions)[previous])
   const id = input(previous)
   id.maxLength = 48
   id.placeholder = "e.g. reset"
-  const type = select(ACTION_TYPES, action.type ?? (pick && actionType(pick.block)))
+  const type = select(
+    ACTION_TYPES,
+    readAs(isActionType, action.type) ?? (pick && actionType(pick.block)),
+  )
   const half = select([["", "Both halves"], "lower", "upper"], action.half)
   const cut = check("Leave pressed when only the release tick remains", action.cutUnpress === true)
   const options = dependent(type, () => {
@@ -199,7 +226,7 @@ function editAction(editor: Editor, previous?: string) {
   })
   const at = coordinates(
     "Target block",
-    action.at ?? pick?.pos ?? object(data.bounds).min,
+    readAs(isPosition, action.at) ?? pick?.pos ?? record(data.bounds).min,
     selected,
     (block) => {
       const inferred = actionType(block)
@@ -210,7 +237,7 @@ function editAction(editor: Editor, previous?: string) {
     },
   )
   editor.edit(
-    previous ? `Edit ${previous}` : "Add action",
+    previous === undefined ? "Add action" : `Edit ${previous}`,
     [
       group(field("Action ID", id), field("Block type", type)),
       options,
@@ -242,8 +269,8 @@ function editAction(editor: Editor, previous?: string) {
 
 function editNode(editor: Editor, ids: string[], previous?: string) {
   const { data } = editor
-  const nodes = object(data.nodes)
-  const node = previous === undefined ? {} : object(nodes[previous])
+  const nodes = record(data.nodes)
+  const node = previous === undefined ? {} : record(nodes[previous])
   const name = input(previous)
   name.maxLength = 128
   const policy = select(
@@ -252,23 +279,29 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
       ["next", "After a delay"],
       ["stop", "Stop"],
     ],
-    node.on ? "on" : node.next ? "next" : "stop",
+    node.on !== undefined ? "on" : node.next !== undefined ? "next" : "stop",
   )
-  policy.disabled = previous === data.defaultRoot
+  // The starting node needs transitions. Leave the policy open while it has another one.
+  policy.disabled = previous === data.defaultRoot && policy.value === "on"
   const targets = Object.keys(nodes)
-  if (!previous) targets.push("")
-  const targetOptions: [string, string][] = targets.map((key) => [key, key || "This node"])
-  const next = isRecord(node.next) ? node.next : {}
-  const to = select(targetOptions, next.to)
-  const ticks = numeric(next.ticks ?? 1, 1, MAX_EDGE_GT)
+  if (previous === undefined) targets.push("")
+  const targetOptions = (current: unknown) =>
+    withCurrent(targets, current).map((key): [string, string] => [key, key || "This node"])
+  const next = record(node.next)
+  const to = select(targetOptions(next.to), next.to)
+  const ticks = numeric(readAs(isNumber, next.ticks) ?? 1, 1, MAX_EDGE_GT)
   const transitions = el("div", "mt-stack")
   const rows = new Map<HTMLElement, () => Transition>()
   const add = button("Add transition", () => append())
+  const limit = () => {
+    add.disabled = rows.size >= ids.length
+  }
+  limit()
   function append(from?: string, edge: Config = {}) {
     const used = new Set(Array.from(rows.values(), (read) => read().action))
-    const action = select(ids, from ?? ids.find((id) => !used.has(id)))
-    const target = select(targetOptions, edge.to)
-    const duration = numeric(edge.ticks === "quiet" ? "" : edge.ticks, 0, MAX_EDGE_GT, false)
+    const action = select(withCurrent(ids, from), from ?? ids.find((id) => !used.has(id)))
+    const target = select(targetOptions(edge.to), edge.to)
+    const duration = numeric(readAs(isNumber, edge.ticks), 0, MAX_EDGE_GT, false)
     duration.placeholder = "Until quiet"
     const row = el(
       "div",
@@ -281,7 +314,7 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
           () => {
             row.remove()
             rows.delete(row)
-            add.disabled = false
+            limit()
           },
           "mt-danger",
         ),
@@ -298,11 +331,9 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
           : "quiet",
     }))
     transitions.append(row)
-    add.disabled = rows.size >= ids.length
+    limit()
   }
-  if (isRecord(node.on)) {
-    for (const [action, edge] of Object.entries(node.on)) append(action, object(edge))
-  }
+  for (const [action, edge] of Object.entries(record(node.on))) append(action, record(edge))
   const options = dependent(policy, () => {
     if (policy.value === "stop") return [hint("Playback ends when it reaches this node.")]
     if (policy.value === "next") return [group(field("Go to", to), field("Game ticks", ticks))]
@@ -314,7 +345,7 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
     ]
   })
   editor.edit(
-    previous ? `Edit ${previous}` : "Add node",
+    previous === undefined ? "Add node" : `Edit ${previous}`,
     [group(field("Node name", name), field("Policy", policy)), options],
     (draft) => {
       if (policy.value === "on") {
@@ -335,28 +366,91 @@ function editNode(editor: Editor, ids: string[], previous?: string) {
   )
 }
 
+function describeAction(action: Config) {
+  return [
+    shown("Type", action.type, isActionType),
+    shownPosition("Position", action.at),
+    ...faults([
+      ["Door half", action.half, (value) => value === "lower" || value === "upper"],
+      ["Leave pressed", action.cutUnpress, (value) => value === true],
+    ]),
+  ].join(" · ")
+}
+
+function describeEdge(label: string, value: unknown, duration: (ticks: unknown) => string) {
+  if (!isRecord(value)) return `${label} → ${fault("Transition", value)}`
+  return `${label} → ${shown("Target", value.to, isText)} · ${duration(value.ticks)}`
+}
+
+function describeNode(node: Config) {
+  const edges = Object.entries(record(node.on))
+  const lines = edges.map(([action, edge]) =>
+    describeEdge(action, edge, (ticks) =>
+      ticks === undefined || ticks === "quiet" ? "until quiet" : shownTicks(ticks),
+    ),
+  )
+  if (node.on !== undefined && !edges.length) lines.push(fault("Transitions", node.on))
+  if (node.next !== undefined) lines.push(describeEdge("Next", node.next, shownTicks))
+  if (node.stop !== undefined) lines.push(node.stop === true ? "Stop" : fault("Stop", node.stop))
+  return lines.length ? lines.join("\n") : fault("Policy", undefined)
+}
+
+function describeSettings(data: Config, current: Mode, ids: string[]) {
+  const { bounds } = data
+  const explore = record(data.explore)
+  const lines = [
+    isRecord(bounds)
+      ? `${shownPosition("Minimum", bounds.min)} → ${shownPosition("Maximum", bounds.max)}`
+      : fault("Bounds", bounds),
+    ...faults([
+      ["Placement offset", data.placementOffset, isPosition],
+      ["Light level", data.lightLevel, isNumber],
+      ["Work per tick", data.frameWorkLimit, isNumber],
+      ["Mode", data.mode, (value) => value === "graph" || value === "live"],
+      ["Random seed", data.seed, isNumber],
+      ["Explore settings", data.explore, isRecord],
+      [
+        "Explored actions",
+        explore.actions,
+        (value) => Array.isArray(value) && value.every((id) => ids.includes(id)),
+      ],
+      ["Enumerate outcomes", explore.enumerate, (value) => value === true],
+      ["Seeds", explore.seeds, isNumber],
+      ["Samples", data.randomSamples, isNumber],
+    ]),
+  ]
+  // Live mode ignores the starting node.
+  if (current !== "live" && !isText(data.defaultRoot)) {
+    lines.push(fault("Starting node", data.defaultRoot))
+  }
+  if (current === "explore" && data.explore === undefined) {
+    lines.push(fault("Explore settings", undefined))
+  }
+  return lines.join("\n")
+}
+
 export function interaction(editor: Editor) {
   const { data, change } = editor
-  const actions = isRecord(data.actions) ? data.actions : {}
+  const actions = record(data.actions)
   const ids = Object.keys(actions)
   const current = modeOf(data)
   const settings = section(
     "Simulation",
     button("Change mode", () => editMode(editor, ids)),
   )
-  const bounds = object(data.bounds)
   settings.append(
     item(
       titles[current],
-      `${position(bounds.min).join(", ")} → ${position(bounds.max).join(", ")}`,
+      describeSettings(data, current, ids),
       button("Bounds", () => editBounds(editor)),
     ),
   )
-  const list = section(
-    "Actions",
-    button("Add action", () => editAction(editor), "mt-primary"),
-  )
-  if (!ids.length) {
+  const add = button("Add action", () => editAction(editor), "mt-primary")
+  const list = section("Actions", add)
+  if (data.actions !== undefined && !isRecord(data.actions)) {
+    add.disabled = true
+    list.append(el("p", "mt-warning", fixInSource("actions", "an object")))
+  } else if (!ids.length) {
     list.append(
       hint(
         "Select an interactive block in the schematic or enter its coordinates when adding an action.",
@@ -364,41 +458,29 @@ export function interaction(editor: Editor) {
     )
   }
   for (const [id, value] of Object.entries(actions)) {
-    const action = object(value)
+    const remove = button("Remove", () => change((draft) => removeAction(draft, id)), "mt-danger")
+    const edit = button("Edit", () => editAction(editor, id))
     list.append(
-      item(
-        id,
-        `${action.type} · ${position(action.at).join(", ")}`,
-        button("Edit", () => editAction(editor, id)),
-        button("Remove", () => change((draft) => removeAction(draft, id)), "mt-danger"),
-      ),
+      isRecord(value)
+        ? item(id, describeAction(value), edit, remove)
+        : item(id, fault("Action", value), remove),
     )
   }
-  if (!isRecord(data.nodes)) return [settings, list]
-  const graph = section(
-    "Transitions",
-    button("Add node", () => editNode(editor, ids)),
-  )
-  for (const [key, value] of Object.entries(data.nodes)) {
-    const node = object(value)
-    const lines: string[] = []
-    if (isRecord(node.on)) {
-      for (const [action, raw] of Object.entries(node.on)) {
-        const edge = object(raw)
-        lines.push(
-          `${action} → ${edge.to} · ${typeof edge.ticks === "number" ? `${edge.ticks} gt` : "until quiet"}`,
-        )
-      }
-    } else if (isRecord(node.next)) lines.push(`Next → ${node.next.to} · ${node.next.ticks} gt`)
-    else lines.push("Stop")
+  if (data.nodes === undefined) return [settings, list]
+  const addNode = button("Add node", () => editNode(editor, ids))
+  const graph = section("Transitions", addNode)
+  if (!isRecord(data.nodes)) {
+    addNode.disabled = true
+    graph.append(el("p", "mt-warning", fixInSource("nodes", "an object")))
+  }
+  for (const [key, value] of Object.entries(record(data.nodes))) {
     const label = key === data.defaultRoot ? `${key} · Start` : key
+    const remove = button("Remove", () => change((draft) => removeNode(draft, key)), "mt-danger")
+    const edit = button("Edit", () => editNode(editor, ids, key))
     graph.append(
-      item(
-        label,
-        lines.join("\n"),
-        button("Edit", () => editNode(editor, ids, key)),
-        button("Remove", () => change((draft) => removeNode(draft, key)), "mt-danger"),
-      ),
+      isRecord(value)
+        ? item(label, describeNode(value), edit, remove)
+        : item(label, fault("Node", value), remove),
     )
   }
   return [settings, list, graph]

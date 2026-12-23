@@ -1,6 +1,6 @@
 import type { Pos } from "@gtmc/microtiming/wire"
 
-import { type Block, type Config, type Edit, position } from "./document"
+import { type Block, type Config, type Edit, isPosition } from "./document"
 
 export interface Editor {
   data: Config
@@ -115,7 +115,7 @@ export function coordinates(
   selected?: Editor["selected"],
   onPick?: (block: string) => void,
 ) {
-  const initial = position(value)
+  const initial = isPosition(value) ? value : [0, 0, 0]
   const inputs = initial.map((n) => numeric(n, -(2 ** 31), 2 ** 31 - 1))
   const labels = inputs.map((control, axis) => field(["X", "Y", "Z"][axis], control))
   const row = el("fieldset", "mt-position", el("legend", "", title), group(...labels))

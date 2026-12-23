@@ -1,7 +1,20 @@
-import { isRecord, MAX_EDGE_GT, STEP_KINDS } from "@gtmc/microtiming/wire"
+import { isRecord, MAX_EDGE_GT, STEP_KINDS, type StepKind } from "@gtmc/microtiming/wire"
 
-import { type Config, object, position } from "./document"
-import { cueType, moveCue, putCue, removeCue, type Track } from "./timeline"
+import {
+  type Config,
+  fault,
+  faults,
+  fixInSource,
+  isNumber,
+  isPosition,
+  isText,
+  readAs,
+  record,
+  shown,
+  shownPosition,
+  shownTicks,
+} from "./document"
+import { type CueType, cueType, cueTypes, moveCue, putCue, removeCue, type Track } from "./timeline"
 import {
   button,
   coordinates,
@@ -19,25 +32,29 @@ import {
   tools,
 } from "./ui"
 
+const isStepKind = (value: unknown): value is StepKind =>
+  isText(value) && Object.hasOwn(STEP_KINDS, value)
+
 function anchorFields(editor: Editor, at: Config) {
   const kind = select(
     [
       ["tick", "Game tick"],
       ["event", "Simulation event"],
     ],
-    at.event ? "event" : "tick",
+    at.event === undefined ? "tick" : "event",
   )
-  const tick = numeric(at.gameTick ?? 0, 0)
-  const filter = numeric(at.gameTick, 0, Number.MAX_SAFE_INTEGER, false)
+  const gameTick = readAs(isNumber, at.gameTick)
+  const tick = numeric(gameTick ?? 0, 0)
+  const filter = numeric(gameTick, 0, Number.MAX_SAFE_INTEGER, false)
   filter.placeholder = "Any tick"
-  const event = select(Object.keys(STEP_KINDS), at.event ?? "world.write")
-  const block = input(at.block, false)
+  const event = select(Object.keys(STEP_KINDS), readAs(isStepKind, at.event) ?? "world.write")
+  const block = input(readAs(isText, at.block), false)
   block.placeholder = "Any block"
-  const nth = numeric(at.nth, 1, Number.MAX_SAFE_INTEGER, false)
+  const nth = numeric(readAs(isNumber, at.nth), 1, Number.MAX_SAFE_INTEGER, false)
   nth.placeholder = "Unique match"
   const pos = coordinates(
     "Event position",
-    at.pos ?? editor.selected?.()?.pos ?? [0, 0, 0],
+    readAs(isPosition, at.pos) ?? editor.selected?.()?.pos,
     editor.selected,
     (id) => {
       block.value = id
@@ -99,34 +116,42 @@ function branchFields(names: string[]) {
   return { fields, read }
 }
 
-function editCue(editor: Editor, names: string[], track?: Track, cue: Config = {}, index?: number) {
+function editCue(
+  editor: Editor,
+  names: string[],
+  track?: Track,
+  cue: Config = {},
+  index?: number,
+  current: CueType = "camera",
+) {
   const intro = track === "intro"
-  const type = select(
-    intro ? ["camera", "text"] : ["camera", "text", "outline"],
-    index === undefined ? "camera" : cueType(cue),
-  )
+  const type = select(cueTypes(track), current)
   const branch = track === undefined ? branchFields(names) : undefined
-  const anchor = intro ? undefined : anchorFields(editor, isRecord(cue.at) ? cue.at : {})
-  const camera = isRecord(cue.camera) ? cue.camera : {}
-  const yaw = numeric(camera.yaw ?? 0, -360, 360)
-  const pitch = numeric(camera.pitch ?? 0, -360, 360)
+  const anchor = intro ? undefined : anchorFields(editor, record(cue.at))
+  const camera = record(cue.camera)
+  const yaw = numeric(readAs(isNumber, camera.yaw) ?? 0, -360, 360)
+  const pitch = numeric(readAs(isNumber, camera.pitch) ?? 0, -360, 360)
   yaw.step = pitch.step = "any"
-  const duration = numeric(camera.ticks ?? cue.ticks ?? 20, 1, MAX_EDGE_GT)
-  const text = isRecord(cue.text) ? cue.text : {}
-  const en = el("textarea", "", String(text.en ?? ""))
-  const zh = el("textarea", "", String(text.zh ?? ""))
+  const duration = numeric(
+    readAs(isNumber, camera.ticks) ?? readAs(isNumber, cue.ticks) ?? 20,
+    1,
+    MAX_EDGE_GT,
+  )
+  const text = record(cue.text)
+  const en = el("textarea", "", readAs(isText, text.en) ?? "")
+  const zh = el("textarea", "", readAs(isText, text.zh) ?? "")
   for (const area of [en, zh]) {
     area.rows = 3
     area.required = true
     area.maxLength = 500
   }
-  const outline = isRecord(cue.outline) ? cue.outline : {}
+  const outline = record(cue.outline)
   const pos = coordinates(
     "Outline position",
-    outline.pos ?? editor.selected?.()?.pos ?? [0, 0, 0],
+    readAs(isPosition, outline.pos) ?? editor.selected?.()?.pos,
     editor.selected,
   )
-  const color = input(outline.color, false)
+  const color = input(readAs(isText, outline.color), false)
   color.placeholder = "Default"
   const body = dependent(type, () => {
     if (type.value === "outline") return [pos.row, field("Color · optional", color)]
@@ -157,25 +182,57 @@ function editCue(editor: Editor, names: string[], track?: Track, cue: Config = {
   })
 }
 
-function summary(cue: Config) {
-  if (isRecord(cue.camera)) {
-    return `Yaw ${cue.camera.yaw}° · Pitch ${cue.camera.pitch}° · ${cue.camera.ticks} gt`
+function describeAnchor(at: unknown) {
+  if (!isRecord(at)) return fault("Start", at)
+  const { block, event, gameTick, nth, pos } = at
+  const parts: string[] = []
+  if (gameTick !== undefined) {
+    parts.push(shown("Tick", gameTick, isNumber, (tick) => `Tick ${tick}`))
   }
-  if (isRecord(cue.text)) {
-    return `${cue.text.en}\n${cue.text.zh}${cue.ticks ? ` · ${cue.ticks} gt` : ""}`
+  if (event !== undefined) {
+    parts.push(shown("Event", event, isStepKind))
+    if (!isPosition(pos)) parts.push(fault("Position", pos))
   }
-  const outline = object(cue.outline)
-  return `${position(outline.pos).join(", ")}${outline.color ? ` · ${outline.color}` : ""}`
+  if (!parts.length) parts.push(fault("Start", undefined))
+  parts.push(
+    ...faults([
+      ["Block", block, isText],
+      ["Occurrence", nth, isNumber],
+    ]),
+  )
+  return parts.join(" · ")
+}
+
+function describeCue(track: Track, cue: Config, type: CueType) {
+  const body = cue[type]
+  if (!isRecord(body)) return fault("Cue", body)
+  if (type === "camera") {
+    return [
+      shown("Yaw", body.yaw, isNumber, (yaw) => `Yaw ${yaw}°`),
+      shown("Pitch", body.pitch, isNumber, (pitch) => `Pitch ${pitch}°`),
+      shownTicks(body.ticks),
+    ].join(" · ")
+  }
+  if (type === "text") {
+    const ticks = track === "intro" && cue.ticks === undefined ? "" : ` · ${shownTicks(cue.ticks)}`
+    return `${shown("English", body.en, isText)}\n${shown("中文", body.zh, isText)}${ticks}`
+  }
+  const color = body.color === undefined ? "" : ` · ${shown("Color", body.color, isText)}`
+  return `${shownPosition("Position", body.pos)}${color}`
 }
 
 export function presentation(editor: Editor, names: string[]) {
   const { data, change } = editor
   function lane(title: string, track: Track, cues: unknown) {
-    const box = section(
-      title,
-      button("Add cue", () => editCue(editor, names, track), "mt-primary"),
-    )
-    if (!Array.isArray(cues) || !cues.length) {
+    const add = button("Add cue", () => editCue(editor, names, track), "mt-primary")
+    const box = section(title, add)
+    if (cues !== undefined && !Array.isArray(cues)) {
+      const key = typeof track === "string" ? track : (track.half ?? track.branch)
+      add.disabled = true
+      box.append(el("p", "mt-warning", fixInSource(key, "a list")))
+      return box
+    }
+    if (!cues?.length) {
       box.append(
         hint(
           track === "intro"
@@ -186,14 +243,11 @@ export function presentation(editor: Editor, names: string[]) {
       return box
     }
     const timeline = el("ol", "mt-timeline")
-    cues.forEach((value, index) => {
-      const cue = object(value)
-      const at = isRecord(cue.at) ? cue.at : undefined
-      const when = at
-        ? [at.gameTick !== undefined ? `Tick ${at.gameTick}` : "", at.event]
-            .filter(Boolean)
-            .join(" · ")
-        : `Step ${index + 1}`
+    cues.forEach((value: unknown, index) => {
+      const cue = record(value)
+      const type = cueType(track, value)
+      const step = !isRecord(value) || (track === "intro" && cue.at === undefined)
+      const when = step ? `Step ${index + 1}` : describeAnchor(cue.at)
       const earlier = button("↑", () => change((draft) => moveCue(draft, track, index, -1)))
       const later = button("↓", () => change((draft) => moveCue(draft, track, index, 1)))
       earlier.disabled = index === 0
@@ -202,12 +256,19 @@ export function presentation(editor: Editor, names: string[]) {
       later.title = "Move later in declaration order"
       earlier.setAttribute("aria-label", earlier.title)
       later.setAttribute("aria-label", later.title)
-      const row = item(
-        cueType(cue),
-        summary(cue),
-        button("Edit", () => editCue(editor, names, track, cue, index)),
-        button("Remove", () => change((draft) => removeCue(draft, track, index)), "mt-danger"),
+      const remove = button(
+        "Remove",
+        () => change((draft) => removeCue(draft, track, index)),
+        "mt-danger",
       )
+      const row = type
+        ? item(
+            type,
+            describeCue(track, cue, type),
+            button("Edit", () => editCue(editor, names, track, cue, index, type)),
+            remove,
+          )
+        : item("Unrecognized", fault("Cue", value), remove)
       timeline.append(
         el(
           "li",
@@ -221,25 +282,35 @@ export function presentation(editor: Editor, names: string[]) {
     return box
   }
   const tracks = [lane("Intro", "intro", data.intro), lane("All branches", "cues", data.cues)]
-  const branches = section(
-    "Specific branches",
-    button("Add branch cue", () => editCue(editor, names)),
-  )
+  const add = button("Add branch cue", () => editCue(editor, names))
+  const branches = section("Specific branches", add)
   branches.append(
     hint("Cues play at their anchors. Reorder cues to control their order at the same anchor."),
   )
   tracks.push(branches)
-  if (isRecord(data.branches)) {
-    for (const [branch, value] of Object.entries(data.branches)) {
-      if (Array.isArray(value)) tracks.push(lane(branch, { branch }, value))
-      else {
-        const halves = object(value)
-        for (const half of ["lower", "upper"] as const) {
-          if (halves[half] !== undefined) {
-            tracks.push(lane(`${branch} · ${half}`, { branch, half }, halves[half]))
-          }
-        }
+  if (data.branches !== undefined && !isRecord(data.branches)) {
+    add.disabled = true
+    branches.append(el("p", "mt-warning", fixInSource("branches", "an object")))
+  }
+  for (const [branch, value] of Object.entries(record(data.branches))) {
+    if (!isRecord(value)) {
+      tracks.push(lane(branch, { branch }, value))
+      continue
+    }
+    for (const half of ["lower", "upper"] as const) {
+      if (value[half] !== undefined) {
+        tracks.push(lane(`${branch} · ${half}`, { branch, half }, value[half]))
       }
+    }
+    for (const key of Object.keys(value)) {
+      if (key === "lower" || key === "upper") continue
+      branches.append(
+        el(
+          "p",
+          "mt-warning",
+          `“${branch}” has “${key}” beside its door halves. Fix it in the JSON source.`,
+        ),
+      )
     }
   }
   return tracks

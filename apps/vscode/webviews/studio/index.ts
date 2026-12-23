@@ -7,6 +7,7 @@ import {
   editDocument,
   message,
   readDocument,
+  replaceDocument,
   simulationBlock,
   type StudioDocument,
 } from "./document"
@@ -142,7 +143,7 @@ function mountEditor(
       () => {
         const next = text.includes("\r\n") ? area.value.replaceAll("\n", "\r\n") : area.value
         try {
-          accept({ ...readDocument(kind, next), text: next })
+          accept(replaceDocument(kind, text, next))
         } catch (error_) {
           showError(error_)
         }
@@ -173,7 +174,7 @@ function mountEditor(
           el(
             "p",
             "mt-warning",
-            `${warning}. The studio keeps unrecognized fields, but the simulator may reject them.`,
+            `The simulator rejects this file. ${warning}. You can keep editing and fix one problem at a time.`,
           ),
         )
       }

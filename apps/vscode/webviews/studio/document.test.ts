@@ -5,13 +5,15 @@ import { describe, expect, it } from "vite-plus/test"
 import {
   type Edit,
   editDocument,
+  type FileKind,
   message,
   putNode,
   readDocument,
   removeNode,
+  replaceDocument,
   simulationBlock,
 } from "./document"
-import { branchNames, moveCue, putCue, removeCue } from "./timeline"
+import { branchNames, cueType, moveCue, putCue, removeCue } from "./timeline"
 
 const bytes = new TextEncoder()
 const bounds = { min: [0, 0, 0], max: [4, 4, 4] }
@@ -94,11 +96,128 @@ describe("interaction edits", () => {
     expect(result.text).toContain('\r\n\t"bounds"')
     expect(result.text.endsWith("\r\n")).toBe(true)
   })
+})
 
-  it("refuses duplicate JSON keys instead of rewriting a collapsed document", () => {
-    expect(() => readDocument("presentation", '{"cues":[], "cu\\u0065s":[]}')).toThrow(
-      /duplicate key/,
+describe("files the engine rejects", () => {
+  const graphMode = { bounds, defaultRoot: "cold" }
+  const camera = { yaw: 0, pitch: 0, ticks: 1 }
+
+  it.each<[FileKind, string, object, string]>([
+    ["interaction", "a missing field", { mode: "live" }, "/bounds: "],
+    [
+      "interaction",
+      "a wrong type",
+      { ...graphMode, explore: {}, actions: { flip: { type: "lever", at: [1, 2] } } },
+      "/actions/flip/at: ",
+    ],
+    ["interaction", "an unknown field", { mode: "live", bounds, custom: 1 }, "/custom: "],
+    [
+      "interaction",
+      "a deleted action in the explore subset",
+      { ...graphMode, explore: { actions: ["gone"] } },
+      "/explore/actions/0: ",
+    ],
+    ["presentation", "a missing field", { cues: [{ camera }] }, "/cues/0/at: "],
+    ["presentation", "a wrong type", { cues: {} }, "/cues: "],
+    ["presentation", "an unknown field", { cues: [], custom: 1 }, "/custom: "],
+  ])("opens an %s file with %s and a warning", (kind, _problem, source, pointer) => {
+    const { data, warning } = readDocument(kind, JSON.stringify(source))
+    expect(data).toEqual(source)
+    expect(warning).toContain(pointer)
+  })
+
+  it.each<[string, string, RegExp]>([
+    ["a syntax error", "{", /expected key/],
+    ["a duplicate key", '{"cues":[], "cu\\u0065s":[]}', /duplicate key/],
+    ["an array root", "[]", /notObject/],
+  ])("refuses %s", (_problem, text, error) => {
+    for (const kind of ["interaction", "presentation"] as const) {
+      expect(() => readDocument(kind, text)).toThrow(error)
+      expect(() => replaceDocument(kind, '{"custom":1}', text)).toThrow(error)
+    }
+  })
+
+  it.each<[FileKind, string]>([
+    ["interaction", graph],
+    ["presentation", '{"cues":[]}'],
+  ])("keeps a valid %s file valid", (kind, text) => {
+    expect(() =>
+      editDocument(kind, text, (draft) => {
+        draft.custom = 1
+      }),
+    ).toThrow(/unknown field/)
+    expect(() => replaceDocument(kind, text, '{"custom":1}')).toThrow(/unknown field/)
+  })
+
+  it("lets the author fix one problem at a time", () => {
+    const source = JSON.stringify({
+      defaultRoot: "cold",
+      actions: { flip: { type: "lever", at: [1, 2] } },
+      explore: { actions: ["gone"] },
+    })
+    const first = editDocument("interaction", source, (draft) => {
+      draft.bounds = bounds
+    })
+    expect(first.warning).toContain("/actions/flip/at")
+    const second = editDocument("interaction", first.text, (draft) =>
+      updateAction(draft, "flip", "flip", flip),
     )
+    expect(second.warning).toContain("/explore/actions/0")
+    const replaced = replaceDocument(
+      "interaction",
+      second.text,
+      JSON.stringify({ ...second.data, explore: { actions: ["lost"] } }),
+    )
+    expect(replaced.warning).toContain("lost")
+    const last = replaceDocument(
+      "interaction",
+      replaced.text,
+      JSON.stringify({ ...second.data, explore: {} }),
+    )
+    expect(last.warning).toBeUndefined()
+  })
+
+  it("repairs malformed transitions beside a malformed node", () => {
+    const source = JSON.stringify({
+      ...graphMode,
+      actions: { flip },
+      nodes: { cold: { on: { flip: 5 } }, end: { stop: true }, junk: 7 },
+    })
+    const result = editDocument("interaction", source, (draft) => {
+      removeNode(draft, "junk")
+      putNode(draft, "cold", "cold", "on", [{ from: "flip", action: "flip", to: "end" }])
+    })
+    expect(result.warning).toBeUndefined()
+    expect(result.data.nodes).toEqual({
+      cold: { on: { flip: { to: "end" } } },
+      end: { stop: true },
+    })
+  })
+
+  it("repairs a cue without a usable anchor or body", () => {
+    const cue = { at: { gameTick: 0 }, camera }
+    const result = editDocument("presentation", '{"cues":[{"camera":5}]}', (draft) =>
+      putCue(draft, "cues", 0, cue),
+    )
+    expect(result.warning).toBeUndefined()
+    expect(result.data.cues).toEqual([cue])
+  })
+
+  it("does not guess the kind of an ambiguous or misplaced cue", () => {
+    expect(cueType("cues", { camera, text: {} })).toBeUndefined()
+    expect(cueType("intro", { outline: {} })).toBeUndefined()
+  })
+
+  it("names the branches it can read among malformed nodes", () => {
+    const { data } = readDocument(
+      "interaction",
+      JSON.stringify({
+        nodes: { cold: { on: { flip: null } }, delay: 5, wait: { next: {} }, end: { on: [] } },
+      }),
+    )
+    expect(branchNames(data)).toEqual(["cold.flip", "wait"])
+    const root = readDocument("interaction", '{"defaultRoot":{},"actions":{"flip":5}}')
+    expect(branchNames(root.data)).toEqual([])
   })
 })
 

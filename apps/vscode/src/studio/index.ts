@@ -90,9 +90,16 @@ function resolveStudio(
     }
   }
 
+  // Only a missing file counts as absent. After any other failure, opening the sibling looks it up
+  // again and reports the error.
+  function offerSibling(found: boolean | null) {
+    send({ type: "sibling", exists: found })
+  }
+
   let interactionRequest = 0
   async function loadInteraction() {
     if (!siblings) {
+      offerSibling(null)
       send({ type: "interaction", interaction: null })
       return
     }
@@ -107,24 +114,27 @@ function resolveStudio(
               files.interaction.path,
             )
           : undefined
+      offerSibling(interaction !== undefined)
       send({ type: "interaction", interaction, error })
     } catch (error) {
-      if (request === interactionRequest) {
-        send({
-          type: "interaction",
-          error: vscode.l10n.t("Cannot load {0}: {1}", files.interaction.path, String(error)),
-        })
-      }
+      if (request !== interactionRequest) return
+      offerSibling(true)
+      send({
+        type: "interaction",
+        error: vscode.l10n.t("Cannot load {0}: {1}", files.interaction.path, String(error)),
+      })
     }
   }
 
-  const siblingMode = siblingOf(mode)
-  let siblingRequest = 0
-  async function findSibling() {
-    const request = ++siblingRequest
-    const found = siblings ? await exists(files[siblingMode]) : null
-    if (request === siblingRequest) send({ type: "sibling", exists: found })
+  let presentationRequest = 0
+  async function findPresentation() {
+    const request = ++presentationRequest
+    const found = siblings ? await exists(files.presentation).catch(() => true) : null
+    if (request === presentationRequest) offerSibling(found)
   }
+  // The interaction is the sibling of the other two editors, which read it anyway.
+  const loadSibling = mode === "interaction" ? findPresentation : loadInteraction
+  const siblingMode = siblingOf(mode)
 
   /** Both editors stay open, so the one left behind keeps its view and any unapplied input. */
   function openSibling() {
@@ -133,14 +143,12 @@ function resolveStudio(
   }
 
   const schematicKey = files.schematic.toString()
-  const interactionKey = files.interaction.toString()
   const siblingKey = files[siblingMode].toString()
   function changed(uri: vscode.Uri) {
     if (!ready) return
     const key = uri.toString()
     if (key === schematicKey) void loadSchematic()
-    if (mode !== "interaction" && key === interactionKey) void loadInteraction()
-    if (key === siblingKey) void findSibling()
+    if (key === siblingKey) void loadSibling()
   }
 
   const listeners = [
@@ -160,8 +168,7 @@ function resolveStudio(
         if (edits) edits.sync()
         else send({ type: "document", mode, text: "", revision: 0 })
         void loadSchematic()
-        if (mode !== "interaction") void loadInteraction()
-        void findSibling()
+        void loadSibling()
       } else if (message.type === "openSibling" && !opening) {
         opening = true
         void openSibling().then(() => {

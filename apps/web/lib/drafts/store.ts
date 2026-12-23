@@ -47,6 +47,7 @@ export type Draft = z.infer<typeof draftSchema>
 export type ArticleDraft = Extract<Draft, { kind: "article" }>
 export type GlossaryDraft = Extract<Draft, { kind: "glossary" }>
 export type DraftSummary = Pick<Draft, "id" | "kind" | "title" | "updatedAt"> & {
+  etag: string
   count: number
   githubPrUrl: string | null
 }
@@ -128,10 +129,10 @@ export async function listDrafts(authorId: string): Promise<DraftSummary[]> {
     paths.map(async (pathname) => {
       const record = await readDraft(authorId, pathname.slice(prefix.length, -5))
       if (!record) return null
-      const { draft } = record
+      const { draft, etag } = record
       const { id, kind, title, updatedAt } = draft
       const count = kind === "article" ? draft.files.length : draft.operations.length
-      return { id, kind, title, githubPrUrl: draftPullRequestUrl(draft), updatedAt, count }
+      return { id, kind, title, etag, githubPrUrl: draftPullRequestUrl(draft), updatedAt, count }
     }),
   )
   return drafts
@@ -157,7 +158,7 @@ export async function deleteDraft(draft: Draft, etag: string) {
 
 export function requireDraftVersion(actual: string, expected: string | null | undefined) {
   if (actual !== expected) {
-    throw new Error("This draft changed in another tab. Reload before saving.")
+    throw new Error("This draft changed in another tab. Reload before trying again.")
   }
 }
 

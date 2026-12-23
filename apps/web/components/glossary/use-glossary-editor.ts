@@ -91,7 +91,7 @@ function useGlossaryAutosave(draftId: string, initialEtag: string, draft: Editor
     setDiscarding(true)
     try {
       await queue.current
-      const result = await deleteDraftAction("glossary", draftId)
+      const result = await deleteDraftAction("glossary", draftId, etag.current)
       if (!result.success) throw new Error(result.error || t("deleteFailed"))
       router.push("/draft")
     } catch (error) {

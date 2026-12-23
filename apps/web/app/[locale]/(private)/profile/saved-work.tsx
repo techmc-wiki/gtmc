@@ -33,7 +33,7 @@ export async function SavedWork({ authorId }: { authorId: string }) {
 function SavedWorkRow({ draft }: { draft: DraftSummary }) {
   const t = useTranslations("Drafts")
   const format = useFormatter()
-  const { kind, id, count, githubPrUrl, updatedAt } = draft
+  const { kind, id, etag, count, githubPrUrl, updatedAt } = draft
   const article = kind === "article"
   const title = draft.title || (article ? t("untitledArticle") : t("untitledGlossary"))
   const date = format.dateTime(new Date(updatedAt), { dateStyle: "medium" })
@@ -69,7 +69,7 @@ function SavedWorkRow({ draft }: { draft: DraftSummary }) {
           <span className="sr-only">{title}</span>
           <ArrowRight aria-hidden="true" />
         </Button>
-        <DeletePrivateCopy kind={kind} id={id} title={title} />
+        <DeletePrivateCopy kind={kind} id={id} title={title} etag={etag} />
       </div>
     </li>
   )

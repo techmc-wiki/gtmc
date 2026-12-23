@@ -22,10 +22,11 @@ export function DeletePrivateCopy({
   kind,
   id,
   title,
-}: Pick<DraftSummary, "kind" | "id" | "title">) {
+  etag,
+}: Pick<DraftSummary, "kind" | "id" | "title" | "etag">) {
   const t = useTranslations("Drafts")
   const [failed, remove, pending] = useActionState(async () => {
-    const result = await deleteDraftAction(kind, id)
+    const result = await deleteDraftAction(kind, id, etag)
     return !result.success
   }, false)
   const label = t("deleteFor", { title })

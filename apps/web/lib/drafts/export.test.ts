@@ -9,6 +9,7 @@ import { type ArticleDraft, listDrafts, readDraft } from "@/lib/drafts/store"
 const store = vi.hoisted(() => ({
   user: "owner",
   blobs: new Map<string, string | Uint8Array<ArrayBuffer>>(),
+  etags: new Map<string, string>(),
   reads: new Array<string>(),
 }))
 
@@ -19,8 +20,10 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@vercel/blob", () => ({
   BlobPreconditionFailedError: class extends Error {},
   async put(key: string, body: string) {
+    const etag = `saved-${body.length}`
     store.blobs.set(key, body)
-    return { etag: "updated" }
+    store.etags.set(key, etag)
+    return { etag }
   },
   async list({ prefix }: { prefix: string }) {
     const blobs = [...store.blobs.keys()].filter((key) => key.startsWith(prefix))
@@ -33,7 +36,7 @@ vi.mock("@vercel/blob", () => ({
     store.reads.push(key)
     const body = store.blobs.get(key)
     if (body === undefined) return null
-    return { stream: new Response(body).body, blob: { etag: "etag" } }
+    return { stream: new Response(body).body, blob: { etag: store.etags.get(key) ?? "etag" } }
   },
 }))
 
@@ -77,6 +80,7 @@ beforeEach(() => {
   store.user = "owner"
   store.reads.length = 0
   store.blobs.clear()
+  store.etags.clear()
 })
 
 afterEach(() => {
@@ -91,10 +95,10 @@ test("discarding an article removes only its own assets and cannot run as a glos
   store.blobs.set(other, "unrelated chart")
   save(["article.md", `![chart](/api/${image})`])
 
-  expect((await deleteDraftAction("glossary", "article")).error).toBeDefined()
+  expect((await deleteDraftAction("glossary", "article", "etag")).error).toBeDefined()
   expect(strFromU8((await extract())["img/chart.png"])).toBe("private chart")
 
-  expect((await deleteDraftAction("article", "article")).success).toBe(true)
+  expect((await deleteDraftAction("article", "article", "etag")).success).toBe(true)
   expect((await download()).status).toBe(404)
   expect(store.blobs.has(image)).toBe(false)
   expect(store.blobs.get(other)).toBe("unrelated chart")
@@ -126,12 +130,16 @@ test("an interrupted glossary submission remains editable without publishing or 
     success: true,
   })
   expect((await readDraft("owner", "terms"))?.draft).toMatchObject({ operations: changes })
-  expect(await listDrafts("owner")).toMatchObject([{ title: "Rename", githubPrUrl, count: 1 }])
+  const [saved] = await listDrafts("owner")
+  expect(saved).toMatchObject({ title: "Rename", githubPrUrl, count: 1 })
   store.user = "other"
   expect(await listDrafts("other")).toEqual([])
-  expect((await deleteDraftAction("glossary", "terms")).error).toBeDefined()
+  expect((await deleteDraftAction("glossary", "terms", saved.etag)).error).toBeDefined()
   store.user = "owner"
-  expect((await deleteDraftAction("glossary", "terms")).success).toBe(true)
+  // A tab opened before the last save must not delete it.
+  expect((await deleteDraftAction("glossary", "terms", "etag")).error).toBeDefined()
+  expect(await listDrafts("owner")).toEqual([saved])
+  expect((await deleteDraftAction("glossary", "terms", saved.etag)).success).toBe(true)
   expect(await listDrafts("owner")).toEqual([])
   expect(network).not.toHaveBeenCalled()
 })

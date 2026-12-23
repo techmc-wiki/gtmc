@@ -1,0 +1,11 @@
+{
+  "displayName": "GTMC 创作工具",
+  "description": "预览 GTMC 文章，查看 Litematica 投影，编辑微时序交互与演示。",
+  "command.preview": "在侧边打开文章预览",
+  "command.openSchematic": "打开投影",
+  "command.createInteraction": "创建交互",
+  "command.createPresentation": "创建演示",
+  "editor.schematic": "GTMC 投影查看器",
+  "editor.interaction": "GTMC 交互编辑器",
+  "editor.presentation": "GTMC 演示编辑器"
+}

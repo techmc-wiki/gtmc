@@ -8,6 +8,7 @@ import { buildRemarkPlugins } from "@gtmc/preprocess/markdown/pipeline/core"
 import remarkParse from "remark-parse"
 import { unified } from "unified"
 import { visit } from "unist-util-visit"
+import * as vscode from "vscode"
 
 import { type Issue, type Metadata, readMetadata } from "./metadata"
 
@@ -77,7 +78,7 @@ export function analyzeArticle(
             start,
             end: text[lineEnd - 1] === "\r" ? lineEnd - 1 : lineEnd,
             code: error.code,
-            message: error.message,
+            message: vscode.l10n.t("Invalid Java code provenance: {0}", error.message),
           })
         }
       }
@@ -94,7 +95,11 @@ export function analyzeArticle(
       /^::(?:litematica|ponder)\b/.test(text.slice(start, start + 13))
     ) {
       warn(
-        'Use ::litematica{url="path.litematic"} or ::ponder{src="scene.ponder.ts"} on its own line.',
+        vscode.l10n.t(
+          "Use {0} or {1} on its own line.",
+          '::litematica{url="path.litematic"}',
+          '::ponder{src="scene.ponder.ts"}',
+        ),
       )
       return
     }
@@ -110,19 +115,26 @@ export function analyzeArticle(
       const attribute = name === "litematica" ? "url" : "src"
       const target = node.attributes?.[attribute]
       if (node.type !== "leafDirective" || !target?.trim()) {
-        warn(`Use ::${name}{${attribute}="…"} on its own line.`)
+        warn(vscode.l10n.t("Use {0} on its own line.", `::${name}{${attribute}="…"}`))
       } else if (!validAsset(target, name)) {
-        const extension = name === "litematica" ? ".litematic" : ".ponder.ts or .ponder.js"
         warn(
-          `'${attribute}' must be a ${extension} path from the Articles repository root, without '..' or a URL scheme.`,
+          name === "litematica"
+            ? vscode.l10n.t(
+                "'url' must be a .litematic path from the Articles repository root, without '..' or a URL scheme.",
+              )
+            : vscode.l10n.t(
+                "'src' must be a .ponder.ts or .ponder.js path from the Articles repository root, without '..' or a URL scheme.",
+              ),
         )
       }
     } else if (metadata && name === "advanced") {
       if (node.type !== "textDirective" || parent?.type !== "heading" || node.children.length) {
-        warn("Use :advanced without arguments in a heading.")
+        warn(vscode.l10n.t("Use :advanced without arguments in a heading."))
       }
     } else if (metadata && inline.has(name)) {
-      if (node.type !== "textDirective" || !node.children.length) warn(`Use :${name}[text] inline.`)
+      if (node.type !== "textDirective" || !node.children.length) {
+        warn(vscode.l10n.t("Use :{0}[text] inline.", name))
+      }
     } else if (
       metadata &&
       (node.type !== "textDirective" ||
@@ -130,7 +142,7 @@ export function analyzeArticle(
         (node.attributes && Object.keys(node.attributes).length))
     ) {
       // Ignore bare :words in ordinary prose, times, emoji shortcodes and URLs.
-      warn(`Unknown GTMC directive '${name}'.`)
+      warn(vscode.l10n.t("Unknown GTMC directive '{0}'.", name))
     }
   })
   return { metadata, literal, issues }

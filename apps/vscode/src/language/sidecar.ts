@@ -1,5 +1,6 @@
 import { parsePresentation, parseSidecar, SimError } from "@gtmc/microtiming/live"
 import { findNodeAtLocation, findNodeAtOffset, parseTree } from "jsonc-parser"
+import * as vscode from "vscode"
 
 import type { Issue } from "./metadata"
 
@@ -48,7 +49,9 @@ export async function checkSidecar(text: string, sidecar: Sidecar): Promise<Issu
       if (parseSidecar(bytes).mode === "live" && (await sidecar.hasPresentation())) {
         throw new SimError(
           "E_INTERACTION_SCHEMA",
-          "Live mode cannot use a presentation. Remove the sibling .presentation.json or use graph mode.",
+          vscode.l10n.t(
+            "Live mode cannot use a presentation. Remove the sibling .presentation.json or use graph mode.",
+          ),
           { pointer: "/mode" },
         )
       }
@@ -58,7 +61,9 @@ export async function checkSidecar(text: string, sidecar: Sidecar): Promise<Issu
       if (interaction && isLive(interaction)) {
         throw new SimError(
           "E_INTERACTION_SCHEMA",
-          "The sibling interaction uses live mode. Presentations require graph mode.",
+          vscode.l10n.t(
+            "The sibling interaction uses live mode. Presentations require graph mode.",
+          ),
         )
       }
     }
@@ -66,7 +71,12 @@ export async function checkSidecar(text: string, sidecar: Sidecar): Promise<Issu
   } catch (error) {
     if (error instanceof RangeError) {
       return [
-        { start: 0, end: 1, message: "JSON nesting is too deep.", code: "E_INTERACTION_JSON" },
+        {
+          start: 0,
+          end: 1,
+          message: vscode.l10n.t("JSON nesting is too deep."),
+          code: "E_INTERACTION_JSON",
+        },
       ]
     }
     if (!(error instanceof SimError)) throw error

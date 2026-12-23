@@ -31,8 +31,12 @@ export function configureWebview(
     `img-src ${source} data:`,
   ].join("; ")
 
+  // Undefined for English and for languages without a translation.
+  const { bundle } = vscode.l10n
+  const strings = bundle ? JSON.stringify(bundle).replaceAll("<", String.raw`\u003c`) : ""
+
   webview.html = `<!doctype html>
-<html lang="en">
+<html lang="${bundle ? vscode.env.language : "en"}">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="${policy}">
@@ -41,6 +45,7 @@ export function configureWebview(
 </head>
 <body>
   <main id="root"></main>
+  <script id="l10n" type="application/json">${strings}</script>
   <script nonce="${nonce}" src="${script}"></script>
 </body>
 </html>`

@@ -1,5 +1,6 @@
 import { isReadmeLocaleFile } from "@gtmc/preprocess/articles/source-files"
 import { load, YAML11_SCHEMA, YAMLException } from "js-yaml"
+import * as vscode from "vscode"
 
 export interface Issue {
   start: number
@@ -80,8 +81,8 @@ export function readMetadata(
       end: Math.min(text.length, 3),
       code: "frontmatter",
       message: opening
-        ? "Close the YAML frontmatter with ---."
-        : "Start the article with YAML frontmatter enclosed by --- lines.",
+        ? vscode.l10n.t("Close the YAML frontmatter with ---.")
+        : vscode.l10n.t("Start the article with YAML frontmatter enclosed by --- lines."),
     })
     return metadata
   }
@@ -106,7 +107,7 @@ export function readMetadata(
     return metadata
   }
   if (!isObject(data)) {
-    report("", "Article frontmatter must be a YAML mapping.")
+    report("", vscode.l10n.t("Article frontmatter must be a YAML mapping."))
     return metadata
   }
   if (data.skip === true) {
@@ -114,20 +115,22 @@ export function readMetadata(
     return metadata
   }
   for (const key of Object.keys(data)) {
-    if (!fields.includes(key)) report(key, `Unknown field '${key}' for ${name}.`)
+    if (!fields.includes(key)) {
+      report(key, vscode.l10n.t("Unknown field '{0}' for {1}.", key, name))
+    }
   }
   for (const key of ["skip", "is-advanced", "revising", "appendix"]) {
     if (fields.includes(key) && key in data && typeof data[key] !== "boolean") {
-      report(key, `'${key}' must be true or false.`)
+      report(key, vscode.l10n.t("'{0}' must be true or false.", key))
     }
   }
   const title = chapter ? "chapter-title" : "title"
   if ((chapter || !translation || title in data) && !isText(data[title])) {
-    report(title, `Expected a non-empty '${title}'.`)
+    report(title, vscode.l10n.t("Expected a non-empty '{0}'.", title))
   }
   const summary = chapter ? "intro-title" : "description"
   if (data[summary] != null && typeof data[summary] !== "string") {
-    report(summary, `'${summary}' must be text.`)
+    report(summary, vscode.l10n.t("'{0}' must be text.", summary))
   }
   if (!chapter && data.banner != null) {
     const banner = data.banner
@@ -136,7 +139,10 @@ export function readMetadata(
       !isText(banner.src) ||
       (banner.alt != null && typeof banner.alt !== "string")
     ) {
-      report("banner", "Provide a banner with a non-empty 'src' and optional 'alt' text.")
+      report(
+        "banner",
+        vscode.l10n.t("Provide a banner with a non-empty 'src' and optional 'alt' text."),
+      )
     }
   }
   if (translation) {
@@ -147,14 +153,20 @@ export function readMetadata(
       !source.endsWith(".md") ||
       source.endsWith(".en.md")
     ) {
-      report("translates", "Set 'translates' to a relative path to the source Markdown file.")
+      report(
+        "translates",
+        vscode.l10n.t("Set 'translates' to a relative path to the source Markdown file."),
+      )
     }
     const revision = data["translated-from-revision"]
     if (
       revision !== undefined &&
       (typeof revision !== "string" || !/^[a-f0-9]{40}$/i.test(revision))
     ) {
-      report("translated-from-revision", "Use the full 40-character source commit SHA.")
+      report(
+        "translated-from-revision",
+        vscode.l10n.t("Use the full 40-character source commit SHA."),
+      )
     }
   } else {
     const nested = chapter && path.split("/").length > 2
@@ -162,10 +174,13 @@ export function readMetadata(
       !(nested && data.slug === "") &&
       (!isText(data.slug) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(data.slug))
     ) {
-      report("slug", "Set 'slug' to lowercase letters and digits separated by single hyphens.")
+      report(
+        "slug",
+        vscode.l10n.t("Set 'slug' to lowercase letters and digits separated by single hyphens."),
+      )
     }
     if ("index" in data && !Number.isInteger(data.index)) {
-      report("index", "'index' must be an integer.")
+      report("index", vscode.l10n.t("'index' must be an integer."))
     }
   }
   return metadata

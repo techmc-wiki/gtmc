@@ -1,4 +1,7 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Load translations before other modules.
+import "./l10n"
 import { renderArticle } from "@gtmc/renderer"
+import * as l10n from "@vscode/l10n"
 import { initialize as initializeMermaid, render as renderDiagram } from "mermaid"
 
 import type { Asset, PreviewRequest, PreviewResponse } from "../src/preview/messages"
@@ -41,7 +44,7 @@ async function renderDiagrams(revision: number): Promise<void> {
       rendered.set(source, url)
       const image = document.createElement("img")
       image.className = dark ? "diagram dark" : "diagram"
-      image.alt = "Mermaid diagram"
+      image.alt = l10n.t("Mermaid diagram")
       image.src = url
       node.replaceChildren(image)
     } catch (error) {
@@ -75,9 +78,9 @@ function prepareAssets(article: DocumentFragment): Asset[] {
     button.type = "button"
     button.className = embed ? "schematic-embed" : "schematic-link"
     button.disabled = true
-    button.title = "Only local schematics inside this workspace can be opened."
+    button.title = l10n.t("Only local schematics inside this workspace can be opened.")
     if (embed) {
-      button.textContent = `Open schematic: ${element.textContent}`
+      button.textContent = l10n.t("Open schematic: {0}", element.textContent)
     } else {
       while (element.firstChild) button.append(element.firstChild)
       if (!button.hasChildNodes()) button.textContent = path
@@ -106,7 +109,7 @@ async function render(markdown: string, revision: number): Promise<void> {
     const diagnostic = document.createElement("pre")
     diagnostic.className = "preview-error"
     diagnostic.setAttribute("role", "alert")
-    diagnostic.textContent = `Cannot preview this article: ${String(error)}`
+    diagnostic.textContent = l10n.t("Cannot preview this article: {0}", String(error))
     root.replaceChildren(diagnostic)
   } finally {
     if (revision === version) root.removeAttribute("aria-busy")
@@ -124,10 +127,10 @@ window.addEventListener("message", ({ data }: MessageEvent<PreviewResponse>) => 
         // VS Code serves workspace files to webviews over HTTPS only.
         const url = typeof result === "string" ? new URL(result) : undefined
         if (url?.protocol === "https:") target.src = url.href
-        else target.title = "Only local images inside this workspace can be previewed."
+        else target.title = l10n.t("Only local images inside this workspace can be previewed.")
       } else if (target instanceof HTMLButtonElement && result === true) {
         target.disabled = false
-        target.title = "Open schematic"
+        target.title = l10n.t("Open schematic")
         target.addEventListener("click", () => {
           sendToHost({ type: "open", version: data.version, index })
         })

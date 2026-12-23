@@ -1,9 +1,9 @@
 {
   "name": "authoring",
-  "displayName": "GTMC Authoring Tools",
+  "displayName": "%displayName%",
   "version": "0.1.0",
   "private": true,
-  "description": "Preview GTMC Markdown, inspect Litematica schematics and edit microtiming interactions and presentations.",
+  "description": "%description%",
   "categories": [
     "Linters",
     "Programming Languages",
@@ -31,6 +31,8 @@
   "publisher": "techmcwiki",
   "files": [
     "dist/**",
+    "l10n/*.json",
+    "package.nls*.json",
     "schemas/*.schema.json",
     "snippets/*.code-snippets",
     "syntaxes/*.tmLanguage.json",
@@ -48,6 +50,7 @@
     "@gtmc/microtiming": "workspace:*",
     "@gtmc/preprocess": "workspace:*",
     "@gtmc/renderer": "workspace:*",
+    "@vscode/l10n": "^0.0.18",
     "js-yaml": "^5.6.1",
     "jsonc-parser": "^3.3.1",
     "mermaid": "^13.0.0",
@@ -57,33 +60,35 @@
   },
   "devDependencies": {
     "@types/vscode": "~1.100.0",
+    "@vscode/l10n-dev": "^0.0.35",
     "@vscode/vsce": "^4.1.1",
     "typescript": "^7.1.2",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },
+  "l10n": "./l10n",
   "contributes": {
     "commands": [
       {
         "command": "gtmc.preview",
-        "title": "Open Article Preview to the Side",
+        "title": "%command.preview%",
         "category": "GTMC",
         "icon": "$(open-preview)"
       },
       {
         "command": "gtmc.openSchematic",
-        "title": "Open Schematic",
+        "title": "%command.openSchematic%",
         "category": "GTMC"
       },
       {
         "command": "gtmc.createInteraction",
-        "title": "Create Interaction",
+        "title": "%command.createInteraction%",
         "category": "GTMC",
         "icon": "$(symbol-event)"
       },
       {
         "command": "gtmc.createPresentation",
-        "title": "Create Presentation",
+        "title": "%command.createPresentation%",
         "category": "GTMC",
         "icon": "$(play-circle)"
       }
@@ -133,7 +138,7 @@
     "customEditors": [
       {
         "viewType": "gtmc.schematic",
-        "displayName": "GTMC Schematic Viewer",
+        "displayName": "%editor.schematic%",
         "selector": [
           {
             "filenamePattern": "*.litematic"
@@ -143,7 +148,7 @@
       },
       {
         "viewType": "gtmc.interaction",
-        "displayName": "GTMC Interaction Editor",
+        "displayName": "%editor.interaction%",
         "selector": [
           {
             "filenamePattern": "*.interaction.json"
@@ -153,7 +158,7 @@
       },
       {
         "viewType": "gtmc.presentation",
-        "displayName": "GTMC Presentation Editor",
+        "displayName": "%editor.presentation%",
         "selector": [
           {
             "filenamePattern": "*.presentation.json"

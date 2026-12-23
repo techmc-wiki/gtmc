@@ -6,13 +6,30 @@ import {
   readConfig,
 } from "@gtmc/microtiming/edit"
 import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
-import { ACTION_TYPES, type ActionType, isRecord, type Pos } from "@gtmc/microtiming/wire"
+import {
+  ACTION_TYPES,
+  type ActionType,
+  isActionType,
+  isRecord,
+  type Pos,
+} from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
+
+import type { Mark } from "./picture"
 
 export type { Config }
 export type Edit = (data: Config) => void
 export type FileKind = "interaction" | "presentation"
 export type Block = { pos: Pos; block: string }
+
+export const typeNames: Record<ActionType, string> = {
+  button: l10n.t("Button"),
+  lever: l10n.t("Lever"),
+  note_block: l10n.t("Note block"),
+  door: l10n.t("Door"),
+  fence_gate: l10n.t("Fence gate"),
+  trapdoor: l10n.t("Trapdoor"),
+}
 
 function describe(problem: EditProblem): string {
   switch (problem.code) {
@@ -26,7 +43,7 @@ function describe(problem: EditProblem): string {
       return l10n.t("Add an action before creating manual transitions.")
     case "invalidActionId":
       return l10n.t(
-        "Start the action ID with a lowercase letter. Use up to 48 letters, digits or hyphens.",
+        "Start the action name with a lowercase letter. Use up to 48 lowercase letters, digits or hyphens.",
       )
     case "actionExists":
       return l10n.t("Action “{0}” already exists.", problem.id)
@@ -167,19 +184,58 @@ export function actionType(block: string): ActionType | undefined {
   return ACTION_TYPES.find((type) => id === type || id?.endsWith(`_${type}`))
 }
 
+/** A readable name for a block ID such as `minecraft:oak_door`. */
+export function blockName(block: string): string {
+  const id = block.slice(block.indexOf(":") + 1)
+  if (isActionType(id)) return typeNames[id]
+  const words = id.replaceAll("_", " ")
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /** An interactive block in the coordinates of the interaction file. A door is its lower half. */
 export interface ActionTarget {
   type: ActionType
   at: Pos
 }
 
-/** The ID of the action already declared on a block. A file may name either half of a door. */
-export function actionOn(data: Config, { type, at: [x, y, z] }: ActionTarget): string | undefined {
-  return Object.entries(record(data.actions)).find(([, action]) => {
+/**
+ * The ID of the action already declared on a block, other than `except`. A file may name either
+ * half of a door.
+ */
+export function actionOn(
+  data: Config,
+  { type, at: [x, y, z] }: ActionTarget,
+  except?: string,
+): string | undefined {
+  return Object.entries(record(data.actions)).find(([id, action]) => {
     const { at } = record(action)
-    if (!isPosition(at) || at[0] !== x || at[2] !== z) return false
+    if (id === except || !isPosition(at) || at[0] !== x || at[2] !== z) return false
     return at[1] === y || (type === "door" && at[1] === y + 1)
   })?.[0]
+}
+
+/** The action an open form edits. `previous` is its ID in the file, absent for a new action. */
+export interface OpenAction {
+  id: string
+  previous?: string
+  at: unknown
+}
+
+/** The names to show in the picture, with the open action where its form puts it. */
+export function actionMarks(data: Config, open?: OpenAction): Mark[] {
+  const marks: Mark[] = []
+  const add = (label: string, pos: unknown, active: boolean) => {
+    if (isPosition(pos)) marks.push({ pos, label, active })
+  }
+  const actions = record(data.actions)
+  for (const [id, action] of Object.entries(actions)) {
+    if (id === open?.previous) add(id, open.at, true)
+    else add(id, record(action).at, false)
+  }
+  if (open && (open.previous === undefined || !Object.hasOwn(actions, open.previous))) {
+    add(open.id, open.at, true)
+  }
+  return marks
 }
 
 /** The next free ID for an action type, named as `gtmc-sim init` names them. */

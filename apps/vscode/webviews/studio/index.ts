@@ -5,6 +5,7 @@ import * as l10n from "@vscode/l10n"
 
 import type { StudioMode } from "../../src/studio/protocol"
 import {
+  actionMarks,
   actionOn,
   type ActionTarget,
   type Block,
@@ -19,6 +20,7 @@ import {
   type StudioDocument,
 } from "./document"
 import { editAction, interaction } from "./interaction"
+import type { Picture } from "./picture"
 import { presentation } from "./presentation"
 import { mountSimulation } from "./simulation"
 import { branchNames } from "./timeline"
@@ -373,7 +375,7 @@ export function mountStudio(
   let pick: Block | undefined
   let target: ActionTarget | undefined
   const declare = button("", () => target && editor?.declare(target))
-  let stop: (() => void) | undefined
+  let picture: (Picture & { dispose(): void }) | undefined
 
   function compare() {
     const changed = settings !== running
@@ -386,7 +388,9 @@ export function mountStudio(
     let existing: string | undefined
     let available = target !== undefined
     try {
-      if (target && settings !== undefined) existing = actionOn(readConfig(settings), target)
+      const data = settings === undefined ? {} : readConfig(settings)
+      picture?.mark(actionMarks(data))
+      existing = target && actionOn(data, target)
     } catch {
       // The panel shows the source of an unreadable file, which has to be repaired first.
       available = false
@@ -396,25 +400,27 @@ export function mountStudio(
   }
 
   function preview() {
-    stop?.()
-    stop = undefined
+    picture?.dispose()
+    picture = undefined
     pick = target = undefined
     viewer.replaceChildren()
     if (!schematic) return
     running = settings
     compare()
     try {
-      stop = mountSimulation(
+      picture = mountSimulation(
         viewer,
         schematic,
         running,
-        (pos, block, found) => {
+        (pos, block) => {
           pick = { pos, block }
-          target = found
+          const found = picture?.target(pos)
+          target = typeof found === "object" ? found : undefined
           offer()
         },
         mode === "interaction" ? declare : undefined,
       )
+      offer()
     } catch (error) {
       viewer.append(el("p", "mt-error", message(error)))
     }
@@ -471,7 +477,7 @@ export function mountStudio(
       updateEditor?.(content)
     },
     dispose() {
-      stop?.()
+      picture?.dispose()
       shell.remove()
     },
   }

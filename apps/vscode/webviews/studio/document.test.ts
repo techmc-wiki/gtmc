@@ -3,6 +3,9 @@ import { parsePresentation, parseSidecar } from "@gtmc/microtiming/live"
 import { describe, expect, it } from "vite-plus/test"
 
 import {
+  actionMarks,
+  actionOn,
+  blockName,
   type Edit,
   editDocument,
   type FileKind,
@@ -36,6 +39,64 @@ function refusal(edit: Edit) {
     return message(error)
   }
 }
+
+const mark = (label: string, pos: number[], active = false) => ({ label, pos, active })
+
+describe("actions in the picture", () => {
+  const data = {
+    actions: {
+      flip,
+      gate: { type: "door", at: [1, 2, 1] },
+      twin: { type: "lever", at: [2, 0, 1] },
+      lost: { type: "lever", at: [1, 2] },
+      junk: 5,
+    },
+  }
+
+  it("finds the other user of a block, on either half of a door", () => {
+    expect(actionOn(data, { type: "lever", at: [2, 0, 1] }, "flip")).toBe("twin")
+    expect(actionOn(data, { type: "door", at: [1, 1, 1] })).toBe("gate")
+    expect(actionOn(data, { type: "door", at: [1, 1, 1] }, "gate")).toBeUndefined()
+    expect(actionOn(data, { type: "lever", at: [1, 1, 1] })).toBeUndefined()
+  })
+
+  it("marks every action that has a position", () => {
+    expect(actionMarks(data)).toEqual([
+      mark("flip", [2, 0, 1]),
+      mark("gate", [1, 2, 1]),
+      mark("twin", [2, 0, 1]),
+    ])
+    expect(actionMarks({ actions: 5 })).toEqual([])
+  })
+
+  it("moves the mark of the open action to the block its form chose", () => {
+    const { flip: first, gate } = data.actions
+    const file = { actions: { flip: first, gate } }
+    expect(actionMarks(file, { id: "flip", previous: "flip", at: [3, 0, 0] })).toEqual([
+      mark("flip", [3, 0, 0], true),
+      mark("gate", [1, 2, 1]),
+    ])
+    expect(actionMarks(file, { id: "gone", previous: "gone", at: [3, 0, 0] })).toEqual([
+      mark("flip", [2, 0, 1]),
+      mark("gate", [1, 2, 1]),
+      mark("gone", [3, 0, 0], true),
+    ])
+    // A new action may carry the name of an existing one while its author is still typing.
+    expect(actionMarks({ actions: { flip } }, { id: "flip", at: [3, 0, 0] })).toEqual([
+      mark("flip", [2, 0, 1]),
+      mark("flip", [3, 0, 0], true),
+    ])
+    expect(actionMarks({ actions: { flip } }, { id: "", at: undefined })).toEqual([
+      mark("flip", [2, 0, 1]),
+    ])
+  })
+
+  it("names blocks for readers", () => {
+    expect(blockName("minecraft:note_block")).toBe("Note block")
+    expect(blockName("minecraft:dark_oak_door")).toBe("Dark oak door")
+    expect(blockName("air")).toBe("Air")
+  })
+})
 
 describe("interaction edits", () => {
   it("keeps incoming edges, targets, and the initial state connected across renames", () => {

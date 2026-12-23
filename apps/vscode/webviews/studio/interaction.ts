@@ -8,13 +8,7 @@ import {
   setMode,
   updateAction,
 } from "@gtmc/microtiming/edit"
-import {
-  ACTION_TYPES,
-  type ActionType,
-  isActionType,
-  isRecord,
-  MAX_EDGE_GT,
-} from "@gtmc/microtiming/wire"
+import { ACTION_TYPES, isActionType, isRecord, MAX_EDGE_GT } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
 import {
@@ -38,6 +32,7 @@ import {
   shownPosition,
   shownTicks,
   type Transition,
+  typeNames,
 } from "./document"
 import {
   button,
@@ -62,15 +57,6 @@ const titles = {
   live: l10n.t("Live"),
   explore: l10n.t("Graph · Explore automatically"),
   manual: l10n.t("Graph · Manual transitions"),
-}
-
-const typeNames: Record<ActionType, string> = {
-  button: l10n.t("button"),
-  lever: l10n.t("lever"),
-  note_block: l10n.t("note_block"),
-  door: l10n.t("door"),
-  fence_gate: l10n.t("fence_gate"),
-  trapdoor: l10n.t("trapdoor"),
 }
 
 /** Keeps a deleted entry selectable, so that editing its neighbours cannot change it. */

@@ -2,8 +2,8 @@ import type { Pos } from "@gtmc/microtiming/wire"
 import { expect, it } from "vite-plus/test"
 
 import { litematic } from "../../../../packages/microtiming/test/litematic"
-import { projection } from "./scene"
-import { openSimulation } from "./simulation"
+import { projection, stackLabels } from "./scene"
+import { openSimulation, targetAt } from "./simulation"
 
 const lever = "minecraft:lever[face=floor,facing=north,powered=false]"
 const stoneButton = "minecraft:stone_button[face=floor,facing=north,powered=false]"
@@ -210,7 +210,22 @@ it("removes a piston head created outside the blueprint region on reset", () => 
   expect(scene.at([1, 1, 0])?.state).toContain("extended=false")
 })
 
-it("offers interactive blocks in file coordinates", () => {
+const label = (x: number, y: number) => ({ x, y, width: 60, height: 20, left: 0, top: 0 })
+
+it("keeps labels of neighboring blocks apart and inside the top edge", () => {
+  const labels = [label(100, 50), label(100, 50), label(100, 50), label(110, 48), label(5, 10)]
+  stackLabels(labels, 200, 0)
+  for (const [i, a] of labels.entries()) {
+    expect(a.left).toBeGreaterThanOrEqual(0)
+    expect(a.top).toBeGreaterThanOrEqual(0)
+    for (const b of labels.slice(i + 1)) {
+      const apart = Math.abs(a.left - b.left) >= a.width || Math.abs(a.top - b.top) >= a.height
+      expect(apart, JSON.stringify([a, b])).toBe(true)
+    }
+  }
+})
+
+it("offers interactive blocks in file coordinates, or says why not", () => {
   const door = "facing=north,hinge=left,open=false,powered=false"
   const schematic = litematic([
     {
@@ -229,7 +244,7 @@ it("offers interactive blocks in file coordinates", () => {
       block: (x, y) => (y === 0 ? 0 : x < 2 ? 2 * x + y : y === 2 ? 7 : x + 3),
     },
   ])
-  const { live } = openSimulation(
+  const simulation = openSimulation(
     schematic,
     JSON.stringify({
       mode: "live",
@@ -237,11 +252,21 @@ it("offers interactive blocks in file coordinates", () => {
       bounds: { min: [0, 0, 0], max: [2, 2, 0] },
     }),
   )
+  expect(simulation.live).toBeDefined()
   const oak = { type: "door", at: [0, 1, 0] }
-  expect(live?.targetAt([0, 1, 0])).toEqual(oak)
-  expect(live?.targetAt([0, 2, 0])).toEqual(oak)
-  expect(live?.targetAt([1, 1, 0]), "iron door").toBeUndefined()
-  expect(live?.targetAt([2, 1, 0]), "pressed button").toEqual({ type: "button", at: [2, 1, 0] })
-  expect(live?.targetAt([3, 1, 0]), "outside the bounds").toBeUndefined()
-  expect(live?.targetAt([0, 0, 0]), "stone").toBeUndefined()
+  expect(targetAt(simulation, [0, 1, 0])).toEqual(oak)
+  expect(targetAt(simulation, [0, 2, 0]), "upper half").toEqual(oak)
+  expect(targetAt(simulation, [1, 1, 0]), "iron door").toMatch(/redstone/)
+  expect(targetAt(simulation, [2, 1, 0]), "pressed button").toEqual({
+    type: "button",
+    at: [2, 1, 0],
+  })
+  expect(targetAt(simulation, [3, 1, 0]), "outside the bounds").toMatch(/outside/)
+  expect(targetAt(simulation, [0, 0, 0]), "stone").toMatch(/not interactive/)
+
+  const rejected = openSimulation(schematic, "{")
+  expect(rejected.live).toBeUndefined()
+  expect(targetAt(rejected, [0, 2, 0]), "upper half").toEqual(oak)
+  expect(targetAt(rejected, [3, 1, 0])).toEqual({ type: "lever", at: [3, 1, 0] })
+  expect(targetAt(rejected, [0, 0, 0]), "stone").toMatch(/not interactive/)
 })

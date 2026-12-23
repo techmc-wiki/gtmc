@@ -16,7 +16,8 @@ import {
 import { buildTrace, buildTraceView, formatTraceText, type Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import { type ActionTarget, message } from "./document"
+import { type ActionTarget, actionType, message } from "./document"
+import type { Picture } from "./picture"
 import { local, mountScene, Scene } from "./scene"
 import { button, check, el, hint, numeric, select, tools } from "./ui"
 
@@ -27,7 +28,7 @@ class Playback {
   readonly scene: Scene
   readonly session: LiveSession
   readonly mode: "live" | "graph"
-  readonly actions: { pos: Pos; input: ActionInput }[] = []
+  private readonly actions: { pos: Pos; input: ActionInput }[] = []
   private readonly ctx: SimContext
   private readonly cold: World
   private latest?: LiveTick
@@ -53,37 +54,39 @@ class Playback {
     }
   }
 
-  actionAt(pos: Pos, preferred?: ActionInput): ActionInput | undefined {
+  /** Simulation coordinates of a block, or undefined outside the simulated range. */
+  private placed([x, y, z]: Pos): Pos | undefined {
+    const { bounds, placementOffset: offset } = this.ctx
+    const at: Pos = [x + offset[0], y + offset[1], z + offset[2]]
+    if (at.every((n, axis) => n >= bounds.min[axis] && n <= bounds.max[axis])) return at
+  }
+
+  actionAt(pos: Pos): ActionInput | undefined {
     const tile = this.scene.at(pos)
     if (!tile) return
     const type = this.ctx.ruleset.type(tile.name)?.action
     if (!type || (type === "button" && tile.state.includes("powered=true"))) return
-    const configured =
-      preferred ??
-      this.actions.find((target) => target.pos.every((n, axis) => n === pos[axis]))?.input
+    const configured = this.actions.find((target) =>
+      target.pos.every((n, axis) => n === pos[axis]),
+    )?.input
     if (configured?.type === type) return configured
     // A bare schematic and newly selected inputs can be tried before declaring an action.
     if (type !== "lever" && type !== "button") return
-    const { bounds, placementOffset: offset } = this.ctx
-    const at: Pos = [pos[0] + offset[0], pos[1] + offset[1], pos[2] + offset[2]]
-    if (at.some((n, axis) => n < bounds.min[axis] || n > bounds.max[axis])) return
-    return { id: `preview-${type}`, at, type }
+    const at = this.placed(pos)
+    return at && { id: `preview-${type}`, at, type }
   }
 
-  /** The action a block can be declared as, in the coordinates of the interaction file. */
-  targetAt(pos: Pos): ActionTarget | undefined {
-    const tile = this.scene.at(pos)
-    const type = tile && this.ctx.ruleset.type(tile.name)?.action
-    if (!type) return
-    const upper = type === "door" && tile.state.includes("half=upper")
-    const at: Pos = [pos[0], upper ? pos[1] - 1 : pos[1], pos[2]]
-    const { bounds, placementOffset: offset } = this.ctx
-    const target: Pos = [at[0] + offset[0], at[1] + offset[1], at[2] + offset[2]]
-    if (target.some((n, axis) => n < bounds.min[axis] || n > bounds.max[axis])) return
-    const reason = actionTargetReason(this.cold, { type, at: target })
-    // A button saved while pressed accepts clicks once it pops out.
-    if (reason && reason !== "already_powered") return
-    return { type, at }
+  /** Why the simulator would refuse an action on this target. */
+  refusal({ type, at }: ActionTarget): string | undefined {
+    const placed = this.placed(at)
+    if (!placed) return l10n.t("This block is outside the simulated range.")
+    // A button saved while pressed is fine: it accepts clicks once it pops out.
+    switch (actionTargetReason(this.cold, { type, at: placed })) {
+      case "cannot_open_by_hand":
+        return l10n.t("This block only opens with redstone.")
+      case "type_mismatch":
+        return l10n.t("The simulation moved this block here. Press Reset, then choose it again.")
+    }
   }
 
   step(action?: ActionInput) {
@@ -141,17 +144,28 @@ export function openSimulation(schematic: Uint8Array, interaction?: string): Sim
   }
 }
 
+/** The action a block can be declared as, or the reason it cannot be one. */
+export function targetAt({ scene, live }: Simulation, pos: Pos): ActionTarget | string {
+  const tile = scene.at(pos)
+  const type = tile && actionType(tile.name)
+  if (!type) return l10n.t("This block is not interactive.")
+  const upper = type === "door" && tile.state.includes("half=upper")
+  const target: ActionTarget = { type, at: upper ? [pos[0], pos[1] - 1, pos[2]] : pos }
+  // Without a simulation the type has to do, so that rejected settings can be repaired.
+  return live?.refusal(target) ?? target
+}
+
 function mountPlayback(
   root: HTMLElement,
+  controls: HTMLElement,
   live: Playback,
-  choose: (pos: Pos, input?: ActionInput) => void,
   redraw: () => void,
-  declare?: HTMLButtonElement,
 ) {
   const { session } = live
   const lang = document.documentElement.lang.startsWith("zh") ? "zh" : "en"
   const time = el("strong", "mt-tick", "GT 0")
   const status = el("span", "mt-hint")
+  status.setAttribute("role", "status")
   const use = button(l10n.t("Use block"), () => advance(action), "mt-primary")
   const run = button(l10n.t("Run"), toggle)
   const step = button(l10n.t("Step"), () => {
@@ -177,32 +191,12 @@ function mountPlayback(
     "5",
   )
   speed.setAttribute("aria-label", l10n.t("Game ticks per second"))
-  const controls = tools(time, step, run, reset, speed, status)
-  const actions = tools(use)
-  if (declare) actions.append(declare)
-  if (live.actions.length) {
-    const entries: [string, string][] = [["", l10n.t("Select action…")]]
-    for (const { pos, input } of live.actions) {
-      const label = input.half === "lower" ? l10n.t("lower") : l10n.t("upper")
-      const half = input.half ? ` · ${label}` : ""
-      entries.push([input.id, `${input.id}${half} · ${pos.join()}`])
-    }
-    const choices = select(entries, "")
-    choices.setAttribute("aria-label", l10n.t("Select an action target"))
-    choices.addEventListener("change", () => {
-      if (!choices.value) return
-      const target = live.actions[choices.selectedIndex - 1]
-      choose(target.pos, target.input)
-      choices.value = ""
-    })
-    actions.prepend(choices)
-  }
+  controls.append(tools(step, run, reset, speed, time, status))
   const at = numeric(0, 0, 0)
   at.className = "mt-event-tick"
   const full = check(l10n.t("All events"))
   const log = el("pre", "mt-events")
   const history = tools(el("label", "mt-event-label", l10n.t("Events for step"), at), full.element)
-  root.append(actions, controls)
   if (live.mode === "graph") {
     root.append(
       hint(
@@ -212,7 +206,9 @@ function mountPlayback(
       ),
     )
   }
-  root.append(history, log)
+  const events = el("details", "mt-log", el("summary", "", l10n.t("Event log")), history, log)
+  events.open = true
+  root.append(events)
 
   let action: ActionInput | undefined
   let timer: number | undefined
@@ -223,16 +219,21 @@ function mountPlayback(
     run.textContent = l10n.t("Run")
     speed.disabled = false
   }
-  function toggle() {
-    if (timer !== undefined) {
-      pause()
-      inspect()
-      return
-    }
+  function play() {
+    window.clearInterval(timer)
     run.textContent = l10n.t("Pause")
     speed.disabled = at.disabled = full.control.disabled = true
     log.textContent = l10n.t("Pause to inspect events.")
     timer = window.setInterval(advance, 1000 / Number(speed.value))
+  }
+  function stop() {
+    if (timer === undefined) return
+    pause()
+    inspect()
+  }
+  function toggle() {
+    if (timer === undefined) play()
+    else stop()
   }
   function inspect() {
     const { oldest, newest } = session.window()
@@ -274,16 +275,20 @@ function mountPlayback(
   full.control.addEventListener("change", renderLog)
   inspect()
   return {
-    update(pos: Pos | undefined, input?: ActionInput) {
-      action = pos && live.actionAt(pos, input)
+    use,
+    update(pos: Pos | undefined) {
+      action = pos && live.actionAt(pos)
       use.disabled = !action || step.disabled
+      // A pressed button has no action until it pops out, but keeps its label.
+      const type = pos && actionType(live.scene.nameAt(pos))
       use.textContent =
-        action?.type === "button"
+        type === "button"
           ? l10n.t("Press button")
-          : action?.type === "lever"
+          : type === "lever"
             ? l10n.t("Toggle lever")
             : l10n.t("Use block")
     },
+    stop,
     dispose: pause,
   }
 }
@@ -292,41 +297,56 @@ export function mountSimulation(
   root: HTMLElement,
   schematic: Uint8Array,
   interaction: string | undefined,
-  onSelect: (pos: Pos, block: string, target?: ActionTarget) => void,
+  onSelect: (pos: Pos, block: string) => void,
   declare?: HTMLButtonElement,
-): () => void {
-  const { scene, live, warning } = openSimulation(schematic, interaction)
+): Picture & { dispose(): void } {
+  const simulation = openSimulation(schematic, interaction)
+  const { scene, live, warning } = simulation
   const panel = el("div", "mt-simulation")
   root.replaceChildren(panel)
   if (warning) {
     panel.append(el("p", "mt-warning", l10n.t("Viewing geometry only. {0}", warning)))
   }
-  const selection = el("code", "mt-selection")
-  selection.setAttribute("role", "status")
+  const controls = el("div", "mt-controls")
+  const view = mountScene(panel, scene, choose, (picking) => {
+    if (picking) playback?.stop()
+    controls.inert = picking
+  })
+  const title = el("strong", "mt-block")
+  title.setAttribute("role", "status")
+  const state = el("code", "mt-selection")
+  const details = el("details", "", el("summary", "", l10n.t("Full block state")), state)
+  const row = tools(title)
+  controls.append(row, details)
+  panel.append(controls)
+  const playback = live && mountPlayback(panel, controls, live, redraw)
+  if (playback) row.append(playback.use)
+  if (declare) row.append(declare)
   let selected: Pos | undefined
-  let preferred: ActionInput | undefined
-  const view = mountScene(panel, scene, choose)
-  panel.append(selection)
-  const playback = live && mountPlayback(panel, live, choose, redraw, declare)
-  function choose(pos: Pos, input?: ActionInput) {
-    const tile = scene.at(pos)
-    if (!tile) return
+  function choose(pos: Pos) {
     selected = pos
-    preferred = input
     redraw()
-    onSelect(pos, tile.name, live?.targetAt(pos))
+    onSelect(pos, scene.nameAt(pos))
   }
   function redraw() {
     view.update(selected)
-    playback?.update(selected, preferred)
-    selection.textContent = selected
-      ? `[${selected.join(", ")}] ${scene.at(selected)?.state ?? "minecraft:air"}`
-      : l10n.t("Select a block to inspect its state.")
+    playback?.update(selected)
+    const text = selected ? scene.label(selected) : l10n.t("Select a block in the picture.")
+    // Setting the same text on every tick would make screen readers repeat it.
+    if (title.textContent !== text) title.textContent = text
+    details.hidden = !selected
+    if (selected) state.textContent = scene.at(selected)?.state ?? "minecraft:air"
   }
   redraw()
-  return () => {
-    playback?.dispose()
-    view.dispose()
-    panel.remove()
+  return {
+    mark: view.mark,
+    select: choose,
+    pick: view.pick,
+    target: (pos) => targetAt(simulation, pos),
+    dispose() {
+      playback?.dispose()
+      view.dispose()
+      panel.remove()
+    },
   }
 }

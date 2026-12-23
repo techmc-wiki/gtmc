@@ -2,6 +2,8 @@ import { type Blueprint, blueprintBounds, type CheckpointRecord } from "@gtmc/mi
 import type { Change, Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
+import { blockName } from "./document"
+import type { Mark, PickRequest } from "./picture"
 import { button, el, hint, tools } from "./ui"
 
 // Positions in the editor are always blueprint coordinates, including after a live update.
@@ -80,7 +82,7 @@ function createTile(state: string): Tile {
   return { name, state, box: shape(id, props), shades }
 }
 
-type Block = { pos: Pos; tile: Tile }
+type Block = { id: number; pos: Pos; tile: Tile }
 type Bounds = { min: Pos; max: Pos }
 
 // One dense array per region, not one bounding volume across potentially distant regions.
@@ -88,6 +90,8 @@ class Region {
   readonly cells: (Tile | undefined)[] = []
 
   constructor(
+    /** ID of the first cell. Cell IDs are unique across the scene and do not change. */
+    readonly first: number,
     readonly min: Pos,
     readonly size: Pos,
   ) {
@@ -131,7 +135,7 @@ class Region {
           ) {
             continue
           }
-          blocks.push({ pos: [x + mx, y + my, z + mz], tile: t })
+          blocks.push({ id: this.first + i, pos: [x + mx, y + my, z + mz], tile: t })
         }
       }
     }
@@ -140,6 +144,8 @@ class Region {
 
 export class Scene {
   readonly bounds: Bounds
+  /** Number of cells. Every block ID is below it. */
+  size = 0
   private readonly regions: Region[] = []
   private readonly live?: Region
   private readonly palette = new Map<string, Tile>()
@@ -152,8 +158,7 @@ export class Scene {
     if (cold) {
       const min = local(cold.bounds.min, cold.placementOffset)
       const max = local(cold.bounds.max, cold.placementOffset)
-      this.live = new Region(min, [max[0] - min[0] + 1, max[1] - min[1] + 1, max[2] - min[2] + 1])
-      this.regions.push(this.live)
+      this.live = this.add(min, [max[0] - min[0] + 1, max[1] - min[1] + 1, max[2] - min[2] + 1])
       for (const [pos, state] of cold.cells) {
         this.live.cells[this.live.index(local(pos, cold.placementOffset))] = this.material(state)
       }
@@ -168,8 +173,7 @@ export class Scene {
       ) {
         continue
       }
-      const region = new Region(min, size)
-      this.regions.push(region)
+      const region = this.add(min, size)
       const tiles = palette.map(({ name, properties }) => {
         if (/^minecraft:(?:cave_|void_)?air$/.test(name)) return undefined
         const props = Object.entries(properties)
@@ -189,6 +193,13 @@ export class Scene {
     }
   }
 
+  private add(min: Pos, size: Pos) {
+    const region = new Region(this.size, min, size)
+    this.size += region.cells.length
+    this.regions.push(region)
+    return region
+  }
+
   private material(state: string) {
     let t = this.palette.get(state)
     if (!t) {
@@ -203,6 +214,15 @@ export class Scene {
       const index = region.index(pos)
       if (index >= 0) return region.cells[index]
     }
+  }
+
+  nameAt(pos: Pos) {
+    return this.at(pos)?.name ?? "minecraft:air"
+  }
+
+  /** A block as people read it, such as "Oak door · 1, 2, 3". */
+  label(pos: Pos) {
+    return `${blockName(this.nameAt(pos))} · ${pos.join(", ")}`
   }
 
   apply(changes: Change[], offset: Pos, reset = false) {
@@ -309,10 +329,21 @@ export function projection(
     }
     return projected
   }
-  function draw(ctx: CanvasRenderingContext2D, selected?: Pos) {
+  /** The middle of a block's upper edge, or undefined when it is cut away or out of view. */
+  function anchor(pos: Pos): Point | undefined {
+    if (pos[1] > top) return
+    const [x, y, z, w, h, d] = scene.at(pos)?.box ?? cube
+    const middle: Pos = [pos[0] + x + w / 2, pos[1] + y + h / 2, pos[2] + z + d / 2]
+    const px = originX + dot(right, ...middle)
+    const py = originY + dot(down, ...middle)
+    if (px < 0 || px > width || py < 0 || py > height) return
+    return [px, py - (Math.abs(down[0]) * w + Math.abs(down[1]) * h + Math.abs(down[2]) * d) / 2]
+  }
+  /** With the answers of a pick, only accepted blocks keep their full color. */
+  function draw(ctx: CanvasRenderingContext2D, selected?: Pos, answers?: Uint8Array) {
     ctx.clearRect(0, 0, width, height)
     ctx.lineJoin = "round"
-    for (const { pos, tile } of blocks) {
+    for (const { id, pos, tile } of blocks) {
       const box = project(tile.box)
       const x = originX + dot(right, ...pos) + box.x
       const y = originY + dot(down, ...pos) + box.y
@@ -321,8 +352,10 @@ export function projection(
       }
       const active =
         selected && pos[0] === selected[0] && pos[1] === selected[1] && pos[2] === selected[2]
-      ctx.lineWidth = active ? 2.5 : 0.7
-      ctx.strokeStyle = active ? "#fff692" : "#15203999"
+      const accepted = answers?.[id] === ACCEPTED
+      ctx.globalAlpha = !answers || accepted || active ? 1 : 0.2
+      ctx.lineWidth = active ? 2.5 : accepted ? 1.5 : 0.7
+      ctx.strokeStyle = active ? "#fff692" : accepted ? "#3794ff" : "#15203999"
       for (let i = 0; i < 3; i++) {
         const [a, b] = box.faces[i]
         ctx.beginPath()
@@ -336,6 +369,7 @@ export function projection(
         ctx.stroke()
       }
     }
+    ctx.globalAlpha = 1
     ctx.font = "bold 12px monospace"
     for (let i = 0; i < 3; i++) {
       const dx = right[i] / scale,
@@ -368,10 +402,80 @@ export function projection(
       i < 0 ? (step > 0 ? 0 : blocks.length - 1) : (i + step + blocks.length) % blocks.length
     return blocks[next].pos
   }
-  return { draw, pick, cycle }
+  return { blocks, anchor, draw, pick, cycle }
 }
 
-export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) => void) {
+interface Label {
+  /** The point the label belongs to. */
+  x: number
+  y: number
+  width: number
+  height: number
+  left: number
+  top: number
+}
+
+/**
+ * Place labels above their points without overlaps, the lowest point first. A label moves up past
+ * the ones in its way, or down from its point when it would rise above `ceiling`.
+ */
+export function stackLabels(labels: Label[], width: number, ceiling: number) {
+  const placed: Label[] = []
+  function settle(label: Label, from: number, up: boolean) {
+    // Whole pixels keep the comparisons exact, so every move clears the label it hit.
+    label.top = Math.round(from)
+    for (;;) {
+      const hit = placed.find(
+        (other) =>
+          label.left < other.left + other.width + 2 &&
+          other.left < label.left + label.width + 2 &&
+          label.top < other.top + other.height + 2 &&
+          other.top < label.top + label.height + 2,
+      )
+      if (!hit) return
+      label.top = up ? hit.top - label.height - 2 : hit.top + hit.height + 2
+    }
+  }
+  for (const label of labels.toSorted((a, b) => b.y - a.y)) {
+    label.left = Math.max(0, Math.min(width - label.width, Math.round(label.x - label.width / 2)))
+    settle(label, label.y - label.height - 6, true)
+    if (label.top < ceiling) settle(label, Math.max(label.y, ceiling) + 6, false)
+    placed.push(label)
+  }
+}
+
+const ACCEPTED = 1
+const REJECTED = 2
+
+interface RunningPick {
+  request: PickRequest
+  /** ACCEPTED or REJECTED by block ID, 0 while the request was not asked about the block. */
+  answers: Uint8Array
+  /** The focused element when the pick started. */
+  opener: Element | null
+  /** The block reached with the keys, or the last one refused. */
+  reached?: Pos
+}
+
+/** Ask about the blocks not asked about yet, nearest first. False when the time ran out. */
+function survey({ request, answers }: RunningPick, blocks: Block[]) {
+  const deadline = performance.now() + 20
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const { id, pos } = blocks[i]
+    if (answers[id]) continue
+    if (performance.now() > deadline) return false
+    answers[id] = request.reject(pos) === undefined ? ACCEPTED : REJECTED
+  }
+  return true
+}
+
+/** `onPicking` runs when a pick starts and when it ends. The scene must not change in between. */
+export function mountScene(
+  root: HTMLElement,
+  scene: Scene,
+  select: (pos: Pos) => void,
+  onPicking: (active: boolean) => void,
+) {
   const canvas = el("canvas", "mt-canvas")
   canvas.tabIndex = 0
   canvas.setAttribute(
@@ -392,7 +496,16 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
   let { yaw, pitch } = home
   let zoom = 1
   const pan: Point = [0, 0]
+  const labels = el("div", "mt-marks")
+  const marked: { pos: Pos; node: HTMLButtonElement }[] = []
+  const prompt = el("strong", "")
+  const reply = el("span", "")
+  reply.setAttribute("role", "status")
+  const banner = el("div", "mt-pick", prompt, reply, button(l10n.t("Cancel picking"), cancel))
+  banner.hidden = true
+  const stage = el("div", "mt-picture", canvas, labels, banner)
   let selected: Pos | undefined
+  let picking: RunningPick | undefined
   let frame: number | undefined
   function view() {
     const top = layer.value === layer.max ? Infinity : layer.valueAsNumber
@@ -409,8 +522,121 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
       if (canvas.width !== w) canvas.width = w
       if (canvas.height !== h) canvas.height = h
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      view().draw(ctx, selected)
+      const current = view()
+      const surveyed = !picking || survey(picking, current.blocks)
+      current.draw(ctx, picking ? picking.reached : selected, picking?.answers)
+      arrange(ctx, current.anchor)
+      if (!surveyed) paint()
     })
+  }
+  function arrange(brush: CanvasRenderingContext2D, anchor: (pos: Pos) => Point | undefined) {
+    const visible: { node: HTMLButtonElement; at: Point }[] = []
+    for (const { pos, node } of marked) {
+      const at = anchor(pos)
+      // Hiding the focused label would drop the focus, and with it the keys that move the view.
+      if (!at && node === document.activeElement) canvas.focus({ preventScroll: true })
+      node.hidden = !at
+      if (at) visible.push({ node, at })
+    }
+    const placed = visible.map(({ node, at: [x, y] }) => ({
+      node,
+      x,
+      y,
+      width: node.offsetWidth,
+      height: node.offsetHeight,
+      left: 0,
+      top: 0,
+    }))
+    stackLabels(placed, canvas.clientWidth, banner.offsetHeight)
+    brush.strokeStyle = "#3794ff"
+    brush.lineWidth = 1.5
+    for (const { node, x, y, width, height, left, top } of placed) {
+      node.style.transform = `translate(${left}px, ${top}px)`
+      brush.beginPath()
+      brush.moveTo(x, y)
+      brush.lineTo(left + width / 2, top + height / 2)
+      brush.stroke()
+    }
+  }
+  function addLabel(pos: Pos) {
+    const entry: (typeof marked)[number] = {
+      pos,
+      node: button("", () => hit(entry.pos), "mt-mark"),
+    }
+    marked.push(entry)
+    labels.append(entry.node)
+    return entry
+  }
+  function mark(marks: Mark[]) {
+    // Keep the buttons, so that a new list does not take the focus from a label.
+    marks.forEach(({ pos, label: name, active }, i) => {
+      const entry = marked.at(i) ?? addLabel(pos)
+      entry.pos = pos
+      entry.node.textContent = name
+      entry.node.setAttribute("aria-current", String(active))
+    })
+    for (const { node } of marked.splice(marks.length)) node.remove()
+    paint()
+  }
+  function hit(pos: Pos) {
+    if (picking) answer(picking, pos)
+    else select(pos)
+  }
+  function answer(current: RunningPick, pos: Pos) {
+    const reason = current.request.reject(pos)
+    if (reason === undefined) {
+      finish(current, () => current.request.done(pos))
+      return
+    }
+    current.reached = pos
+    reply.textContent = reason
+    paint()
+  }
+  function cancel() {
+    if (picking) finish(picking, picking.request.cancel)
+  }
+  function cancelOnEscape(event: KeyboardEvent) {
+    if (event.key !== "Escape" || event.isComposing) return
+    event.preventDefault()
+    event.stopPropagation()
+    cancel()
+  }
+  /** End a pick the user answered or cancelled. The focus returns unless the request moves it. */
+  function finish({ opener }: RunningPick, report: () => void) {
+    if (stage.contains(document.activeElement)) canvas.focus({ preventScroll: true })
+    end()
+    report()
+    if (document.activeElement === canvas && opener instanceof HTMLElement) opener.focus()
+  }
+  function end() {
+    picking = undefined
+    document.removeEventListener("keydown", cancelOnEscape, true)
+    stage.classList.remove("mt-picking")
+    canvas.removeAttribute("aria-description")
+    banner.hidden = true
+    onPicking(false)
+    paint()
+  }
+  function pick(request: PickRequest) {
+    if (picking) throw new Error("A pick is already running.")
+    const current: RunningPick = {
+      request,
+      answers: new Uint8Array(scene.size),
+      opener: document.activeElement,
+    }
+    picking = current
+    onPicking(true)
+    document.addEventListener("keydown", cancelOnEscape, true)
+    stage.classList.add("mt-picking")
+    canvas.setAttribute("aria-description", request.prompt)
+    prompt.textContent = request.prompt
+    reply.textContent = ""
+    banner.hidden = false
+    canvas.focus()
+    paint()
+    return () => {
+      if (picking === current) end()
+    }
   }
   function fit() {
     yaw = home.yaw
@@ -465,27 +691,28 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
     if (!click) return
     const rect = canvas.getBoundingClientRect()
     const pos = view().pick(event.clientX - rect.left, event.clientY - rect.top)
-    if (pos) select(pos)
+    if (pos) hit(pos)
   })
   canvas.addEventListener("lostpointercapture", (event) => {
     if (drag?.id === event.pointerId) drag = undefined
   })
   canvas.addEventListener("contextmenu", (event) => event.preventDefault())
-  canvas.addEventListener(
+  stage.addEventListener(
     "wheel",
     (event) => {
       event.preventDefault()
       const delta =
         event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16
+      const rect = canvas.getBoundingClientRect()
       magnify(
         Math.exp(-delta / 450),
-        event.offsetX - canvas.clientWidth / 2,
-        event.offsetY - canvas.clientHeight / 2,
+        event.clientX - rect.left - rect.width / 2,
+        event.clientY - rect.top - rect.height / 2,
       )
     },
     { passive: false },
   )
-  canvas.addEventListener("keydown", (event) => {
+  stage.addEventListener("keydown", (event) => {
     if (event.metaKey || event.altKey || event.ctrlKey) return
     switch (event.key) {
       case "ArrowUp":
@@ -512,10 +739,20 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
         break
       case "[":
       case "]": {
-        const pos = view().cycle(selected, event.key === "]" ? 1 : -1)
-        if (pos) select(pos)
+        const pos = view().cycle(picking?.reached ?? selected, event.key === "]" ? 1 : -1)
+        if (!pos) break
+        if (picking) {
+          picking.reached = pos
+          reply.textContent = l10n.t("{0} · Press Enter to choose", scene.label(pos))
+          paint()
+        } else select(pos)
         break
       }
+      case "Enter":
+        // On a label or the Cancel button, Enter presses that button.
+        if (!picking?.reached || event.target !== canvas) return
+        answer(picking, picking.reached)
+        break
       default:
         return
     }
@@ -531,11 +768,7 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
     button("+", () => magnify(1.25)),
   )
   if (layer.min !== layer.max) bar.append(cut)
-  root.append(
-    canvas,
-    bar,
-    hint(l10n.t("Click to select · Drag to rotate · Shift-drag to pan · Scroll to zoom")),
-  )
+  root.append(stage, bar, hint(l10n.t("Drag to rotate · Shift-drag to pan · Scroll to zoom")))
   const resize = new ResizeObserver(paint)
   resize.observe(canvas)
   paint()
@@ -544,7 +777,10 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
       selected = pos
       paint()
     },
+    mark,
+    pick,
     dispose() {
+      if (picking) end()
       resize.disconnect()
       if (frame !== undefined) cancelAnimationFrame(frame)
     },

@@ -59,6 +59,23 @@ function receive({ data }: MessageEvent<StudioUpdate>) {
   }
 }
 
+// VS Code forwards these keys to the editor, which would revert the file and not the typing.
+root.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase()
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y")) return
+  const { target } = event
+  if (
+    !(target instanceof HTMLTextAreaElement) &&
+    !(target instanceof HTMLInputElement && target.type !== "checkbox")
+  ) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  // On macOS the browser leaves these keys to the application menu, so run the command here.
+  document.execCommand(key === "y" || event.shiftKey ? "redo" : "undo")
+})
+
 window.addEventListener("message", receive)
 window.addEventListener("pagehide", () => {
   window.removeEventListener("message", receive)

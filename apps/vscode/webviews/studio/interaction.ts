@@ -73,6 +73,11 @@ function editMode(editor: Editor, ids: string[]) {
   const start = roots ? select(roots, data.defaultRoot) : root
   const explore = record(data.explore)
   const subset = Array.isArray(explore.actions) ? explore.actions.filter(isText) : undefined
+  const malformed =
+    data.explore !== undefined &&
+    (!isRecord(data.explore) ||
+      (explore.actions !== undefined &&
+        !(Array.isArray(explore.actions) && explore.actions.every(isText))))
   const restrict = check("Only explore selected actions", Boolean(subset))
   const listed = [...new Set([...ids, ...(subset ?? [])])]
   const actions = listed.map((key) =>
@@ -126,6 +131,7 @@ function editMode(editor: Editor, ids: string[]) {
       }
     }
     const keys = incompatibleKeys(data, current)
+    if (current === "explore" && malformed) keys.push("explore")
     if (keys.length) {
       confirm.control.checked = false
       result.push(
@@ -477,10 +483,16 @@ export function interaction(editor: Editor) {
     const label = key === data.defaultRoot ? `${key} · Start` : key
     const remove = button("Remove", () => change((draft) => removeNode(draft, key)), "mt-danger")
     const edit = button("Edit", () => editNode(editor, ids, key))
+    // A form edits one policy, so it would drop the others.
+    const editable =
+      isRecord(value) &&
+      ["on", "next", "stop"].filter((policy) => value[policy] !== undefined).length < 2
     graph.append(
-      isRecord(value)
-        ? item(label, describeNode(value), edit, remove)
-        : item(label, fault("Node", value), remove),
+      item(
+        label,
+        isRecord(value) ? describeNode(value) : fault("Node", value),
+        ...(editable ? [edit, remove] : [remove]),
+      ),
     )
   }
   return [settings, list, graph]

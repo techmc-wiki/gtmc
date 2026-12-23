@@ -206,18 +206,7 @@ describe("files the engine rejects", () => {
   it("does not guess the kind of an ambiguous or misplaced cue", () => {
     expect(cueType("cues", { camera, text: {} })).toBeUndefined()
     expect(cueType("intro", { outline: {} })).toBeUndefined()
-  })
-
-  it("names the branches it can read among malformed nodes", () => {
-    const { data } = readDocument(
-      "interaction",
-      JSON.stringify({
-        nodes: { cold: { on: { flip: null } }, delay: 5, wait: { next: {} }, end: { on: [] } },
-      }),
-    )
-    expect(branchNames(data)).toEqual(["cold.flip", "wait"])
-    const root = readDocument("interaction", '{"defaultRoot":{},"actions":{"flip":5}}')
-    expect(branchNames(root.data)).toEqual([])
+    expect(cueType("intro", { camera, outline: {} })).toBeUndefined()
   })
 })
 

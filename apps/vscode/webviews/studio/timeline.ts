@@ -1,6 +1,6 @@
 import { type DoorHalf, isRecord } from "@gtmc/microtiming/wire"
 
-import { type Config, isText, object, record } from "./document"
+import { type Config, object, record } from "./document"
 
 export type Track = "intro" | "cues" | { branch: string; half?: DoorHalf }
 export type CueType = "camera" | "text" | "outline"
@@ -9,11 +9,11 @@ export function cueTypes(track?: Track): CueType[] {
   return track === "intro" ? ["camera", "text"] : ["camera", "text", "outline"]
 }
 
-/** The kind of a cue, or undefined unless it is an object with exactly one body its track takes. */
+/** The kind of a cue, or undefined unless it is an object whose only body suits the track. */
 export function cueType(track: Track, value: unknown): CueType | undefined {
   const cue = record(value)
-  const bodies = cueTypes(track).filter((type) => cue[type] !== undefined)
-  return bodies.length === 1 ? bodies[0] : undefined
+  const bodies = cueTypes().filter((type) => cue[type] !== undefined)
+  return bodies.length === 1 && cueTypes(track).includes(bodies[0]) ? bodies[0] : undefined
 }
 
 function cueList(owner: Config, key: string): unknown[] {
@@ -89,20 +89,20 @@ export function moveCue(data: Config, track: Track, index: number, direction: -1
 
 /** Manual edges use the source label plus action ID. An automatic edge uses only its label. */
 export function branchNames(data: Config): string[] {
-  const { defaultRoot, nodes } = data
-  if (!isRecord(nodes)) {
-    if (!isText(defaultRoot)) return []
-    const subset = record(data.explore).actions
-    const actions = Array.isArray(subset)
-      ? subset.filter(isText)
-      : Object.keys(record(data.actions))
-    return actions.map((key) => `${defaultRoot}.${key}`)
+  if (!isRecord(data.nodes)) {
+    const actions =
+      isRecord(data.explore) && Array.isArray(data.explore.actions)
+        ? data.explore.actions
+        : Object.keys(object(data.actions ?? {}))
+    return actions.map((key) => `${data.defaultRoot}.${key}`)
   }
   const names: string[] = []
-  for (const [label, raw] of Object.entries(nodes)) {
-    const node = record(raw)
+  for (const [label, raw] of Object.entries(data.nodes)) {
+    const node = object(raw)
     if (node.next) names.push(label)
-    for (const action of Object.keys(record(node.on))) names.push(`${label}.${action}`)
+    if (isRecord(node.on)) {
+      for (const action of Object.keys(node.on)) names.push(`${label}.${action}`)
+    }
   }
   return names
 }

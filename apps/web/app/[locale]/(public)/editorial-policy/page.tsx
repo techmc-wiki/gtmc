@@ -135,6 +135,7 @@ export default async function EditorialPolicyPage({
         <div className="text-muted-foreground max-w-3xl space-y-4 text-sm/relaxed">
           <p>{t("sectionLicenseBody")}</p>
           <p>{t("sectionLicenseBody2")}</p>
+          <p>{t("sectionLicenseBody3")}</p>
         </div>
       </section>
     </div>

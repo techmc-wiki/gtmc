@@ -26,7 +26,10 @@ export interface PonderPlayerOptions {
   canvas: HTMLCanvasElement
   storyBoards: readonly PonderStoryBoard[]
   templates: readonly StructureTemplate[]
+  /** Vanilla resources, which scenes read block properties and particle sprites from. */
   resources: PonderResources
+  /** Resources the renderer builds meshes with, matching `gpuAssets.texture`. */
+  drawResources: PonderResources
   gpuAssets: { gpu: Gpu; texture: Texture; sampler: GPUSampler }
   locale: string
 }
@@ -115,7 +118,7 @@ export class PonderPlayer {
 
   constructor(options: PonderPlayerOptions) {
     this.#options = options
-    const { canvas, resources, gpuAssets, storyBoards, templates, locale } = options
+    const { canvas, drawResources, gpuAssets, storyBoards, templates, locale } = options
     this.#storyBoards = [...storyBoards]
     this.#templates = [...templates]
     this.#scene = this.#getScene(0)
@@ -139,7 +142,7 @@ export class PonderPlayer {
       canvas,
       gpuAssets.texture,
       gpuAssets.sampler,
-      resources,
+      drawResources,
     )
     this.#unsubscribeLoss = onGpuLost((_info, gpu) => {
       if (gpu !== gpuAssets.gpu) return
@@ -161,6 +164,17 @@ export class PonderPlayer {
 
   getScene(): PonderScene {
     return this.#scene
+  }
+
+  /** The device this player draws with; its textures must come from the same one. */
+  get gpu(): Gpu {
+    return this.#options.gpuAssets.gpu
+  }
+
+  /** Changes how blocks look. Scenes keep the resources they were created with. */
+  setTextures(texture: Texture, resources: PonderResources): void {
+    this.renderer.setTextures(texture, resources)
+    this.invalidate()
   }
 
   /** Forces the next frame to redraw, for changes made to a paused scene. */

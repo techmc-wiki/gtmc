@@ -26,13 +26,23 @@ import type { Gpu } from "vgpu"
 import { PonderItemIcon } from "@/components/articles/ponder-item-icon"
 import { PonderOverlay } from "@/components/articles/ponder-overlay"
 import { PonderTimeline } from "@/components/articles/ponder-timeline"
+import {
+  RedstoneDisplayCredit,
+  RedstoneDisplayToggle,
+} from "@/components/articles/redstone-display"
 import { IconButton } from "@/components/ui/icon-button"
 import { cn } from "@/lib/cn"
 import { getAtlasTexture, getSharedGpu } from "@/lib/gpu/shared"
-import { loadPonderResources } from "@/lib/ponder/render/loader"
+import {
+  loadPonderResources,
+  loadPonderTextures,
+  type PonderTextures,
+} from "@/lib/ponder/render/loader"
 import { PonderPlayer } from "@/lib/ponder/render/player"
 import type { PonderPlayerSnapshot } from "@/lib/ponder/render/player"
 import type { PonderSceneSource } from "@/lib/ponder/render/source"
+import { restoreRedstoneDisplay } from "@/lib/redstone-display/store"
+import { useRedstoneDisplayPack } from "@/lib/redstone-display/use-redstone-display"
 
 export interface PonderViewerProps {
   source: PonderSceneSource
@@ -78,6 +88,21 @@ function collectTranscripts(scene: LoadedScene, locale: string): SceneTranscript
   })
 }
 
+async function loadScene(source: PonderSceneSource, locale: string): Promise<LoadedScene> {
+  const { resources } = await loadPonderResources()
+  return { ...(await source.load(resources, locale)), resources }
+}
+
+async function loadInitialTextures(): Promise<PonderTextures> {
+  const pack = await restoreRedstoneDisplay()
+  try {
+    return await loadPonderTextures(pack)
+  } catch {
+    // Start in vanilla. `usePonderTextures` tries the pack once more and reports the failure.
+    return loadPonderResources()
+  }
+}
+
 export default function PonderViewer({
   source,
   onPlayer,
@@ -91,6 +116,7 @@ export default function PonderViewer({
   const locale = useLocale()
   const scene = usePonderSceneLoad(source, locale, onPlayer, onCanvas)
   usePonderVisibility(scene.containerRef, scene.autoPlayedRef, scene.player, autoPlay)
+  usePonderTextures(scene.player)
   const snapshot = usePlayerSnapshot(scene.player)
   const actions = usePlayerActions(scene.player, snapshot)
   const getTranscripts = scene.collectTranscripts
@@ -198,13 +224,14 @@ function usePonderSceneLoad(
 
     void (async () => {
       try {
-        const loaded = await loadPonderResources()
-        const sceneModule = await source.load(loaded.resources, locale)
+        const [loadedScene, textures] = await Promise.all([
+          loadScene(source, locale),
+          navigator.gpu ? loadInitialTextures() : null,
+        ])
         if (cancelled) return
-        const loadedScene: LoadedScene = { ...sceneModule, resources: loaded.resources }
         loadedSceneRef.current = loadedScene
 
-        if (typeof navigator === "undefined" || !navigator.gpu) {
+        if (!textures) {
           showTranscript()
           return
         }
@@ -218,12 +245,13 @@ function usePonderSceneLoad(
         }
         if (cancelled) return
 
-        const atlas = getAtlasTexture(gpu, "ponder", loaded.atlas)
+        const atlas = getAtlasTexture(gpu, textures.atlasKey, textures.atlas)
         created = new PonderPlayer({
           canvas,
           storyBoards: loadedScene.storyBoards,
           templates: loadedScene.templates,
           resources: loadedScene.resources,
+          drawResources: textures.resources,
           gpuAssets: { gpu, texture: atlas.texture, sampler: atlas.sampler },
           locale,
         })
@@ -262,6 +290,28 @@ function usePonderSceneLoad(
     collectTranscripts: collectLoadedTranscripts,
     player,
   }
+}
+
+/** Follows the site-wide display switch without touching playback or the camera. */
+function usePonderTextures(player: PonderPlayer | null): void {
+  const pack = useRedstoneDisplayPack()
+
+  useEffect(() => {
+    if (!player) return
+    let current = true
+    void (async () => {
+      try {
+        const { resources, atlas, atlasKey } = await loadPonderTextures(pack)
+        if (!current || player.getSnapshot().status === "device-lost") return
+        player.setTextures(getAtlasTexture(player.gpu, atlasKey, atlas).texture, resources)
+      } catch (error) {
+        if (current) console.error("Redstone display textures:", error)
+      }
+    })()
+    return () => {
+      current = false
+    }
+  }, [player, pack])
 }
 
 function usePonderVisibility(
@@ -401,6 +451,7 @@ function PonderStage({
       )}>
       <canvas ref={canvasRef} aria-hidden className="bg-background block size-full" />
       <span className="sr-only">{title}</span>
+      {externalTimeline ? null : <RedstoneDisplayCredit className="absolute right-2 bottom-2" />}
       <div className="pointer-events-none absolute inset-0">
         {ready ? <PonderOverlay snapshot={snapshot?.overlay ?? EMPTY_OVERLAY} /> : null}
       </div>
@@ -555,6 +606,7 @@ function PonderControls({
       <IconButton label={t("replay")} onClick={onReplay}>
         <RotateCcw aria-hidden />
       </IconButton>
+      <RedstoneDisplayToggle />
       <PonderTimeline
         time={time}
         totalTime={totalTime}

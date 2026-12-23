@@ -28,6 +28,14 @@
     "downShift": "<key>Shift</key> Down",
     "unlock": "<key>Esc</key> Unlock"
   },
+  "RedstoneDisplay": {
+    "toggle": "Show redstone states on blocks (all schematics)",
+    "downloading": "Downloading redstone display textures…",
+    "downloadingPercent": "Downloading redstone display textures… {percent}%",
+    "downloadFailed": "The redstone display textures could not be downloaded.",
+    "credit": "XK Redstone Display by XeKr",
+    "creditTitle": "Textures: XK Redstone Display by XeKr, CC BY-NC-ND 4.0"
+  },
   "LitematicaViewer": {
     "canvas": "3D schematic viewer",
     "dimensions": "{width} × {height} × {depth}",
@@ -366,6 +374,7 @@
     "sectionLicense": "License",
     "sectionLicenseBody": "Article content in Graduate Texts in Minecraft is licensed under CC BY-NC-SA 4.0, the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International license.",
     "sectionLicenseBody2": "You may share and adapt the articles for non-commercial purposes, provided you give appropriate attribution and distribute your contributions under the same license. Website code is licensed separately under Apache-2.0.",
+    "sectionLicenseBody3": "Schematic viewers can display XK Redstone Display, a resource pack by XeKr licensed under CC BY-NC-ND 4.0. The site distributes it unmodified. The articles' license does not cover it.",
     "sectionStandards": "Community Standards",
     "sectionStandardsBody": "Submissions must be factually accurate. Do not invent unverified game mechanics or commit serious logical errors in derivations. Minor formatting or tone issues will be corrected with a reminder, not a penalty. Plagiarism and unauthorized copying are not allowed.",
     "sectionStandardsBody2": "Write in an objective, professional tone. Prefer neutral phrasing like \"results show\" or \"experiments indicate\" over subjective language like \"I think,\" \"we feel,\" or \"probably.\" Spell out and explain every abbreviation on first use, keep terminology consistent, and cite sources clearly.",
@@ -388,6 +397,7 @@
     "attribution": "Contributors retain copyright. Article content is released under CC BY-NC-SA 4.0 with attribution preserved through article metadata and source history.",
     "copyright": "© {start}–{year} GTMC Collective",
     "rareUiCredit": "This site uses Rare UI",
+    "redstoneDisplayCredit": "Redstone display textures: XK Redstone Display by XeKr",
     "disclaimer": "Not an official Minecraft product. Not affiliated with Mojang Studios.",
     "linkAbout": "About",
     "linkAuthors": "Authors",

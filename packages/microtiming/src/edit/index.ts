@@ -151,7 +151,7 @@ export function setMode(draft: Config, target: ModeTarget): void {
   if (target.mode === "explore") collection(draft, "explore")
   else if (draft.nodes === undefined) {
     const { root, firstAction } = target
-    if (firstAction === undefined) throw new EditError({ code: "noFirstAction" })
+    if (!firstAction) throw new EditError({ code: "noFirstAction" })
     const stop = root === "done" ? "end" : "done"
     draft.nodes = { [root]: { on: { [firstAction]: { to: stop } } }, [stop]: { stop: true } }
   }

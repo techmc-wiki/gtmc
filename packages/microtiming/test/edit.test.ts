@@ -253,9 +253,11 @@ describe("modes", () => {
   it("needs a first action only to create the manual transitions", () => {
     const explored = print({ bounds, defaultRoot: "cold", explore: {} })
     const target: ModeTarget = { mode: "manual", root: "cold" }
-    expect(problemOf(() => editConfig(explored, (draft) => setMode(draft, target)))).toEqual({
-      code: "noFirstAction",
-    })
+    for (const missing of [target, { ...target, firstAction: "" }]) {
+      expect(problemOf(() => editConfig(explored, (draft) => setMode(draft, missing)))).toEqual({
+        code: "noFirstAction",
+      })
+    }
     const text = print({ bounds, defaultRoot: "cold", actions, nodes })
     expect(editConfig(text, (draft) => setMode(draft, target))).toBe(text)
   })

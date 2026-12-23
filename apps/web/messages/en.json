@@ -225,6 +225,7 @@
   },
   "Drafts": {
     "savedWork": "Saved work",
+    "savedWorkFailed": "Couldn’t load your saved work. Reload the page to try again.",
     "changesCount": "{count, plural, one {# change} other {# changes}}",
     "continueDraft": "Continue editing",
     "deleteDraft": "Delete saved copy",

@@ -225,6 +225,7 @@
   },
   "Drafts": {
     "savedWork": "已保存的内容",
+    "savedWorkFailed": "无法加载已保存的内容，请刷新页面后重试。",
     "changesCount": "{count} 处修改",
     "continueDraft": "继续编辑",
     "deleteDraft": "删除已保存的副本",

@@ -15,17 +15,23 @@ export async function SavedWork({ authorId }: { authorId: string }) {
     if (!(error instanceof BlobError)) throw error
     return null
   })
-  if (!drafts?.length) return null
+  if (drafts?.length === 0) return null
 
   const t = await getTranslations("Drafts")
   return (
     <section id="saved-work" className="scroll-mt-4">
       <SectionTitle className="mb-0">{t("savedWork")}</SectionTitle>
-      <ul className="divide-border divide-y">
-        {drafts.map((draft) => (
-          <SavedWorkRow key={draft.id} draft={draft} />
-        ))}
-      </ul>
+      {drafts ? (
+        <ul className="divide-border divide-y">
+          {drafts.map((draft) => (
+            <SavedWorkRow key={draft.id} draft={draft} />
+          ))}
+        </ul>
+      ) : (
+        <p className="type-ui text-destructive py-3" role="alert">
+          {t("savedWorkFailed")}
+        </p>
+      )}
     </section>
   )
 }

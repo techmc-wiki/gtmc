@@ -144,9 +144,23 @@ it("picks exposed faces rather than empty parts of a control cell after pan, zoo
   const { scene } = openSimulation(bytes)
   const front = projection(scene, 200, 200, 0, 0, 1.25, [15, 10], Infinity)
   expect(front.pick(115, 110)).toEqual([3, 2, 5])
-  expect(front.pick(35, 110)).toEqual([3, 2, 4])
+  expect(front.pick(75, 110)).toEqual([3, 2, 4])
   const back = projection(scene, 200, 200, Math.PI, 0, 1.25, [15, 10], Infinity)
   expect(back.pick(115, 110)).toEqual([3, 2, 4])
+})
+
+it("keeps the scale while rotating", () => {
+  const row = litematic([
+    { position: [0, 0, 0], size: [1, 1, 8], palette: ["minecraft:stone"], block: () => 0 },
+  ])
+  const { scene } = openSimulation(row)
+  const width = (yaw: number) => {
+    const { pick } = projection(scene, 400, 400, yaw, 0, 1, [0, 0], Infinity)
+    return Array.from({ length: 1200 }, (_, x) => pick(x - 400, 200)).filter(Boolean).length
+  }
+  const end = width(0)
+  expect(end).toBeGreaterThan(20)
+  expect(Math.abs(width(Math.PI / 2) - end * 8)).toBeLessThan(10)
 })
 
 it("reveals a previously enclosed cell when cutting through a solid region", () => {

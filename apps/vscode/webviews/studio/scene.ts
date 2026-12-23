@@ -249,6 +249,8 @@ function dot(v: Pos, x: number, y: number, z: number) {
   return v[0] * x + v[1] * y + v[2] * z
 }
 
+const home = { yaw: Math.PI / 4, pitch: 0.57 }
+
 // Draw and hit-test the same three faces, all starting at the corner nearest the camera.
 export function projection(
   scene: Scene,
@@ -269,13 +271,10 @@ export function projection(
   const sx = max[0] - min[0] + 1,
     sy = max[1] - min[1] + 1,
     sz = max[2] - min[2] + 1
-  const scale =
-    zoom *
-    Math.min(
-      width / (sx * Math.abs(c) + sz * Math.abs(s)),
-      height / (sy * q + Math.abs(p) * (sx * Math.abs(s) + sz * Math.abs(c))),
-    ) *
-    0.84
+  // Fit the home view only. Fitting the current angle would zoom while the user rotates.
+  const across = sx * Math.cos(home.yaw) + sz * Math.sin(home.yaw)
+  const tall = sy * Math.cos(home.pitch) + across * Math.sin(home.pitch)
+  const scale = zoom * Math.min(width / across, height / tall) * 0.84
   const right: Pos = [c * scale, 0, -s * scale]
   const down: Pos = [s * p * scale, -q * scale, c * p * scale]
   const center: Pos = [min[0] + sx / 2, min[1] + sy / 2, min[2] + sz / 2]
@@ -387,8 +386,7 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
   layer.value = layer.max
   const label = el("span", "", "All layers")
   const cut = el("label", "mt-cut", label, layer)
-  let yaw = Math.PI / 4
-  let pitch = 0.57
+  let { yaw, pitch } = home
   let zoom = 1
   const pan: Point = [0, 0]
   let selected: Pos | undefined
@@ -412,8 +410,8 @@ export function mountScene(root: HTMLElement, scene: Scene, select: (pos: Pos) =
     })
   }
   function fit() {
-    yaw = Math.PI / 4
-    pitch = 0.57
+    yaw = home.yaw
+    pitch = home.pitch
     zoom = 1
     pan[0] = pan[1] = 0
     paint()

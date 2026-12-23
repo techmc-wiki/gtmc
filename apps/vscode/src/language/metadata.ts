@@ -47,7 +47,6 @@ export function readMetadata(
   const yaml = text.slice(start, end)
   if (
     !inArticles &&
-    (chapter || !/\.(?:zh|en)\.md$/.test(name)) &&
     !/^(?:chapter-title|is-advanced|translates|translated-from-revision):/m.test(yaml) &&
     !(/^slug:/m.test(yaml) && /^index:/m.test(yaml))
   ) {

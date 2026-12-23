@@ -11,6 +11,7 @@ describe("GTMC Markdown diagnostics", () => {
     const example = "```java title=Example.java\n```\n\n:other[Example]"
     expect(analyzeArticle("README.md", `---\ntitle: Readme\n---\n${example}`)).toBeUndefined()
     expect(analyzeArticle("Guide.zh.md", `---\nskip: true\n---\n${example}`, true)).toBeUndefined()
+    expect(analyzeArticle("docs/guide.en.md", example)).toBeUndefined()
   })
 
   it("distinguishes chapter metadata, nested empty slugs, and inherited translation fields", () => {
@@ -26,7 +27,7 @@ describe("GTMC Markdown diagnostics", () => {
 
   it("highlights malformed YAML at its source, not the beginning of the Markdown body", () => {
     const source = "---\r\nslug: valid\r\nslug: duplicate\r\ntitle: Example\r\n---\r\n"
-    const [issue] = analyzeArticle(article, source)!.issues
+    const [issue] = analyzeArticle(article, source, true)!.issues
     expect(issue.code).toBe("yaml")
     expect(issue.start).toBeGreaterThanOrEqual(source.lastIndexOf("slug:"))
     expect(issue.start).toBeLessThan(source.indexOf("title:"))

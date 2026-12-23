@@ -22,7 +22,7 @@ describe("renderArticle", () => {
       ].join("\r\n"),
     )
     expect(html).toMatch(/<h1[^>]*>The .*script.* title<\/h1>/)
-    expect(html).not.toMatch(/<script>|Stale title|old-slug/)
+    expect(html).not.toMatch(/<script\b|Stale title|old-slug/i)
     expect(html).toContain('src="./cover.png"')
     expect(html).toContain('data-advanced-section="true"')
     expect(html).toContain('data-callout="warning"')
@@ -126,7 +126,7 @@ describe("renderArticle", () => {
     )
     expect(html).toContain('class="katex"')
     expect(html).toContain("<msup>")
-    expect(html).not.toMatch(/href="javascript:|style="[^"]*position:fixed|<script>/)
+    expect(html).not.toMatch(/href="javascript:|style="[^"]*position:fixed|<script\b/i)
     expect(html).toContain("MC 1.20.1")
     expect(html).toContain("--shiki-dark:")
     expect(html).toContain("中文GTMC")

@@ -31,7 +31,6 @@ import {
   INTERVAL,
   isBlockState,
   isOutside,
-  type Limits,
   MAX_PLACES,
   propertiesOf,
   type ReadBot,
@@ -86,9 +85,6 @@ export function BotForm({
   const nameInput = useRef<HTMLInputElement>(null)
   const [name, setName] = useState(openedName)
   const [block, setBlock] = useState(opened.block)
-  const [choice, setChoice] = useState<BlockChoice>(
-    () => LISTED.find((id) => BOT_BLOCKS[id] === opened.block) ?? "other",
-  )
   const [places, setPlaces] = useState(opened.at)
   const [use, setUse] = useState(opened.use?.kind ?? null)
   const [ticks, setTicks] = useState(
@@ -97,9 +93,6 @@ export function BotForm({
   const [stage, setStage] = useState(opened.stage)
   const [conditions, setConditions] = useState(opened.when)
   const [delay, setDelay] = useState(opened.delay === null ? "" : String(opened.delay))
-  const [picking, setPicking] = useState<"places" | "condition" | null>(null)
-  /** Why the last hit in the picture was not taken. */
-  const [missed, setMissed] = useState<string>()
   const [refusal, setRefusal] = useState<EditProblem>()
   const [tried, setTried] = useState(false)
 
@@ -110,61 +103,18 @@ export function BotForm({
     return () => report(null)
   }, [places])
 
-  function addPlace(at: Pos): boolean {
-    const full = places.length >= MAX_PLACES
-    const known = places.some((place) => sameJson(place, at))
-    setMissed(
-      full
-        ? t("bots.full", { max: MAX_PLACES })
-        : known
-          ? t("bots.known", { at: at.join(", ") })
-          : undefined,
-    )
-    if (full || known) return false
-    setPlaces([...places, at])
-    return true
-  }
-  function addCondition(at: Pos) {
-    const properties = Object.entries(propertiesOf(stateAt(cells, at)))
-    const position = at.join(", ")
-    if (!properties.length) return setMissed(t("bots.noProperties", { at: position }))
-    if (conditions.some((condition) => sameJson(condition.at, at))) {
-      return setMissed(t("bots.known", { at: position }))
-    }
-    setMissed(undefined)
-    setPicking(null)
-    onSelect(at)
-    const props = properties.length === 1 ? Object.fromEntries(properties) : {}
-    setConditions([...conditions, { at, props }])
-  }
-  function pick(next: "places" | "condition" | null) {
-    setPicking(next)
-    setMissed(undefined)
-  }
-  usePick(
+  const { picking, missed, clearMissed, toggle, addPlace } = useBotPicking({
+    cells,
     pickInPicture,
-    picking && "block",
-    (hit) => {
-      if (picking === "places") {
-        // A label in the picture stands for a block, not for one of its sides.
-        if (hit.kind === "block") addPlace(hit.against)
-        return
-      }
-      const [x, y, z] = hit.at
-      addCondition(hit.kind === "action" && hit.half === "upper" ? [x, y + 1, z] : hit.at)
-    },
-    () => pick(null),
-  )
+    places,
+    conditions,
+    onPlaces: setPlaces,
+    onConditions: setConditions,
+    onSelect,
+  })
 
   const interval = readWhole(ticks, INTERVAL)
   const wait = readWhole(delay, DELAY)
-  const allowed = ({ min, max }: Limits) => t("number.allowed", { min, max })
-  const blockError =
-    block === opened.block && block !== ""
-      ? invalidAt("place/block")
-      : (tried || block !== "") && !isBlockState(block)
-        ? t("bots.stateWrong")
-        : undefined
   const outside = [...places, ...conditions.map(({ at }) => at)].some((at) => isOutside(config, at))
   const incomplete = conditions.some(
     ({ props }) => !Object.keys(props).length || Object.values(props).includes(""),
@@ -219,28 +169,13 @@ export function BotForm({
           setRefusal(undefined)
         }}
       />
-      <ChoiceField<BlockChoice>
-        label={t("bots.block")}
-        options={[
-          ...LISTED.map((value) => ({ value, label: t(`bots.blocks.${value}`) })),
-          { value: "other", label: t("bots.blocks.other") },
-        ]}
-        value={choice}
-        error={choice === "other" ? undefined : blockError}
-        onChange={(next) => {
-          setChoice(next)
-          if (next !== "other") setBlock(BOT_BLOCKS[next])
-        }}
+      <BlockField
+        block={block}
+        opened={opened.block}
+        tried={tried}
+        invalid={invalidAt("place/block")}
+        onChange={setBlock}
       />
-      {choice === "other" ? (
-        <TextField
-          label={t("bots.state")}
-          hint={t("bots.stateHint")}
-          value={block}
-          error={blockError}
-          onChange={setBlock}
-        />
-      ) : null}
       <Places
         config={config}
         places={places}
@@ -256,36 +191,20 @@ export function BotForm({
         onAdd={addPlace}
         onChange={(next) => {
           setPlaces(next)
-          setMissed(undefined)
+          clearMissed()
         }}
-        onPick={() => pick(picking === "places" ? null : "places")}
+        onPick={() => toggle("places")}
         onSelect={onSelect}
       />
-      <ChoiceField
-        label={t("bots.use")}
-        hint={use && t(`bots.useHints.${use}`)}
-        options={USES.map((value) => ({ value, label: t(`bots.uses.${value}`) }))}
-        value={use}
-        placeholder={t("run.chooseOne")}
-        error={
-          tried && !use
-            ? t("run.chooseOne")
-            : use === (opened.use?.kind ?? null)
-              ? invalidAt("use")
-              : undefined
-        }
-        onChange={setUse}
+      <UseField
+        use={use}
+        opened={opened.use?.kind ?? null}
+        ticks={ticks}
+        tried={tried}
+        invalid={invalidAt("use")}
+        onUse={setUse}
+        onTicks={setTicks}
       />
-      {use === "interval" ? (
-        <TextField
-          label={t("bots.ticks")}
-          hint={allowed(INTERVAL)}
-          value={ticks}
-          error={interval === undefined ? allowed(INTERVAL) : undefined}
-          numeric
-          onChange={setTicks}
-        />
-      ) : null}
       <ChoiceField<BotStage>
         label={t("bots.stage")}
         hint={t("bots.stageHint")}
@@ -310,16 +229,16 @@ export function BotForm({
         tried={tried}
         error={sameJson(conditions, opened.when) ? invalidAt("when") : undefined}
         onChange={setConditions}
-        onPick={() => pick(picking === "condition" ? null : "condition")}
+        onPick={() => toggle("condition")}
         onSelect={onSelect}
       />
       <TextField
         label={t("bots.delay")}
-        hint={`${t("bots.delayHint")} ${allowed(DELAY)}`}
+        hint={`${t("bots.delayHint")} ${t("number.allowed", { ...DELAY })}`}
         value={delay}
         error={
           (tried || delay !== "") && wait === undefined
-            ? allowed(DELAY)
+            ? t("number.allowed", { ...DELAY })
             : wait === opened.delay
               ? invalidAt("delay")
               : undefined
@@ -334,6 +253,179 @@ export function BotForm({
       ) : null}
       <FormButtons onCancel={onCancel} />
     </form>
+  )
+}
+
+/** Picking in the picture for the lists of one bot. Only one list picks at a time. */
+function useBotPicking({
+  cells,
+  pickInPicture,
+  places,
+  conditions,
+  onPlaces,
+  onConditions,
+  onSelect,
+}: {
+  cells: Cells
+  pickInPicture: PickInPicture
+  places: Pos[]
+  conditions: BotCondition[]
+  onPlaces: (places: Pos[]) => void
+  onConditions: (conditions: BotCondition[]) => void
+  onSelect: (at: Pos) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+  const [picking, setPicking] = useState<"places" | "condition" | null>(null)
+  /** Why the last place or block was not taken. */
+  const [missed, setMissed] = useState<string>()
+
+  function addPlace(at: Pos): boolean {
+    const full = places.length >= MAX_PLACES
+    const known = places.some((place) => sameJson(place, at))
+    setMissed(
+      full ? t("full", { max: MAX_PLACES }) : known ? t("known", { at: at.join(", ") }) : undefined,
+    )
+    if (full || known) return false
+    onPlaces([...places, at])
+    return true
+  }
+  function addCondition(at: Pos) {
+    const properties = Object.entries(propertiesOf(stateAt(cells, at)))
+    const position = at.join(", ")
+    if (!properties.length) return setMissed(t("noProperties", { at: position }))
+    if (conditions.some((condition) => sameJson(condition.at, at))) {
+      return setMissed(t("known", { at: position }))
+    }
+    setMissed(undefined)
+    setPicking(null)
+    onSelect(at)
+    const props = properties.length === 1 ? Object.fromEntries(properties) : {}
+    onConditions([...conditions, { at, props }])
+  }
+  function pick(next: "places" | "condition" | null) {
+    setPicking(next)
+    setMissed(undefined)
+  }
+  usePick(
+    pickInPicture,
+    picking && "block",
+    (hit) => {
+      if (picking === "places") {
+        // A label in the picture stands for a block, not for one of its sides.
+        if (hit.kind === "block") addPlace(hit.against)
+        return
+      }
+      const [x, y, z] = hit.at
+      addCondition(hit.kind === "action" && hit.half === "upper" ? [x, y + 1, z] : hit.at)
+    },
+    () => pick(null),
+  )
+
+  return {
+    picking,
+    missed,
+    clearMissed: () => setMissed(undefined),
+    toggle: (list: "places" | "condition") => pick(picking === list ? null : list),
+    addPlace,
+  }
+}
+
+function BlockField({
+  block,
+  opened,
+  tried,
+  invalid,
+  onChange,
+}: {
+  block: string
+  /** The block in the file, which `invalid` is about. */
+  opened: string
+  tried: boolean
+  invalid: string | undefined
+  onChange: (block: string) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+  const [choice, setChoice] = useState<BlockChoice>(
+    () => LISTED.find((id) => BOT_BLOCKS[id] === opened) ?? "other",
+  )
+  const error =
+    block === opened && block !== ""
+      ? invalid
+      : (tried || block !== "") && !isBlockState(block)
+        ? t("stateWrong")
+        : undefined
+
+  return (
+    <>
+      <ChoiceField<BlockChoice>
+        label={t("block")}
+        options={[
+          ...LISTED.map((value) => ({ value, label: t(`blocks.${value}`) })),
+          { value: "other", label: t("blocks.other") },
+        ]}
+        value={choice}
+        error={choice === "other" ? undefined : error}
+        onChange={(next) => {
+          setChoice(next)
+          if (next !== "other") onChange(BOT_BLOCKS[next])
+        }}
+      />
+      {choice === "other" ? (
+        <TextField
+          label={t("state")}
+          hint={t("stateHint")}
+          value={block}
+          error={error}
+          onChange={onChange}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function UseField({
+  use,
+  opened,
+  ticks,
+  tried,
+  invalid,
+  onUse,
+  onTicks,
+}: {
+  use: BotUse["kind"] | null
+  /** The choice in the file, which `invalid` is about. */
+  opened: BotUse["kind"] | null
+  ticks: string
+  tried: boolean
+  invalid: string | undefined
+  onUse: (use: BotUse["kind"]) => void
+  onTicks: (ticks: string) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  const allowed = t("number.allowed", { ...INTERVAL })
+
+  return (
+    <>
+      <ChoiceField
+        label={t("bots.use")}
+        hint={use && t(`bots.useHints.${use}`)}
+        options={USES.map((value) => ({ value, label: t(`bots.uses.${value}`) }))}
+        value={use}
+        placeholder={t("run.chooseOne")}
+        error={tried && !use ? t("run.chooseOne") : use === opened ? invalid : undefined}
+        onChange={onUse}
+      />
+      {use === "interval" ? (
+        <TextField
+          label={t("bots.ticks")}
+          hint={allowed}
+          value={ticks}
+          error={readWhole(ticks, INTERVAL) === undefined ? allowed : undefined}
+          numeric
+          onChange={onTicks}
+        />
+      ) : null}
+    </>
   )
 }
 

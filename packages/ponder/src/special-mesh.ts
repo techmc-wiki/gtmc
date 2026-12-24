@@ -5,19 +5,24 @@ import { mat4 } from "gl-matrix"
 
 const UNDYED_SHULKER_TEXTURE = Identifier.create("entity/shulker/shulker")
 
+const HEAD = /(?<!piston)_(?:head|skull)$/
 const WALL_HEAD = /_wall_(?=(?:head|skull)$)/
 
-/**
- * For each `facing`: the floor `rotation` that deepslate draws looking that way,
- * and vanilla's quarter-block shift up and back against the wall.
- */
-const WALL_HEAD_PLACEMENTS: Record<string, { rotation: string; offset: [number, number, number] }> =
+/** For each `facing`: the floor `rotation` that looks that way, and vanilla's shift up and back. */
+const WALL_HEAD_PLACEMENTS: Record<string, { rotation: number; offset: [number, number, number] }> =
   {
-    south: { rotation: "0", offset: [0, 0.25, -0.25] },
-    east: { rotation: "4", offset: [-0.25, 0.25, 0] },
-    north: { rotation: "8", offset: [0, 0.25, 0.25] },
-    west: { rotation: "12", offset: [0.25, 0.25, 0] },
+    north: { rotation: 0, offset: [0, 0.25, 0.25] },
+    east: { rotation: 4, offset: [-0.25, 0.25, 0] },
+    south: { rotation: 8, offset: [0, 0.25, -0.25] },
+    west: { rotation: 12, offset: [0.25, 0.25, 0] },
   }
+
+/**
+ * Vanilla heads look north at `rotation` 0 and turn clockwise. Deepslate starts at south and turns
+ * the other way.
+ */
+const toDeepslateHead = (name: string, rotation: number): BlockState =>
+  new BlockState(name, { rotation: String((24 - rotation) % 16) })
 
 /**
  * Meshes what vanilla draws with a block entity renderer, in block units.
@@ -48,11 +53,16 @@ export function getSpecialMesh(
   if (WALL_HEAD.test(name)) {
     const { rotation, offset } = WALL_HEAD_PLACEMENTS[state.getProperty("facing") ?? "north"]
     return SpecialRenderers.getBlockMesh(
-      new BlockState(name.replace(WALL_HEAD, "_"), { rotation }),
+      toDeepslateHead(name.replace(WALL_HEAD, "_"), rotation),
       nbt,
       atlas,
       cull,
     ).transform(mat4.fromTranslation(mat4.create(), offset))
+  }
+
+  if (HEAD.test(name)) {
+    const rotation = Number(state.getProperty("rotation") ?? 0)
+    return SpecialRenderers.getBlockMesh(toDeepslateHead(name, rotation), nbt, atlas, cull)
   }
 
   return SpecialRenderers.getBlockMesh(state, nbt, atlas, cull)

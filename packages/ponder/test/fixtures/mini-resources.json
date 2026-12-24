@@ -624,6 +624,39 @@
       },
       "particleTexture": null
     },
+    "minecraft:skeleton_skull": {
+      "properties": {
+        "powered": ["true", "false"],
+        "rotation": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15"
+        ]
+      },
+      "defaults": {
+        "powered": "false",
+        "rotation": "0"
+      },
+      "flags": {
+        "opaque": false,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/soul_sand"
+    },
     "minecraft:skeleton_wall_skull": {
       "properties": {
         "facing": ["north", "south", "west", "east"],

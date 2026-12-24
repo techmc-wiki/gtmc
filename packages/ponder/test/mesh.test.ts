@@ -189,4 +189,24 @@ describe("buildSectionMesh", () => {
       for (const value of faces[0].center) expect(value).toBeCloseTo(0.5, 5)
     },
   )
+
+  test.each([
+    { rotation: 0, looks: [0, -1] },
+    { rotation: 2, looks: [Math.SQRT1_2, -Math.SQRT1_2] },
+    { rotation: 4, looks: [1, 0] },
+    { rotation: 8, looks: [0, 1] },
+    { rotation: 12, looks: [-1, 0] },
+  ])("a floor skull with rotation $rotation looks where vanilla's does", ({ rotation, looks }) => {
+    const faces = drawnQuads(
+      `skeleton_skull[rotation=${rotation}]`,
+      "minecraft:entity/skeleton/skeleton",
+    ).filter(({ uvs }) =>
+      uvs.every(([u, v]) => u >= 8 / 64 && u <= 16 / 64 && v >= 8 / 32 && v <= 16 / 32),
+    )
+
+    expect(faces).toHaveLength(1)
+    const [x, , z] = faces[0].center
+    expect(x).toBeCloseTo(0.5 + looks[0] / 4, 5)
+    expect(z).toBeCloseTo(0.5 + looks[1] / 4, 5)
+  })
 })

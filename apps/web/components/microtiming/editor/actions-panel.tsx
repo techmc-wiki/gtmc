@@ -36,6 +36,40 @@ export interface ActionsPanelProps extends PanelProps, DetectionProps {
   pickInPicture: PickInPicture
 }
 
+/** Sums up an action from the file and names what is wrong with it. */
+function useDescribe() {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  return (entry: unknown): { summary: string; faults: string[] } => {
+    if (!isRecord(entry)) {
+      return { summary: "", faults: [t("fault.value", { value: shown(entry) })] }
+    }
+    const { type, at, half, cutUnpress } = entry
+    const faults: string[] = []
+    const parts: string[] = []
+    const check = (label: string, value: unknown, valid: boolean) => {
+      if (value === undefined) faults.push(t("fault.missing", { label }))
+      else if (!valid) faults.push(t("fault.named", { label, value: shown(value) }))
+    }
+    check(t("actions.kind"), type, isActionType(type))
+    check(t("actions.position"), at, isPosition(at))
+    if (isActionType(type) && isPosition(at)) {
+      parts.push(t("detection.blockAt", { type, at: at.join(", ") }))
+    } else if (isActionType(type)) parts.push(t(`kinds.${type}`))
+    else if (isPosition(at)) parts.push(at.join(", "))
+    if (half !== undefined) {
+      const valid = type === "door" && (half === "lower" || half === "upper")
+      check(t("actions.half"), half, valid)
+      if (valid) parts.push(t(`actions.halves.${half}`))
+    }
+    if (cutUnpress !== undefined) {
+      const valid = type === "button" && cutUnpress === true
+      check(t("actions.staysPressed"), cutUnpress, valid)
+      if (valid) parts.push(t("actions.staysPressed"))
+    }
+    return { summary: parts.join(t("separator")), faults }
+  }
+}
+
 export function ActionsPanel({
   config,
   edit,
@@ -49,6 +83,7 @@ export function ActionsPanel({
 }: ActionsPanelProps) {
   const t = useTranslations("MicrotimingPlayground.editor")
   const problemText = useProblemText()
+  const describe = useDescribe()
   const [root, setFocus] = useEntryFocus()
   const removeButton = useRef<HTMLElement>(null)
   const [removal, setRemoval] = useState<{ id: string; effects: RemovalEffects }>()
@@ -91,36 +126,6 @@ export function ActionsPanel({
     // The flow changed while the question was open, so ask about what goes now.
     if (sameJson(effects, removal.effects)) remove(removal.id)
     else setRemoval({ id: removal.id, effects })
-  }
-
-  function describe(entry: unknown): { summary: string; faults: string[] } {
-    if (!isRecord(entry)) {
-      return { summary: "", faults: [t("fault.value", { value: shown(entry) })] }
-    }
-    const { type, at, half, cutUnpress } = entry
-    const faults: string[] = []
-    const parts: string[] = []
-    const check = (label: string, value: unknown, valid: boolean) => {
-      if (value === undefined) faults.push(t("fault.missing", { label }))
-      else if (!valid) faults.push(t("fault.named", { label, value: shown(value) }))
-    }
-    check(t("actions.kind"), type, isActionType(type))
-    check(t("actions.position"), at, isPosition(at))
-    if (isActionType(type) && isPosition(at)) {
-      parts.push(t("detection.blockAt", { type, at: at.join(", ") }))
-    } else if (isActionType(type)) parts.push(t(`kinds.${type}`))
-    else if (isPosition(at)) parts.push(at.join(", "))
-    if (half !== undefined) {
-      const valid = type === "door" && (half === "lower" || half === "upper")
-      check(t("actions.half"), half, valid)
-      if (valid) parts.push(t(`actions.halves.${half}`))
-    }
-    if (cutUnpress !== undefined) {
-      const valid = type === "button" && cutUnpress === true
-      check(t("actions.staysPressed"), cutUnpress, valid)
-      if (valid) parts.push(t("actions.staysPressed"))
-    }
-    return { summary: parts.join(t("separator")), faults }
   }
 
   return (

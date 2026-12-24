@@ -1,4 +1,6 @@
+import { addAction, EditError, readConfig } from "@gtmc/microtiming/edit"
 import {
+  type Preview,
   type RuntimeAnswer,
   type RuntimeRequest,
   type Simulated,
@@ -6,11 +8,12 @@ import {
 } from "@gtmc/microtiming/runtime"
 import { expect, it, vi } from "vite-plus/test"
 
-import { PlaygroundSession, type PlaygroundState } from "@/lib/microtiming/playground"
+import { PlaygroundSession } from "@/lib/microtiming/playground"
 import { RuntimeClient } from "@/lib/microtiming/runtime-client"
 
 const schematic = new File([new Uint8Array([1, 2])], "Clock.LITEMATIC")
-const init = { sidecar: '{"explore":{}}\n', actions: [], skipped: [] }
+const preview: Preview = { bounds: { min: [0, 0, 0], max: [4, 1, 0] }, cells: [], actions: [] }
+const init = { sidecar: '{\n  "explore": {}\n}\n', actions: [], skipped: [] }
 const graph = { result: { mode: "graph" } } as const
 // A 5×2×1 Litematic with a lever on stone at x=0 and unsupported lava at x=4.
 const blueprint = Buffer.from(
@@ -57,62 +60,68 @@ const failure = {
 
 function setup() {
   const client = new RuntimeClient()
-  const call = vi.spyOn(client, "call").mockRejectedValue(new Error("unexpected request"))
+  const runner = new RuntimeClient()
+  const call = vi.spyOn(client, "call").mockResolvedValue(graph)
+  const simulate = vi.spyOn(runner, "call").mockResolvedValue({ result: output })
   const cancel = vi.spyOn(client, "cancel")
-  return { session: new PlaygroundSession(client), call, cancel }
+  const cancelRun = vi.spyOn(runner, "cancel")
+  const session = new PlaygroundSession(client, runner)
+  const doc = () => session.getSnapshot().document!
+  async function open() {
+    call.mockResolvedValueOnce({ result: preview }).mockResolvedValueOnce({ result: init })
+    await session.load([schematic])
+  }
+  return { session, call, cancel, simulate, cancelRun, doc, open }
 }
 
-it("validates generated JSON before offering a manual build and removes old output on rebuild", async () => {
-  const { session, call } = setup()
-  const phases: PlaygroundState["phase"][] = []
-  const unsubscribe = session.subscribe(() => phases.push(session.getSnapshot().phase))
-  call.mockResolvedValueOnce({ result: init }).mockResolvedValueOnce(graph)
-  await session.load([schematic])
-  const input = { name: schematic.name, sidecar: init.sidecar, init }
-  expect(session.getSnapshot()).toEqual({ phase: "ready", input })
-  const sidecar = new TextEncoder().encode(init.sidecar)
-  expect(call.mock.calls).toEqual([
-    ["init", { blueprint: new Uint8Array([1, 2]) }],
-    ["validate", { sidecar }],
-  ])
+function checked(session: PlaygroundSession) {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const unsubscribe = session.subscribe(() => {
+    if (session.getSnapshot().document?.check.status !== "pending") {
+      unsubscribe()
+      resolve()
+    }
+  })
+  return promise
+}
 
-  call.mockResolvedValueOnce({ result: output }).mockResolvedValueOnce({ failure })
-  await session.build()
-  expect(session.getSnapshot()).toEqual({ phase: "built", input, output })
-  expect(phases).toEqual(["loading", "ready", "building", "built"])
+it("validates generated text without automatically running it and unsubscribes", async () => {
+  const { session, call, open, doc, simulate } = setup()
+  const listener = vi.fn()
+  const unsubscribe = session.subscribe(listener)
+  await open()
+  expect(doc()).toMatchObject({
+    text: init.sidecar,
+    canUndo: false,
+    canRedo: false,
+    check: { status: "valid" },
+    discovery: { status: "done", added: 0 },
+    result: null,
+  })
+  expect(call.mock.calls.map(([method]) => method)).toEqual(["preview", "init", "validate"])
+  expect(simulate).not.toHaveBeenCalled()
+  expect(listener).toHaveBeenCalled()
   unsubscribe()
-  const rebuild = session.build()
-  expect(session.getSnapshot()).toEqual({ phase: "building", input })
-  await rebuild
-  expect(session.getSnapshot()).toEqual({ phase: "ready", input, problem: failure })
-  expect(phases.at(-1)).toBe("built")
-
-  call.mockResolvedValueOnce({ result: output })
-  await session.build()
-  expect(session.getSnapshot()).toEqual({ phase: "built", input, output })
-  await session.load([])
-  expect(session.getSnapshot()).toEqual({ phase: "idle", problem: "files" })
+  listener.mockClear()
+  await session.run()
+  expect(doc().result).toMatchObject({ kind: "graph", output })
+  expect(listener).not.toHaveBeenCalled()
 })
 
-it.each([true, false])(
-  "keeps the supplied interaction bytes (sidecar first: %s)",
-  async (first) => {
-    const { session, call } = setup()
-    const text = '{ "actions": {} }\r\n'
-    const sidecar = new TextEncoder().encode(`\uFEFF${text}`)
-    const custom = new File([sidecar], "custom.interaction.json")
-    call.mockResolvedValueOnce(graph).mockResolvedValueOnce({ result: output })
-    await session.load(first ? [custom, schematic] : [schematic, custom])
-    const input = { name: schematic.name, init: null, sidecar: text }
-    expect(session.getSnapshot()).toEqual({ phase: "ready", input })
-    expect(call.mock.calls).toEqual([["validate", { sidecar }]])
-    await session.build()
-    expect(session.getSnapshot()).toEqual({ phase: "built", input, output })
-    expect(call).toHaveBeenCalledWith("simulate", { blueprint: new Uint8Array([1, 2]), sidecar })
-  },
-)
+it.each([true, false])("keeps supplied bytes including BOM (sidecar first: %s)", async (first) => {
+  const { session, call, simulate, doc } = setup()
+  const text = '{ "actions": {} }\r\n'
+  const sidecar = new TextEncoder().encode(`\uFEFF${text}`)
+  const custom = new File([sidecar], "custom.interaction.json")
+  call.mockResolvedValueOnce({ result: preview })
+  await session.load(first ? [custom, schematic] : [schematic, custom])
+  expect(doc()).toMatchObject({ text, discovery: { status: "none" }, config: { actions: {} } })
+  expect(call).toHaveBeenCalledWith("validate", { sidecar })
+  await session.run()
+  expect(simulate).toHaveBeenCalledWith("simulate", { blueprint: new Uint8Array([1, 2]), sidecar })
+})
 
-it("builds with supplied bounds that exclude an unsupported block", async ({ onTestFinished }) => {
+function inlineWorker() {
   class InlineWorker extends EventTarget {
     postMessage(request: RuntimeRequest) {
       const data = { id: request.id, answer: run(request) }
@@ -120,22 +129,87 @@ it("builds with supplied bounds that exclude an unsupported block", async ({ onT
     }
   }
   vi.stubGlobal("Worker", InlineWorker)
+  return new PlaygroundSession()
+}
+
+it("opens unsupported blocks, discovers within edited bounds and runs both generated and supplied actions", async ({
+  onTestFinished,
+}) => {
+  const session = inlineWorker()
   onTestFinished(() => {
     vi.unstubAllGlobals()
   })
-  const session = new PlaygroundSession()
   const file = new File([blueprint], "stone-and-lava.litematic")
   await session.load([file])
-  expect(session.getSnapshot().problem).toMatchObject({ code: "E_UNSUPPORTED_MECHANISM" })
-
-  await session.load([file, new File([bounded], "lever.interaction.json")])
-  expect(session.getSnapshot()).toEqual({
-    phase: "ready",
-    input: { name: file.name, init: null, sidecar: bounded },
+  const original = session.getSnapshot().document!
+  expect(original.discovery).toMatchObject({
+    status: "failed",
+    problem: { code: "E_UNSUPPORTED_MECHANISM" },
   })
-  await session.build()
-  expect(session.getSnapshot().output?.summary).toContain("toggle -> cold.toggle")
+  expect(original.text).toBe(
+    JSON.stringify(
+      { bounds: original.preview.bounds, defaultRoot: "cold", actions: {}, explore: {} },
+      null,
+      2,
+    ) + "\n",
+  )
+  session.edit((draft) => {
+    draft.bounds = readConfig(bounded).bounds
+  })
+  await session.discover()
+  expect(session.getSnapshot().document).toMatchObject({
+    discovery: { status: "done", added: 1 },
+    config: { actions: { "lever-1": { type: "lever", at: [0, 1, 0] } } },
+  })
+  await session.run()
+  expect(session.getSnapshot().document?.result).toMatchObject({
+    kind: "graph",
+    output: { summary: expect.stringContaining("lever-1 -> cold.lever-1") },
+  })
+  await session.load([file, new File([bounded], "lever.interaction.json")])
+  expect(session.getSnapshot().document?.key).not.toBe(original.key)
+  await session.run()
+  expect(session.getSnapshot().document?.result).toMatchObject({
+    kind: "graph",
+    output: { summary: expect.stringContaining("toggle -> cold.toggle") },
+  })
 })
+
+it.for(['{"seed":', "[]", '{"seed":1,"seed":2}'])(
+  "opens invalid %s, regenerates, and restores its exact error on undo",
+  async (text, { onTestFinished }) => {
+    const session = inlineWorker()
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    await session.load([
+      new File([blueprint], "bad.litematic"),
+      new File([text], "bad.interaction.json"),
+    ])
+    const original = session.getSnapshot().document!
+    expect(original).toMatchObject({
+      text,
+      config: null,
+      canUndo: false,
+      check: { status: "failed" },
+    })
+    expect(JSON.stringify(original.check)).toMatch(/offset|pointer/)
+    await session.discover()
+    expect(session.getSnapshot().document).toMatchObject({
+      config: { actions: {} },
+      canUndo: true,
+      discovery: { status: "failed", problem: { code: "E_UNSUPPORTED_MECHANISM" } },
+    })
+    session.undo()
+    await checked(session)
+    expect(session.getSnapshot().document).toMatchObject({
+      text,
+      config: null,
+      check: original.check,
+      canUndo: false,
+    })
+  },
+)
 
 it.each(
   [
@@ -150,7 +224,7 @@ it.each(
   const files = names.map((name) => new File([], name))
   const reads = files.map((file) => vi.spyOn(file, "arrayBuffer"))
   await session.load(files)
-  expect(session.getSnapshot()).toEqual({ phase: "idle", problem: "files" })
+  expect(session.getSnapshot()).toEqual({ document: null, loading: false, problem: "files" })
   for (const read of reads) expect(read).not.toHaveBeenCalled()
   expect(call).not.toHaveBeenCalled()
 })
@@ -174,71 +248,170 @@ it("checks both byte limits before reading either file and accepts their exact b
   expect(fileRead).not.toHaveBeenCalled()
   expect(customRead).not.toHaveBeenCalled()
   customSize.mockReturnValue(customLimit)
-  call.mockResolvedValueOnce(graph)
+  call.mockResolvedValueOnce({ result: preview })
   await session.load([file, custom])
-  expect(session.getSnapshot().phase).toBe("ready")
+  expect(session.getSnapshot().document?.name).toBe(file.name)
 })
 
-it("distinguishes read errors, worker crashes and author errors", async () => {
-  const { session, call } = setup()
+it.each([false, true])("ignores superseded checks even if undo restores A (%s)", async (undo) => {
+  const { session, open, call, doc } = setup()
+  await open()
+  const a = Promise.withResolvers<RuntimeAnswer<"validate">>()
+  const b = Promise.withResolvers<RuntimeAnswer<"validate">>()
+  call.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise)
+  session.edit((draft) => {
+    draft.lightLevel = 1
+  })
+  const textA = doc().text
+  session.edit((draft) => {
+    draft.lightLevel = 2
+  })
+  if (undo) {
+    session.undo()
+    expect(doc().text).toBe(textA)
+    await checked(session)
+    b.reject(new Error("obsolete"))
+  } else {
+    b.resolve(graph)
+    await checked(session)
+  }
+  a.resolve({ failure })
+  await a.promise
+  await Promise.resolve()
+  expect(doc().check).toEqual({ status: "valid" })
+})
+
+it("keeps redo through refused and unchanged edits, drops it for a new edit, and never mutates a snapshot", async () => {
+  const { session, open, doc } = setup()
+  await open()
+  const original = doc()
+  session.edit((draft) => {
+    draft.lightLevel = 1
+  })
+  const edited = doc().text
+  expect(original.config).toEqual({ explore: {} })
+  session.undo()
+  expect(doc()).toMatchObject({ canUndo: false, canRedo: true, text: original.text })
+  const before = doc()
+  session.edit(() => {})
+  expect(() =>
+    session.edit((draft) => {
+      draft.lightLevel = 3
+      addAction(draft, "!", { type: "lever", at: [0, 0, 0] })
+    }),
+  ).toThrow(EditError)
+  expect(doc()).toBe(before)
+  session.redo()
+  expect(doc()).toMatchObject({ text: edited, canRedo: false })
+  session.undo()
+  session.edit((draft) => {
+    draft.lightLevel = 2
+  })
+  session.redo()
+  expect(doc()).toMatchObject({ canRedo: false, config: { lightLevel: 2 } })
+})
+
+it("keeps the result of a running text across edits and compares exact text on undo", async () => {
+  const { session, open, simulate, doc } = setup()
+  await open()
+  const pending = Promise.withResolvers<RuntimeAnswer<"simulate">>()
+  simulate.mockReturnValueOnce(pending.promise)
+  const running = session.run()
+  session.edit((draft) => {
+    draft.lightLevel = 2
+  })
+  await session.run()
+  expect(simulate).toHaveBeenCalledTimes(1)
+  pending.resolve({ result: output })
+  await running
+  expect(doc()).toMatchObject({ outdated: true, result: { kind: "graph", output } })
+  session.undo()
+  expect(doc().outdated).toBe(false)
+  session.redo()
+  expect(doc().outdated).toBe(true)
+})
+
+it("failed, crashed and cancelled reruns retain the result without stopping a pending check", async () => {
+  const { session, open, call, simulate, doc, cancel, cancelRun } = setup()
+  await open()
+  await session.run()
+  const result = doc().result
+  simulate.mockResolvedValueOnce({ failure })
+  await session.run()
+  expect(doc().run).toEqual({ status: "failed", problem: failure })
+  expect(doc().result).toBe(result)
+  const check = Promise.withResolvers<RuntimeAnswer<"validate">>()
+  call.mockReturnValueOnce(check.promise)
+  session.edit((draft) => {
+    draft.lightLevel = 5
+  })
+  expect(doc().run.status).toBe("idle")
+  const pending = Promise.withResolvers<RuntimeAnswer<"simulate">>()
+  simulate.mockReturnValueOnce(pending.promise)
+  const old = session.run()
+  session.cancelRun()
+  expect(cancelRun).toHaveBeenCalled()
+  expect(cancel).not.toHaveBeenCalled()
+  expect(doc().check.status).toBe("pending")
+  expect(doc().result).toBe(result)
+  simulate.mockRejectedValueOnce(new Error("crash"))
+  await session.run()
+  expect(doc().run).toEqual({ status: "failed", problem: "worker" })
+  expect(doc().result).toBe(result)
+  check.resolve({ failure })
+  await checked(session)
+  expect(doc().check).toEqual({ status: "failed", problem: failure })
+  await session.run()
+  const fresh = doc().result
+  expect(fresh?.key).not.toBe(result?.key)
+  pending.resolve({ result: { ...output, summary: "stale" } })
+  await old
+  expect(doc().result).toBe(fresh)
+})
+
+it("does not show a late failure for a different text", async () => {
+  const { session, open, simulate, doc } = setup()
+  await open()
+  const pending = Promise.withResolvers<RuntimeAnswer<"simulate">>()
+  simulate.mockReturnValueOnce(pending.promise)
+  const running = session.run()
+  session.edit((draft) => {
+    draft.lightLevel = 1
+  })
+  pending.resolve({ failure })
+  await running
+  expect(doc().run.status).toBe("idle")
+})
+
+it("keeps the document and history on selection, read, preview and worker errors", async () => {
+  const { session, open, call, doc } = setup()
+  await open()
+  session.edit((draft) => {
+    draft.lightLevel = 2
+  })
+  await checked(session)
+  const before = doc()
+  await session.load([])
+  expect(session.getSnapshot().problem).toBe("files")
+  expect(doc()).toBe(before)
   const custom = new File([], "test.interaction.json")
   vi.spyOn(custom, "arrayBuffer").mockRejectedValueOnce(new Error("unreadable"))
   await session.load([schematic, custom])
-  expect(session.getSnapshot()).toEqual({ phase: "idle", problem: "read" })
-  expect(call).not.toHaveBeenCalled()
-
+  expect(session.getSnapshot().problem).toBe("read")
+  expect(doc()).toBe(before)
   call.mockRejectedValueOnce(new Error("worker crashed")).mockResolvedValueOnce({ failure })
   await session.load([schematic])
   expect(session.getSnapshot().problem).toBe("worker")
+  expect(doc()).toBe(before)
   await session.load([schematic])
   expect(session.getSnapshot().problem).toEqual(failure)
-  call.mockResolvedValueOnce({ failure })
-  await session.load([schematic, custom])
-  expect(session.getSnapshot()).toEqual({ phase: "idle", problem: failure })
+  expect(doc()).toBe(before)
+  session.undo()
+  expect(doc().text).toBe(init.sidecar)
 })
 
-it("opens a live interaction without building and reloads its bytes after transfer", async () => {
-  const { session, call } = setup()
-  const text = JSON.stringify({
-    mode: "live",
-    placementOffset: [10, 20, -5],
-    bounds: { min: [-2, -1, -2], max: [3, 4, 2] },
-  })
-  const sidecar = new TextEncoder().encode(text)
-  call.mockResolvedValueOnce(run({ id: 1, method: "validate", params: { sidecar } }))
-  await session.load([schematic, new File([sidecar], "clock.interaction.json")])
-  const snapshot = session.getSnapshot()
-  expect(snapshot).toMatchObject({
-    phase: "live",
-    input: { name: schematic.name, init: null, sidecar: text },
-    live: { placementOffset: [10, 20, -5], bounds: { min: [8, 19, -7], max: [13, 24, -3] } },
-  })
-  await session.build()
-  expect(session.getSnapshot()).toBe(snapshot)
-  expect(call.mock.calls).toEqual([["validate", { sidecar }]])
-
-  const { live } = snapshot
-  if (!live) throw new Error("Missing live source")
-  const { signal } = new AbortController()
-  const first = await live.load(signal)
-  const transferred = structuredClone(first, {
-    transfer: [first.blueprint.buffer, first.sidecar.buffer],
-  })
-  expect(transferred).toEqual({ blueprint: new Uint8Array([1, 2]), sidecar })
-  const second = await live.load(signal)
-  expect(second).toEqual(transferred)
-  expect(second.blueprint.buffer).not.toBe(first.blueprint.buffer)
-  expect(second.sidecar.buffer).not.toBe(first.sidecar.buffer)
-
-  call.mockResolvedValueOnce({ result: init }).mockResolvedValueOnce(graph)
-  const replacement = session.load([new File([], "next.litematic")])
-  expect(session.getSnapshot()).toEqual({ phase: "loading" })
-  await replacement
-  expect(session.getSnapshot().phase).toBe("ready")
-})
-
-it("ignores a file read finishing after cancellation and a read failing after replacement", async () => {
-  const { session, call } = setup()
+it("ignores a read finishing after cancellation and one failing after replacement", async () => {
+  const { session, call, open, doc } = setup()
   const old = new File([], "old.litematic")
   const first = Promise.withResolvers<ArrayBuffer>()
   const second = Promise.withResolvers<ArrayBuffer>()
@@ -246,73 +419,232 @@ it("ignores a file read finishing after cancellation and a read failing after re
     .mockReturnValueOnce(first.promise)
     .mockReturnValueOnce(second.promise)
   const cancelled = session.load([old])
-  session.cancel()
+  session.cancelLoad()
   first.resolve(new ArrayBuffer(0))
   await cancelled
-  expect(session.getSnapshot()).toEqual({ phase: "idle" })
+  expect(session.getSnapshot()).toEqual({ document: null, loading: false })
   expect(call).not.toHaveBeenCalled()
-
   const replaced = session.load([old])
-  call.mockResolvedValueOnce({ result: init }).mockResolvedValueOnce(graph)
-  await session.load([schematic])
+  await open()
   second.reject(new Error("late read error"))
   await replaced
-  expect(session.getSnapshot().input?.name).toBe(schematic.name)
+  expect(doc().name).toBe(schematic.name)
 })
 
-it("does not validate an old init answer after a new file is ready", async () => {
-  const { session, call, cancel } = setup()
+it.each([false, true])(
+  "rechecks the open document when a load is cancelled or superseded (%s)",
+  async (replace) => {
+    const { session, open, call, cancel, doc } = setup()
+    await open()
+    const old = Promise.withResolvers<RuntimeAnswer<"validate">>()
+    const started = Promise.withResolvers<void>()
+    const loading = Promise.withResolvers<RuntimeAnswer<"validate">>()
+    const retry = Promise.withResolvers<RuntimeAnswer<"validate">>()
+    call
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce({ result: preview })
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return loading.promise
+      })
+      .mockReturnValueOnce(retry.promise)
+    session.edit((draft) => {
+      draft.lightLevel = 1
+    })
+    const key = doc().key
+    const load = session.load([schematic, new File([bounded], "test.interaction.json")])
+    await started.promise
+    if (replace) await session.load([])
+    else session.cancelLoad()
+    expect(cancel).toHaveBeenCalled()
+    expect(call.mock.calls.at(-1)).toEqual([
+      "validate",
+      { sidecar: new TextEncoder().encode(doc().text) },
+    ])
+    retry.resolve(graph)
+    await checked(session)
+    old.resolve({ failure })
+    loading.resolve(graph)
+    await load
+    expect(doc()).toMatchObject({ key, check: { status: "valid" }, canUndo: true })
+  },
+)
+
+it("replaces only on successful load, cancels the old run, and ignores a superseded init", async () => {
+  const { session, open, call, simulate, doc, cancelRun } = setup()
+  await open()
+  const key = doc().key
+  const simulation = Promise.withResolvers<RuntimeAnswer<"simulate">>()
+  simulate.mockReturnValueOnce(simulation.promise)
+  const running = session.run()
   const started = Promise.withResolvers<void>()
   const pending = Promise.withResolvers<RuntimeAnswer<"init">>()
-  call.mockImplementationOnce(() => {
+  call.mockResolvedValueOnce({ result: preview }).mockImplementationOnce(() => {
     started.resolve()
     return pending.promise
   })
   const old = session.load([new File([], "old.litematic")])
   await started.promise
-  call.mockResolvedValueOnce(graph)
-  await session.load([schematic, new File([bounded], "new.interaction.json")])
-  expect(cancel).toHaveBeenCalled()
+  expect(doc().run.status).toBe("running")
+  expect(cancelRun).not.toHaveBeenCalled()
+  await open()
+  expect(cancelRun).toHaveBeenCalled()
+  expect(doc().key).not.toBe(key)
+  const before = doc()
+  call.mockClear()
+  simulation.resolve({ result: output })
   pending.resolve({ result: init })
-  await old
-  expect(call.mock.calls.map(([method]) => method)).toEqual(["init", "validate"])
-  expect(session.getSnapshot().input?.name).toBe(schematic.name)
+  await Promise.all([old, running])
+  expect(call).not.toHaveBeenCalled()
+  expect(doc()).toBe(before)
 })
 
-it("ignores supplied interaction validation that finishes after cancellation", async () => {
-  const { session, call } = setup()
-  const started = Promise.withResolvers<void>()
-  const pending = Promise.withResolvers<RuntimeAnswer<"validate">>()
-  call.mockImplementationOnce(() => {
-    started.resolve()
-    return pending.promise
-  })
-  const loading = session.load([schematic, new File([bounded], "test.interaction.json")])
-  await started.promise
-  session.cancel()
-  pending.resolve(graph)
-  await loading
-  await session.build()
-  expect(session.getSnapshot()).toEqual({ phase: "idle" })
-  expect(call.mock.calls.map(([method]) => method)).toEqual(["validate"])
-})
-
-it("retains the input across cancellation and worker failure without publishing a late build", async () => {
-  const { session, call, cancel } = setup()
-  call.mockResolvedValueOnce({ result: init }).mockResolvedValueOnce(graph)
-  await session.load([schematic])
-  const ready = session.getSnapshot()
-  const pending = Promise.withResolvers<RuntimeAnswer<"simulate">>()
+it("merges discovery into current actions and drops a response after bounds change", async () => {
+  const { session, call, doc } = setup()
+  call.mockResolvedValueOnce({ result: preview })
+  await session.load([schematic, new File([bounded], "a.interaction.json")])
+  const found: RuntimeAnswer<"init"> = {
+    result: {
+      ...init,
+      actions: [
+        { id: "lever-1", type: "lever", at: [0, 1, 0], state: "lever" },
+        { id: "button-1", type: "button", at: [2, 1, 0], state: "button" },
+      ],
+    },
+  }
+  const pending = Promise.withResolvers<RuntimeAnswer<"init">>()
   call.mockReturnValueOnce(pending.promise)
-  const old = session.build()
-  session.cancel()
+  const discovery = session.discover()
+  session.edit((draft) => {
+    draft.lightLevel = 2
+  })
+  const edited = doc().text
+  pending.resolve(found)
+  await discovery
+  expect(doc().config).toEqual({
+    ...readConfig(bounded),
+    lightLevel: 2,
+    actions: {
+      toggle: { type: "lever", at: [0, 1, 0] },
+      "button-1": { type: "button", at: [2, 1, 0] },
+    },
+  })
+  expect(doc().discovery).toMatchObject({ status: "done", added: 1 })
+  call.mockResolvedValueOnce(found)
+  await session.discover()
+  expect(doc().discovery).toMatchObject({ status: "done", added: 0 })
+  session.undo()
+  expect(doc().text).toBe(edited)
+  const late = Promise.withResolvers<RuntimeAnswer<"init">>()
+  call.mockReturnValueOnce(late.promise)
+  const stale = session.discover()
+  session.edit((draft) => {
+    draft.bounds = preview.bounds
+  })
+  late.resolve(found)
+  await stale
+  expect(doc().discovery.status).toBe("none")
+  expect(doc().config?.actions).toEqual(readConfig(bounded).actions)
+})
+
+it("runs edited live settings under a fresh key with transferable bytes", async ({
+  onTestFinished,
+}) => {
+  const session = inlineWorker()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const text = JSON.stringify({
+    mode: "live",
+    placementOffset: [10, 20, -5],
+    bounds: readConfig(bounded).bounds,
+  })
+  await session.load([
+    new File([blueprint], "live.litematic"),
+    new File([text], "clock.interaction.json"),
+  ])
+  await session.run()
+  const result = session.getSnapshot().document?.result
+  if (result?.kind !== "live") throw new Error("Missing live source")
+  expect(result.source).toMatchObject({
+    placementOffset: [10, 20, -5],
+    bounds: { min: [8, 19, -7], max: [13, 24, -3] },
+  })
+  const { signal } = new AbortController()
+  const first = await result.source.load(signal)
+  const transferred = structuredClone(first, {
+    transfer: [first.blueprint.buffer, first.sidecar.buffer],
+  })
+  expect(transferred).toEqual({
+    blueprint: new Uint8Array(blueprint),
+    sidecar: new TextEncoder().encode(text),
+  })
+  expect(await result.source.load(signal)).toEqual(transferred)
+  session.edit((draft) => {
+    draft.placementOffset = [1, 2, 3]
+    draft.seed = 5
+  })
+  await session.run()
+  const next = session.getSnapshot().document?.result
+  if (next?.kind !== "live") throw new Error("Missing edited live source")
+  expect(next.key).not.toBe(result.key)
+  expect(next.source.placementOffset).toEqual([1, 2, 3])
+  expect(readConfig(new TextDecoder().decode((await next.source.load(signal)).sidecar)).seed).toBe(
+    5,
+  )
+})
+
+it("reports a shared worker crash to both pending operations and accepts new requests", async () => {
+  const { session, open, doc, call } = setup()
+  await open()
+  const crash = Promise.withResolvers<never>()
+  call.mockReturnValueOnce(crash.promise).mockReturnValueOnce(crash.promise)
+  session.edit((draft) => {
+    draft.lightLevel = 5
+  })
+  const discovery = session.discover()
+  crash.reject(new Error("crash"))
+  await Promise.all([discovery, checked(session)])
+  expect(doc().check).toEqual({ status: "failed", problem: "worker" })
+  expect(doc().discovery).toEqual({ status: "failed", problem: "worker" })
+  session.undo()
+  call.mockResolvedValueOnce({ result: init })
+  await session.discover()
+  expect(doc().check.status).toBe("valid")
+  expect(doc().discovery.status).toBe("done")
+})
+
+it("stops both workers, resumes the interrupted check on reconnection and rejects old replies", async () => {
+  const { session, open, doc, call, simulate, cancel, cancelRun } = setup()
+  await open()
+  const check = Promise.withResolvers<RuntimeAnswer<"validate">>()
+  const discovery = Promise.withResolvers<RuntimeAnswer<"init">>()
+  const simulation = Promise.withResolvers<RuntimeAnswer<"simulate">>()
+  call.mockReturnValueOnce(check.promise).mockReturnValueOnce(discovery.promise)
+  simulate.mockReturnValueOnce(simulation.promise)
+  session.edit((draft) => {
+    draft.lightLevel = 1
+  })
+  const old = Promise.all([session.discover(), session.run()])
+  session.stop()
   expect(cancel).toHaveBeenCalled()
-  expect(session.getSnapshot()).toEqual(ready)
-  call.mockRejectedValueOnce(new Error("crash")).mockResolvedValueOnce({ result: output })
-  await session.build()
-  expect(session.getSnapshot()).toEqual({ ...ready, problem: "worker" })
-  await session.build()
-  pending.resolve({ result: { ...output, summary: "stale" } })
+  expect(cancelRun).toHaveBeenCalled()
+  expect(doc().check.status).not.toBe("pending")
+  expect(doc().discovery.status).toBe("none")
+  expect(doc().run.status).toBe("idle")
+  const unsubscribe = session.subscribe(vi.fn())
+  await checked(session)
+  unsubscribe()
+  expect(doc().check.status).toBe("valid")
+  call.mockResolvedValueOnce({ result: init })
+  await session.discover()
+  await session.run()
+  const fresh = doc()
+  check.resolve({ failure })
+  discovery.resolve({ failure })
+  simulation.resolve({ failure })
   await old
-  expect(session.getSnapshot()).toEqual({ phase: "built", input: ready.input, output })
+  expect(doc()).toBe(fresh)
+  expect(doc().discovery.status).toBe("done")
+  expect(doc().result?.kind).toBe("graph")
 })

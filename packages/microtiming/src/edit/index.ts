@@ -91,6 +91,43 @@ export function addAction(draft: Config, id: string, action: ActionFields): void
   actions[id] = action
 }
 
+/** `init` reports a door at its lower half. A declaration may target either block. */
+export function addFoundActions(
+  draft: Config,
+  found: readonly { type: ActionType; at: Pos }[],
+): number {
+  if (!found.length) return 0
+  const actions = collection(draft, "actions")
+  const declared = new Set<string>()
+  for (const action of Object.values(actions)) {
+    if (
+      !isRecord(action) ||
+      typeof action.type !== "string" ||
+      !Array.isArray(action.at) ||
+      action.at.length !== 3 ||
+      !action.at.every(Number.isInteger)
+    ) {
+      continue
+    }
+    declared.add(`${action.type}:${action.at.join(",")}`)
+  }
+  const next = new Map<ActionType, number>()
+  let added = 0
+  for (const { type, at } of found) {
+    const key = `${type}:${at.join(",")}`
+    if (declared.has(key)) continue
+    if (type === "door" && declared.has(`door:${at[0]},${at[1] + 1},${at[2]}`)) continue
+    const prefix = type.replaceAll("_", "-")
+    let number = next.get(type) ?? 1
+    while (Object.hasOwn(actions, `${prefix}-${number}`)) number++
+    actions[`${prefix}-${number}`] = { type, at }
+    next.set(type, number + 1)
+    declared.add(key)
+    added++
+  }
+  return added
+}
+
 export function updateAction(
   draft: Config,
   previous: string,

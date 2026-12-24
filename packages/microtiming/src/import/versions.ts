@@ -115,6 +115,14 @@ const DOWNGRADES: readonly Conversion[] = [
         ? dropFlag(entry, "powered", "powered heads are 1.20.2+ behaviour")
         : entry,
   },
+  {
+    // 23w31a: barriers gained `waterlogged`.
+    at: 3567,
+    blockState: (entry) =>
+      entry.name === "minecraft:barrier"
+        ? dropFlag(entry, "waterlogged", "waterlogged barriers are 1.20.2+ behaviour")
+        : entry,
+  },
 ]
 
 /**

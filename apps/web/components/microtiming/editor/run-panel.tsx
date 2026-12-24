@@ -1,6 +1,6 @@
 "use client"
 
-import type { Mode } from "@gtmc/microtiming/edit"
+import type { Config, Mode } from "@gtmc/microtiming/edit"
 import { isRecord } from "@gtmc/microtiming/wire"
 import { FieldDescription, FieldLegend, FieldSet } from "@ui-sdk/react/field"
 import { useTranslations } from "next-intl"
@@ -67,6 +67,26 @@ function LostSettings({ pointers }: { pointers: readonly string[] }) {
   )
 }
 
+/** The fields whose problems a control or notice of the panel already explains. */
+function explainedPlaces(
+  config: Config,
+  mode: Mode | undefined,
+  leftovers: string[] | null,
+  randomness: Randomness | undefined,
+): string[] {
+  const places = ["/mode", ...(leftovers?.length === 0 ? ["/defaultRoot"] : (leftovers ?? []))]
+  if (mode === "live") places.push("/seed")
+  if (mode === "manual") places.push("/randomSamples")
+  if (mode === "explore") {
+    places.push("/explore/actions")
+    if (randomness !== "seeds") places.push("/randomSamples")
+    if (randomness !== "samples") places.push("/explore/seeds")
+    if (randomness === undefined) places.push("/explore/enumerate")
+    if (config.explore !== undefined && !isRecord(config.explore)) places.push("/explore")
+  }
+  return places
+}
+
 export function RunPanel({ config, edit, invalid }: PanelProps) {
   const t = useTranslations("MicrotimingPlayground.editor")
   const problemText = useProblemText()
@@ -100,21 +120,13 @@ export function RunPanel({ config, edit, invalid }: PanelProps) {
   if (mode === "manual" || (mode === undefined && config.nodes !== undefined)) modes.push("manual")
   const leftovers = modeLeftovers(config)
   const randomness = randomnessOf(config)
-  // What a control or notice below already explains.
-  const places = ["/mode", ...(leftovers?.length === 0 ? ["/defaultRoot"] : (leftovers ?? []))]
-  if (mode === "live") places.push("/seed")
-  if (mode === "manual") places.push("/randomSamples")
-  if (mode === "explore") {
-    places.push("/explore/actions")
-    if (randomness !== "seeds") places.push("/randomSamples")
-    if (randomness !== "samples") places.push("/explore/seeds")
-    if (randomness === undefined) places.push("/explore/enumerate")
-    if (config.explore !== undefined && !isRecord(config.explore)) places.push("/explore")
-  }
 
   return (
     <section aria-label={t("run.title")} className="space-y-6">
-      <PanelInvalid invalid={invalid} places={places} />
+      <PanelInvalid
+        invalid={invalid}
+        places={explainedPlaces(config, mode, leftovers, randomness)}
+      />
       <ChoiceField
         label={t("run.mode")}
         hint={mode && t(`run.modeHints.${mode}`)}

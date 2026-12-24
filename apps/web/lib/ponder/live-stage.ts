@@ -1,6 +1,13 @@
 import { emitBranch, LEAD_TICKS, templateFromCells } from "@gtmc/microtiming/ponder"
+import type { Preview } from "@gtmc/microtiming/runtime"
 import type { Change, Core, LiveManifest, Step } from "@gtmc/microtiming/wire"
-import { BlockPos, parseBlockState, WorldSectionElement, type PonderStoryBoard } from "@gtmc/ponder"
+import {
+  BlockPos,
+  parseBlockState,
+  type PonderStoryBoard,
+  Selection,
+  WorldSectionElement,
+} from "@gtmc/ponder"
 
 import type { PonderPlayer } from "./render/player"
 import type { PonderSceneSource } from "./render/source"
@@ -47,6 +54,33 @@ export function liveStageSource(
         storyBoards: [liveBoard],
         templates: [templateFromCells(displayCells(cells), bounds, resources)],
       }
+    },
+  }
+}
+
+/** Drawn in place of blocks and states the renderer does not know. */
+const PLACEHOLDER = "minecraft:light_gray_concrete"
+
+/** A schematic before any simulation. Unlike `liveStageSource`, it accepts any block. */
+export function previewStageSource(
+  key: string,
+  { cells, bounds }: Pick<Preview, "cells" | "bounds">,
+): PonderSceneSource {
+  return {
+    key,
+    async load(resources) {
+      const template = templateFromCells(cells, bounds, resources, PLACEHOLDER)
+      const board: PonderStoryBoard = {
+        schematic: "",
+        program(builder) {
+          builder.removeShadow()
+          builder.usePerspective()
+          // `everywhere()` would also list all the empty space between distant regions.
+          const filled = new Selection(template.blocks.map(({ pos }) => pos))
+          builder.world().showIndependentSectionImmediately(filled)
+        },
+      }
+      return { storyBoards: [board], templates: [template] }
     },
   }
 }

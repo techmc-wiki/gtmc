@@ -502,14 +502,7 @@
     "built": "已为投影 {name} 生成模拟场景。",
     "slow": "这次模拟耗时较长。你可以取消模拟，换个小一点的电路重试。",
     "cancel": "取消",
-    "build": "生成模拟场景",
     "download": "下载 .interaction.json",
-    "generated": "自动生成的交互配置",
-    "custom": "来自 .interaction.json 的交互配置",
-    "actions": "投影中检测到的动作",
-    "skipped": "检测时跳过的方块",
-    "actionList": "检测到的动作和跳过的方块",
-    "noActions": "未在投影中检测到可用动作。请换一个带拉杆或按钮的投影，确保按钮未按下。",
     "summary": "模拟结果概览",
     "files": "请选择一个 .litematic 投影文件。如需自定义交互，请同时选中一个 .interaction.json 文件。",
     "tooLarge": "文件过大。请选择不超过 4 MiB 的 .litematic 文件和不超过 128 KiB 的 .interaction.json 文件。",
@@ -531,6 +524,220 @@
     "editor": {
       "stage": {
         "bot": "假人 {n}"
+      },
+      "apply": "应用",
+      "cancel": "取消",
+      "separator": "，",
+      "kinds": {
+        "button": "按钮",
+        "lever": "拉杆",
+        "note_block": "音符盒",
+        "door": "门",
+        "fence_gate": "栅栏门",
+        "trapdoor": "活板门"
+      },
+      "number": {
+        "allowed": "请填写 {min} 到 {max} 之间的整数。",
+        "allowedUsual": "请填写 {min} 到 {max} 之间的整数，默认为 {usual}。"
+      },
+      "problems": {
+        "notObject": "文件中有一处格式不对，无法在这里修改。",
+        "unsafeNumber": "文件中有一个数字过大，无法精确保存。请先在文件中改正。",
+        "noFirstAction": "请先添加动作。",
+        "invalidActionId": "名称须以小写字母开头，最多 48 个字符，只能使用小写字母、数字和连字符。",
+        "actionExists": "动作“{id}”已存在。",
+        "actionInUse": "流程中的“{node}”已经用到名称“{id}”，请换一个名称。"
+      },
+      "fault": {
+        "group": "文件中的“{path}”应为一组设置，现在却是 {value}。请先在文件中改正，再在这里修改。",
+        "list": "文件中的“{path}”应为列表，现在却是 {value}。请先在文件中改正，再在这里修改。",
+        "value": "文件中的值是 {value}，不符合要求。",
+        "named": "{label}：{value} 不符合要求。",
+        "missing": "缺少{label}。"
+      },
+      "actions": {
+        "title": "动作",
+        "hint": "点击画面中的方块，即可添加或编辑动作。",
+        "empty": "还没有动作。请为每个读者可以点击的方块添加一个动作。",
+        "add": "添加动作",
+        "edit": "编辑",
+        "editNamed": "编辑 {name}",
+        "remove": "移除",
+        "removeNamed": "移除 {name}",
+        "name": "名称",
+        "nameHint": "以小写字母开头，最多 48 个字符，只能使用小写字母、数字和连字符。",
+        "renameFlow": "流程会一并改用新名称。",
+        "kind": "类型",
+        "position": "位置",
+        "block": "方块",
+        "blockUnknown": "尚未选择方块",
+        "choose": "更换方块",
+        "choosing": "请点击画面中的方块。",
+        "stopChoosing": "取消选取",
+        "noBlock": "请先选择一个方块。",
+        "used": "已被“{name}”使用。",
+        "half": "哪一半能点",
+        "halves": {
+          "both": "上下两半",
+          "lower": "下半",
+          "upper": "上半"
+        },
+        "staysPressed": "按下后不弹起",
+        "staysPressedHint": "如果最后只剩按钮弹起，就跳过这次弹起。",
+        "closed": "“{name}”已在表单外更改，表单已关闭。",
+        "removesSteps": "这还会移除流程中的以下步骤：",
+        "keepsFlow": "没有剩余点击的状态会变为结束。",
+        "endsFlow": "起点没有其他点击，因此整个流程都会被移除，模式改为“自动探索”。"
+      },
+      "detection": {
+        "again": "重新检测",
+        "pending": "正在检测…",
+        "added": "{count, plural, =0 {没有发现新的动作。} other {已添加 # 个动作。}}",
+        "skipped": "跳过了 {count} 个方块：",
+        "blockAt": "{type, select, button {按钮} lever {拉杆} note_block {音符盒} door {门} fence_gate {栅栏门} trapdoor {活板门} other {方块}}（{at}）",
+        "failed": "检测失败，原因见画面上方。"
+      },
+      "run": {
+        "title": "运行",
+        "mode": "模式",
+        "modes": {
+          "explore": "自动探索",
+          "live": "自由运行",
+          "manual": "手动编排"
+        },
+        "modeHints": {
+          "explore": "在每个稳定的状态下尝试各个动作，提前算出所有结果。",
+          "live": "模拟持续运行，读者可以随时点击。",
+          "manual": "文件规定了每次点击后进入哪个状态。流程可以在这里播放，但只能在文件或 VS Code 扩展中修改。"
+        },
+        "switchTo": "切换到“{mode}”？",
+        "switch": "切换",
+        "removes": "这会移除文件中的以下设置：",
+        "lost": {
+          "flow": "手动编排的流程",
+          "explore": "自动探索的设置",
+          "exploredActions": "探索哪些动作",
+          "seeds": "种子数",
+          "samples": "抽样数",
+          "seed": "随机种子"
+        },
+        "leftovers": "文件中还有当前模式不能使用的设置：",
+        "removeLeftovers": "移除这些设置",
+        "incomplete": "文件缺少自动探索需要的设置。",
+        "complete": "补全设置",
+        "explored": "探索的动作",
+        "exploredHint": "默认探索所有动作，可以取消勾选不需要的动作。",
+        "noActions": "还没有动作。",
+        "noSuchAction": "{name}（动作不存在）",
+        "noneExplored": "请至少选择一个动作，否则模拟无法开始。",
+        "randomness": "随机性",
+        "chooseOne": "请选择",
+        "randomnessKinds": {
+          "samples": "枚举所有结果",
+          "seeds": "按种子运行"
+        },
+        "randomnessHints": {
+          "samples": "列出随机事件的每种结果。可能性太多的结果（例如树的形状）只抽取几个样本。",
+          "seeds": "每次点击后运行固定次数的随机模拟。适合结果太多、无法全部列出的装置。"
+        },
+        "randomnessConflict": "文件中的随机性设置互相冲突，请选择其中一种。",
+        "samples": "抽样数",
+        "samplesHint": "可能性太多时抽取几个样本。",
+        "samplesManual": "手动编排的流程不能包含随机事件。文件会保留此数值，供自动探索使用。",
+        "seeds": "种子数",
+        "seed": "随机种子",
+        "seedHint": "种子、点击和点击时间都相同时，随机结果也相同。"
+      },
+      "rules": {
+        "title": "规则",
+        "groups": {
+          "rules": "特殊规则",
+          "gamerules": "游戏规则",
+          "simulator": "模拟"
+        },
+        "names": {
+          "lightLevel": "光照等级",
+          "frameWorkLimit": "每刻工作量上限"
+        },
+        "hints": {
+          "hopperCounters": "指向羊毛的漏斗会清除其中的物品，并按羊毛颜色计数。",
+          "hopperCountersUnlimitedSpeed": "指向羊毛的漏斗没有冷却时间。需要开启 hopperCounters。",
+          "hopperNoItemCost": "上方有羊毛的漏斗输出物品时不消耗物品。",
+          "dispenserNoItemCost": "发射器不消耗物品。",
+          "dropperNoItemCost": "投掷器不消耗物品。",
+          "explosionNoBlockDamage": "爆炸仍会推动和伤害实体，但不破坏方块。",
+          "redstoneTorchNoBurnout": "红石火把无论切换多频繁都不会熄灭。",
+          "leavesNoDecay": "树叶不会枯萎。",
+          "doTileDrops": "方块被破坏时掉落物品。与原版不同，这里默认关闭，因为掉落物会移动很久，模拟可能无法结束。",
+          "randomTickSpeed": "随机刻的频率，例如影响树苗生长。填 0 则关闭随机刻。",
+          "lightLevel": "所有方块都使用这个光照等级。达到 9 时，树苗才会自然生长。",
+          "frameWorkLimit": "模拟器每个游戏刻最多处理的工作量，超出时报错停止。大型机器可能需要调高。"
+        }
+      },
+      "range": {
+        "title": "范围",
+        "first": "范围的第一个角",
+        "second": "范围的第二个角",
+        "offset": "放置偏移",
+        "hint": "只模拟范围内的方块，两个角也包含在内。范围外都视为空气，只有紧贴范围底部的一层视为实心地面。",
+        "offsetHint": "把范围和动作一起移到其他世界坐标。只有装置的行为与所在位置有关，或范围超出世界高度时才需要设置。",
+        "missing": "文件没有设置范围。",
+        "whole": "使用整个投影",
+        "wholeNumbers": "请填写三个整数。",
+        "dropped": "范围已在此表单外更改，未应用的值已丢弃。",
+        "changed": "范围已更改。重新检测可以添加范围内能点击的方块。",
+        "problems": {
+          "height": "加上放置偏移后，范围的高度必须在 -64 到 319 之间。",
+          "border": "加上放置偏移后，范围不能超出 30,000,000 格处的世界边界。",
+          "size": "范围过大，最多包含 1,048,576 格。"
+        }
+      },
+      "colon": "：",
+      "reasons": {
+        "already_powered": "按钮在投影中已经按下。",
+        "invalid_support": "没有合适的方块支撑它。",
+        "cannot_open_by_hand": "只能用红石打开。",
+        "invalid_door_pair": "门的上下两半不匹配。",
+        "type_mismatch": "投影中的这个位置没有此类方块。",
+        "unsuitable": "在当前状态下不能点击。",
+        "outside": "此位置在范围之外。",
+        "unknownAction": "没有这个名称的动作。",
+        "unknownNode": "没有这个名称的状态。",
+        "needsExplore": "随机事件只能在“自动探索”模式下使用。",
+        "coordinate": "范围超出世界边界，或两个角的顺序不对。",
+        "size": "范围过大，最多包含 1,048,576 格。",
+        "unknownField": "模拟器不支持此设置。",
+        "missingField": "缺少此设置。",
+        "noUsableActions": "起点没有可用的动作。请添加动作，或选择要探索的动作。",
+        "other": "模拟器不接受此设置：{message}"
+      },
+      "page": {
+        "settings": "设置",
+        "openOther": "打开其他文件",
+        "undo": "撤销",
+        "redo": "重做",
+        "generate": "生成模拟",
+        "start": "开始模拟",
+        "backToEditing": "返回编辑",
+        "showResult": "查看结果",
+        "resultReady": "模拟已就绪。未应用的表单仍然保留。",
+        "outdated": "此结果使用的是之前的设置。",
+        "hasProblem": "（有问题）",
+        "goTo": "前往“{panel}”",
+        "correctFile": "这里无法修改此项。请下载交互配置文件，改正后与投影一起重新打开。",
+        "leaveOut": "如果不需要这些方块，可以选择一个不包含它们的范围。",
+        "selected": "已选中：{name}",
+        "nothingSelected": "尚未选中方块。",
+        "air": "空气",
+        "editAction": "编辑动作 {name}",
+        "unreadable": "无法读取交互配置文件",
+        "place": "第 {line} 行，第 {column} 列",
+        "unreadableHelp": "请改正文件后与投影一起重新打开，或根据投影新建一份配置。新建配置可以撤销。",
+        "openCorrected": "打开改正后的文件",
+        "writeNew": "新建配置",
+        "replaceTitle": "打开其他文件？",
+        "replaceText": "对当前文件的更改将会丢失。如需保留，请先下载交互配置文件。",
+        "replace": "放弃更改并打开"
       }
     }
   },

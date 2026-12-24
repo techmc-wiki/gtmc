@@ -52,8 +52,8 @@ export interface EditorStageProps {
   preview: Preview
   /** Declared actions, drawn as labelled marks. */
   actions: readonly (PickableAction & { type: ActionType })[]
-  /** Fake player positions, in order. */
-  bots: readonly Pos[]
+  /** Fake player positions with their numbers in the file. */
+  bots: readonly { number: number; at: Pos }[]
   /** The simulated range, or null when the file sets none. */
   bounds: Bounds | null
   selected: Pos | null
@@ -319,11 +319,11 @@ function StageMarks({
     )
   // Several fake players may use one position; they share its outline and stack their labels.
   const crews = new Map<string, { at: Pos; numbers: number[] }>()
-  for (const [index, at] of bots.entries()) {
+  for (const { number, at } of bots) {
     const key = at.join()
     const crew = crews.get(key)
-    if (crew) crew.numbers.push(index + 1)
-    else crews.set(key, { at, numbers: [index + 1] })
+    if (crew) crew.numbers.push(number)
+    else crews.set(key, { at, numbers: [number] })
   }
   const selectedPath = selected && outline(selected, selected)
 

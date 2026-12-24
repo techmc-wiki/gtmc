@@ -502,14 +502,7 @@
     "built": "Built the simulation for {name}.",
     "slow": "This is taking longer than usual. You can cancel and try a smaller circuit.",
     "cancel": "Cancel",
-    "build": "Build simulation",
     "download": "Download .interaction.json",
-    "generated": "Automatically generated interactions",
-    "custom": "Interactions from your .interaction.json file",
-    "actions": "Actions detected in the schematic",
-    "skipped": "Blocks skipped during detection",
-    "actionList": "Detected actions and skipped blocks",
-    "noActions": "No actions detected in the schematic. Try a schematic with a lever or an unpressed button.",
     "summary": "Simulation summary",
     "files": "Choose one .litematic file. To use custom interactions, select one .interaction.json file at the same time.",
     "tooLarge": "A file is too large. Use a .litematic file of at most 4 MiB and an .interaction.json file of at most 128 KiB.",
@@ -531,6 +524,220 @@
     "editor": {
       "stage": {
         "bot": "Bot {n}"
+      },
+      "apply": "Apply",
+      "cancel": "Cancel",
+      "separator": ", ",
+      "kinds": {
+        "button": "Button",
+        "lever": "Lever",
+        "note_block": "Note block",
+        "door": "Door",
+        "fence_gate": "Fence gate",
+        "trapdoor": "Trapdoor"
+      },
+      "number": {
+        "allowed": "Whole number from {min} to {max}.",
+        "allowedUsual": "Whole number from {min} to {max}. The default is {usual}."
+      },
+      "problems": {
+        "notObject": "Part of the file has the wrong form, so it cannot be changed here.",
+        "unsafeNumber": "The file contains a number that is too large to keep exactly. Correct it in the file first.",
+        "noFirstAction": "Add an action first.",
+        "invalidActionId": "Start the name with a lowercase letter. Use up to 48 lowercase letters, digits or hyphens.",
+        "actionExists": "Action “{id}” already exists.",
+        "actionInUse": "The flow already uses the name “{id}” at “{node}”. Choose another name."
+      },
+      "fault": {
+        "group": "“{path}” in the file must be a group of settings, but it is {value}. Correct it in the file to change these settings here.",
+        "list": "“{path}” in the file must be a list, but it is {value}. Correct it in the file to change it here.",
+        "value": "The file has {value} here, which is not allowed.",
+        "named": "{label}: {value} is not allowed.",
+        "missing": "{label} is missing."
+      },
+      "actions": {
+        "title": "Actions",
+        "hint": "Click a block in the picture to add it or change it.",
+        "empty": "There are no actions yet. Add one for every block that readers can click.",
+        "add": "Add action",
+        "edit": "Edit",
+        "editNamed": "Edit {name}",
+        "remove": "Remove",
+        "removeNamed": "Remove {name}",
+        "name": "Name",
+        "nameHint": "Start with a lowercase letter. Use up to 48 lowercase letters, digits or hyphens.",
+        "renameFlow": "The flow is updated with the new name.",
+        "kind": "Type",
+        "position": "Position",
+        "block": "Block",
+        "blockUnknown": "No block chosen yet",
+        "choose": "Choose another block",
+        "choosing": "Click a block in the picture.",
+        "stopChoosing": "Cancel choosing",
+        "noBlock": "Choose a block first.",
+        "used": "Already used by {name}.",
+        "half": "Which half can be clicked",
+        "halves": {
+          "both": "Both halves",
+          "lower": "Lower half",
+          "upper": "Upper half"
+        },
+        "staysPressed": "Stays pressed",
+        "staysPressedHint": "Once the button’s release is the only thing left to happen, it is skipped.",
+        "closed": "“{name}” changed outside its form, so the form was closed.",
+        "removesSteps": "This also removes these steps of the flow:",
+        "keepsFlow": "A state left without clicks becomes an end.",
+        "endsFlow": "The starting state waits for no other click, so the whole flow is removed and the mode changes to Automatic."
+      },
+      "detection": {
+        "again": "Detect again",
+        "pending": "Detecting…",
+        "added": "{count, plural, =0 {No new actions found.} one {# action added.} other {# actions added.}}",
+        "skipped": "{count, plural, one {# block was skipped:} other {# blocks were skipped:}}",
+        "blockAt": "{type, select, button {Button} lever {Lever} note_block {Note block} door {Door} fence_gate {Fence gate} trapdoor {Trapdoor} other {Block}} ({at})",
+        "failed": "The detection failed. The reason is shown above the picture."
+      },
+      "run": {
+        "title": "Run",
+        "mode": "Mode",
+        "modes": {
+          "explore": "Automatic",
+          "live": "Free run",
+          "manual": "Manual"
+        },
+        "modeHints": {
+          "explore": "Tries the actions in every settled state and works out all results in advance.",
+          "live": "Readers click freely while the simulation runs.",
+          "manual": "The file defines what each click leads to. This flow can be played here, but only changed in the file or in the VS Code extension."
+        },
+        "switchTo": "Switch to {mode}?",
+        "switch": "Switch",
+        "removes": "This removes these settings from the file:",
+        "lost": {
+          "flow": "The manual flow",
+          "explore": "The settings of Automatic",
+          "exploredActions": "The choice of explored actions",
+          "seeds": "The number of seeds",
+          "samples": "The number of samples",
+          "seed": "The random seed"
+        },
+        "leftovers": "The file also has settings that this mode cannot use:",
+        "removeLeftovers": "Remove these settings",
+        "incomplete": "The file is missing settings that Automatic needs.",
+        "complete": "Add the missing settings",
+        "explored": "Explored actions",
+        "exploredHint": "All actions are explored unless you clear some.",
+        "noActions": "There are no actions yet.",
+        "noSuchAction": "{name} (no such action)",
+        "noneExplored": "Choose at least one action. Without one, the simulation cannot start.",
+        "randomness": "Randomness",
+        "chooseOne": "Choose one",
+        "randomnessKinds": {
+          "samples": "Every outcome",
+          "seeds": "Seeded runs"
+        },
+        "randomnessHints": {
+          "samples": "Shows every possible result of a random choice. Results with too many possibilities, such as tree shapes, are sampled.",
+          "seeds": "Plays a fixed number of random runs after each click. Use this when every outcome would be too many."
+        },
+        "randomnessConflict": "The settings for randomness in the file do not fit together. Choose one of the two.",
+        "samples": "Samples",
+        "samplesHint": "How many examples to show of a result with too many possibilities.",
+        "samplesManual": "A manual flow cannot contain random events. The file keeps this number for Automatic.",
+        "seeds": "Seeds",
+        "seed": "Random seed",
+        "seedHint": "The same seed and the same clicks at the same times give the same random results."
+      },
+      "rules": {
+        "title": "Rules",
+        "groups": {
+          "rules": "Special rules",
+          "gamerules": "Game rules",
+          "simulator": "Simulation"
+        },
+        "names": {
+          "lightLevel": "Light level",
+          "frameWorkLimit": "Work per tick"
+        },
+        "hints": {
+          "hopperCounters": "A hopper that points into wool removes its items and counts them by wool color.",
+          "hopperCountersUnlimitedSpeed": "Hoppers that point into wool work without a cooldown. Needs hopperCounters.",
+          "hopperNoItemCost": "A hopper with wool on top keeps the items it pushes out.",
+          "dispenserNoItemCost": "Dispensers do not use up their items.",
+          "dropperNoItemCost": "Droppers do not use up their items.",
+          "explosionNoBlockDamage": "Explosions still push and damage entities, but destroy no blocks.",
+          "redstoneTorchNoBurnout": "Redstone torches never burn out, however often they switch.",
+          "leavesNoDecay": "Leaves never decay.",
+          "doTileDrops": "Broken blocks drop items. This is off by default, unlike in Minecraft, because dropped items keep moving for a long time and the simulation may not finish.",
+          "randomTickSpeed": "How often random ticks happen, for example for sapling growth. 0 turns them off.",
+          "lightLevel": "Every block has this light level. Saplings only grow by themselves at 9 or more.",
+          "frameWorkLimit": "How much the simulator may process in one game tick before it stops with an error. Large machines may need more."
+        }
+      },
+      "range": {
+        "title": "Range",
+        "first": "First corner",
+        "second": "Second corner",
+        "offset": "Placement offset",
+        "hint": "Only blocks inside the range are simulated. Both corners belong to it. Everything outside is treated as air, except for a solid floor directly below the range.",
+        "offsetHint": "Moves the range and the actions together to other world coordinates. This matters only for machines whose behavior depends on their position, or when the range does not fit the world height.",
+        "missing": "The file sets no range.",
+        "whole": "Use whole schematic",
+        "wholeNumbers": "Enter three whole numbers.",
+        "dropped": "The range changed outside this form, so your unapplied values were dropped.",
+        "changed": "The range has changed. Detect again to add the clickable blocks inside it.",
+        "problems": {
+          "height": "With the placement offset, the range must stay between heights -64 and 319.",
+          "border": "With the placement offset, the range must stay inside the world border at 30,000,000 blocks.",
+          "size": "The range is too large. It can hold up to 1,048,576 blocks."
+        }
+      },
+      "colon": ": ",
+      "reasons": {
+        "already_powered": "The button is already pressed in the schematic.",
+        "invalid_support": "It has no suitable block to hold it.",
+        "cannot_open_by_hand": "It only opens with redstone.",
+        "invalid_door_pair": "The two halves of the door do not match.",
+        "type_mismatch": "The schematic has no block of this type at this position.",
+        "unsuitable": "It cannot be clicked in its current state.",
+        "outside": "This position is outside the range.",
+        "unknownAction": "There is no action with this name.",
+        "unknownNode": "There is no state with this name.",
+        "needsExplore": "Random events only work in the mode Automatic.",
+        "coordinate": "The range does not fit into the world, or its corners are in the wrong order.",
+        "size": "The range is too large. It can hold up to 1,048,576 blocks.",
+        "unknownField": "The simulator does not know this setting.",
+        "missingField": "This setting is missing.",
+        "noUsableActions": "No action can be used at the start. Add an action, or choose which actions are explored.",
+        "other": "The simulator does not accept this: {message}"
+      },
+      "page": {
+        "settings": "Settings",
+        "openOther": "Open another file",
+        "undo": "Undo",
+        "redo": "Redo",
+        "generate": "Generate simulation",
+        "start": "Start simulation",
+        "backToEditing": "Back to editing",
+        "showResult": "Show result",
+        "resultReady": "The simulation is ready. Your open form is still here.",
+        "outdated": "This result was made with earlier settings.",
+        "hasProblem": "(has a problem)",
+        "goTo": "Go to {panel}",
+        "correctFile": "This cannot be changed here. Download the interaction file, correct it, and open it again together with the schematic.",
+        "leaveOut": "To leave these blocks out, choose a range without them.",
+        "selected": "Selected: {name}",
+        "nothingSelected": "No block selected.",
+        "air": "Air",
+        "editAction": "Edit action {name}",
+        "unreadable": "The interaction file cannot be read",
+        "place": "Line {line}, column {column}",
+        "unreadableHelp": "Correct the file and open it again together with the schematic, or write a new file from the schematic. You can undo writing a new file.",
+        "openCorrected": "Open corrected file",
+        "writeNew": "Write a new file",
+        "replaceTitle": "Open another file?",
+        "replaceText": "Your changes to the current file will be lost. Download the interaction file first if you want to keep them.",
+        "replace": "Open and lose changes"
       }
     }
   },

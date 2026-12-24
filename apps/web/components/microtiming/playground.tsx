@@ -16,7 +16,9 @@ function EmptyDropzone() {
   const description = useId()
 
   return (
-    <FileInputDropzone className="border-border-control bg-card data-dragging:border-info data-dragging:bg-info/10 flex flex-col items-center gap-4 border border-dashed p-6 text-center sm:p-8">
+    <FileInputDropzone
+      pasteTarget="document"
+      className="border-border-control bg-card data-dragging:border-info data-dragging:bg-info/10 flex flex-col items-center gap-4 border border-dashed p-6 text-center sm:p-8">
       <div id={description} className="space-y-1 wrap-anywhere">
         <p className="type-body">{t("drop")}</p>
         <p className="type-ui text-muted-foreground">{t("limits")}</p>
@@ -84,7 +86,9 @@ export function Playground() {
           setAsking(true)
         }}>
         {file ? (
-          <FileInputDropzone className="data-dragging:outline-info outline-offset-8 data-dragging:outline-2 data-dragging:outline-dashed">
+          <FileInputDropzone
+            pasteTarget="document"
+            className="data-dragging:outline-info outline-offset-8 data-dragging:outline-2 data-dragging:outline-dashed">
             <Editor
               key={file.key}
               session={session}

@@ -11,7 +11,7 @@ import {
 } from "../src/runtime"
 import type { Pos } from "../src/wire"
 import { blueprintOf, compileGraph } from "./helpers"
-import { json } from "./litematic"
+import { json, litematic } from "./litematic"
 
 const oakDoor = (half: string) =>
   `minecraft:oak_door[facing=north,half=${half},hinge=left,open=false,powered=false]`
@@ -42,6 +42,54 @@ function resultOf<M extends RuntimeMethod>(answer: RuntimeAnswer<M>) {
   if ("failure" in answer) throw new Error(answer.failure.message)
   return answer.result
 }
+
+it("previews non-air cells even when some blocks cannot be simulated", () => {
+  const lava = "minecraft:lava[level=0]"
+  const machine = "example:machine[mode=on]"
+  const mixed = blueprintOf([
+    ...cells,
+    [[-1, 0, 0], lava],
+    [[1, 0, 0], "minecraft:cave_air"],
+    [[1, 1, 0], "minecraft:void_air"],
+    [[3, 0, 0], machine],
+  ])
+  const preview = resultOf(ask("preview", { blueprint: mixed }))
+  expect(preview.cells).toEqual([
+    { pos: [-1, 0, 0], state: lava },
+    ...cells.map(([pos, state]) => ({ pos, state })),
+    { pos: [3, 0, 0], state: machine },
+  ])
+  const init = resultOf(ask("init", { blueprint }))
+  expect(preview.actions).toEqual(init.actions.map(({ type, at, state }) => ({ type, at, state })))
+})
+
+it("previews offset regions in schematic coordinates and lists even unusable actions", () => {
+  const invalid = "minecraft:lever[face=sideways]"
+  const iron = oakDoor("lower").replace("oak", "iron")
+  const regions = litematic([
+    { position: [5, 1, 3], size: [1, 1, 1], palette: [iron], block: () => 0 },
+    {
+      position: [-2, 4, 6],
+      size: [-3, 1, 1],
+      palette: ["minecraft:lever[face=floor]", invalid, "minecraft:air"],
+      block: (x) => x,
+    },
+  ])
+  const lever = "minecraft:lever[face=floor,facing=north,powered=false]"
+  expect(resultOf(ask("preview", { blueprint: regions }))).toEqual({
+    bounds: { min: [-4, 1, 3], max: [5, 4, 6] },
+    cells: [
+      { pos: [-4, 4, 6], state: lever },
+      { pos: [-3, 4, 6], state: invalid },
+      { pos: [5, 1, 3], state: iron },
+    ],
+    actions: [
+      { type: "door", at: [5, 1, 3], state: iron },
+      { type: "lever", at: [-4, 4, 6], state: lever },
+      { type: "lever", at: [-3, 4, 6], state: invalid },
+    ],
+  })
+})
 
 it("initializes only the selected box and reports invalid bounds at the sidecar pointer", () => {
   const mixed = blueprintOf([...cells, [[3, 0, 0], "minecraft:lava[level=0]"]])

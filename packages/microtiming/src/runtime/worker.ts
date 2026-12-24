@@ -4,6 +4,7 @@ import { projectGraph } from "../artifacts/project"
 import { failureOf, SimError } from "../errors"
 import { initSidecar } from "../graph/init"
 import { loadGraph } from "../graph/load"
+import { preview } from "../graph/preview"
 import { formatSummary } from "../graph/summary"
 import { parseGraphSidecar, parseSidecar } from "../import/sidecar"
 import type { RunPayload } from "../ponder/publication"
@@ -38,6 +39,8 @@ function simulate({
 
 function resultOf(request: RuntimeRequest): RuntimeCalls[RuntimeMethod]["result"] {
   switch (request.method) {
+    case "preview":
+      return preview(request.params.blueprint)
     case "init":
       return initSidecar(request.params.blueprint, request.params.bounds)
     case "validate": {

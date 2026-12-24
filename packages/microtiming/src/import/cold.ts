@@ -60,12 +60,13 @@ export function coldWorld(
               if (!(error instanceof SimError) || error.code !== "E_UNSUPPORTED_MECHANISM") {
                 throw error
               }
-              cell = unsupported.get(entry.name) ?? {
-                block: entry.name,
+              const block = unsupportedName(ctx, entry)
+              cell = unsupported.get(block) ?? {
+                block,
                 count: 0,
                 at: [x - offset[0], y - offset[1], z - offset[2]],
               }
-              unsupported.set(entry.name, cell)
+              unsupported.set(block, cell)
             }
             resolved.set(index, cell)
           }
@@ -449,11 +450,20 @@ export function resolveBots(
   })
 }
 
-/** A block the rules cannot simulate; `at` is its first cell in blueprint coordinates. */
+/**
+ * A block the rules cannot simulate; `at` is its first cell in blueprint coordinates. `block`
+ * includes the state when the rules support the block in other states.
+ */
 export interface UnsupportedBlock {
   block: string
   count: number
   at: Pos
+}
+
+function unsupportedName({ ruleset }: Pick<SimContext, "ruleset">, entry: PaletteEntry): string {
+  if (!ruleset.type(entry.name)) return entry.name
+  const state = Object.entries(entry.properties).map(([key, value]) => `${key}=${value}`)
+  return `${entry.name}[${state.join(",")}]`
 }
 
 function resolve(

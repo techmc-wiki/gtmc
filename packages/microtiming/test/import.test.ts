@@ -591,9 +591,19 @@ describe("litematic decoding", () => {
   })
 
   it.each([
-    { block: "minecraft:skeleton_skull", state: "powered=true,rotation=0" },
-    { block: "minecraft:barrier", state: "waterlogged=true" },
-  ])("lists $block[$state] with other unsupported blocks, only in bounds", ({ block, state }) => {
+    {
+      state: "minecraft:skeleton_skull[powered=true,rotation=0]",
+      listed: "minecraft:skeleton_skull",
+    },
+    {
+      state: "minecraft:barrier[waterlogged=true]",
+      listed: "minecraft:barrier[waterlogged=true]",
+    },
+    {
+      state: "minecraft:redstone_ore[lit=true]",
+      listed: "minecraft:redstone_ore[lit=true]",
+    },
+  ])("lists $state with other unsupported blocks, only in bounds", ({ state, listed }) => {
     // Along x: a dry barrier, the state under test, lava. The bounds span x=0 to x=1.
     const loadAt = (x: number) =>
       load(
@@ -602,11 +612,7 @@ describe("litematic decoding", () => {
             {
               position: [x, 0, 0],
               size: [3, 1, 1],
-              palette: [
-                "minecraft:barrier[waterlogged=false]",
-                `${block}[${state}]`,
-                "minecraft:lava[level=0]",
-              ],
+              palette: ["minecraft:barrier[waterlogged=false]", state, "minecraft:lava[level=0]"],
               block: (dx) => dx,
             },
           ],
@@ -615,7 +621,7 @@ describe("litematic decoding", () => {
       )
     expect(expectCode(() => loadAt(-1), "E_UNSUPPORTED_MECHANISM").details).toEqual({
       blocks: [
-        { block, count: 1, at: [0, 0, 0] },
+        { block: listed, count: 1, at: [0, 0, 0] },
         { block: "minecraft:lava", count: 1, at: [1, 0, 0] },
       ],
     })

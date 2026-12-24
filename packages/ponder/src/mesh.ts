@@ -12,6 +12,7 @@ import { mat4 } from "gl-matrix"
 
 import type { PonderResources } from "./assets/resources"
 import { type BlockPos, DIRECTION_NORMAL, type Direction } from "./math"
+import { getSpecialMesh } from "./special-mesh"
 import type { PonderBlockState } from "./world/block-state"
 import type { PonderLevel } from "./world/level"
 import type { Selection } from "./world/selection"
@@ -283,7 +284,7 @@ export function buildSectionMesh(
           : state.toDeepslate()
       appendMesh(
         target,
-        SpecialRenderers.getBlockMesh(specialState, block.nbt, resources, cull),
+        getSpecialMesh(specialState, block.nbt, resources, cull),
         translation,
         missing,
       )

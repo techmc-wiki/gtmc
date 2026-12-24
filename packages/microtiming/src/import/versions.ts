@@ -1,33 +1,48 @@
 import { SimError } from "../errors"
 import type { Blueprint, PaletteEntry } from "./litematic"
-import type { NbtCompound } from "./nbt"
+import { type NbtCompound, nbtNumber } from "./nbt"
 
 /** The data version the rules model (1.20.1); everything after `decodeLitematic` sees only it. */
 export const BASELINE_DATA_VERSION = 3465
 /** The oldest data version `UPGRADES` covers (1.16). */
 export const OLDEST_DATA_VERSION = 2566
-/** The newest data version `DOWNGRADES` covers (1.20.4). */
-export const LATEST_DATA_VERSION = 3700
+/** The newest data version `DOWNGRADES` covers (1.21.11). */
+export const LATEST_DATA_VERSION = 4671
 
 /**
  * One vanilla data change, keyed by `at`, the data version that introduced it (vanilla
  * `DataFixers` schema or the snapshot's data version). Files saved before `at` replay an upgrade;
- * files saved at or after `at` undo a downgrade. When the baseline cannot represent a block
- * state, `blockState` marks the palette entry `unsupported`, so only cells inside the bounds
- * fail. Block properties a save lacks need no step: they take the default state.
- * Only public releases are covered; changes nothing here reads are left alone: item `tag`
- * contents (`GoatHornIdFix` 3094, `StatusEffectDurationFix` 3322, `MobEffectIdFix` 3568) and
- * decorated pot storage (23w41a).
+ * files saved at or after `at` undo a downgrade. When the baseline cannot represent the data,
+ * `blockState` marks the palette entry `unsupported`, so only cells inside the bounds fail, and
+ * the other hooks throw. Block properties a save lacks need no step: they take the default state.
+ * Only public releases are covered; changes nothing here reads are left alone, such as item `tag`
+ * and `components` contents (`MobEffectIdFix` 3568, `FoodToConsumableFix` 4059), which are only
+ * compared within one file, and the furnace's `lit_total_time`, which 1.20.1 derives from the fuel.
  */
 interface Conversion {
   readonly at: number
   readonly blockState?: (entry: PaletteEntry) => PaletteEntry
-  readonly itemStack?: (stack: NbtCompound) => void
-  readonly entity?: (entity: NbtCompound) => void
+  readonly blockEntity?: (nbt: NbtCompound) => void
+  readonly itemStack?: (stack: NbtCompound, nbtPath: string) => void
+  readonly entity?: (entity: NbtCompound, nbtPath: string) => void
 }
 
-function renameDirtPath(id: string): string {
-  return id === "minecraft:grass_path" ? "minecraft:dirt_path" : id
+function renameBlock(from: string, to: string) {
+  return (entry: PaletteEntry): PaletteEntry =>
+    entry.name === from ? { ...entry, name: to } : entry
+}
+
+function renameItem(from: string, to: string) {
+  return (stack: NbtCompound): void => {
+    if (stack.get("id") === from) stack.set("id", to)
+  }
+}
+
+function renameField(nbt: NbtCompound, from: string, to: string): void {
+  const value = nbt.get(from)
+  if (value === undefined) return
+  nbt.set(to, value)
+  nbt.delete(from)
 }
 
 /** Undoes a boolean block property 1.20.1 lacks: `false` is its behaviour, `true` is not. */
@@ -55,11 +70,8 @@ const UPGRADES: readonly Conversion[] = [
   {
     // 20w45a: `grass_path` renamed `dirt_path` in the block and item registries.
     at: 2680,
-    blockState: (entry) => ({ ...entry, name: renameDirtPath(entry.name) }),
-    itemStack: (stack) => {
-      const id = stack.get("id")
-      if (typeof id === "string") stack.set("id", renameDirtPath(id))
-    },
+    blockState: renameBlock("minecraft:grass_path", "minecraft:dirt_path"),
+    itemStack: renameItem("minecraft:grass_path", "minecraft:dirt_path"),
   },
 ]
 
@@ -81,29 +93,95 @@ const MOB_HEADS: ReadonlySet<string> = new Set([
   "minecraft:zombie_wall_head",
 ])
 
-function renameGrass(id: string): string {
-  return id === "minecraft:short_grass" ? "minecraft:grass" : id
-}
-
 /** Newest first, so each step sees data in the shape its own version wrote. */
 const DOWNGRADES: readonly Conversion[] = [
   {
+    // 1.21.9 `BlockRenameFix`, `ItemRenameFix`: `chain` renamed `iron_chain`.
+    at: 4541,
+    blockState: renameBlock("minecraft:iron_chain", "minecraft:chain"),
+    itemStack: renameItem("minecraft:iron_chain", "minecraft:chain"),
+  },
+  {
+    // 1.21.5 `EntityFallDistanceFloatToDoubleFix`.
+    at: 4303,
+    entity: (entity) => renameField(entity, "fall_distance", "FallDistance"),
+  },
+  {
+    // 1.21.4 `BlockEntityFurnaceBurnTimeFix`; only the three furnaces have these fields.
+    at: 4181,
+    blockEntity: (nbt) => {
+      renameField(nbt, "lit_time_remaining", "BurnTime")
+      renameField(nbt, "cooking_time_spent", "CookTime")
+      renameField(nbt, "cooking_total_time", "CookTimeTotal")
+    },
+  },
+  {
+    // 1.21.2 `BoatSplitFix`: one entity type per wood. All keep the size of the 1.20.1 boat.
+    at: 4067,
+    entity: (entity) => {
+      const id = entity.get("id")
+      if (typeof id !== "string") return
+      if (/^minecraft:\w+_chest_(boat|raft)$/.test(id)) entity.set("id", "minecraft:chest_boat")
+      else if (/^minecraft:\w+_(boat|raft)$/.test(id)) entity.set("id", "minecraft:boat")
+    },
+  },
+  {
+    // 24w33a: primed TNT gained `explosion_power`; 1.20.1 always explodes with power 4.
+    at: 4058,
+    entity: (entity, nbtPath) => {
+      if (entity.get("id") !== "minecraft:tnt") return
+      const power = entity.get("explosion_power")
+      if (power === undefined) return
+      if (nbtNumber(power) !== 4) {
+        throw new SimError(
+          "E_UNSUPPORTED_MECHANISM",
+          "custom TNT explosion power is 1.21.2+ behaviour",
+          { nbtPath: `${nbtPath}.explosion_power` },
+        )
+      }
+      entity.delete("explosion_power")
+    },
+  },
+  {
+    // 1.20.5 `ItemStackComponentizationFix`: `Count` became `count`, 1 when absent, and `tag`
+    // became `components`. Stacks only compare tags, so the components stand in for the tag.
+    at: 3818,
+    itemStack: (stack, nbtPath) => {
+      stack.set("Count", stack.get("count") ?? { type: 3, value: 1 })
+      stack.delete("count")
+      const components = stack.get("components")
+      if (!(components instanceof Map)) return
+      // A leading `!` removes the item's default component.
+      for (const key of ["minecraft:max_stack_size", "!minecraft:max_stack_size"]) {
+        if (components.has(key)) {
+          throw new SimError(
+            "E_UNSUPPORTED_MECHANISM",
+            "custom item stack sizes are 1.20.5+ behaviour",
+            { nbtPath: `${nbtPath}.components.${key}` },
+          )
+        }
+      }
+      if (components.size) stack.set("tag", components)
+      stack.delete("components")
+    },
+  },
+  {
+    // 1.20.5 `ItemRenameFix`: `scute` renamed `turtle_scute`.
+    at: 3800,
+    itemStack: renameItem("minecraft:turtle_scute", "minecraft:scute"),
+  },
+  {
     // 1.20.3-pre1: `grass` renamed `short_grass` in the block and item registries.
     at: 3692,
-    blockState: (entry) => ({ ...entry, name: renameGrass(entry.name) }),
-    itemStack: (stack) => {
-      const id = stack.get("id")
-      if (typeof id === "string") stack.set("id", renameGrass(id))
-    },
+    blockState: renameBlock("minecraft:short_grass", "minecraft:grass"),
+    itemStack: renameItem("minecraft:short_grass", "minecraft:grass"),
   },
   {
     // 23w42a `PrimedTntBlockStateFixer`: `Fuse` became `fuse`; `block_state` only picks the model.
     at: 3683,
     entity: (entity) => {
       if (entity.get("id") !== "minecraft:tnt") return
-      const fuse = entity.get("fuse")
-      if (fuse !== undefined) entity.set("Fuse", fuse)
-      entity.delete("fuse")
+      renameField(entity, "fuse", "Fuse")
       entity.delete("block_state")
     },
   },
@@ -134,7 +212,7 @@ export function convertToBaseline(blueprint: Blueprint, dataVersion: number): vo
   if (dataVersion < OLDEST_DATA_VERSION || dataVersion > LATEST_DATA_VERSION) {
     throw new SimError(
       "E_IMPORT_FORMAT",
-      `MinecraftDataVersion ${dataVersion} is not 1.16–1.20.4`,
+      `MinecraftDataVersion ${dataVersion} is not 1.16–1.21.11`,
       {
         nbtPath: ".MinecraftDataVersion",
       },
@@ -144,22 +222,31 @@ export function convertToBaseline(blueprint: Blueprint, dataVersion: number): vo
     dataVersion < BASELINE_DATA_VERSION
       ? UPGRADES.filter((step) => dataVersion < step.at)
       : DOWNGRADES.filter((step) => dataVersion >= step.at)
-  for (const { blockState, itemStack, entity } of steps) {
+  for (const { blockState, blockEntity, itemStack, entity } of steps) {
     for (const region of blueprint.regions) {
       if (blockState) region.palette = region.palette.map((entry) => blockState(entry))
-      for (const te of region.tileEntities) if (itemStack) eachStack(te.nbt, itemStack)
-      for (const { nbt } of region.entities) {
-        entity?.(nbt)
-        if (itemStack) eachStack(nbt, itemStack)
+      for (const { nbt, nbtPath } of region.tileEntities) {
+        blockEntity?.(nbt)
+        if (itemStack) eachStack(nbt, nbtPath, itemStack)
+      }
+      for (const { nbt, nbtPath } of region.entities) {
+        entity?.(nbt, nbtPath)
+        if (itemStack) eachStack(nbt, nbtPath, itemStack)
       }
     }
   }
 }
 
-function eachStack(holder: NbtCompound, visit: (stack: NbtCompound) => void): void {
+function eachStack(
+  holder: NbtCompound,
+  nbtPath: string,
+  visit: (stack: NbtCompound, nbtPath: string) => void,
+): void {
   const item = holder.get("Item")
-  if (item instanceof Map) visit(item)
+  if (item instanceof Map) visit(item, `${nbtPath}.Item`)
   const items = holder.get("Items")
   if (!Array.isArray(items)) return
-  for (const stack of items) if (stack instanceof Map) visit(stack)
+  for (const [i, stack] of items.entries()) {
+    if (stack instanceof Map) visit(stack, `${nbtPath}.Items[${i}]`)
+  }
 }

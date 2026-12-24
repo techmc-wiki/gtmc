@@ -521,7 +521,7 @@
     "read": "Could not read the files. Check that they are still available on your device, then select them again.",
     "worker": "The browser could not run the simulation. Reload the page and try a smaller schematic.",
     "unsupported": "The simulator does not support a block or mechanism in this schematic. Remove or replace it and try again.",
-    "version": "Unsupported schematic version. Export the schematic from Minecraft 1.16–1.20.4 and try again.",
+    "version": "Unsupported schematic version. Export the schematic from Minecraft 1.16–1.21.11 and try again.",
     "limit": "The simulation exceeded a build limit. The graph allows 64 nodes, 128 branches, 1,200 game ticks per branch and 8,192 ticks in total. Try a smaller circuit or fewer actions.",
     "workLimit": "A single frame exceeded the simulation work limit. Simplify the circuit so fewer updates occur at once.",
     "updateLimit": "An update chain exceeded the vanilla Minecraft limit. Check for update loops or shorten the chain.",

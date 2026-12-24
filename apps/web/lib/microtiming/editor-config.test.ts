@@ -1,8 +1,12 @@
 import { addAction, type Config, removeAction, updateAction } from "@gtmc/microtiming/edit"
-import { parseSidecar } from "@gtmc/microtiming/live"
+import { createRuleset, parseSidecar, resolveBots, StateTable } from "@gtmc/microtiming/live"
 import { describe, expect, it } from "vite-plus/test"
 
 import {
+  BOT_BLOCKS,
+  BOT_STAGES,
+  type BotFields,
+  type BotUse,
   actionOn,
   applyMode,
   clickableAt,
@@ -10,6 +14,14 @@ import {
   entryChanged,
   exploredActions,
   freeActionName,
+  writeBot,
+  removeBot,
+  readUse,
+  readBot,
+  propertiesOf,
+  isOutside,
+  isBlockState,
+  freeBotName,
   invalidAt,
   lostSettings,
   modeLeftovers,
@@ -274,7 +286,7 @@ describe("actions", () => {
     const opened = file()
     const entry = (opened.actions as Config).a
     const changed = (change: (draft: Config) => void) =>
-      entryChanged(edited(opened, change), "a", entry)
+      entryChanged(edited(opened, change), "actions", "a", entry)
     expect(changed((draft) => addAction(draft, "c", { type: "lever", at: [3, 1, 0] }))).toBe(false)
     expect(
       changed((draft) => updateAction(draft, "a", "a", { type: "lever", at: [3, 1, 0] })),
@@ -305,6 +317,180 @@ describe("actions", () => {
     expect(removalEffects(single, "a").endsFlow).toBe(true)
     expect(single.nodes.cold.on.a).toEqual({ to: "cold" })
     expect(removalEffects(file(), "a")).toEqual({ steps: [], endsFlow: false })
+  })
+})
+
+const botsOf = (config: Config) => config.bots as Record<string, Config>
+
+describe("bots", () => {
+  const planter: BotFields = {
+    block: BOT_BLOCKS.oak_sapling,
+    at: [[1, 1, 1]],
+    use: { kind: "continuous" },
+    stage: "entity",
+    when: [],
+    delay: 0,
+  }
+  const add = (config: Config, name: string, fields: Partial<BotFields> = {}) =>
+    edited(config, (draft) => writeBot(draft, undefined, name, { ...planter, ...fields }))
+
+  it("writes only what is not a default", () => {
+    expect(add(file(), "bot-1").bots).toEqual({
+      "bot-1": {
+        use: "continuous",
+        place: { block: "minecraft:oak_sapling[stage=0]", at: [[1, 1, 1]] },
+      },
+    })
+  })
+
+  it("writes every choice in a form the simulator accepts and this page reads back", () => {
+    const ruleset = createRuleset()
+    const states = new StateTable(ruleset)
+    const uses: BotUse[] = [
+      { kind: "once" },
+      { kind: "continuous" },
+      { kind: "interval", ticks: 1 },
+      { kind: "interval", ticks: 72_000 },
+    ]
+    const when = [{ at: [0, 1, 0] as [number, number, number], props: { powered: "true" } }]
+    const choices: Partial<BotFields>[] = [
+      ...Object.values(BOT_BLOCKS).map((block) => ({ block })),
+      ...uses.map((use) => ({ use })),
+      ...BOT_STAGES.map((stage) => ({ stage })),
+      { when },
+      { delay: 72_000 },
+      { at: Array.from({ length: 64 }, (_, i) => [i % 4, i >> 4, (i >> 2) % 4]) },
+    ]
+    for (const choice of choices) {
+      const config = add(file(), "bot-1", choice)
+      expect(resolveBots({ ruleset, states }, parse(config).bots)).toHaveLength(1)
+      const { fields, faults } = readBot(botsOf(config)["bot-1"]!)
+      expect(faults).toEqual([])
+      expect(fields).toMatchObject({ ...planter, ...choice })
+    }
+  })
+
+  it.each(["interval 0", "interval 72001", "interval x", "interval 1\n", "hold", 5, undefined])(
+    "does not read %j as a frequency",
+    (use) => expect(readUse(use)).toBeNull(),
+  )
+
+  it("finds a fault wherever the simulator refuses the bot", () => {
+    const at = [0, 1, 0]
+    const good = { use: "once", place: { block: "minecraft:snow", at: [at] } }
+    const variants: [Config, string[]][] = [
+      [{}, []],
+      [{ use: "hold" }, ["use"]],
+      [{ stage: "world" }, ["stage"]],
+      [{ place: 3 }, ["block", "at"]],
+      [{ place: { block: "minecraft:snow", at: [] } }, ["at"]],
+      [{ place: { block: "minecraft:snow", at: [at, [1, 2]] } }, ["at"]],
+      [{ when: [] }, ["when"]],
+      [{ when: [{ at, props: {} }] }, ["when"]],
+      [{ when: [{ at, props: { powered: true } }] }, ["when"]],
+      [{ when: [{ at: "x", props: { powered: "true" } }] }, ["when"]],
+      [{ delay: "600" }, ["delay"]],
+      [{ delay: 72_001 }, ["delay"]],
+    ]
+    for (const [variant, fields] of variants) {
+      const bot = { ...good, ...variant }
+      expect(readBot(bot).faults.map(({ field }) => field)).toEqual(fields)
+      const read = () => parse(file({ bots: { a: bot } }))
+      if (fields.length) expect(read).toThrow()
+      else read()
+    }
+  })
+
+  it("keeps order, unknown fields and explicit defaults when a bot is changed or renamed", () => {
+    const bot = {
+      note: 1,
+      stage: "entity",
+      delay: 0,
+      place: { at: [[1, 1, 1]], block: "minecraft:oak_sapling[stage=1]", future: 2 },
+      when: [{ props: { lit: "true" }, at: [2, 1, 2], future: 3 }],
+      use: "interval 007",
+    }
+    const config = file({ bots: { first: bot, second: bot, third: bot } })
+    const { fields } = readBot(bot)
+    const same = { ...fields, use: fields.use!, stage: fields.stage!, delay: fields.delay! }
+    const write = (name: string, change: Partial<BotFields>) =>
+      edited(config, (draft) => writeBot(draft, "second", name, { ...same, ...change }))
+    expect(JSON.stringify(write("second", {}))).toBe(JSON.stringify(config))
+    const renamed = write("middle", { delay: 5 })
+    expect(Object.keys(botsOf(renamed))).toEqual(["first", "middle", "third"])
+    expect(botsOf(renamed).middle).toEqual({ ...bot, delay: 5 })
+    expect(Object.keys(botsOf(add(config, "a-new-one")))).toEqual([
+      "first",
+      "second",
+      "third",
+      "a-new-one",
+    ])
+    expect(() => write("third", {})).toThrow("actionExists")
+    expect(() => write("No", {})).toThrow("invalidActionId")
+  })
+
+  it("replaces faulty values and drops what returns to its default", () => {
+    const bot = {
+      use: 3,
+      place: { block: 1, at: [[1, 1, 1], "x"] },
+      stage: "playerAction",
+      delay: 9,
+      when: [{ at: [0, 1, 0], props: { powered: true } }],
+    }
+    const { fields } = readBot(bot)
+    expect(fields.when[0]!.props).toEqual({ powered: "true" })
+    const after = edited(file({ bots: { a: bot } }), (draft) =>
+      writeBot(draft, "a", "a", { ...planter, at: fields.at, when: fields.when }),
+    )
+    expect(botsOf(after).a).toEqual({
+      use: "continuous",
+      place: { block: BOT_BLOCKS.oak_sapling, at: [[1, 1, 1]] },
+      when: [{ at: [0, 1, 0], props: { powered: "true" } }],
+    })
+    parse(after)
+  })
+
+  it("leaves no group behind the last bot and reuses its name", () => {
+    const one = add(file(), freeBotName(file()))
+    expect(freeBotName(one)).toBe("bot-2")
+    expect(edited(one, (draft) => removeBot(draft, "bot-1"))).toEqual(file())
+  })
+
+  it.each([
+    ["minecraft:oak_sapling[stage=0]", true],
+    ["minecraft:red_carpet", true],
+    ["minecraft:scaffolding[bottom=false,distance=7]", true],
+    ["oak_sapling", false],
+    ["minecraft:oak_sapling[stage]", false],
+    ["minecraft:oak_sapling[stage=0", false],
+    ["minecraft:oak_sapling[stage=0,stage=1]", false],
+    ["minecraft:oak sapling", false],
+  ])("takes %s for a block state: %s", (text, valid) => {
+    expect(isBlockState(text)).toBe(valid)
+  })
+
+  it("reads the properties of a block for a condition", () => {
+    expect(propertiesOf("minecraft:lever[face=wall,powered=false]")).toEqual({
+      face: "wall",
+      powered: "false",
+    })
+    expect(propertiesOf("minecraft:stone")).toEqual({})
+    expect(propertiesOf(undefined)).toEqual({})
+  })
+
+  it("agrees with the simulator on positions outside the range", () => {
+    for (const [at, outside] of [
+      [[4, 4, 4], false],
+      [[0, 0, 0], false],
+      [[0, 5, 0], true],
+      [[-1, 0, 0], true],
+    ] as [[number, number, number], boolean][]) {
+      expect(isOutside(file(), at)).toBe(outside)
+      const read = () => parse(add(file(), "bot-1", { at: [at] }))
+      if (outside) expect(read).toThrow()
+      else read()
+    }
+    expect(isOutside({ bounds: 3 }, [9, 9, 9])).toBe(false)
   })
 })
 

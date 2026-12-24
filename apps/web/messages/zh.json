@@ -523,7 +523,8 @@
     "details": "技术详情",
     "editor": {
       "stage": {
-        "bot": "假人 {n}"
+        "bot": "假人 {n}",
+        "place": "位置 {n}"
       },
       "apply": "应用",
       "cancel": "取消",
@@ -709,7 +710,9 @@
         "unknownField": "模拟器不支持此设置。",
         "missingField": "缺少此设置。",
         "noUsableActions": "起点没有可用的动作。请添加动作，或选择要探索的动作。",
-        "other": "模拟器不接受此设置：{message}"
+        "other": "模拟器不接受此设置：{message}",
+        "cannotPlace": "模拟器不支持假人放置此方块。",
+        "blockState": "此方块没有这种状态，请检查属性和值。"
       },
       "page": {
         "settings": "设置",
@@ -737,7 +740,79 @@
         "writeNew": "新建配置",
         "replaceTitle": "打开其他文件？",
         "replaceText": "对当前文件的更改将会丢失。如需保留，请先下载交互配置文件。",
-        "replace": "放弃更改并打开"
+        "replace": "放弃更改并打开",
+        "otherForm": "“{panel}”中有打开的表单，请先应用或取消。"
+      },
+      "bots": {
+        "title": "假人",
+        "hint": "假人会反复放置同一种方块。",
+        "add": "添加假人",
+        "settle": "在此模式下，假人从第一次点击后开始行动，而且每次点击后模拟都必须稳定下来。如果假人每隔几刻行动一次、延迟超过 1,200 刻，或者放置位置不断被清空，模拟可能无法稳定。如果模拟失败或只能点击一次，请在“运行”中选择“自由运行”。",
+        "repair": "应用后会替换上面列出的错误值。",
+        "exists": "假人“{name}”已存在。",
+        "block": "方块",
+        "state": "方块状态",
+        "stateHint": "包含属性的完整名称，例如 minecraft:oak_sapling[stage=0]。也可以使用其他颜色的地毯，例如 minecraft:red_carpet。其他方块大多不受模拟器支持。",
+        "stateWrong": "名称须以“minecraft:”开头，属性写在方括号中，例如 minecraft:oak_sapling[stage=0]。",
+        "blocks": {
+          "oak_sapling": "橡树树苗",
+          "spruce_sapling": "云杉树苗",
+          "birch_sapling": "白桦树苗",
+          "jungle_sapling": "丛林树苗",
+          "acacia_sapling": "金合欢树苗",
+          "scaffolding": "脚手架",
+          "snow": "雪",
+          "moss_carpet": "覆地苔藓",
+          "white_carpet": "白色地毯",
+          "other": "其他方块"
+        },
+        "places": "放置位置",
+        "placesHint": "假人使用第一个空着且能放下方块的位置。",
+        "placeCount": "{count, plural, =1 {位于（{at}）} other {# 个位置}}",
+        "pickPlaces": "在画面中选取",
+        "pickingPlaces": "点击方块的一面，会添加紧邻这一面的空位。按 Esc 停止。",
+        "typePlace": "按坐标添加",
+        "addPlace": "添加位置",
+        "wholeNumbers": "请填写三个整数。",
+        "up": "上移（{at}）",
+        "down": "下移（{at}）",
+        "removeAt": "移除（{at}）",
+        "noPlace": "请至少添加一个位置。",
+        "full": "一个假人最多有 {max} 个位置。",
+        "known": "（{at}）已在列表中。",
+        "outside": "（{at}）在范围之外，模拟器不会接受。请移除它，或先更改范围。",
+        "use": "放置频率",
+        "uses": {
+          "once": "一次",
+          "continuous": "每刻",
+          "interval": "固定间隔"
+        },
+        "every": "每 {ticks} 刻",
+        "ticks": "间隔刻数",
+        "useHints": {
+          "once": "只尝试一次：在第一刻，或延迟结束时。如果当时不满足条件，就不会再放置。",
+          "continuous": "每刻都尝试。放置后会暂停，两次放置至少相隔 4 刻。",
+          "interval": "每经过这么多刻尝试一次。"
+        },
+        "stage": "在一刻中的时机",
+        "stageHint": "默认设置适合大多数装置。",
+        "stages": {
+          "entity": "与实体一起（默认）",
+          "playerAction": "两刻之间，点击之后"
+        },
+        "conditions": "条件",
+        "conditionsHint": "只有满足所有条件时，假人才会行动。没有条件时始终行动。",
+        "addCondition": "添加条件",
+        "pickingCondition": "请点击要检查的方块。按 Esc 停止。",
+        "noProperties": "（{at}）处的方块没有可检查的属性，请选择其他方块。",
+        "noProperty": "请至少选择一个属性。",
+        "now": "投影中的值：{value}",
+        "notInSchematic": "投影中的方块没有此属性。",
+        "valueOf": "{name} 需要的值",
+        "valueHint": "请按游戏 F3 界面显示的值填写。如果方块不会出现此值，假人就不会行动。",
+        "noValue": "请填写值。",
+        "delay": "延迟刻数",
+        "delayHint": "从满足所有条件时开始计时，条件不满足后重新计时。"
       }
     }
   },

@@ -29,6 +29,7 @@ import { MicrotimingViewControls } from "@/components/articles/microtiming-view-
 import PonderViewer from "@/components/articles/ponder-viewer"
 import { OVERLAY_CLASS } from "@/components/articles/use-mirrored-canvas"
 import { blockGrid, castRay } from "@/lib/microtiming/block-grid"
+import type { BotMark } from "@/lib/microtiming/editor-page"
 import { CUBE_EDGES } from "@/lib/microtiming/outline"
 import { pickAction, type PickableAction } from "@/lib/microtiming/pick"
 import { previewStageSource } from "@/lib/ponder/live-stage"
@@ -52,8 +53,8 @@ export interface EditorStageProps {
   preview: Preview
   /** Declared actions, drawn as labelled marks. */
   actions: readonly (PickableAction & { type: ActionType })[]
-  /** Fake player positions with their numbers in the file. */
-  bots: readonly { number: number; at: Pos }[]
+  /** Fake players, and the places of the one being edited. */
+  bots: readonly BotMark[]
   /** The simulated range, or null when the file sets none. */
   bounds: Bounds | null
   selected: Pos | null
@@ -318,12 +319,13 @@ function StageMarks({
       [max[0] - origin[0] + 1, max[1] - origin[1] + 1, max[2] - origin[2] + 1],
     )
   // Several fake players may use one position; they share its outline and stack their labels.
-  const crews = new Map<string, { at: Pos; numbers: number[] }>()
-  for (const { number, at } of bots) {
+  const crews = new Map<string, { at: Pos; labels: string[] }>()
+  for (const { kind, number, at } of bots) {
+    const label = t(kind, { n: number })
     const key = at.join()
     const crew = crews.get(key)
-    if (crew) crew.numbers.push(number)
-    else crews.set(key, { at, numbers: [number] })
+    if (crew) crew.labels.push(label)
+    else crews.set(key, { at, labels: [label] })
   }
   const selectedPath = selected && outline(selected, selected)
 
@@ -361,7 +363,7 @@ function StageMarks({
           </>
         ) : null}
       </svg>
-      {[...crews].map(([key, { at, numbers }]) => {
+      {[...crews].map(([key, { at, labels }]) => {
         const top = [at[0] - origin[0] + 0.5, at[1] - origin[1] + 1, at[2] - origin[2] + 0.5]
         const s = camera.screen
         if (s[3]! * top[0]! + s[7]! * top[1]! + s[11]! * top[2]! + s[15]! < NEAR_DEPTH) return null
@@ -372,11 +374,11 @@ function StageMarks({
             key={key}
             className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-full flex-col pb-1"
             style={{ left: x, top: y }}>
-            {numbers.map((n) => (
+            {labels.map((label) => (
               <span
-                key={n}
+                key={label}
                 className="border-success bg-background/95 text-success mono-label border px-1.5 py-0.5 whitespace-nowrap">
-                {t("bot", { n })}
+                {label}
               </span>
             ))}
           </div>

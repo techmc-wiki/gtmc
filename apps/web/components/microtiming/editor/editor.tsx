@@ -26,35 +26,30 @@ import {
   useState,
 } from "react"
 
-import type { PickBlock } from "@/components/microtiming/editor/action-form"
-import {
-  type ActionForms,
-  ActionsPanel,
-  useActionForms,
-} from "@/components/microtiming/editor/actions-panel"
+import type { StagePick } from "@/components/microtiming/editor-stage"
+import { ActionsPanel } from "@/components/microtiming/editor/actions-panel"
+import { BotsPanel } from "@/components/microtiming/editor/bots-panel"
 import type { PanelProps } from "@/components/microtiming/editor/fields"
 import { Problems, useReasonText } from "@/components/microtiming/editor/problems"
 import { RangePanel } from "@/components/microtiming/editor/range-panel"
 import { RulesPanel } from "@/components/microtiming/editor/rules-panel"
 import { RunPanel } from "@/components/microtiming/editor/run-panel"
+import { type Forms, useForms } from "@/components/microtiming/editor/use-forms"
+import type { PickInPicture, PickMode } from "@/components/microtiming/editor/use-pick"
 import { PlaygroundReport } from "@/components/microtiming/playground-report"
 import { PlaygroundResult } from "@/components/microtiming/playground-result"
 import { IconButton } from "@/components/ui/icon-button"
 import { Button } from "@/components/ui/shadcn/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn/tabs"
-import {
-  actionOn,
-  clickableAt,
-  type Panel,
-  type Range,
-  sameJson,
-} from "@/lib/microtiming/editor-config"
+import { actionOn, clickableAt, type Panel, type Range } from "@/lib/microtiming/editor-config"
 import {
   historyKey,
   placeInFile,
   placeProblem,
   problemsOf,
   stageMarks,
+  stateAt,
+  withPlaces,
 } from "@/lib/microtiming/editor-page"
 import type { PlaygroundDocument, PlaygroundSession } from "@/lib/microtiming/playground"
 
@@ -66,7 +61,7 @@ const PlaygroundLive = dynamic(() => import("@/components/microtiming/playground
   ssr: false,
 })
 
-const TABS = ["actions", "run", "rules", "range"] as const satisfies readonly Panel[]
+const TABS = ["actions", "run", "rules", "range", "bots"] as const satisfies readonly Panel[]
 /** Stands in for a file that cannot be read. */
 const NO_CONFIG: Config = {}
 
@@ -96,10 +91,13 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
   const t = useTranslations("MicrotimingPlayground.editor")
   const reasonText = useReasonText()
   const root = useRef<HTMLDivElement>(null)
-  const picker = useRef<Parameters<PickBlock>[0]>(null)
   const [tab, setTab] = useState<Panel>("actions")
   const [selected, setSelected] = useState<Pos | null>(null)
   const [draft, setDraft] = useState<Range | null>(null)
+  /** The places in the open bot form. */
+  const [places, setPlaces] = useState<Pos[] | null>(null)
+  /** The form that takes the hits in the picture. */
+  const [picker, setPicker] = useState<{ mode: PickMode; done: (hit: StagePick) => void }>()
   /** The result on screen. Null while editing. */
   const [playing, setPlaying] = useState<string | null>(null)
   /** A result that arrived while a form was open. */
@@ -108,8 +106,16 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
   const [goal, setGoal] = useState<{ panel: Panel }>()
 
   const { config, preview, result } = file
-  const forms = useActionForms(config ?? NO_CONFIG)
+  const forms = useForms(config ?? NO_CONFIG)
   const marks = useMemo(() => stageMarks(config, preview.actions), [config, preview])
+  const openForm = forms.form
+  const botMarks = useMemo(
+    () =>
+      places && openForm?.panel === "bots" && config
+        ? withPlaces(marks.bots, config, { id: openForm.id, at: places })
+        : marks.bots,
+    [marks, places, openForm, config],
+  )
   const shown = result && result.key === playing ? result : null
   const block = selected ? clickableAt(preview.actions, selected) : undefined
   const declared = config && block ? actionOn(config, block) : undefined
@@ -120,11 +126,10 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
 
   const edit = useCallback<PanelProps["edit"]>((change) => session.edit(change), [session])
   const discover = () => void session.discover()
-  const pickBlock = useCallback<PickBlock>((done) => {
-    picker.current = done
-    return () => {
-      if (picker.current === done) picker.current = null
-    }
+  const pickInPicture = useCallback<PickInPicture>((mode, done) => {
+    const next = { mode, done }
+    setPicker(next)
+    return () => setPicker((current) => (current === next ? undefined : current))
   }, [])
 
   function show(key: string | null) {
@@ -250,15 +255,15 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
                 sourceKey={file.key}
                 preview={preview}
                 actions={marks.actions}
-                bots={marks.bots}
+                bots={botMarks}
                 bounds={(tab === "range" ? draft : null) ?? marks.bounds}
                 selected={selected}
-                pick="action"
+                pick={picker?.mode ?? "action"}
                 onPick={(hit) => {
-                  setSelected(hit.at)
-                  if (hit.kind !== "action" || !picker.current) return
-                  picker.current({ type: hit.type, at: hit.at })
-                  setTab("actions")
+                  if (picker?.mode !== "block") setSelected(hit.at)
+                  if (!picker) return
+                  picker.done(hit)
+                  if (openForm) setTab(openForm.panel)
                 }}
               />
             </div>
@@ -299,7 +304,7 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
                 config={config}
                 active={declared}
                 forms={forms}
-                pickBlock={pickBlock}
+                pickInPicture={pickInPicture}
                 discovery={file.discovery}
                 onDiscover={discover}
                 onSelect={setSelected}
@@ -320,6 +325,17 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
                 discovery={file.discovery}
                 onDiscover={discover}
                 onSelect={setSelected}
+              />
+            </TabsContent>
+            <TabsContent value="bots" keepMounted data-panel="bots">
+              <BotsPanel
+                {...panelProps("bots")}
+                config={config}
+                cells={preview.cells}
+                forms={forms}
+                pickInPicture={pickInPicture}
+                onSelect={setSelected}
+                onPlaces={setPlaces}
               />
             </TabsContent>
           </Tabs>
@@ -443,14 +459,11 @@ function SelectedBlock({
   block: PlaygroundDocument["preview"]["actions"][number] | undefined
   declared: string | undefined
   /** Null while the file cannot be edited. */
-  forms: ActionForms | null
+  forms: Forms | null
   onOpen: () => void
 }) {
   const t = useTranslations("MicrotimingPlayground.editor")
-  const state = useMemo(
-    () => (selected ? cells.find(({ pos }) => sameJson(pos, selected))?.state : undefined),
-    [cells, selected],
-  )
+  const state = selected ? stateAt(cells, selected) : undefined
   const name = block
     ? t("detection.blockAt", { type: block.type, at: block.at.join(", ") })
     : selected &&
@@ -465,8 +478,8 @@ function SelectedBlock({
           size="sm"
           className="min-h-11 max-w-full"
           onClick={() => {
-            if (declared === undefined) forms.add(block)
-            else forms.edit(declared)
+            if (declared === undefined) forms.open({ panel: "actions", block })
+            else forms.edit("actions", declared)
             onOpen()
           }}>
           {declared === undefined ? <Plus aria-hidden /> : <Pencil aria-hidden />}

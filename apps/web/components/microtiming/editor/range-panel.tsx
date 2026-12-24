@@ -8,27 +8,24 @@ import { useEffect, useEffectEvent, useId, useState } from "react"
 import { Detection, type DetectionProps } from "@/components/microtiming/editor/detection"
 import {
   attempt,
+  Coordinates,
   ERROR_CLASS,
   GroupFault,
   HINT_CLASS,
-  LABEL_CLASS,
   PanelInvalid,
   type PanelProps,
   shown,
   useProblemText,
 } from "@/components/microtiming/editor/fields"
 import { Button } from "@/components/ui/shadcn/button"
-import { Input } from "@/components/ui/shadcn/input"
-import { Label } from "@/components/ui/shadcn/label"
 import {
-  COORDINATE,
   invalidAt,
   isPosition,
   NO_OFFSET,
   type Range,
   rangeBetween,
   rangeProblem,
-  readWhole,
+  readPosition,
   sameJson,
   writeRange,
 } from "@/lib/microtiming/editor-config"
@@ -64,11 +61,6 @@ function typedFrom(value: unknown): string[] {
   return value.map((entry: unknown) => JSON.stringify(entry))
 }
 
-function read(texts: readonly string[]) {
-  const position = texts.map((text) => readWhole(text, COORDINATE))
-  return isPosition(position) ? position : undefined
-}
-
 export function RangePanel({
   config,
   edit,
@@ -96,9 +88,9 @@ export function RangePanel({
   const [openedBounds] = useState(config.bounds)
   const [askedFor, setAskedFor] = useState<unknown>()
 
-  const first = read(typed.first)
-  const second = read(typed.second)
-  const offset = read(typed.offset)
+  const first = readPosition(typed.first)
+  const second = readPosition(typed.second)
+  const offset = readPosition(typed.offset)
   const range = first && second && rangeBetween(first, second)
   const dirty = !sameJson(typed, saved)
 
@@ -144,7 +136,7 @@ export function RangePanel({
     if (untouched && value !== undefined && !isPosition(value)) {
       return t("fault.value", { value: shown(value) })
     }
-    if (tried && !read(typed[part])) return t("range.wholeNumbers")
+    if (tried && !readPosition(typed[part])) return t("range.wholeNumbers")
     return untouched ? invalidAt(invalid, POINTERS[part]) : undefined
   }
   function apply() {
@@ -244,64 +236,5 @@ export function RangePanel({
         </div>
       ) : null}
     </section>
-  )
-}
-
-function Coordinates({
-  legend,
-  hint,
-  texts,
-  disabled,
-  error,
-  describedBy,
-  onType,
-}: {
-  legend: string
-  hint?: string
-  texts: readonly string[]
-  disabled: boolean
-  error?: string
-  /** The message about the range as a whole. */
-  describedBy?: string
-  onType: (axis: number, text: string) => void
-}) {
-  const id = useId()
-  const described = [hint && `${id}-hint`, error && `${id}-error`, describedBy]
-    .filter(Boolean)
-    .join(" ")
-  return (
-    <fieldset disabled={disabled} className="min-w-0 space-y-2">
-      <legend className={LABEL_CLASS}>{legend}</legend>
-      <div className="grid grid-cols-3 gap-2 pt-2">
-        {(["X", "Y", "Z"] as const).map((axis, index) => (
-          <div key={axis} className="min-w-0 space-y-1">
-            <Label htmlFor={`${id}-${axis}`} className="mono-label">
-              {axis}
-            </Label>
-            <Input
-              id={`${id}-${axis}`}
-              autoComplete="off"
-              value={texts[index]}
-              aria-invalid={
-                (error !== undefined && readWhole(texts[index]!, COORDINATE) === undefined) ||
-                undefined
-              }
-              aria-describedby={described || undefined}
-              onChange={(event) => onType(index, event.currentTarget.value)}
-            />
-          </div>
-        ))}
-      </div>
-      {hint ? (
-        <p id={`${id}-hint`} className={HINT_CLASS}>
-          {hint}
-        </p>
-      ) : null}
-      {error ? (
-        <p id={`${id}-error`} className={ERROR_CLASS}>
-          {error}
-        </p>
-      ) : null}
-    </fieldset>
   )
 }

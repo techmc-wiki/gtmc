@@ -523,7 +523,8 @@
     "details": "Technical details",
     "editor": {
       "stage": {
-        "bot": "Bot {n}"
+        "bot": "Bot {n}",
+        "place": "Place {n}"
       },
       "apply": "Apply",
       "cancel": "Cancel",
@@ -709,7 +710,9 @@
         "unknownField": "The simulator does not know this setting.",
         "missingField": "This setting is missing.",
         "noUsableActions": "No action can be used at the start. Add an action, or choose which actions are explored.",
-        "other": "The simulator does not accept this: {message}"
+        "other": "The simulator does not accept this: {message}",
+        "cannotPlace": "The simulator does not support a bot placing this block.",
+        "blockState": "This block does not have such a state. Check its properties and their values."
       },
       "page": {
         "settings": "Settings",
@@ -737,7 +740,79 @@
         "writeNew": "Write a new file",
         "replaceTitle": "Open another file?",
         "replaceText": "Your changes to the current file will be lost. Download the interaction file first if you want to keep them.",
-        "replace": "Open and lose changes"
+        "replace": "Open and lose changes",
+        "otherForm": "A form is open under {panel}. Apply or cancel it first."
+      },
+      "bots": {
+        "title": "Bots",
+        "hint": "A bot is a fake player that keeps placing one block.",
+        "add": "Add bot",
+        "settle": "In this mode, bots start with the first click, and the simulation must come to rest after every click. A bot that acts every few ticks, waits longer than 1,200 ticks, or has its place cleared again and again can prevent that. If the simulation fails or allows only one click, choose Free run under Run.",
+        "repair": "Apply replaces the wrong values listed above.",
+        "exists": "Bot “{name}” already exists.",
+        "block": "Block",
+        "state": "Block state",
+        "stateHint": "The full name with its properties, for example minecraft:oak_sapling[stage=0]. Other carpets work too, for example minecraft:red_carpet. The simulator refuses most other blocks.",
+        "stateWrong": "Enter the name with “minecraft:” in front. Properties follow in brackets, for example minecraft:oak_sapling[stage=0].",
+        "blocks": {
+          "oak_sapling": "Oak sapling",
+          "spruce_sapling": "Spruce sapling",
+          "birch_sapling": "Birch sapling",
+          "jungle_sapling": "Jungle sapling",
+          "acacia_sapling": "Acacia sapling",
+          "scaffolding": "Scaffolding",
+          "snow": "Snow layer",
+          "moss_carpet": "Moss carpet",
+          "white_carpet": "White carpet",
+          "other": "Another block"
+        },
+        "places": "Places",
+        "placesHint": "The bot uses the first place that is free and can hold the block.",
+        "placeCount": "{count, plural, one {at ({at})} other {# places}}",
+        "pickPlaces": "Choose in the picture",
+        "pickingPlaces": "Click a side of a block. The free place next to that side is added. Press Escape to stop.",
+        "typePlace": "Place by coordinates",
+        "addPlace": "Add place",
+        "wholeNumbers": "Enter three whole numbers.",
+        "up": "Move ({at}) up",
+        "down": "Move ({at}) down",
+        "removeAt": "Remove ({at})",
+        "noPlace": "Add at least one place.",
+        "full": "A bot can have up to {max} places.",
+        "known": "({at}) is already in the list.",
+        "outside": "({at}) is outside the range, so the simulator refuses it. Remove it, or change the range first.",
+        "use": "How often",
+        "uses": {
+          "once": "Once",
+          "continuous": "Every tick",
+          "interval": "At an interval"
+        },
+        "every": "Every {ticks, plural, one {tick} other {# ticks}}",
+        "ticks": "Ticks between attempts",
+        "useHints": {
+          "once": "Tries one single time: in the first tick, or as soon as the delay is over. If nothing fits then, it never places a block.",
+          "continuous": "Tries every tick. After placing a block it pauses, so there are at least 4 ticks between two blocks.",
+          "interval": "Tries once each time this number of ticks has passed."
+        },
+        "stage": "When in the tick",
+        "stageHint": "The usual setting fits most machines.",
+        "stages": {
+          "entity": "Together with the entities (usual)",
+          "playerAction": "Between two ticks, after clicks"
+        },
+        "conditions": "Conditions",
+        "conditionsHint": "The bot acts only while all conditions hold. Without any, it always acts.",
+        "addCondition": "Add condition",
+        "pickingCondition": "Click the block that the condition is about. Press Escape to stop.",
+        "noProperties": "The block at ({at}) has no properties to check. Choose another block.",
+        "noProperty": "Choose at least one property.",
+        "now": "In the schematic: {value}",
+        "notInSchematic": "The block in the schematic does not have this property.",
+        "valueOf": "Required value of {name}",
+        "valueHint": "Enter the value as the game shows it on the F3 screen. If the block never has this value, the bot never acts.",
+        "noValue": "Enter a value.",
+        "delay": "Delay in ticks",
+        "delayHint": "Counts from when all conditions hold, and starts over when one fails."
       }
     }
   },

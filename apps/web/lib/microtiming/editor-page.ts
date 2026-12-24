@@ -2,6 +2,8 @@ import type { Config } from "@gtmc/microtiming/edit"
 import type { SimFailure } from "@gtmc/microtiming/runtime"
 import {
   type ActionType,
+  type Change,
+  comparePos,
   type DoorHalf,
   isActionType,
   isRecord,
@@ -46,6 +48,9 @@ const REASON_OF_CODE: Partial<Record<SimFailure["code"], string>> = {
   E_RANDOM_NEEDS_EXPLORE: "needsExplore",
   E_IMPORT_COORDINATE: "coordinate",
   E_IMPORT_INPUT_LIMIT: "size",
+  // Without a panel's field these two are not about the interaction file.
+  E_UNSUPPORTED_MECHANISM: "cannotPlace",
+  E_IMPORT_FORMAT: "blockState",
 }
 
 const REASON_OF_MESSAGE: Record<string, string> = {
@@ -58,7 +63,8 @@ const REASON_OF_MESSAGE: Record<string, string> = {
 function reasonOf({ code, message, details }: SimFailure): Reason {
   const known = Object.hasOwn(REASON_OF_MESSAGE, message) ? REASON_OF_MESSAGE[message] : undefined
   const target = code === "E_ACTION_TARGET" ? String(details.reason) : undefined
-  return { key: REASON_OF_CODE[code] ?? target ?? known ?? "other", message }
+  const state = /^invalid block (?:state|property) /.test(message) ? "blockState" : undefined
+  return { key: REASON_OF_CODE[code] ?? target ?? known ?? state ?? "other", message }
 }
 
 /** Pairs a problem with the panel that can correct it, out of the panels the page has. */
@@ -107,10 +113,17 @@ export function placeInFile(
 
 // Picture
 
+export interface BotMark {
+  /** A bot of the file, or a place of the bot in the open form. */
+  kind: "bot" | "place"
+  number: number
+  at: Pos
+}
+
 export interface StageMarks {
   actions: { action: string; type: ActionType; at: Pos; half?: DoorHalf }[]
   /** Numbered as in the file, where a malformed one still counts. */
-  bots: { number: number; at: Pos }[]
+  bots: BotMark[]
   bounds: Range | null
 }
 
@@ -128,10 +141,11 @@ export function stageMarks(config: Config | null, blocks: readonly ClickableBloc
       else actions.push({ action, type, at: lower })
     }
   }
-  const bots = Object.values(isRecord(config?.bots) ? config.bots : {}).flatMap((bot, index) => {
+  const list = Object.values(isRecord(config?.bots) ? config.bots : {})
+  const bots = list.flatMap((bot, index): BotMark[] => {
     const place = isRecord(bot) && isRecord(bot.place) ? bot.place.at : undefined
     const at = Array.isArray(place) ? place.find(isPosition) : undefined
-    return at ? [{ number: index + 1, at }] : []
+    return at ? [{ kind: "bot", number: index + 1, at }] : []
   })
   const { min, max } = isRecord(config?.bounds) ? config.bounds : {}
   return {
@@ -139,6 +153,32 @@ export function stageMarks(config: Config | null, blocks: readonly ClickableBloc
     bots,
     bounds: isPosition(min) && isPosition(max) ? rangeBetween(min, max) : null,
   }
+}
+
+/** The marks while a form edits the places of one bot, numbered in the order it tries them. */
+export function withPlaces(
+  bots: StageMarks["bots"],
+  config: Config,
+  { id, at }: { id?: string; at: readonly Pos[] },
+): BotMark[] {
+  const edited = id === undefined ? 0 : Object.keys(config.bots ?? {}).indexOf(id) + 1
+  return [
+    ...bots.filter(({ number }) => number !== edited),
+    ...at.map((position, index) => ({ kind: "place" as const, number: index + 1, at: position })),
+  ]
+}
+
+/** The state of the block at a position, out of cells in (x, y, z) order. */
+export function stateAt(cells: readonly Change[], at: Pos): string | undefined {
+  let low = 0
+  let high = cells.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (comparePos(cells[middle]!.pos, at) < 0) low = middle + 1
+    else high = middle
+  }
+  const cell = cells[low]
+  return cell && comparePos(cell.pos, at) === 0 ? (cell.state ?? undefined) : undefined
 }
 
 // Keyboard

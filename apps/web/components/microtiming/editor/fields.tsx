@@ -3,7 +3,7 @@
 import { type Config, EditError, type EditProblem } from "@gtmc/microtiming/edit"
 import { Field, FieldControl, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { useTranslations } from "next-intl"
-import { type ComponentProps, type ReactNode, useState } from "react"
+import { type ComponentProps, type ReactNode, type Ref, useId, useState } from "react"
 
 import { Button } from "@/components/ui/shadcn/button"
 import { Checkbox } from "@/components/ui/shadcn/checkbox"
@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/shadcn/dialog"
 import { Input } from "@/components/ui/shadcn/input"
+import { Label } from "@/components/ui/shadcn/label"
 import {
   Select,
   SelectContent,
@@ -24,7 +25,13 @@ import {
   SelectValue,
 } from "@/components/ui/shadcn/select"
 import { cn } from "@/lib/cn"
-import { type Invalid, invalidAt, type Limits, readWhole } from "@/lib/microtiming/editor-config"
+import {
+  COORDINATE,
+  type Invalid,
+  invalidAt,
+  type Limits,
+  readWhole,
+} from "@/lib/microtiming/editor-config"
 
 export interface PanelProps {
   config: Config
@@ -90,6 +97,45 @@ export function PanelInvalid({
     <p className={ERROR_CLASS}>
       <code className="mono-label">{invalid.pointer}</code> {invalid.message}
     </p>
+  )
+}
+
+/** A line of text inside a form. */
+export function TextField({
+  ref,
+  label,
+  hint,
+  value,
+  error,
+  numeric = false,
+  onChange,
+}: {
+  ref?: Ref<HTMLInputElement>
+  label: ReactNode
+  hint?: ReactNode
+  value: string
+  error?: string
+  numeric?: boolean
+  onChange: (value: string) => void
+}) {
+  return (
+    <Field invalid={error !== undefined} className="space-y-2">
+      <FieldLabel className={LABEL_CLASS}>{label}</FieldLabel>
+      <FieldControl
+        ref={ref}
+        render={<Input />}
+        inputMode={numeric ? "numeric" : "text"}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        value={value}
+        onChange={(event) => onChange(event.currentTarget.value)}
+      />
+      {hint ? <FieldDescription className={HINT_CLASS}>{hint}</FieldDescription> : null}
+      <FieldError match className={ERROR_CLASS}>
+        {error}
+      </FieldError>
+    </Field>
   )
 }
 
@@ -325,5 +371,87 @@ export function ConfirmDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Three inputs for one position. */
+export function Coordinates({
+  legend,
+  hint,
+  texts,
+  disabled = false,
+  error,
+  describedBy,
+  onType,
+  onEnter,
+}: {
+  legend: string
+  hint?: string
+  texts: readonly string[]
+  disabled?: boolean
+  error?: string
+  /** The message about the range as a whole. */
+  describedBy?: string
+  onType: (axis: number, text: string) => void
+  /** Takes Enter, which would otherwise submit the form around the inputs. */
+  onEnter?: () => void
+}) {
+  const id = useId()
+  const described = [hint && `${id}-hint`, error && `${id}-error`, describedBy]
+    .filter(Boolean)
+    .join(" ")
+  return (
+    <fieldset disabled={disabled} className="min-w-0 space-y-2">
+      <legend className={LABEL_CLASS}>{legend}</legend>
+      <div className="grid grid-cols-3 gap-2 pt-2">
+        {(["X", "Y", "Z"] as const).map((axis, index) => (
+          <div key={axis} className="min-w-0 space-y-1">
+            <Label htmlFor={`${id}-${axis}`} className="mono-label">
+              {axis}
+            </Label>
+            <Input
+              id={`${id}-${axis}`}
+              autoComplete="off"
+              value={texts[index]}
+              aria-invalid={
+                (error !== undefined && readWhole(texts[index]!, COORDINATE) === undefined) ||
+                undefined
+              }
+              aria-describedby={described || undefined}
+              onChange={(event) => onType(index, event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter" || !onEnter) return
+                event.preventDefault()
+                onEnter()
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      {hint ? (
+        <p id={`${id}-hint`} className={HINT_CLASS}>
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p id={`${id}-error`} className={ERROR_CLASS}>
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  )
+}
+
+export function FormButtons({ onCancel }: { onCancel: () => void }) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" size="sm" className="min-h-11">
+        {t("apply")}
+      </Button>
+      <Button variant="outline" size="sm" className="min-h-11" onClick={onCancel}>
+        {t("cancel")}
+      </Button>
+    </div>
   )
 }

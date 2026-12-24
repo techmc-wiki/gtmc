@@ -2,25 +2,24 @@
 
 import type { ActionFields, Config, EditProblem } from "@gtmc/microtiming/edit"
 import type { DoorHalf } from "@gtmc/microtiming/wire"
-import { Field, FieldControl, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { useTranslations } from "next-intl"
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import {
   ChoiceField,
   ERROR_CLASS,
+  FormButtons,
   HINT_CLASS,
   LABEL_CLASS,
   shown,
+  TextField,
   useProblemText,
 } from "@/components/microtiming/editor/fields"
+import { type PickInPicture, usePick } from "@/components/microtiming/editor/use-pick"
 import { Button } from "@/components/ui/shadcn/button"
 import { Checkbox } from "@/components/ui/shadcn/checkbox"
-import { Input } from "@/components/ui/shadcn/input"
 import { actionOn, type ClickableBlock, freeActionName } from "@/lib/microtiming/editor-config"
-
-/** Sends the next clickable block picked in the picture to `done`, until the answer is called. */
-export type PickBlock = (done: (block: ClickableBlock) => void) => () => void
 
 export interface ActionFormProps {
   config: Config
@@ -31,7 +30,7 @@ export interface ActionFormProps {
   /** Door half and pressed state as in the file. */
   half?: unknown
   cutUnpress?: unknown
-  pickBlock: PickBlock
+  pickInPicture: PickInPicture
   onApply: (name: string, fields: ActionFields) => EditProblem | undefined
   onCancel: () => void
 }
@@ -46,7 +45,7 @@ export function ActionForm({
   block: opened,
   half: openedHalf,
   cutUnpress,
-  pickBlock,
+  pickInPicture,
   onApply,
   onCancel,
 }: ActionFormProps) {
@@ -68,18 +67,23 @@ export function ActionForm({
   const [tried, setTried] = useState(false)
 
   useEffect(() => nameInput.current?.focus(), [])
-  const choose = useEffectEvent((next: ClickableBlock) => {
-    setChoosing(false)
-    setBlock({ type: next.type, at: next.at })
-    setHalf("both")
-    if (next.type !== "button") setStaysPressed(false)
-    if (previous === undefined && name === suggested) {
-      const free = freeActionName(config, next.type)
-      setSuggested(free)
-      setName(free)
-    }
-  })
-  useEffect(() => (choosing ? pickBlock((next) => choose(next)) : undefined), [choosing, pickBlock])
+  usePick(
+    pickInPicture,
+    choosing ? "action" : null,
+    (hit) => {
+      if (hit.kind !== "action") return
+      setChoosing(false)
+      setBlock({ type: hit.type, at: hit.at })
+      setHalf("both")
+      if (hit.type !== "button") setStaysPressed(false)
+      if (previous === undefined && name === suggested) {
+        const free = freeActionName(config, hit.type)
+        setSuggested(free)
+        setName(free)
+      }
+    },
+    () => setChoosing(false),
+  )
 
   const user = block ? actionOn(config, block, previous) : undefined
   const blockProblem = block
@@ -113,30 +117,22 @@ export function ActionForm({
         event.preventDefault()
         apply()
       }}>
-      <Field invalid={nameError !== undefined} className="space-y-2">
-        <FieldLabel className={LABEL_CLASS}>{t("actions.name")}</FieldLabel>
-        <FieldControl
-          ref={nameInput}
-          render={<Input />}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          value={name}
-          onChange={(event) => {
-            setName(event.currentTarget.value)
-            setRefusal(undefined)
-          }}
-        />
-        <FieldDescription className={HINT_CLASS}>
-          {t("actions.nameHint")}
-          {previous !== undefined && name !== previous && config.nodes !== undefined
+      <TextField
+        ref={nameInput}
+        label={t("actions.name")}
+        hint={
+          t("actions.nameHint") +
+          (previous !== undefined && name !== previous && config.nodes !== undefined
             ? ` ${t("actions.renameFlow")}`
-            : null}
-        </FieldDescription>
-        <FieldError match className={ERROR_CLASS}>
-          {nameError}
-        </FieldError>
-      </Field>
+            : "")
+        }
+        value={name}
+        error={nameError}
+        onChange={(text) => {
+          setName(text)
+          setRefusal(undefined)
+        }}
+      />
 
       <fieldset className="min-w-0 space-y-2">
         <legend className={LABEL_CLASS}>{t("actions.block")}</legend>
@@ -195,14 +191,7 @@ export function ActionForm({
           {problemText(refusal)}
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" className="min-h-11">
-          {t("apply")}
-        </Button>
-        <Button variant="outline" size="sm" className="min-h-11" onClick={onCancel}>
-          {t("cancel")}
-        </Button>
-      </div>
+      <FormButtons onCancel={onCancel} />
     </form>
   )
 }

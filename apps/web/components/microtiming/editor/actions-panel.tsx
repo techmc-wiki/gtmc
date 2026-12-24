@@ -1,18 +1,13 @@
 "use client"
 
-import {
-  type ActionFields,
-  addAction,
-  type Config,
-  removeAction,
-  updateAction,
-} from "@gtmc/microtiming/edit"
+import { addAction, removeAction, updateAction } from "@gtmc/microtiming/edit"
 import { isActionType, isRecord } from "@gtmc/microtiming/wire"
 import { useTranslations } from "next-intl"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 
-import { ActionForm, type PickBlock } from "@/components/microtiming/editor/action-form"
+import { ActionForm } from "@/components/microtiming/editor/action-form"
 import { Detection, type DetectionProps } from "@/components/microtiming/editor/detection"
+import { EntryRow, FormNotice, useEntryFocus } from "@/components/microtiming/editor/entries"
 import {
   attempt,
   ConfirmDialog,
@@ -24,11 +19,9 @@ import {
   shown,
   useProblemText,
 } from "@/components/microtiming/editor/fields"
-import { Button } from "@/components/ui/shadcn/button"
-import { cn } from "@/lib/cn"
+import type { Forms } from "@/components/microtiming/editor/use-forms"
+import type { PickInPicture } from "@/components/microtiming/editor/use-pick"
 import {
-  type ClickableBlock,
-  entryChanged,
   invalidAt,
   isPosition,
   type RemovalEffects,
@@ -36,48 +29,11 @@ import {
   sameJson,
 } from "@/lib/microtiming/editor-config"
 
-type OpenForm =
-  | { kind: "add"; block: ClickableBlock }
-  | { kind: "edit"; id: string; entry: unknown }
-
-export interface ActionForms {
-  form: OpenForm | null
-  /** The entry whose form closed because undo or redo changed it. */
-  closed?: string
-  add: (block: ClickableBlock) => void
-  edit: (id: string) => void
-  close: () => void
-}
-
-/** The one open action form. The page holds it, so that the picture can open it too. */
-export function useActionForms(config: Config): ActionForms {
-  const [form, setForm] = useState<OpenForm | null>(null)
-  const [closed, setClosed] = useState<string>()
-  if (form?.kind === "edit" && entryChanged(config, form.id, form.entry)) {
-    setForm(null)
-    setClosed(form.id)
-  }
-  function open(next: OpenForm) {
-    setForm(next)
-    setClosed(undefined)
-  }
-  return {
-    form,
-    closed,
-    add: (block) => open({ kind: "add", block }),
-    edit: (id) => {
-      if (isRecord(config.actions)) open({ kind: "edit", id, entry: config.actions[id] })
-    },
-    close: () => setForm(null),
-  }
-}
-
 export interface ActionsPanelProps extends PanelProps, DetectionProps {
   /** The action on the block selected in the picture. */
   active?: string
-  forms: ActionForms
-  /** Must keep its identity between renders. */
-  pickBlock: PickBlock
+  forms: Forms
+  pickInPicture: PickInPicture
 }
 
 export function ActionsPanel({
@@ -87,29 +43,18 @@ export function ActionsPanel({
   active,
   forms,
   onSelect,
-  pickBlock,
+  pickInPicture,
   discovery,
   onDiscover,
 }: ActionsPanelProps) {
   const t = useTranslations("MicrotimingPlayground.editor")
   const problemText = useProblemText()
-  const root = useRef<HTMLElement>(null)
+  const [root, setFocus] = useEntryFocus()
   const removeButton = useRef<HTMLElement>(null)
   const [removal, setRemoval] = useState<{ id: string; effects: RemovalEffects }>()
   const [confirming, setConfirming] = useState(false)
   const [refused, setRefused] = useState<string>()
-  /** Where focus goes once a form has closed. A new object each time. */
-  const [focus, setFocus] = useState<{ id?: string }>()
-  const { form, closed } = forms
-
-  useEffect(() => {
-    if (!focus) return
-    const { id } = focus
-    const target =
-      id !== undefined &&
-      root.current?.querySelector<HTMLElement>(`[data-edit="${CSS.escape(id)}"]`)
-    ;(target || root.current)?.focus()
-  }, [focus])
+  const { form } = forms
 
   const broken = config.actions !== undefined && !isRecord(config.actions)
   const actions = isRecord(config.actions) ? config.actions : {}
@@ -118,20 +63,20 @@ export function ActionsPanel({
   function openEntry(id: string) {
     const entry = actions[id]
     setRefused(undefined)
-    forms.edit(id)
+    forms.edit("actions", id)
     if (isRecord(entry) && isPosition(entry.at)) onSelect(entry.at)
   }
   function close(id?: string) {
     forms.close()
-    setFocus({ id })
+    setFocus(id)
   }
   function remove(id: string) {
     const problem = attempt(edit, (draft) => removeAction(draft, id))
     setRefused(problemText(problem))
     if (problem) return
     setConfirming(false)
-    if (form?.kind === "edit" && form.id === id) forms.close()
-    if (!confirming) setFocus({})
+    if (form?.panel === "actions" && form.id === id) forms.close()
+    if (!confirming) setFocus()
   }
   function askRemoval(id: string) {
     const effects = removalEffects(config, id)
@@ -193,19 +138,17 @@ export function ActionsPanel({
       ) : form ? null : (
         <p className={HINT_CLASS}>{t("actions.hint")}</p>
       )}
-      <output className="type-ui text-warning block empty:hidden">
-        {closed === undefined ? null : t("actions.closed", { name: closed })}
-      </output>
+      <FormNotice panel="actions" forms={forms} />
       {refused && !confirming ? (
         <p role="alert" className={ERROR_CLASS}>
           {refused}
         </p>
       ) : null}
-      {form?.kind === "add" ? (
+      {form?.panel === "actions" && form.id === undefined ? (
         <ActionForm
           config={config}
           block={form.block}
-          pickBlock={pickBlock}
+          pickInPicture={pickInPicture}
           onApply={(name, fields) => {
             const problem = attempt(edit, (draft) => addAction(draft, name, fields))
             if (!problem) close(name)
@@ -221,67 +164,29 @@ export function ActionsPanel({
             const { summary, faults } = describe(entry)
             const at = isRecord(entry) && isPosition(entry.at) ? entry.at : null
             const failing = faults.length ? undefined : invalidAt(invalid, `/actions/${id}`)
-            const current = id === active
-            const editing = form?.kind === "edit" && form.id === id
             return (
-              <li
+              <EntryRow
                 key={id}
-                data-failing={failing || faults.length ? true : undefined}
-                className="space-y-2 py-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!at}
-                    aria-current={current || undefined}
-                    className={cn(
-                      "focus-ring min-h-11 min-w-0 flex-1 px-2 py-1 text-start",
-                      at && "hover:bg-accent/25 cursor-pointer",
-                      current && "bg-info/10",
-                    )}
-                    onClick={() => at && onSelect(at)}>
-                    <span className="type-ui block font-medium wrap-anywhere">{id}</span>
-                    <span className={HINT_CLASS}>{summary}</span>
-                  </button>
-                  {isRecord(entry) ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="min-h-11"
-                      data-edit={id}
-                      disabled={form !== null}
-                      aria-label={t("actions.editNamed", { name: id })}
-                      onClick={() => openEntry(id)}>
-                      {t("actions.edit")}
-                    </Button>
-                  ) : null}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-destructive min-h-11"
-                    aria-label={t("actions.removeNamed", { name: id })}
-                    onClick={(event) => {
-                      removeButton.current = event.currentTarget
-                      askRemoval(id)
-                    }}>
-                    {t("actions.remove")}
-                  </Button>
-                </div>
-                {[...faults, failing].map((fault) =>
-                  fault ? (
-                    <p key={fault} className={cn(ERROR_CLASS, "px-2")}>
-                      {fault}
-                    </p>
-                  ) : null,
-                )}
-                {editing && isRecord(entry) ? (
+                id={id}
+                summary={summary}
+                faults={failing ? [failing] : faults}
+                current={id === active}
+                locked={form !== null}
+                onSelect={at ? () => onSelect(at) : undefined}
+                onEdit={isRecord(entry) ? () => openEntry(id) : undefined}
+                onRemove={(button) => {
+                  removeButton.current = button
+                  askRemoval(id)
+                }}>
+                {form?.panel === "actions" && form.id === id && isRecord(entry) ? (
                   <ActionForm
                     config={config}
                     previous={id}
                     block={at && isActionType(entry.type) ? { type: entry.type, at } : null}
                     half={entry.half}
                     cutUnpress={entry.cutUnpress}
-                    pickBlock={pickBlock}
-                    onApply={(name: string, fields: ActionFields) => {
+                    pickInPicture={pickInPicture}
+                    onApply={(name, fields) => {
                       const problem = attempt(edit, (draft) =>
                         updateAction(draft, id, name, fields),
                       )
@@ -291,7 +196,7 @@ export function ActionsPanel({
                     onCancel={() => close(id)}
                   />
                 ) : null}
-              </li>
+              </EntryRow>
             )
           })}
         </ul>

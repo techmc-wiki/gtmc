@@ -3,7 +3,15 @@ import { parseSidecar, SimError } from "@gtmc/microtiming/live"
 import { describe, expect, it } from "vite-plus/test"
 
 import type { Panel } from "./editor-config"
-import { historyKey, placeInFile, placeProblem, problemsOf, stageMarks } from "./editor-page"
+import {
+  historyKey,
+  placeInFile,
+  placeProblem,
+  problemsOf,
+  stageMarks,
+  stateAt,
+  withPlaces,
+} from "./editor-page"
 
 const PANELS: Panel[] = ["actions", "run", "rules", "range"]
 const bounds = { min: [0, 0, 0], max: [4, 4, 4] }
@@ -57,6 +65,16 @@ describe("placeProblem", () => {
     } as const
     expect(placeProblem(problem, {}, PANELS).kind).toBe("file")
     expect(placeProblem(problem, {}, [...PANELS, "bots"])).toMatchObject({ panel: "bots" })
+    const block = {
+      code: "E_UNSUPPORTED_MECHANISM",
+      message: "bot cannot place minecraft:stone",
+      details: { pointer: "/bots/a/place/block" },
+    } as const
+    expect(placeProblem(block, {}, [...PANELS, "bots"])).toMatchObject({
+      kind: "field",
+      panel: "bots",
+      reason: { key: "cannotPlace" },
+    })
   })
 
   it("does not blame the file for limits and states Automatic runs into", () => {
@@ -112,12 +130,33 @@ describe("stageMarks", () => {
     }
     expect(stageMarks(config, [])).toEqual({
       actions: [{ action: "ok", type: "lever", at }],
-      bots: [{ number: 2, at }],
+      bots: [{ kind: "bot", number: 2, at }],
       bounds: { min: [0, 0, 0], max: [4, 4, 4] },
     })
     for (const broken of [null, {}, { actions: [], bots: 1, bounds: { min: at } }]) {
       expect(stageMarks(broken, [])).toEqual({ actions: [], bots: [], bounds: null })
     }
+  })
+
+  it("shows the places of the edited bot instead of its mark", () => {
+    const config = {
+      bots: { a: { place: { at: [[1, 0, 0]] } }, b: { place: { at: [[2, 0, 0]] } } },
+    }
+    const { bots } = stageMarks(config, [])
+    expect(
+      withPlaces(bots, config, {
+        id: "a",
+        at: [
+          [7, 0, 0],
+          [8, 0, 0],
+        ],
+      }),
+    ).toEqual([
+      { kind: "bot", number: 2, at: [2, 0, 0] },
+      { kind: "place", number: 1, at: [7, 0, 0] },
+      { kind: "place", number: 2, at: [8, 0, 0] },
+    ])
+    expect(withPlaces(bots, config, { at: [] })).toEqual(bots)
   })
 
   it("draws a door declared by its upper half from its lower half", () => {
@@ -126,6 +165,18 @@ describe("stageMarks", () => {
       { action: "exit", type: "door", at: [2, 1, 2], half: "upper" },
     ])
   })
+})
+
+it("looks up the block at a position", () => {
+  const cells = [
+    { pos: [0, 0, 0], state: "a" },
+    { pos: [0, 2, 0], state: "b" },
+    { pos: [3, 0, 1], state: "c" },
+  ] as { pos: [number, number, number]; state: string }[]
+  expect(cells.map(({ pos }) => stateAt(cells, pos))).toEqual(["a", "b", "c"])
+  expect(stateAt(cells, [0, 1, 0])).toBeUndefined()
+  expect(stateAt(cells, [9, 9, 9])).toBeUndefined()
+  expect(stateAt([], [0, 0, 0])).toBeUndefined()
 })
 
 it.each([

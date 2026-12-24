@@ -7,7 +7,13 @@ import {
   removeAction,
   setMode,
 } from "@gtmc/microtiming/edit"
-import { ACTION_TYPES, type ActionType, isRecord, type Pos } from "@gtmc/microtiming/wire"
+import {
+  ACTION_ID,
+  ACTION_TYPES,
+  type ActionType,
+  isRecord,
+  type Pos,
+} from "@gtmc/microtiming/wire"
 
 export type Panel = "actions" | "run" | "rules" | "range" | "bots"
 
@@ -273,13 +279,15 @@ export function actionOn(
   })?.[0]
 }
 
+function freeName(entries: unknown, prefix: string): string {
+  let number = 1
+  while (Object.hasOwn(table(entries), `${prefix}-${number}`)) number++
+  return `${prefix}-${number}`
+}
+
 /** The next free action name for a block type, numbered as detection numbers them. */
 export function freeActionName(config: Config, type: ActionType): string {
-  const actions = table(config.actions)
-  const prefix = type.replaceAll("_", "-")
-  let number = 1
-  while (Object.hasOwn(actions, `${prefix}-${number}`)) number++
-  return `${prefix}-${number}`
+  return freeName(config.actions, type.replaceAll("_", "-"))
 }
 
 /** The clickable type of a full block state such as `minecraft:iron_door[half=lower]`. */
@@ -289,9 +297,14 @@ export function clickableType(state: string): ActionType | undefined {
 }
 
 /** Whether the entry a form was opened on is gone or no longer what the form shows. */
-export function entryChanged(config: Config, id: string, opened: unknown): boolean {
-  const actions = table(config.actions)
-  return !Object.hasOwn(actions, id) || !sameJson(actions[id], opened)
+export function entryChanged(
+  config: Config,
+  list: "actions" | "bots",
+  id: string,
+  opened: unknown,
+): boolean {
+  const entries = table(config[list])
+  return !Object.hasOwn(entries, id) || !sameJson(entries[id], opened)
 }
 
 export interface RemovalEffects {
@@ -312,7 +325,190 @@ export function removalEffects(config: Config, id: string): RemovalEffects {
   return { steps, endsFlow: after.nodes === undefined }
 }
 
+// Bots
+
+/** The states the simulator lets a bot place, but for the other carpets. Trees grow from saplings. */
+export const BOT_BLOCKS = {
+  oak_sapling: "minecraft:oak_sapling[stage=0]",
+  spruce_sapling: "minecraft:spruce_sapling[stage=0]",
+  birch_sapling: "minecraft:birch_sapling[stage=0]",
+  jungle_sapling: "minecraft:jungle_sapling[stage=0]",
+  acacia_sapling: "minecraft:acacia_sapling[stage=0]",
+  scaffolding: "minecraft:scaffolding[bottom=false,distance=7,waterlogged=false]",
+  snow: "minecraft:snow[layers=1]",
+  moss_carpet: "minecraft:moss_carpet",
+  white_carpet: "minecraft:white_carpet",
+} as const
+
+export const MAX_PLACES = 64
+export const INTERVAL: Limits = { min: 1, max: 72_000 }
+export const DELAY: Limits = { min: 0, max: 72_000, usual: 0 }
+export const BOT_STAGES = ["entity", "playerAction"] as const
+
+export type BotUse = { kind: "once" | "continuous" } | { kind: "interval"; ticks: number }
+export type BotStage = (typeof BOT_STAGES)[number]
+export interface BotCondition {
+  at: Pos
+  props: Record<string, string>
+  /** The condition in the file, which may have fields this page does not know. */
+  source?: Config
+}
+export interface BotFields {
+  block: string
+  at: Pos[]
+  use: BotUse
+  stage: BotStage
+  when: BotCondition[]
+  delay: number
+}
+/** A bot as far as it can be read. Null and "" stand for what is missing or wrong. */
+export type ReadBot = Omit<BotFields, "use" | "stage" | "delay"> & {
+  use: BotUse | null
+  stage: BotStage | null
+  delay: number | null
+}
+export interface BotFault {
+  field: keyof BotFields
+  /** Undefined when the file lacks the field. */
+  value: unknown
+}
+
+export function readUse(value: unknown): BotUse | null {
+  if (value === "once" || value === "continuous") return { kind: value }
+  const digits = typeof value === "string" ? /^interval (\d+)$/.exec(value)?.[1] : undefined
+  const ticks = digits === undefined ? undefined : readWhole(digits, INTERVAL)
+  return ticks === undefined ? null : { kind: "interval", ticks }
+}
+
+const isPlainValue = (value: unknown) =>
+  typeof value === "string" || typeof value === "boolean" || typeof value === "number"
+
+export function readBot(bot: Config): { fields: ReadBot; faults: BotFault[] } {
+  const faults: BotFault[] = []
+  const { block, at: places } = table(bot.place)
+  if (typeof block !== "string") faults.push({ field: "block", value: block })
+  const at = Array.isArray(places) ? places.filter(isPosition) : []
+  if (!Array.isArray(places) || !places.length || places.length > MAX_PLACES) {
+    faults.push({ field: "at", value: places })
+  } else {
+    for (const place of places) if (!isPosition(place)) faults.push({ field: "at", value: place })
+  }
+  const use = readUse(bot.use)
+  if (!use) faults.push({ field: "use", value: bot.use })
+  const stage =
+    bot.stage === undefined ? "entity" : (BOT_STAGES.find((known) => known === bot.stage) ?? null)
+  if (!stage) faults.push({ field: "stage", value: bot.stage })
+  const when: BotCondition[] = []
+  if (bot.when !== undefined && !(Array.isArray(bot.when) && bot.when.length)) {
+    faults.push({ field: "when", value: bot.when })
+  }
+  for (const source of Array.isArray(bot.when) ? (bot.when as unknown[]) : []) {
+    const condition = table(source)
+    const props = Object.entries(table(condition.props))
+    if (!props.length || !props.every(([, value]) => typeof value === "string")) {
+      faults.push({ field: "when", value: source })
+    } else if (!isPosition(condition.at)) faults.push({ field: "when", value: source })
+    if (!isPosition(condition.at)) continue
+    when.push({
+      at: condition.at,
+      // A file often has true for "true". Applying the form writes the text.
+      props: Object.fromEntries(
+        props.flatMap(([key, value]) => (isPlainValue(value) ? [[key, String(value)]] : [])),
+      ),
+      source: condition,
+    })
+  }
+  const delay = typeof bot.delay === "number" ? (readWhole(String(bot.delay), DELAY) ?? null) : null
+  if (bot.delay !== undefined && delay === null) faults.push({ field: "delay", value: bot.delay })
+  return {
+    fields: {
+      block: typeof block === "string" ? block : "",
+      at,
+      use,
+      stage,
+      when,
+      delay: bot.delay === undefined ? 0 : delay,
+    },
+    faults,
+  }
+}
+
+export function freeBotName(config: Config): string {
+  return freeName(config.bots, "bot")
+}
+
+/**
+ * Adds a bot at the end, or changes `previous` in its place, because the order of the bots is
+ * the order in which they act. Writes only what differs from the file.
+ */
+export function writeBot(
+  draft: Config,
+  previous: string | undefined,
+  name: string,
+  { block, at, use, stage, when, delay }: BotFields,
+): void {
+  if (!ACTION_ID.test(name)) throw new EditError({ code: "invalidActionId", id: name })
+  const bots = group(draft, "bots")
+  if (name !== previous && Object.hasOwn(bots, name)) {
+    throw new EditError({ code: "actionExists", id: name })
+  }
+  const bot = previous === undefined ? {} : table(bots[previous])
+  const { fields: before } = readBot(bot)
+  if (!sameJson(before.use, use)) {
+    bot.use = use.kind === "interval" ? `interval ${use.ticks}` : use.kind
+  }
+  const place = table(bot.place)
+  bot.place = place
+  place.block = block
+  place.at = at
+  if (before.stage !== stage) {
+    if (stage === "entity") delete bot.stage
+    else bot.stage = stage
+  }
+  if (when.length) {
+    bot.when = when.map(({ source, at: position, props }) => ({ ...source, at: position, props }))
+  } else delete bot.when
+  if (before.delay !== delay) {
+    if (delay) bot.delay = delay
+    else delete bot.delay
+  }
+  if (previous === undefined || previous === name) bots[name] = bot
+  else {
+    draft.bots = Object.fromEntries(
+      Object.entries(bots).map(([key, value]) => (key === previous ? [name, bot] : [key, value])),
+    )
+  }
+}
+
+export function removeBot(draft: Config, name: string): void {
+  const bots = group(draft, "bots")
+  delete bots[name]
+  if (!Object.keys(bots).length) delete draft.bots
+}
+
+/** Whether a text has the form `namespace:name[property=value,…]`. */
+export function isBlockState(text: string): boolean {
+  const match = /^[a-z0-9_.-]+:[a-z0-9_./-]+(?:\[([^\s[\]]+)\])?$/.exec(text)
+  if (!match) return false
+  const pairs = match[1]?.split(",") ?? []
+  const keys = new Set(pairs.map((pair) => pair.split("=")[0]))
+  return keys.size === pairs.length && pairs.every((pair) => /^[^=]+=[^=]+$/.test(pair))
+}
+
+/** The properties a block state names, such as `{ powered: "false" }`. */
+export function propertiesOf(state: string | undefined): Record<string, string> {
+  const pairs = state ? /\[(.*)\]$/.exec(state)?.[1]?.split(",") : undefined
+  return Object.fromEntries(pairs?.map((pair) => pair.split("=") as [string, string]) ?? [])
+}
+
 // Range
+
+/** Whether the simulator refuses a position. False while the file has no readable range. */
+export function isOutside(config: Config, position: Pos): boolean {
+  const { min, max } = table(config.bounds)
+  if (!isPosition(min) || !isPosition(max)) return false
+  return position.some((value, axis) => value < min[axis]! || value > max[axis]!)
+}
 
 export interface Range {
   min: Pos
@@ -329,6 +525,12 @@ export function rangeBetween([ax, ay, az]: Pos, [bx, by, bz]: Pos): Range {
 
 export const COORDINATE: Limits = { min: -(2 ** 31), max: 2 ** 31 - 1 }
 export const NO_OFFSET: Pos = [0, 0, 0]
+
+/** The position a reader typed, once all three numbers are there. */
+export function readPosition(texts: readonly string[]): Pos | undefined {
+  const position = texts.map((text) => readWhole(text, COORDINATE))
+  return isPosition(position) ? position : undefined
+}
 
 /** Why the simulator refuses a range moved by `offset`. */
 export function rangeProblem(

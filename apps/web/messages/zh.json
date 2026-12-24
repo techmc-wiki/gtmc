@@ -527,7 +527,12 @@
     "updateLimit": "连锁更新次数超过原版 Minecraft 的上限。请检查电路是否循环触发更新，或缩短更新链。",
     "byteLimit": "生成的状态图数据过大。请缩小电路或减少交互动作后重试。",
     "invalid": "请检查投影和交互配置。如果选了 .interaction.json 文件，可以只选择投影文件重试。",
-    "details": "技术详情"
+    "details": "技术详情",
+    "editor": {
+      "stage": {
+        "bot": "假人 {n}"
+      }
+    }
   },
   "Nav": {
     "about": "关于",

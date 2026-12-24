@@ -527,7 +527,12 @@
     "updateLimit": "An update chain exceeded the vanilla Minecraft limit. Check for update loops or shorten the chain.",
     "byteLimit": "The resulting state graph is too large. Try a smaller circuit or fewer actions.",
     "invalid": "Check the schematic and the interaction settings. If you supplied an .interaction.json file, try the schematic alone.",
-    "details": "Technical details"
+    "details": "Technical details",
+    "editor": {
+      "stage": {
+        "bot": "Bot {n}"
+      }
+    }
   },
   "Nav": {
     "about": "About",

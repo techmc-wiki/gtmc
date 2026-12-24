@@ -3,7 +3,7 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input"
 import { FolderOpen } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useEffect, useId, useState, useSyncExternalStore } from "react"
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
 import { Editor, Progress } from "@/components/microtiming/editor/editor"
 import { ConfirmDialog } from "@/components/microtiming/editor/fields"
@@ -36,7 +36,7 @@ export function Playground() {
   const [session] = useState(() => new PlaygroundSession())
   const [cancelled, setCancelled] = useState(false)
   /** Files that wait for the reader to give up the current edits. */
-  const [waiting, setWaiting] = useState<readonly File[]>([])
+  const waiting = useRef<readonly File[]>([])
   const [asking, setAsking] = useState(false)
   const {
     loading,
@@ -82,7 +82,7 @@ export function Playground() {
         announcement={() => null}
         onValueChange={(files) => {
           if (!file?.canUndo && !file?.canRedo) return load(files)
-          setWaiting(files)
+          waiting.current = files
           setAsking(true)
         }}>
         {file ? (
@@ -112,7 +112,7 @@ export function Playground() {
         confirm={t("editor.page.replace")}
         onConfirm={() => {
           setAsking(false)
-          load(waiting)
+          load(waiting.current)
         }}
         onClose={() => setAsking(false)}>
         <p>{t("editor.page.replaceText")}</p>

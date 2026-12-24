@@ -1,6 +1,6 @@
 import type * as ChildProcess from "child_process"
 import type * as Fs from "node:fs"
-import { availableParallelism } from "node:os"
+import { availableParallelism, networkInterfaces } from "node:os"
 import path from "node:path"
 
 import {
@@ -78,6 +78,11 @@ const nextConfig: NextConfig = {
       "diff",
     ],
   },
+  // Next allows only localhost by default. From any other address the dev server refuses its
+  // WebSocket, and without it pages render but never hydrate.
+  allowedDevOrigins: Object.values(networkInterfaces()).flatMap(
+    (addresses) => addresses?.map(({ address }) => address) ?? [],
+  ),
   cacheComponents: true,
   partialPrefetching: true,
   redirects() {

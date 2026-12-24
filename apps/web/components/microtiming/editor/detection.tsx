@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl"
 import { HINT_CLASS } from "@/components/microtiming/editor/fields"
 import { Button } from "@/components/ui/shadcn/button"
 import { clickableType } from "@/lib/microtiming/editor-config"
-import type { PlaygroundDocument } from "@/lib/microtiming/playground"
+import { MAX_DETECTED_ACTIONS, type PlaygroundDocument } from "@/lib/microtiming/playground"
 
 export interface DetectionProps {
   discovery: PlaygroundDocument["discovery"]
@@ -44,12 +44,15 @@ export function Detection({
         ) : (
           <ScanSearch aria-hidden />
         )}
-        {pending ? t("pending") : t("again")}
+        {pending ? t("pending") : t("detect")}
       </Button>
       {showResult ? (
         <>
           <output className="type-ui block empty:hidden">
             {discovery.status === "done" ? t("added", { count: discovery.added }) : null}
+            {discovery.status === "refused"
+              ? t("refused", { count: discovery.found, limit: MAX_DETECTED_ACTIONS })
+              : null}
             {discovery.status === "failed" ? t("failed") : null}
           </output>
           {discovery.status === "done" && discovery.skipped.length ? (

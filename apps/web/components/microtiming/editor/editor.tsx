@@ -44,6 +44,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/shadcn
 import { actionOn, clickableAt, type Panel, type Range } from "@/lib/microtiming/editor-config"
 import {
   historyKey,
+  needsAction,
   placeInFile,
   placeProblem,
   problemsOf,
@@ -340,7 +341,7 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
             </TabsContent>
           </Tabs>
         ) : (
-          <UnreadableFile file={file} onDiscover={discover} />
+          <UnreadableFile file={file} onWriteNew={() => session.writeBlank()} />
         )}
       </div>
     </div>
@@ -366,6 +367,7 @@ function Toolbar({
 }) {
   const t = useTranslations("MicrotimingPlayground")
   const running = file.run.status === "running"
+  const blocked = file.config !== null && needsAction(file.config)
   return (
     <div className="flex flex-wrap items-center gap-2 border-y py-3">
       <h2 className="type-title min-w-0 flex-1 basis-48 wrap-anywhere">
@@ -400,10 +402,17 @@ function Toolbar({
         {running ? (
           <Progress label={t("building")} slow onCancel={onCancelRun} />
         ) : (
-          <Button size="sm" className="min-h-11" disabled={!file.config} onClick={onRun}>
-            <Play aria-hidden />
-            {t(file.config?.mode === "live" ? "editor.page.start" : "editor.page.generate")}
-          </Button>
+          <>
+            {blocked ? <span>{t("editor.page.needsAction")}</span> : null}
+            <Button
+              size="sm"
+              className="min-h-11"
+              disabled={!file.config || blocked}
+              onClick={onRun}>
+              <Play aria-hidden />
+              {t(file.config?.mode === "live" ? "editor.page.start" : "editor.page.generate")}
+            </Button>
+          </>
         )}
       </div>
     </div>
@@ -493,16 +502,15 @@ function SelectedBlock({
 /** Takes the place of the panels when the file is not a JSON object. */
 function UnreadableFile({
   file,
-  onDiscover,
+  onWriteNew,
 }: {
   file: PlaygroundDocument
-  onDiscover: () => void
+  onWriteNew: () => void
 }) {
   const t = useTranslations("MicrotimingPlayground.editor")
-  const { check, discovery, text } = file
+  const { check, text } = file
   const problem = check.status === "failed" ? check.problem : null
   const place = problem && placeInFile(text, problem)
-  const pending = discovery.status === "pending"
   return (
     <section className="min-w-0 space-y-4">
       <h3 className="type-title">{t("page.unreadable")}</h3>
@@ -521,13 +529,8 @@ function UnreadableFile({
           <FolderOpen aria-hidden />
           {t("page.openCorrected")}
         </FileInputTrigger>
-        <Button
-          variant="outline"
-          size="sm"
-          className="min-h-11"
-          disabled={pending}
-          onClick={onDiscover}>
-          {pending ? t("detection.pending") : t("page.writeNew")}
+        <Button variant="outline" size="sm" className="min-h-11" onClick={onWriteNew}>
+          {t("page.writeNew")}
         </Button>
       </div>
     </section>

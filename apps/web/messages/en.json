@@ -591,11 +591,12 @@
         "endsFlow": "The starting state waits for no other click, so the whole flow is removed and the mode changes to Automatic."
       },
       "detection": {
-        "again": "Detect again",
+        "detect": "Detect actions",
         "pending": "Detecting…",
         "added": "{count, plural, =0 {No new actions found.} one {# action added.} other {# actions added.}}",
         "skipped": "{count, plural, one {# block was skipped:} other {# blocks were skipped:}}",
         "blockAt": "{type, select, button {Button} lever {Lever} note_block {Note block} door {Door} fence_gate {Fence gate} trapdoor {Trapdoor} other {Block}} ({at})",
+        "refused": "{count} new actions were found, more than the limit of {limit}, so none were added. Click the blocks in the picture to add them one by one, or choose a smaller range first.",
         "failed": "The detection failed. The reason is shown above the picture."
       },
       "run": {
@@ -686,7 +687,7 @@
         "whole": "Use whole schematic",
         "wholeNumbers": "Enter three whole numbers.",
         "dropped": "The range changed outside this form, so your unapplied values were dropped.",
-        "changed": "The range has changed. Detect again to add the clickable blocks inside it.",
+        "changed": "The range has changed. Detect actions to add the clickable blocks inside it.",
         "problems": {
           "height": "With the placement offset, the range must stay between heights -64 and 319.",
           "border": "With the placement offset, the range must stay inside the world border at 30,000,000 blocks.",
@@ -720,6 +721,7 @@
         "undo": "Undo",
         "redo": "Redo",
         "generate": "Generate simulation",
+        "needsAction": "Add an action first.",
         "start": "Start simulation",
         "backToEditing": "Back to editing",
         "showResult": "Show result",
@@ -735,9 +737,9 @@
         "editAction": "Edit action {name}",
         "unreadable": "The interaction file cannot be read",
         "place": "Line {line}, column {column}",
-        "unreadableHelp": "Correct the file and open it again together with the schematic, or write a new file from the schematic. You can undo writing a new file.",
+        "unreadableHelp": "Correct the file and open it again together with the schematic, or start with a blank file. You can undo this.",
         "openCorrected": "Open corrected file",
-        "writeNew": "Write a new file",
+        "writeNew": "Start with a blank file",
         "replaceTitle": "Open another file?",
         "replaceText": "Your changes to the current file will be lost. Download the interaction file first if you want to keep them.",
         "replace": "Open and lose changes",

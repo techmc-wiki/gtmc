@@ -14,6 +14,12 @@ import { RuntimeClient } from "@/lib/microtiming/runtime-client"
 const schematic = new File([new Uint8Array([1, 2])], "Clock.LITEMATIC")
 const preview: Preview = { bounds: { min: [0, 0, 0], max: [4, 1, 0] }, cells: [], actions: [] }
 const init = { sidecar: '{\n  "explore": {}\n}\n', actions: [], skipped: [] }
+const blank =
+  JSON.stringify(
+    { bounds: preview.bounds, defaultRoot: "cold", actions: {}, explore: {} },
+    null,
+    2,
+  ) + "\n"
 const graph = { result: { mode: "graph" } } as const
 // A 5×2×1 Litematic with a lever on stone at x=0 and unsupported lava at x=4.
 const blueprint = Buffer.from(
@@ -68,7 +74,7 @@ function setup() {
   const session = new PlaygroundSession(client, runner)
   const doc = () => session.getSnapshot().document!
   async function open() {
-    call.mockResolvedValueOnce({ result: preview }).mockResolvedValueOnce({ result: init })
+    call.mockResolvedValueOnce({ result: preview })
     await session.load([schematic])
   }
   return { session, call, cancel, simulate, cancelRun, doc, open }
@@ -85,20 +91,20 @@ function checked(session: PlaygroundSession) {
   return promise
 }
 
-it("validates generated text without automatically running it and unsubscribes", async () => {
+it("opens a blank file without detecting actions or running it, and unsubscribes", async () => {
   const { session, call, open, doc, simulate } = setup()
   const listener = vi.fn()
   const unsubscribe = session.subscribe(listener)
   await open()
   expect(doc()).toMatchObject({
-    text: init.sidecar,
+    text: blank,
     canUndo: false,
     canRedo: false,
     check: { status: "valid" },
-    discovery: { status: "done", added: 0 },
+    discovery: { status: "none" },
     result: null,
   })
-  expect(call.mock.calls.map(([method]) => method)).toEqual(["preview", "init", "validate"])
+  expect(call.mock.calls.map(([method]) => method)).toEqual(["preview", "validate"])
   expect(simulate).not.toHaveBeenCalled()
   expect(listener).toHaveBeenCalled()
   unsubscribe()
@@ -142,7 +148,8 @@ it("opens unsupported blocks, discovers within edited bounds and runs both gener
   const file = new File([blueprint], "stone-and-lava.litematic")
   await session.load([file])
   const original = session.getSnapshot().document!
-  expect(original.discovery).toMatchObject({
+  await session.discover()
+  expect(session.getSnapshot().document!.discovery).toMatchObject({
     status: "failed",
     problem: { code: "E_UNSUPPORTED_MECHANISM" },
   })
@@ -176,7 +183,7 @@ it("opens unsupported blocks, discovers within edited bounds and runs both gener
 })
 
 it.for(['{"seed":', "[]", '{"seed":1,"seed":2}'])(
-  "opens invalid %s, regenerates, and restores its exact error on undo",
+  "opens invalid %s, starts over blank, and restores its exact error on undo",
   async (text, { onTestFinished }) => {
     const session = inlineWorker()
     onTestFinished(() => {
@@ -194,11 +201,12 @@ it.for(['{"seed":', "[]", '{"seed":1,"seed":2}'])(
       check: { status: "failed" },
     })
     expect(JSON.stringify(original.check)).toMatch(/offset|pointer/)
-    await session.discover()
+    session.writeBlank()
+    await checked(session)
     expect(session.getSnapshot().document).toMatchObject({
       config: { actions: {} },
       canUndo: true,
-      discovery: { status: "failed", problem: { code: "E_UNSUPPORTED_MECHANISM" } },
+      check: { status: "valid" },
     })
     session.undo()
     await checked(session)
@@ -289,7 +297,8 @@ it("keeps redo through refused and unchanged edits, drops it for a new edit, and
     draft.lightLevel = 1
   })
   const edited = doc().text
-  expect(original.config).toEqual({ explore: {} })
+  expect(original.text).toBe(blank)
+  expect(original.config).not.toHaveProperty("lightLevel")
   session.undo()
   expect(doc()).toMatchObject({ canUndo: false, canRedo: true, text: original.text })
   const before = doc()
@@ -407,7 +416,7 @@ it("keeps the document and history on selection, read, preview and worker errors
   expect(session.getSnapshot().problem).toEqual(failure)
   expect(doc()).toBe(before)
   session.undo()
-  expect(doc().text).toBe(init.sidecar)
+  expect(doc().text).toBe(blank)
 })
 
 it("ignores a read finishing after cancellation and one failing after replacement", async () => {
@@ -470,7 +479,7 @@ it.each([false, true])(
   },
 )
 
-it("replaces only on successful load, cancels the old run, and ignores a superseded init", async () => {
+it("replaces only on successful load, cancels the old run, and ignores a superseded load", async () => {
   const { session, open, call, simulate, doc, cancelRun } = setup()
   await open()
   const key = doc().key
@@ -478,8 +487,8 @@ it("replaces only on successful load, cancels the old run, and ignores a superse
   simulate.mockReturnValueOnce(simulation.promise)
   const running = session.run()
   const started = Promise.withResolvers<void>()
-  const pending = Promise.withResolvers<RuntimeAnswer<"init">>()
-  call.mockResolvedValueOnce({ result: preview }).mockImplementationOnce(() => {
+  const pending = Promise.withResolvers<RuntimeAnswer<"preview">>()
+  call.mockImplementationOnce(() => {
     started.resolve()
     return pending.promise
   })
@@ -493,7 +502,7 @@ it("replaces only on successful load, cancels the old run, and ignores a superse
   const before = doc()
   call.mockClear()
   simulation.resolve({ result: output })
-  pending.resolve({ result: init })
+  pending.resolve({ result: preview })
   await Promise.all([old, running])
   expect(call).not.toHaveBeenCalled()
   expect(doc()).toBe(before)
@@ -545,6 +554,40 @@ it("merges discovery into current actions and drops a response after bounds chan
   await stale
   expect(doc().discovery.status).toBe("none")
   expect(doc().config?.actions).toEqual(readConfig(bounded).actions)
+})
+
+/** The declared lever of `bounded` and `count` new buttons. */
+function foundButtons(count: number): RuntimeAnswer<"init"> {
+  const buttons = Array.from({ length: count }, (_, x) => ({
+    id: `button-${x + 1}`,
+    type: "button" as const,
+    at: [x, 2, 0] as [number, number, number],
+    state: "button",
+  }))
+  return {
+    result: {
+      ...init,
+      actions: [{ id: "lever-1", type: "lever", at: [0, 1, 0], state: "lever" }, ...buttons],
+    },
+  }
+}
+
+it("refuses a detection with more than eight new actions and leaves the text alone", async () => {
+  const { session, call, doc } = setup()
+  call.mockResolvedValueOnce({ result: preview })
+  await session.load([schematic, new File([bounded], "a.interaction.json")])
+  call.mockResolvedValueOnce(foundButtons(9))
+  await session.discover()
+  expect(doc()).toMatchObject({
+    text: bounded,
+    canUndo: false,
+    discovery: { status: "refused", found: 9 },
+  })
+  call.mockResolvedValueOnce(foundButtons(8))
+  await session.discover()
+  expect(doc().discovery).toMatchObject({ status: "done", added: 8 })
+  session.undo()
+  expect(doc().text).toBe(bounded)
 })
 
 it("runs edited live settings under a fresh key with transferable bytes", async ({

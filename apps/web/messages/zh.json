@@ -591,11 +591,12 @@
         "endsFlow": "起点没有其他点击，因此整个流程都会被移除，模式改为“自动探索”。"
       },
       "detection": {
-        "again": "重新检测",
+        "detect": "自动检测动作",
         "pending": "正在检测…",
         "added": "{count, plural, =0 {没有发现新的动作。} other {已添加 # 个动作。}}",
         "skipped": "跳过了 {count} 个方块：",
         "blockAt": "{type, select, button {按钮} lever {拉杆} note_block {音符盒} door {门} fence_gate {栅栏门} trapdoor {活板门} other {方块}}（{at}）",
+        "refused": "发现 {count} 个可以添加的动作，超过了自动添加的上限 {limit} 个，因此没有添加。请在画面中逐个点击方块添加，或先缩小范围。",
         "failed": "检测失败，原因见画面上方。"
       },
       "run": {
@@ -686,7 +687,7 @@
         "whole": "使用整个投影",
         "wholeNumbers": "请填写三个整数。",
         "dropped": "范围已在此表单外更改，未应用的值已丢弃。",
-        "changed": "范围已更改。重新检测可以添加范围内能点击的方块。",
+        "changed": "范围已更改。自动检测可以添加范围内能点击的方块。",
         "problems": {
           "height": "加上放置偏移后，范围的高度必须在 -64 到 319 之间。",
           "border": "加上放置偏移后，范围不能超出 30,000,000 格处的世界边界。",
@@ -720,6 +721,7 @@
         "undo": "撤销",
         "redo": "重做",
         "generate": "生成模拟",
+        "needsAction": "请先添加动作。",
         "start": "开始模拟",
         "backToEditing": "返回编辑",
         "showResult": "查看结果",
@@ -735,9 +737,9 @@
         "editAction": "编辑动作 {name}",
         "unreadable": "无法读取交互配置文件",
         "place": "第 {line} 行，第 {column} 列",
-        "unreadableHelp": "请改正文件后与投影一起重新打开，或根据投影新建一份配置。新建配置可以撤销。",
+        "unreadableHelp": "请改正文件后与投影一起重新打开，或新建一份空白配置。新建配置可以撤销。",
         "openCorrected": "打开改正后的文件",
-        "writeNew": "新建配置",
+        "writeNew": "新建空白配置",
         "replaceTitle": "打开其他文件？",
         "replaceText": "对当前文件的更改将会丢失。如需保留，请先下载交互配置文件。",
         "replace": "放弃更改并打开",

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test"
 import type { Panel } from "./editor-config"
 import {
   historyKey,
+  needsAction,
   placeInFile,
   placeProblem,
   problemsOf,
@@ -191,4 +192,10 @@ it.each([
 ])("reads %j as %s", (pressed, step) => {
   const none = { ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }
   expect(historyKey({ ...none, ...pressed })).toBe(step)
+})
+
+it("needs an action only where the simulator refuses a file without one", () => {
+  expect(needsAction({ bounds, actions: {}, explore: {} })).toBe(true)
+  expect(needsAction({ bounds, mode: "live", actions: {} })).toBe(false)
+  expect(needsAction({ actions: { a: { type: "lever", at: [0, 0, 0] } }, explore: {} })).toBe(false)
 })

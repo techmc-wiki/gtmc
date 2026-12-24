@@ -19,6 +19,9 @@ import { RuntimeClient } from "@/lib/microtiming/runtime-client"
 
 export type PlaygroundProblem = "files" | "tooLarge" | "read" | "worker" | SimFailure
 
+/** Detection adds nothing when it finds more new actions than this. */
+export const MAX_DETECTED_ACTIONS = 8
+
 type Failed = { status: "failed"; problem: PlaygroundProblem }
 type SkippedBlock = RuntimeCalls["init"]["result"]["skipped"][number]
 type Client = Pick<RuntimeClient, "call" | "cancel">
@@ -42,6 +45,7 @@ export interface PlaygroundDocument {
     | { status: "none" }
     | { status: "pending" }
     | { status: "done"; added: number; skipped: readonly SkippedBlock[] }
+    | { status: "refused"; found: number }
     | Failed
   readonly run: { status: "idle" } | { status: "running" } | Failed
   readonly result: RunResult | null
@@ -75,19 +79,8 @@ function parse(text: string): Config | null {
   }
 }
 
-function initial(
-  answer: RuntimeAnswer<"init">,
-  bounds: Preview["bounds"],
-): Pick<PlaygroundDocument, "text" | "discovery"> {
-  if ("failure" in answer) {
-    const config = { bounds, defaultRoot: "cold", actions: {}, explore: {} }
-    return {
-      text: JSON.stringify(config, null, 2) + "\n",
-      discovery: { status: "failed", problem: answer.failure },
-    }
-  }
-  const { sidecar, actions, skipped } = answer.result
-  return { text: sidecar, discovery: { status: "done", added: actions.length, skipped } }
+function blankText(bounds: Preview["bounds"]): string {
+  return JSON.stringify({ bounds, defaultRoot: "cold", actions: {}, explore: {} }, null, 2) + "\n"
 }
 
 function isPos(value: unknown): value is Pos {
@@ -157,23 +150,16 @@ export class PlaygroundSession {
     if (this.#load !== id) return
     const blueprint = new Uint8Array(buffers[0])
     let preview: Preview
-    let text: string
-    let discovery: PlaygroundDocument["discovery"] = { status: "none" }
     const supplied = buffers[1] && new Uint8Array(buffers[1])
     try {
       const answer = await this.#client.call("preview", { blueprint })
       if (this.#load !== id) return
       if ("failure" in answer) return fail(answer.failure)
       preview = answer.result
-      if (supplied) text = new TextDecoder().decode(supplied)
-      else {
-        const init = await this.#client.call("init", { blueprint })
-        if (this.#load !== id) return
-        ;({ text, discovery } = initial(init, preview.bounds))
-      }
     } catch {
       return fail("worker")
     }
+    const text = supplied ? new TextDecoder().decode(supplied) : blankText(preview.bounds)
     const check = await this.#validate(supplied ?? new TextEncoder().encode(text))
     if (this.#load !== id) return
     if (this.#state.document?.run.status === "running") this.#runner.cancel()
@@ -193,7 +179,7 @@ export class PlaygroundSession {
         canUndo: false,
         canRedo: false,
         check,
-        discovery,
+        discovery: { status: "none" },
         run: { status: "idle" },
         result: null,
         outdated: false,
@@ -246,6 +232,12 @@ export class PlaygroundSession {
     this.#replace(document, editConfig(document.text, change))
   }
 
+  /** Replaces a text that cannot be read with a blank configuration, as one undo step. */
+  writeBlank(): void {
+    const { document } = this.#state
+    if (document) this.#replace(document, blankText(document.preview.bounds))
+  }
+
   #replace(document: PlaygroundDocument, text: string) {
     if (document.text === text) return
     this.#undo.push(document.text)
@@ -279,10 +271,7 @@ export class PlaygroundSession {
       config,
       canUndo: !!this.#undo.length,
       canRedo: !!this.#redo.length,
-      discovery:
-        changedBounds || !config || (!document.config && document.discovery.status === "pending")
-          ? { status: "none" }
-          : document.discovery,
+      discovery: changedBounds || !config ? { status: "none" } : document.discovery,
       outdated: !!document.result && text !== this.#resultText,
       run: document.run.status === "failed" ? { status: "idle" } : document.run,
     })
@@ -290,8 +279,8 @@ export class PlaygroundSession {
 
   async discover(): Promise<void> {
     const { document } = this.#state
-    if (!document || document.discovery.status === "pending") return
-    const bounds = document.config?.bounds
+    if (!document?.config || document.discovery.status === "pending") return
+    const { bounds } = document.config
     const params: RuntimeCalls["init"]["params"] = { blueprint: this.#blueprint }
     if (bounds !== undefined) {
       if (!isRecord(bounds) || !isPos(bounds.min) || !isPos(bounds.max)) {
@@ -324,10 +313,7 @@ export class PlaygroundSession {
     }
     const current = this.#state.document
     if (current?.discovery !== pending) return
-    if (!current.config) {
-      const { text, discovery } = initial(answer, current.preview.bounds)
-      this.#replace({ ...current, discovery }, text)
-    } else if ("failure" in answer) {
+    if ("failure" in answer) {
       this.#update({ ...current, discovery: { status: "failed", problem: answer.failure } })
     } else {
       const { actions, skipped } = answer.result
@@ -350,6 +336,10 @@ export class PlaygroundSession {
             },
           },
         })
+        return
+      }
+      if (added > MAX_DETECTED_ACTIONS) {
+        this.#update({ ...current, discovery: { status: "refused", found: added } })
         return
       }
       const next: PlaygroundDocument = { ...current, discovery: { status: "done", added, skipped } }

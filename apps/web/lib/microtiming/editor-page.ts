@@ -168,6 +168,11 @@ export function withPlaces(
   ]
 }
 
+/** The simulator refuses to build a flow that has nothing to click. */
+export function needsAction({ mode, actions }: Config): boolean {
+  return mode !== "live" && isRecord(actions) && !Object.keys(actions).length
+}
+
 /** The state of the block at a position, out of cells in (x, y, z) order. */
 export function stateAt(cells: readonly Change[], at: Pos): string | undefined {
   let low = 0

@@ -19,8 +19,8 @@ import type { BotDecl } from "./sidecar"
 /**
  * Builds the cold world for the default root: only cells inside the simulation domain are
  * imported, no lifecycle runs, and every state must be a settled one the rules can verify.
- * Blocks without rules fail together with `E_UNSUPPORTED_MECHANISM`, listed as
- * `UnsupportedBlock[]` in `details.blocks`.
+ * Blocks without rules and palette entries marked `unsupported` fail together with
+ * `E_UNSUPPORTED_MECHANISM`, listed as `UnsupportedBlock[]` in `details.blocks`.
  */
 export function coldWorld(
   ctx: SimContext,
@@ -449,7 +449,7 @@ export function resolveBots(
   })
 }
 
-/** A block without simulation rules; `at` is its first cell in blueprint coordinates. */
+/** A block the rules cannot simulate; `at` is its first cell in blueprint coordinates. */
 export interface UnsupportedBlock {
   block: string
   count: number
@@ -461,7 +461,8 @@ function resolve(
   entry: PaletteEntry,
   details: Record<string, unknown>,
 ): StateId {
-  const { properties } = entry
+  const { properties, unsupported } = entry
+  if (unsupported) throw new SimError("E_UNSUPPORTED_MECHANISM", unsupported, details)
   const type = ctx.ruleset.type(entry.name)
   if (!type) {
     throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, details)

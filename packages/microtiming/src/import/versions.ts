@@ -12,21 +12,31 @@ export const LATEST_DATA_VERSION = 3700
 /**
  * One vanilla data change, keyed by `at`, the data version that introduced it (vanilla
  * `DataFixers` schema or the snapshot's data version). Files saved before `at` replay an upgrade;
- * files saved at or after `at` undo a downgrade. A hook may throw when the baseline cannot
- * represent the data. Block properties a save lacks need no step: they take the default state.
+ * files saved at or after `at` undo a downgrade. When the baseline cannot represent a block
+ * state, `blockState` marks the palette entry `unsupported`, so only cells inside the bounds
+ * fail. Block properties a save lacks need no step: they take the default state.
  * Only public releases are covered; changes nothing here reads are left alone: item `tag`
  * contents (`GoatHornIdFix` 3094, `StatusEffectDurationFix` 3322, `MobEffectIdFix` 3568) and
  * decorated pot storage (23w41a).
  */
 interface Conversion {
   readonly at: number
-  readonly blockState?: (entry: PaletteEntry, nbtPath: string) => PaletteEntry
+  readonly blockState?: (entry: PaletteEntry) => PaletteEntry
   readonly itemStack?: (stack: NbtCompound) => void
   readonly entity?: (entity: NbtCompound) => void
 }
 
 function renameDirtPath(id: string): string {
   return id === "minecraft:grass_path" ? "minecraft:dirt_path" : id
+}
+
+/** Undoes a boolean block property 1.20.1 lacks: `false` is its behaviour, `true` is not. */
+function dropFlag(entry: PaletteEntry, key: string, unsupported: string): PaletteEntry {
+  const value = entry.properties[key]
+  if (value === "true") return { ...entry, unsupported }
+  if (value !== "false") return entry
+  const { [key]: _, ...properties } = entry.properties
+  return { ...entry, properties }
 }
 
 /** Oldest first, so each step sees data in the shape the previous version wrote. */
@@ -100,16 +110,10 @@ const DOWNGRADES: readonly Conversion[] = [
   {
     // 23w35a: heads gained `powered`. A powered head reacts to redstone, which 1.20.1 cannot.
     at: 3571,
-    blockState: (entry, nbtPath) => {
-      if (!MOB_HEADS.has(entry.name) || entry.properties.powered === undefined) return entry
-      if (entry.properties.powered === "true") {
-        throw new SimError("E_UNSUPPORTED_MECHANISM", "powered heads are 1.20.2+ behaviour", {
-          nbtPath,
-        })
-      }
-      const { powered: _, ...properties } = entry.properties
-      return { ...entry, properties }
-    },
+    blockState: (entry) =>
+      MOB_HEADS.has(entry.name)
+        ? dropFlag(entry, "powered", "powered heads are 1.20.2+ behaviour")
+        : entry,
   },
 ]
 
@@ -134,11 +138,7 @@ export function convertToBaseline(blueprint: Blueprint, dataVersion: number): vo
       : DOWNGRADES.filter((step) => dataVersion >= step.at)
   for (const { blockState, itemStack, entity } of steps) {
     for (const region of blueprint.regions) {
-      if (blockState) {
-        region.palette = region.palette.map((entry, i) =>
-          blockState(entry, `.Regions.${region.name}.BlockStatePalette[${i}]`),
-        )
-      }
+      if (blockState) region.palette = region.palette.map((entry) => blockState(entry))
       for (const te of region.tileEntities) if (itemStack) eachStack(te.nbt, itemStack)
       for (const { nbt } of region.entities) {
         entity?.(nbt)

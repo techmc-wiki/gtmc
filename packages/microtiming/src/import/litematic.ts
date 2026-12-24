@@ -21,6 +21,8 @@ const EMPTY = new Uint8Array(0)
 export interface PaletteEntry {
   name: string
   properties: Record<string, string>
+  /** Why 1.20.1 cannot represent this state; `name` and `properties` are then as saved. */
+  unsupported?: string
 }
 
 /** One region normalized to blueprint coordinates `S`; `paletteIndex` walks Litematica's y/z/x order. */

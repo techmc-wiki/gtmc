@@ -415,14 +415,34 @@ describe("litematic decoding", () => {
     })
   })
 
-  it("rejects a powered head at data version 3571", () => {
-    const palette = ["minecraft:skeleton_skull[powered=true,rotation=0]"]
-    const bytes = litematic([{ ...region, palette }], { dataVersion: 3571 })
-    expect(expectCode(() => decodeLitematic(bytes), "E_UNSUPPORTED_MECHANISM")).toMatchObject({
-      message: "E_UNSUPPORTED_MECHANISM: powered heads are 1.20.2+ behaviour",
-      details: { nbtPath: ".Regions.r0.BlockStatePalette[0]" },
-    })
-  })
+  it.each([{ block: "minecraft:skeleton_skull", state: "powered=true,rotation=0" }])(
+    "lists $block[$state] with other unsupported blocks, only in bounds",
+    ({ block, state }) => {
+      // Along x: a barrier, the state under test, lava. The bounds span x=0 to x=1.
+      const loadAt = (x: number) =>
+        load(
+          litematic(
+            [
+              {
+                position: [x, 0, 0],
+                size: [3, 1, 1],
+                palette: ["minecraft:barrier", `${block}[${state}]`, "minecraft:lava[level=0]"],
+                block: (dx) => dx,
+              },
+            ],
+            { dataVersion: 3578 },
+          ),
+        )
+      expect(expectCode(() => loadAt(-1), "E_UNSUPPORTED_MECHANISM").details).toEqual({
+        blocks: [
+          { block, count: 1, at: [0, 0, 0] },
+          { block: "minecraft:lava", count: 1, at: [1, 0, 0] },
+        ],
+      })
+      const world = loadAt(1)
+      expect(world.states.get(world.getState([1, 0, 0])).name).toBe("minecraft:barrier")
+    },
+  )
 
   it("normalizes a chest stack without changing a lever's powered property", () => {
     const lever = "minecraft:lever[face=floor,facing=north,powered=true]"

@@ -43,6 +43,21 @@ function resultOf<M extends RuntimeMethod>(answer: RuntimeAnswer<M>) {
   return answer.result
 }
 
+it("initializes only the selected box and reports invalid bounds at the sidecar pointer", () => {
+  const mixed = blueprintOf([...cells, [[3, 0, 0], "minecraft:lava[level=0]"]])
+  expect(ask("init", { blueprint: mixed })).toMatchObject({
+    failure: { code: "E_UNSUPPORTED_MECHANISM" },
+  })
+  const bounds: { min: Pos; max: Pos } = { min: [0, 0, 0], max: [0, 2, 0] }
+  const init = resultOf(ask("init", { blueprint: mixed, bounds }))
+  expect(JSON.parse(init.sidecar)).toMatchObject({ bounds })
+  expect(init.actions.map(({ id }) => id)).toEqual(["door-1"])
+  const reversed = { min: bounds.max, max: bounds.min }
+  expect(ask("init", { blueprint: mixed, bounds: reversed })).toMatchObject({
+    failure: { code: "E_IMPORT_COORDINATE", details: { pointer: "/bounds" } },
+  })
+})
+
 it("plays a graph simulated in memory exactly like its publication", async () => {
   const init = resultOf(ask("init", { blueprint }))
   expect(init.actions.map(({ id }) => id)).toEqual(["door-1", "button-1"])

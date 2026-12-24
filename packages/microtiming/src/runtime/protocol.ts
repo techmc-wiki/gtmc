@@ -1,12 +1,12 @@
 import type { SimFailure } from "../errors"
-import type { InitResult } from "../graph/init"
+import type { Bounds, InitResult } from "../graph/init"
 import type { LocalGraph } from "../ponder/publication"
 import type { LiveManifest } from "../wire"
 
 /** Requests of the simulation worker, with what each one answers. */
 export type RuntimeCalls = {
   /** Finds the clickable blocks and writes a starting interaction file. */
-  init: { params: { blueprint: Uint8Array }; result: InitResult }
+  init: { params: { blueprint: Uint8Array; bounds?: Bounds }; result: InitResult }
   /** Parses the interaction file without simulating. A live one also answers what a player needs. */
   validate: {
     params: { sidecar: Uint8Array }

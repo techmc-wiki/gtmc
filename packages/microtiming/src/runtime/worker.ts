@@ -39,7 +39,7 @@ function simulate({
 function resultOf(request: RuntimeRequest): RuntimeCalls[RuntimeMethod]["result"] {
   switch (request.method) {
     case "init":
-      return initSidecar(request.params.blueprint)
+      return initSidecar(request.params.blueprint, request.params.bounds)
     case "validate": {
       const { mode, placementOffset, bounds } = parseSidecar(request.params.sidecar)
       return mode === "live" ? { mode, placementOffset, bounds } : { mode }

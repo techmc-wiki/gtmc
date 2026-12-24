@@ -30,6 +30,8 @@ export interface InitResult {
   skipped: SkippedBlock[]
 }
 
+export type Bounds = { min: Pos; max: Pos }
+
 export function blueprintBounds(decoded: Blueprint) {
   if (decoded.regions.length === 0) {
     throw new SimError("E_IMPORT_FORMAT", "schematic has no regions")
@@ -45,10 +47,10 @@ export function blueprintBounds(decoded: Blueprint) {
   return { min, max }
 }
 
-/** Declares every clickable block of a blueprint. */
-export function initSidecar(blueprint: Uint8Array): InitResult {
+/** Declares clickable blocks inside the selected schematic bounds, by default all regions. */
+export function initSidecar(blueprint: Uint8Array, selection?: Bounds): InitResult {
   const decoded = decodeLitematic(blueprint)
-  const bounds = blueprintBounds(decoded)
+  const bounds = selection ?? blueprintBounds(decoded)
   const { min, max } = bounds
   const sidecar = parseGraphSidecar(
     new TextEncoder().encode(JSON.stringify({ bounds, defaultRoot: "cold", explore: {} })),

@@ -66,6 +66,12 @@ export interface BotFormProps {
   onCancel: () => void
 }
 
+/** Whether a condition names no property, or a property without a value. */
+function isIncomplete({ props }: BotFields["when"][number]): boolean {
+  const values = Object.values(props)
+  return !values.length || values.includes("")
+}
+
 /** A form for one bot. Nothing is written before Apply. */
 export function BotForm({
   config,
@@ -116,9 +122,7 @@ export function BotForm({
   const interval = readWhole(ticks, INTERVAL)
   const wait = readWhole(delay, DELAY)
   const outside = [...places, ...conditions.map(({ at }) => at)].some((at) => isOutside(config, at))
-  const incomplete = conditions.some(
-    ({ props }) => !Object.keys(props).length || Object.values(props).includes(""),
-  )
+  const incomplete = conditions.some(isIncomplete)
   const nameRefused = refusal !== undefined && "id" in refusal
   const nameError = !nameRefused
     ? undefined

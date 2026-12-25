@@ -85,8 +85,6 @@ export function RangePanel({
   const [tried, setTried] = useState(false)
   const [dropped, setDropped] = useState(false)
   const [refused, setRefused] = useState<string>()
-  const [openedBounds] = useState(config.bounds)
-  const [askedFor, setAskedFor] = useState<unknown>()
 
   const first = readPosition(typed.first)
   const second = readPosition(typed.second)
@@ -139,10 +137,13 @@ export function RangePanel({
     if (tried && !readPosition(typed[part])) return t("range.wholeNumbers")
     return untouched ? invalidAt(invalid, POINTERS[part]) : undefined
   }
+  // The form's action runs in a transition, which lands after the reset for a changed file. Mark the
+  // attempt only when it writes nothing.
   function apply() {
-    setTried(true)
-    if (!range || !offset || problem) return
-    setRefused(problemText(attempt(edit, (target) => writeRange(target, range, offset))))
+    if (!range || !offset || problem) return setTried(true)
+    const refusal = problemText(attempt(edit, (target) => writeRange(target, range, offset)))
+    setRefused(refusal)
+    if (refusal) setTried(true)
   }
 
   return (
@@ -159,14 +160,7 @@ export function RangePanel({
       <p className={HINT_CLASS}>{t("range.hint")}</p>
       {broken ? <GroupFault path="/bounds" value={config.bounds} expected="group" /> : null}
       {config.bounds === undefined ? <p className={ERROR_CLASS}>{t("range.missing")}</p> : null}
-      <form
-        noValidate
-        data-unapplied={dirty || undefined}
-        className="space-y-6"
-        onSubmit={(event) => {
-          event.preventDefault()
-          apply()
-        }}>
+      <form noValidate data-unapplied={dirty || undefined} className="space-y-6" action={apply}>
         {PARTS.map((part) => (
           <Coordinates
             key={part}
@@ -221,20 +215,43 @@ export function RangePanel({
           </Button>
         </div>
       </form>
-      {!broken && !sameJson(config.bounds, openedBounds) ? (
-        <div className="space-y-3 border-t pt-4">
-          <p className="type-ui">{t("range.changed")}</p>
-          <Detection
-            discovery={discovery}
-            showResult={askedFor !== undefined && sameJson(askedFor, config.bounds)}
-            onDiscover={() => {
-              setAskedFor(config.bounds)
-              onDiscover()
-            }}
-            onSelect={onSelect}
-          />
-        </div>
-      ) : null}
+      <RedetectOffer
+        initialBounds={config.bounds}
+        bounds={config.bounds}
+        hidden={broken}
+        discovery={discovery}
+        onDiscover={onDiscover}
+        onSelect={onSelect}
+      />
     </section>
+  )
+}
+
+/** Offers detection again once the bounds differ from those the panel opened with. */
+function RedetectOffer({
+  initialBounds,
+  bounds,
+  hidden,
+  discovery,
+  onDiscover,
+  onSelect,
+}: DetectionProps & { initialBounds: unknown; bounds: unknown; hidden: boolean }) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  const [opened] = useState(initialBounds)
+  const [askedFor, setAskedFor] = useState<unknown>()
+  if (hidden || sameJson(bounds, opened)) return null
+  return (
+    <div className="space-y-3 border-t pt-4">
+      <p className="type-ui">{t("range.changed")}</p>
+      <Detection
+        discovery={discovery}
+        showResult={askedFor !== undefined && sameJson(askedFor, bounds)}
+        onDiscover={() => {
+          setAskedFor(bounds)
+          onDiscover()
+        }}
+        onSelect={onSelect}
+      />
+    </div>
   )
 }

@@ -114,6 +114,39 @@ function CopyStep({
   )
 }
 
+type OpenStatus = "idle" | "checking" | "opened" | "blocked" | "stale" | "unverified"
+
+function OpenGitHubStep({
+  prepared,
+  status,
+  onOpen,
+}: {
+  prepared: boolean
+  status: OpenStatus
+  onOpen: () => void
+}) {
+  const t = useTranslations("Glossary")
+  const checking = status === "checking"
+  return (
+    <li className="space-y-3">
+      <p>{t("handoffOpenStep")}</p>
+      <Button
+        variant={prepared && status !== "opened" ? "default" : "outline"}
+        disabled={!prepared || checking}
+        onClick={onOpen}>
+        {t(checking ? "handoffChecking" : "handoffOpen")}
+        <ExternalLink aria-hidden="true" />
+      </Button>
+      {status === "opened" && <output className="block">{t("handoffOpened")}</output>}
+      {(status === "blocked" || status === "unverified") && (
+        <p role="alert" className="text-destructive">
+          {t(status === "blocked" ? "handoffPopupBlocked" : "handoffUnverified")}
+        </p>
+      )}
+    </li>
+  )
+}
+
 interface HandoffProps {
   editUrl: string
   /** A copy was made before the last refresh and must not be used. */
@@ -131,9 +164,7 @@ function HandoffSteps({
   const [mode, setMode] = useState<"line" | "file">(result.lineChange ? "line" : "file")
   // The clipboard holds one copy at a time, so preparing one mode invalidates the other.
   const [preparedMode, setPreparedMode] = useState<typeof mode | null>(null)
-  const [status, setStatus] = useState<
-    "idle" | "checking" | "opened" | "blocked" | "stale" | "unverified"
-  >("idle")
+  const [status, setStatus] = useState<OpenStatus>("idle")
 
   async function openGitHub() {
     // Browsers block tabs that open after an await, so open it first and navigate later.
@@ -185,22 +216,7 @@ function HandoffSteps({
         onPreparedChange={(next) => setPreparedMode(next ? mode : null)}
         onRefresh={() => refresh(recopy || preparedMode !== null)}
       />
-      <li className="space-y-3">
-        <p>{t("handoffOpenStep")}</p>
-        <Button
-          variant={prepared && status !== "opened" ? "default" : "outline"}
-          disabled={!prepared || checking}
-          onClick={openGitHub}>
-          {t(checking ? "handoffChecking" : "handoffOpen")}
-          <ExternalLink aria-hidden="true" />
-        </Button>
-        {status === "opened" && <output className="block">{t("handoffOpened")}</output>}
-        {(status === "blocked" || status === "unverified") && (
-          <p role="alert" className="text-destructive">
-            {t(status === "blocked" ? "handoffPopupBlocked" : "handoffUnverified")}
-          </p>
-        )}
-      </li>
+      <OpenGitHubStep prepared={prepared} status={status} onOpen={openGitHub} />
       <li>
         {lineChange
           ? t("handoffLinePasteStep", { line: String(lineChange.line) })

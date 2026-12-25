@@ -1,20 +1,20 @@
-import { ArrowRight, ArrowUpRight } from "lucide-react"
+import { ArrowUpRight } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 import { redirect } from "next/navigation"
 import { Suspense } from "react"
 
 import { ArticleContributionGuide } from "@/components/articles/article-contribution-guide"
+import { LocalArticlePreview } from "@/components/preview/local-article-preview"
+import { PrLookup } from "@/components/preview/pr-lookup"
 import { PageHeader } from "@/components/ui/headings"
-import { Button } from "@/components/ui/shadcn/button"
 import { Card } from "@/components/ui/shadcn/card"
-import { Input } from "@/components/ui/shadcn/input"
 import { parseArticlePullRequest, previewUrl } from "@/lib/articles/pr-preview"
 import { ARTICLES_GITHUB_URL } from "@/lib/articles/source"
 
 interface PreviewGuideProps {
   params: Promise<{ locale: string }>
-  searchParams: Promise<{ number?: string | string[] }>
+  searchParams: Promise<{ number?: string | string[]; file?: string | string[] }>
 }
 
 export async function generateMetadata({ params }: PreviewGuideProps): Promise<Metadata> {
@@ -32,29 +32,11 @@ export default async function PreviewGuidePage({ params, searchParams }: Preview
       <PageHeader title={t("previewTitle")} />
       <Card className="border-t-info max-w-3xl space-y-4 border-t-2">
         <p className="leading-relaxed">{t("previewDescription")}</p>
-        <form method="get" className="space-y-2">
-          <label htmlFor="pr-number" className="text-foreground text-sm font-medium">
-            {t("numberLabel")}
-          </label>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <Input
-              id="pr-number"
-              name="number"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              placeholder="https://github.com/techmc-wiki/Articles/pull/42"
-              required
-            />
-            <Button type="submit">
-              {t("openPreview")}
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          </div>
+        <PrLookup locale={locale}>
           <Suspense fallback={null}>
-            <PreviewLookup locale={locale} searchParams={searchParams} />
+            <LookupResult locale={locale} searchParams={searchParams} />
           </Suspense>
-        </form>
+        </PrLookup>
         <a
           href={`${ARTICLES_GITHUB_URL}/pulls`}
           target="_blank"
@@ -65,12 +47,14 @@ export default async function PreviewGuidePage({ params, searchParams }: Preview
         </a>
         <p className="text-muted-foreground text-sm leading-relaxed">{t("previewLimits")}</p>
       </Card>
-      <ArticleContributionGuide locale={locale} />
+      <LocalArticlePreview locale={locale} />
+      <ArticleContributionGuide locale={locale} searchParams={searchParams} />
     </div>
   )
 }
 
-async function PreviewLookup({
+/** Opens a valid pull request, or explains what to enter. */
+async function LookupResult({
   locale,
   searchParams,
 }: {

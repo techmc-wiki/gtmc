@@ -4,7 +4,6 @@ import { getTranslations } from "next-intl/server"
 import { GlossaryBrowser } from "@/components/glossary/glossary-browser"
 import { PageHeader } from "@/components/ui/headings"
 import { loadGlossaryManifest } from "@/lib/glossary/manifest"
-import { GLOSSARY_EDIT_URL } from "@/lib/glossary/source"
 import { toAbsoluteUrl } from "@/lib/site-url"
 
 export async function generateMetadata({
@@ -72,7 +71,6 @@ export default async function GlossaryIndexPage({
         <GlossaryBrowser
           key={locale}
           categories={categories}
-          directEditUrl={process.env.DRAFT_BLOB_STORE_ID ? undefined : GLOSSARY_EDIT_URL}
           locale={locale}
           totalCount={totalCount}
         />

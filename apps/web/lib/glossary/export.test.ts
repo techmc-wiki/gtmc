@@ -76,6 +76,74 @@ test("does not guess at missing or ambiguous targets or create duplicate terms",
   ).toBe("conflict")
 })
 
+test("does not retarget a change when only a same-named term from another category remains", () => {
+  const computational = term("Decoder", { Category: "computational" })
+  const storage = term("Decoder", { Category: "storage" })
+  for (const [before, survivor] of [
+    [computational, storage],
+    [storage, computational],
+  ]) {
+    const source = Papa.unparse([survivor])
+    const conflict = { status: "conflict", term: "Decoder" }
+    // Each changed cell has the same value in both rows, so cell checks cannot catch this.
+    for (const change of [{ Chinese: "解码器" }, { "Full Form (English)": "Address Decoder" }]) {
+      const after = { ...before, ...change }
+      expect(exportGlossaryCsv(source, [{ kind: "edit", slug: "decoder", before, after }])).toEqual(
+        conflict,
+      )
+    }
+    expect(exportGlossaryCsv(source, [{ kind: "delete", slug: "decoder", before }])).toEqual(
+      conflict,
+    )
+  }
+})
+
+test("edits and renames same-named terms while keeping concurrent changes to their other cells", () => {
+  const computational = term("Decoder", { Category: "computational" })
+  const storage = term("Decoder", { Category: "contraptions; storage" })
+  const latestComputational = { ...computational, French: "Décodeur" }
+  // The manifest normalizes category spacing, but the source keeps its own.
+  const latestStorage = { ...storage, Category: "contraptions;storage", German: "Decoder" }
+  const result = exportGlossaryCsv(Papa.unparse([latestComputational, latestStorage]), [
+    {
+      kind: "edit",
+      slug: "decoder",
+      before: computational,
+      after: { ...computational, "Full Form (English)": "Address Decoder" },
+    },
+    {
+      kind: "edit",
+      slug: "decoder-2",
+      before: storage,
+      after: { ...storage, Chinese: "解码器" },
+    },
+  ])
+
+  expect(result.status).toBe("ready")
+  if (result.status !== "ready") return
+  expect(parseGlossaryCsv(result.csv).rows).toEqual([
+    { ...latestComputational, "Full Form (English)": "Address Decoder" },
+    { ...latestStorage, Chinese: "解码器" },
+  ])
+})
+
+test("accepts a category change already upstream without claiming a different term", () => {
+  const before = term("Decoder", { Category: "computational" })
+  const after = { ...before, Category: "storage" }
+  const edit = { kind: "edit", slug: "decoder", before, after } as const
+  expect(exportGlossaryCsv(Papa.unparse([after]), [edit])).toEqual({ status: "unchanged" })
+  expect(
+    exportGlossaryCsv(Papa.unparse([{ ...after, Description: "Item decoder" }]), [edit]),
+  ).toEqual({ status: "conflict", term: "Decoder" })
+  // One upstream row cannot be both the recategorized term and the deleted one.
+  expect(
+    exportGlossaryCsv(Papa.unparse([after]), [
+      edit,
+      { kind: "delete", slug: "decoder-2", before: after },
+    ]),
+  ).toEqual({ status: "conflict", term: "Decoder" })
+})
+
 test("does not generate a replacement file for edits already present upstream", () => {
   const before = term("Piston")
   const after = { ...before, Chinese: "活塞" }

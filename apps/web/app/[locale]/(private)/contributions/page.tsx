@@ -1,14 +1,17 @@
 import { ArrowRight, ArrowUpRight, GitFork, GitPullRequest } from "lucide-react"
 import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
-import type { ReactNode } from "react"
+import { Suspense, type ReactNode } from "react"
 
-import { PageHeader } from "@/components/ui/headings"
+import {
+  RecentContributions,
+  RecentContributionsFallback,
+} from "@/components/articles/recent-contributions"
+import { PrLookup } from "@/components/preview/pr-lookup"
+import { PageHeader, SectionTitle } from "@/components/ui/headings"
 import { Button } from "@/components/ui/shadcn/button"
 import { Card } from "@/components/ui/shadcn/card"
-import { Input } from "@/components/ui/shadcn/input"
 import { Kbd } from "@/components/ui/shadcn/kbd"
-import { Label } from "@/components/ui/shadcn/label"
 import { Link } from "@/i18n/navigation"
 import {
   ARTICLES_GITHUB_DEV_URL,
@@ -16,7 +19,7 @@ import {
   ARTICLES_REPOSITORY,
 } from "@/lib/articles/source"
 import { guardUser } from "@/lib/auth/guards"
-import { GLOSSARY_EDIT_URL, GLOSSARY_GITHUB_URL, GLOSSARY_REPOSITORY } from "@/lib/glossary/source"
+import { GLOSSARY_GITHUB_URL, GLOSSARY_REPOSITORY } from "@/lib/glossary/source"
 
 interface ContributionsPageProps {
   params: Promise<{ locale: string }>
@@ -31,6 +34,8 @@ export async function generateMetadata({ params }: ContributionsPageProps): Prom
 const cellClass = "flex min-w-0 flex-col px-4 py-6 sm:p-6 lg:p-8"
 const headingClass = "type-section text-foreground text-balance"
 const bodyClass = "type-body text-muted-foreground mt-3 text-pretty"
+const secondaryLinkClass =
+  "focus-ring type-ui text-foreground hover:text-info flex min-h-11 w-fit items-center gap-2 underline underline-offset-4 transition-colors"
 
 function renderKey(chunks: ReactNode) {
   return <Kbd className="text-foreground">{chunks}</Kbd>
@@ -39,7 +44,7 @@ function renderKey(chunks: ReactNode) {
 export default async function ContributionsPage({ params }: ContributionsPageProps) {
   const { locale } = await params
   const [{ user }, t] = await Promise.all([
-    guardUser(locale, `/${locale}/draft`),
+    guardUser(locale, `/${locale}/contributions`),
     getTranslations({ locale, namespace: "Contributions" }),
   ])
   const { githubLogin } = user
@@ -72,6 +77,33 @@ export default async function ContributionsPage({ params }: ContributionsPagePro
   return (
     <div className="page-container">
       <PageHeader title={t("pageTitle")} />
+      <Card className="border-t-info flex flex-col gap-4 border-t-2 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+        <div className="min-w-0">
+          <h2 className={headingClass}>{t("guideTitle")}</h2>
+          <p className={bodyClass}>{t("guideBody")}</p>
+        </div>
+        <Button
+          className="sm:self-start lg:self-auto"
+          render={<Link href="/preview/pr#contribute" />}>
+          {t("guide")}
+          <ArrowRight aria-hidden="true" />
+        </Button>
+      </Card>
+
+      <section>
+        <SectionTitle className="mb-0">{t("recentTitle")}</SectionTitle>
+        <Suspense fallback={<RecentContributionsFallback label={t("recentLoading")} />}>
+          <RecentContributions
+            locale={locale}
+            login={githubLogin}
+            fallbackHref="#continue-on-github"
+          />
+        </Suspense>
+        <p className="border-border type-ui text-muted-foreground border-t pt-3 text-pretty">
+          {t("uncommittedWork")}
+        </p>
+      </section>
+
       <Card className="grid p-0 sm:p-0 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
         <section
           className={`${cellClass} bg-info/10 relative isolate overflow-hidden border-b lg:min-h-72 lg:border-r`}>
@@ -82,7 +114,7 @@ export default async function ContributionsPage({ params }: ContributionsPagePro
           </span>
           <h2 className={headingClass}>{t("writeTitle")}</h2>
           <p className="type-body text-foreground mt-3 max-w-md text-pretty">{t("writeBody")}</p>
-          <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-2 pt-6">
+          <div className="mt-auto pt-6">
             <Button
               className="w-full sm:min-h-13 sm:w-auto"
               render={
@@ -96,42 +128,24 @@ export default async function ContributionsPage({ params }: ContributionsPagePro
               {t("openEditor")}
               <ArrowUpRight aria-hidden="true" />
             </Button>
-            <Link
-              href="/preview/pr#contribute"
-              className="focus-ring type-ui text-foreground hover:text-info inline-flex min-h-11 items-center gap-2 underline underline-offset-4 transition-colors">
-              {t("guide")}
-              <ArrowRight aria-hidden="true" className="size-4" />
-            </Link>
           </div>
         </section>
 
         <section className={`${cellClass} border-b`}>
           <h2 className={headingClass}>{t("previewTitle")}</h2>
           <p className={bodyClass}>{t("previewBody")}</p>
-          <form action={`/${locale}/preview/pr`} method="get" className="mt-auto pt-6">
-            <Label htmlFor="pr-number" className="text-foreground mb-2">
-              {t("previewLabel")}
-            </Label>
-            <div className="flex gap-3">
-              <Input
-                id="pr-number"
-                name="number"
-                autoComplete="off"
-                autoCapitalize="off"
-                enterKeyHint="go"
-                spellCheck={false}
-                placeholder="#42"
-                required
-              />
-              <Button type="submit" variant="outline">
-                {t("openPreview")}
-                <ArrowRight aria-hidden="true" />
-              </Button>
-            </div>
-          </form>
+          <div className="mt-auto space-y-3 pt-6">
+            <PrLookup locale={locale} variant="outline" />
+            <Link href="/preview/pr#local-preview" className={secondaryLinkClass}>
+              {t("localPreview")}
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+            </Link>
+          </div>
         </section>
 
-        <section className={`${cellClass} border-b lg:border-r lg:border-b-0`}>
+        <section
+          id="continue-on-github"
+          className={`${cellClass} scroll-mt-[calc(var(--site-header-height)+1rem)] border-b lg:border-r lg:border-b-0`}>
           <h2 className={headingClass}>{t("githubTitle")}</h2>
           {/* The shortcut needs a keyboard, so phones go straight to the links. */}
           <p className={`${bodyClass} hidden sm:block`}>
@@ -162,31 +176,18 @@ export default async function ContributionsPage({ params }: ContributionsPagePro
         <section className={cellClass}>
           <h2 className={headingClass}>{t("glossaryTitle")}</h2>
           <p className={bodyClass}>{t("glossaryBody")}</p>
-          <div className="mt-auto pt-6">
-            {process.env.DRAFT_BLOB_STORE_ID ? (
-              <Button
-                variant="outline"
-                className="w-full sm:min-h-13 sm:w-auto"
-                render={<Link href="/glossary/edit/new" />}>
-                {t("editGlossary")}
-                <ArrowRight aria-hidden="true" />
-              </Button>
-            ) : (
-              <Button
-                variant="outline"
-                className="w-full sm:min-h-13 sm:w-auto"
-                render={
-                  <a
-                    href={GLOSSARY_EDIT_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={t("editGlossary")}
-                  />
-                }>
-                {t("editGlossary")}
-                <ArrowUpRight aria-hidden="true" />
-              </Button>
-            )}
+          <div className="mt-auto flex flex-col gap-3 pt-6 sm:items-start">
+            <Button
+              variant="outline"
+              className="w-full sm:min-h-13 sm:w-auto"
+              render={<Link href="/glossary/edit" />}>
+              {t("editGlossary")}
+              <ArrowRight aria-hidden="true" />
+            </Button>
+            <Link href="/glossary/edit?mode=spreadsheet" className={secondaryLinkClass}>
+              {t("spreadsheet")}
+              <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+            </Link>
           </div>
         </section>
       </Card>

@@ -18,7 +18,6 @@ import { parseRelated } from "@/lib/glossary/related"
 interface TermDetailProps {
   entry: GlossaryEntryBase
   locale: string
-  directEditUrl?: string
   onOpenRelated: (slug: string) => void
 }
 
@@ -26,7 +25,7 @@ function ControversyBadge({ label }: { label: string }) {
   return <Badge variant="pending">{label}</Badge>
 }
 
-function TermDetail({ entry, locale, directEditUrl, onOpenRelated }: TermDetailProps) {
+function TermDetail({ entry, locale, onOpenRelated }: TermDetailProps) {
   const t = useTranslations("Glossary")
   const parsedRelated = React.useMemo(() => parseRelated(entry.related), [entry.related])
 
@@ -75,21 +74,12 @@ function TermDetail({ entry, locale, directEditUrl, onOpenRelated }: TermDetailP
           variant="outline"
           className="w-full justify-between"
           render={
-            directEditUrl ? (
-              <a
-                href={directEditUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t("editOnGitHub")}
-              />
-            ) : (
-              <Link
-                href={`/glossary/edit/new?prefill=${encodeURIComponent(entry.slug)}`}
-                locale={locale as "en" | "zh"}
-              />
-            )
+            <Link
+              href={`/glossary/edit?prefill=${encodeURIComponent(entry.slug)}`}
+              locale={locale as "en" | "zh"}
+            />
           }>
-          <span>{directEditUrl ? t("editOnGitHub") : t("detailEditCta")}</span>
+          <span>{t("detailEditCta")}</span>
           <ArrowRight aria-hidden="true" />
         </Button>
       </div>
@@ -100,7 +90,6 @@ function TermDetail({ entry, locale, directEditUrl, onOpenRelated }: TermDetailP
 interface GlossaryDetailPanelProps {
   entry: GlossaryIndexEntry | null
   locale: string
-  directEditUrl?: string
   onClose: () => void
   onOpenRelated: (slug: string) => void
 }
@@ -108,7 +97,6 @@ interface GlossaryDetailPanelProps {
 export function GlossaryDetailPanel({
   entry,
   locale,
-  directEditUrl,
   onClose,
   onOpenRelated,
 }: GlossaryDetailPanelProps) {
@@ -160,12 +148,7 @@ export function GlossaryDetailPanel({
           </SheetClose>
         </header>
         <div className="custom-vertical-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-7 sm:py-7">
-          <TermDetail
-            entry={entry}
-            locale={locale}
-            directEditUrl={directEditUrl}
-            onOpenRelated={onOpenRelated}
-          />
+          <TermDetail entry={entry} locale={locale} onOpenRelated={onOpenRelated} />
         </div>
       </SheetContent>
     </Sheet>

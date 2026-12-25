@@ -1,11 +1,10 @@
-// eslint-disable-next-line import/no-unassigned-import -- Keep GitHub credentials out of browser bundles.
-import "server-only"
 import { resolveArticleAssetKey } from "@gtmc/preprocess/articles/article-asset-path"
 import { isReservedArticlePath } from "@gtmc/preprocess/articles/source-files"
 import { z } from "zod"
 
 import { encodeSlug } from "@/lib/articles/slug-resolver"
 import { ARTICLES_GITHUB_URL, ARTICLES_REPOSITORY } from "@/lib/articles/source"
+import { fetchPublicGithub, isGithubReadError } from "@/lib/github/public-api"
 
 const PR_NUMBER_PATTERN = /^[1-9]\d{0,9}$/
 const PR_LINK_PREFIX = `${ARTICLES_GITHUB_URL}/pull/`.toLowerCase()
@@ -68,34 +67,18 @@ export interface PullRequestPreview {
 
 type Failure = "missing" | "unavailable" | "too-large" | "changed"
 
-// Only the GitHub API receives credentials. Never follow a redirect or return its error body.
 async function github<T>(
   path: string,
   schema: z.ZodType<T>,
 ): Promise<T | "missing" | "unavailable"> {
-  const token = process.env.GITHUB_PUBLIC_REPO_PAT
   try {
-    const response = await fetch(`https://api.github.com/repos/${path}`, {
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Accept: "application/vnd.github+json",
-        ...(token && { Authorization: `Bearer ${token}` }),
-      },
-    })
+    const response = await fetchPublicGithub(`repos/${path}`, 10_000)
     if (response.status === 404 || response.status === 422) return "missing"
     if (!response.ok) return "unavailable"
     const result = schema.safeParse(await response.json())
     return result.success ? result.data : "missing"
   } catch (error) {
-    if (
-      error instanceof TypeError ||
-      error instanceof SyntaxError ||
-      error instanceof DOMException
-    ) {
-      return "unavailable"
-    }
+    if (isGithubReadError(error)) return "unavailable"
     throw error
   }
 }

@@ -1,12 +1,12 @@
 "use client"
 
 import { diffWordsWithSpace } from "diff"
-import { Copy, Download, ExternalLink, FileDiff, RefreshCw } from "lucide-react"
+import { FileDiff } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { Suspense, use, useState } from "react"
+import { Suspense, useState } from "react"
 
-import { prepareGlossaryCsvAction } from "@/actions/glossary-draft"
-import { IconButton } from "@/components/ui/icon-button"
+import { prepareGlossaryCsvAction } from "@/actions/glossary-export"
+import { GlossaryHandoff } from "@/components/glossary/glossary-handoff"
 import { Badge } from "@/components/ui/shadcn/badge"
 import { Button } from "@/components/ui/shadcn/button"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/shadcn/card"
@@ -18,10 +18,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/shadcn/dialog"
-import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard"
 import { GLOSSARY_COLUMNS } from "@/lib/glossary/csv"
-import type { GlossaryEditOperation, GlossaryExport } from "@/lib/glossary/export"
-import { GLOSSARY_SOURCE_FILENAME } from "@/lib/glossary/source"
+import type { GlossaryEditOperation } from "@/lib/glossary/export"
+import type { PreparedGlossary } from "@/lib/glossary/revision"
 
 function OperationCard({ operation }: { operation: GlossaryEditOperation }) {
   const t = useTranslations("Glossary")
@@ -74,84 +73,6 @@ function OperationCard({ operation }: { operation: GlossaryEditOperation }) {
   )
 }
 
-function downloadCsv(csv: string) {
-  const file = new Blob([csv], { type: "text/csv;charset=utf-8" })
-  const link = document.createElement("a")
-  const url = URL.createObjectURL(file)
-  link.href = url
-  link.download = GLOSSARY_SOURCE_FILENAME
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 0)
-}
-
-type ExportRequest = Promise<GlossaryExport | null>
-
-function ExportActions({
-  request,
-  editUrl,
-  refresh,
-}: {
-  request: ExportRequest
-  editUrl: string
-  refresh: () => void
-}) {
-  const t = useTranslations("Glossary")
-  const { state, copy } = useCopyToClipboard()
-  const result = use(request)
-  const copyLabel =
-    state === "copied" ? t("csvCopied") : state === "failed" ? t("copyFailed") : t("copyCsv")
-
-  return (
-    <div className="type-ui space-y-3">
-      {!result && (
-        <p role="alert" className="text-destructive">
-          {t("csvUnavailable")}
-        </p>
-      )}
-      {result?.status === "invalid" && <p role="alert">{t("invalidOperations")}</p>}
-      {result?.status === "unchanged" && <output>{t("csvUnchanged")}</output>}
-      {result?.status === "conflict" && (
-        <p role="alert" className="text-warning wrap-anywhere">
-          {t("csvConflict", { term: result.term })}
-        </p>
-      )}
-      {result?.status === "ready" && <p>{t("csvInstructions")}</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        {result?.status === "ready" && (
-          <>
-            <Button
-              variant={state === "copied" ? "outline" : "default"}
-              onClick={() => copy(() => result.csv)}>
-              <Copy aria-hidden="true" />
-              <span aria-live="polite">{copyLabel}</span>
-            </Button>
-            <Button variant="outline" onClick={() => downloadCsv(result.csv)}>
-              <Download aria-hidden="true" />
-              {t("downloadCsv")}
-            </Button>
-          </>
-        )}
-        <IconButton variant="outline" onClick={refresh} label={t("refreshCsv")}>
-          <RefreshCw aria-hidden="true" />
-        </IconButton>
-        <Button
-          variant={result?.status === "ready" && state !== "copied" ? "outline" : "default"}
-          render={
-            <a
-              href={editUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={t("editOnGitHub")}
-            />
-          }>
-          {t("editOnGitHub")}
-          <ExternalLink aria-hidden="true" />
-        </Button>
-      </div>
-    </div>
-  )
-}
-
 export function GlossaryDiffPreview({
   operations,
   editUrl,
@@ -162,14 +83,19 @@ export function GlossaryDiffPreview({
   disabled: boolean
 }) {
   const t = useTranslations("Glossary")
-  const [request, setRequest] = useState<ExportRequest | null>(null)
+  const [request, setRequest] = useState<{
+    id: number
+    result: Promise<PreparedGlossary | null>
+    recopy: boolean
+  } | null>(null)
 
-  function prepare() {
-    setRequest(prepareGlossaryCsvAction(operations).catch(() => null))
+  function prepare(recopy: boolean) {
+    const result = prepareGlossaryCsvAction(operations).catch(() => null)
+    setRequest((previous) => ({ id: (previous?.id ?? 0) + 1, result, recopy }))
   }
 
   return (
-    <Dialog onOpenChange={(open) => (open ? prepare() : setRequest(null))}>
+    <Dialog onOpenChange={(open) => (open ? prepare(false) : setRequest(null))}>
       <DialogTrigger disabled={disabled || !operations.length} render={<Button />}>
         <FileDiff aria-hidden="true" />
         {t("editorPreviewDiff")}
@@ -180,10 +106,19 @@ export function GlossaryDiffPreview({
           <DialogDescription>{t("editorHandoff")}</DialogDescription>
         </DialogHeader>
         {request && (
-          <Suspense fallback={<output className="type-ui">{t("preparingCsv")}</output>}>
-            <ExportActions request={request} editUrl={editUrl} refresh={prepare} />
-          </Suspense>
+          <div className="type-ui">
+            <Suspense fallback={<output>{t("preparingCsv")}</output>}>
+              <GlossaryHandoff
+                key={request.id}
+                result={request.result}
+                recopy={request.recopy}
+                editUrl={editUrl}
+                refresh={prepare}
+              />
+            </Suspense>
+          </div>
         )}
+        <h3 className="type-title">{t("handoffExpectedChanges")}</h3>
         {operations.map((operation) => (
           <OperationCard key={operation.slug} operation={operation} />
         ))}

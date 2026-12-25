@@ -17,8 +17,5 @@ export function githubDevArticleUrl(filePath: string): string {
     return ARTICLES_GITHUB_DEV_URL
   }
 
-  // Legacy /draft/new?file= links omitted the final .md, including on translations.
-  const suffix = /\.md$/i.test(filePath) ? "" : ".md"
-  const path = parts.map(encodeURIComponent).join("/")
-  return `${ARTICLES_GITHUB_DEV_URL}/blob/main/${path}${suffix}`
+  return `${ARTICLES_GITHUB_DEV_URL}/blob/main/${parts.map(encodeURIComponent).join("/")}`
 }

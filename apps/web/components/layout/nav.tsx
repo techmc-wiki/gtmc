@@ -27,7 +27,7 @@ export interface NavLink {
 
 interface NavProps {
   navLinks: NavLink[]
-  includeDrafts?: boolean
+  includeContributions?: boolean
 }
 
 function subscribeHeaderScrolled(onStoreChange: () => void) {
@@ -55,15 +55,15 @@ const LEAVE_LINGER_MS = 120
 const ARTICLE_SECTION = "/articles"
 const ARTICLE_ENTRY = "/articles/preface"
 
-function useVisibleNavLinks(navLinks: NavLink[], includeDrafts: boolean) {
+function useVisibleNavLinks(navLinks: NavLink[], includeContributions: boolean) {
   const { status } = useSession()
 
   return React.useMemo(
     () =>
-      includeDrafts || status === "authenticated"
+      includeContributions || status === "authenticated"
         ? navLinks
         : navLinks.filter((link) => !link.requiresAuth),
-    [includeDrafts, navLinks, status],
+    [includeContributions, navLinks, status],
   )
 }
 
@@ -82,9 +82,9 @@ function resolveActiveHref(pathname: string, navLinks: NavLink[]) {
   return matches.toSorted((a, b) => b.href.length - a.href.length)[0].href
 }
 
-export function DesktopNav({ navLinks, includeDrafts = false }: NavProps) {
+export function DesktopNav({ navLinks, includeContributions = false }: NavProps) {
   const pathname = usePathname()
-  const links = useVisibleNavLinks(navLinks, includeDrafts)
+  const links = useVisibleNavLinks(navLinks, includeContributions)
   const listRef = React.useRef<HTMLUListElement>(null)
   const chipRef = React.useRef<HTMLLIElement>(null)
   const [previewKey, setPreviewKey] = React.useState<string | null>(null)
@@ -211,11 +211,11 @@ export function DesktopNav({ navLinks, includeDrafts = false }: NavProps) {
   )
 }
 
-export function MobileNav({ navLinks, includeDrafts = false }: NavProps) {
+export function MobileNav({ navLinks, includeContributions = false }: NavProps) {
   const t = useTranslations("CommonA11y")
   const tFooter = useTranslations("Footer")
   const [isDrawerOpen, setIsDrawerOpen] = React.useState(false)
-  const links = useVisibleNavLinks(navLinks, includeDrafts)
+  const links = useVisibleNavLinks(navLinks, includeContributions)
 
   return (
     <Sheet open={isDrawerOpen} onOpenChange={setIsDrawerOpen}>

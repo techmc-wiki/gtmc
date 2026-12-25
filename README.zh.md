@@ -35,9 +35,13 @@
 
 内容覆盖技术玩法的方方面面：树场等量产装置、械电与元件特性、绿萌科技，以及把它们串联起来的时序与电路。在引擎层面，文章深入微时序、方块更新与更新顺序、区块加载与加载票（loading ticket）、实体 AI 与实体移动，必要之处佐以源码分析。工具章节则讲解技术存档的常用利器（Carpet、Litematica 与 masa 套件），让新手与老手都能找到入口。
 
-最快的上手方式就是**[访问网站](https://techmc.wiki)**。想参与贡献？在 [github.dev](https://github.dev/techmc-wiki/Articles) 编辑文章，提交到自己的仓库分支，再发起拉取请求。输入拉取请求编号即可[预览文章](https://www.techmc.wiki/zh/preview/pr)。
+最快的上手方式就是**[访问网站](https://techmc.wiki)**。想参与贡献？在 [github.dev](https://github.dev/techmc-wiki/Articles) 编辑文章，提交到自己的仓库分支，再发起拉取请求。如需边写边预览，可以在 github.dev 安装可选扩展 [GTMC 创作工具](https://marketplace.visualstudio.com/items?itemName=techmcwiki.authoring)（`techmcwiki.authoring`）。发起拉取请求后，输入编号即可[在网站上预览文章](https://www.techmc.wiki/zh/preview/pr)。
 
-在[我的贡献](https://www.techmc.wiki/zh/draft)中可以编辑术语、查找自己的 Fork 或预览文章拉取请求。请用自己的 GitHub 账号提交修改，讨论和审阅都在拉取请求中进行。
+要修改术语，请登录后打开[术语编辑器](https://www.techmc.wiki/zh/glossary/edit)。修改只保存在当前浏览器中，不会同步到其他设备，清除网站数据后会丢失。改完后，编辑器会引导你导出修改并发起拉取请求。
+
+如果更习惯用表格编辑，可以在 github.dev 打开[术语表仓库](https://github.dev/TechMC-Glossary/TechMC-Glossary)，安装可选的第三方扩展 [xlv](https://marketplace.visualstudio.com/items?itemName=vs-office.xlv)（`vs-office.xlv`）。右键点击 `TechMC Glossary.csv`，选择「打开方式…」（**Open With…**），再选择 **CSV Editor**。请勿改动表头，提交前检查差异。
+
+在[我的贡献](https://www.techmc.wiki/zh/contributions)中可以查找自己的 Fork 或预览文章拉取请求。请用自己的 GitHub 账号提交修改，讨论和审阅都在拉取请求中进行。
 
 > [!NOTE]
 > 这是一个 monorepo。站点位于 `apps/web`，Go PDF 渲染器位于 `tools/pdfgen`，内容子模块位于 `content/`。其他 GTMC 项目见 [github.com/orgs/techmc-wiki](https://github.com/orgs/techmc-wiki/repositories)。
@@ -50,7 +54,7 @@
 git clone https://github.com/techmc-wiki/gtmc.git
 cd gtmc
 vp install              # 使用项目锁定的 pnpm 版本
-cp apps/web/.env.example apps/web/.env    # 配置 GitHub 登录和 Vercel Blob 存储
+cp apps/web/.env.example apps/web/.env    # 配置 GitHub 登录
 pnpm dev                # http://localhost:3000
 ```
 

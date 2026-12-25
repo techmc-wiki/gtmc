@@ -10,10 +10,8 @@ import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server
 
 import { routing } from "@/i18n/routing"
 import { decodeSlugPath, encodeSlug } from "@/lib/articles/slug-resolver"
-import { ARTICLES_GITHUB_DEV_URL, githubDevArticleUrl } from "@/lib/articles/source"
 import { auth } from "@/lib/auth"
 import { isDevFixtureAuthEnabled, isLocalDevelopmentRequest } from "@/lib/auth/dev-fixture-config"
-import { GLOSSARY_EDIT_URL } from "@/lib/glossary/source"
 
 import articleManifest from "./data/manifest.json" with { type: "json" }
 
@@ -67,7 +65,7 @@ function canonicalizeArticleRequest(req: NextRequest): Response | null {
 }
 
 const intlMiddleware = createMiddleware(routing)
-const privateRoutes = ["/draft", "/glossary/edit", "/profile"]
+const privateRoutes = new Set(["/contributions", "/glossary/edit", "/profile"])
 const localePattern = new RegExp(`^\\/(${localeAlternation})(?=\\/|$)`)
 // Prevent next-intl from redirecting /fr to /zh/fr.
 const invalidLocalePrefixPattern = /^\/([a-z]{2}(?:-[a-z]{2})?)(?=\/|$)/i
@@ -104,12 +102,6 @@ function normalizeRedirectOrigin(req: NextRequest, response: Response): Response
   }
 
   return response
-}
-
-function isPrivateRequest(pathWithoutLocale: string): boolean {
-  return privateRoutes.some(
-    (route) => pathWithoutLocale === route || pathWithoutLocale.startsWith(`${route}/`),
-  )
 }
 
 /**
@@ -191,21 +183,7 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   }
 
   const path = req.nextUrl.pathname.replace(localePattern, "") || "/"
-  if (req.method === "GET" || req.method === "HEAD") {
-    // Editor bookmarks aren't requests for a private draft.
-    if (path === "/draft/new") {
-      const files = req.nextUrl.searchParams.getAll("file")
-      return Response.redirect(
-        files.length === 1 ? githubDevArticleUrl(files[0]) : ARTICLES_GITHUB_DEV_URL,
-        307,
-      )
-    }
-    if (path === "/glossary/edit/new" && !process.env.DRAFT_BLOB_STORE_ID) {
-      return Response.redirect(GLOSSARY_EDIT_URL, 307)
-    }
-  }
-
-  if (isPrivateRequest(path) || (isDevFixtureAuthEnabled() && isLocalDevelopmentRequest(req))) {
+  if (privateRoutes.has(path) || (isDevFixtureAuthEnabled() && isLocalDevelopmentRequest(req))) {
     return authenticatedProxy(req, event)
   }
 

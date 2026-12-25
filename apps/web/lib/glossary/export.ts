@@ -1,14 +1,16 @@
-import type { GlossaryDraft } from "@/lib/drafts/store"
+import type { z } from "zod"
+
 import {
   GLOSSARY_COLUMNS,
   type GlossaryRow,
   parseGlossaryCsv,
   serializeGlossaryCsv,
 } from "@/lib/glossary/csv"
+import type { glossaryOperationsSchema } from "@/lib/glossary/operations"
 
 const NAME = "Full Form (English)"
 
-export type GlossaryEditOperation = GlossaryDraft["operations"][number]
+export type GlossaryEditOperation = z.infer<typeof glossaryOperationsSchema>[number]
 
 export type GlossaryExport =
   | { status: "ready"; csv: string }
@@ -23,14 +25,25 @@ function sameRow(a: GlossaryRow, b: GlossaryRow) {
   return GLOSSARY_COLUMNS.every((column) => a[column] === b[column])
 }
 
-// Slugs are assigned in manifest order. A new row with a similar name can change
-// a slug, so match the original English term and disambiguate using the saved row.
-function matchOriginal(candidates: GlossaryRow[], before: GlossaryRow) {
-  if (candidates.length === 1) {
-    return candidates[0][NAME] === before[NAME] ? candidates[0] : undefined
-  }
-  const matches = candidates.filter((row) => sameRow(row, before))
-  return matches.length === 1 ? matches[0] : undefined
+// The manifest trims and dedupes categories, so compare them as a set.
+function categoryKey(row: GlossaryRow) {
+  const categories = row.Category.split(";").map((category) => category.trim())
+  return [...new Set(categories.filter(Boolean))].toSorted().join(";")
+}
+
+// Slugs are assigned in manifest order, so a new row with a similar name can change
+// them. English names repeat across categories, so a lone row with the same name may
+// be a different term: require the original category even without other candidates.
+function matchOriginal(candidates: GlossaryRow[], before: GlossaryRow, after?: GlossaryRow) {
+  const category = categoryKey(before)
+  const matches = candidates.filter(
+    (row) => row[NAME] === before[NAME] && categoryKey(row) === category,
+  )
+  if (matches.length === 1) return matches[0]
+  // A category change that is already upstream no longer matches the original.
+  if (!matches.length) return after && candidates.find((row) => sameRow(row, after))
+  const exact = matches.filter((row) => sameRow(row, before))
+  return exact.length === 1 ? exact[0] : undefined
 }
 
 export function exportGlossaryCsv(
@@ -46,6 +59,7 @@ export function exportGlossaryCsv(
     else byName.set(key, [row])
   }
 
+  const matched = new Set<GlossaryRow>()
   const replacements = new Map<GlossaryRow, GlossaryRow | null>()
   const insertions: GlossaryRow[] = []
   for (const { kind, before, after } of operations) {
@@ -64,9 +78,10 @@ export function exportGlossaryCsv(
     if (!before) return { status: "invalid" }
     if (kind === "edit" && after && sameRow(before, after)) continue
 
-    const current = matchOriginal(byName.get(termKey(before)) ?? [], before)
+    const current = matchOriginal(byName.get(termKey(before)) ?? [], before, after)
     const term = before[NAME]
-    if (!current || replacements.has(current)) return { status: "conflict", term }
+    if (!current || matched.has(current)) return { status: "conflict", term }
+    matched.add(current)
     if (kind === "delete") {
       if (!sameRow(current, before)) return { status: "conflict", term }
       replacements.set(current, null)

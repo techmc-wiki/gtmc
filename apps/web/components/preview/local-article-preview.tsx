@@ -6,6 +6,7 @@ import {
   ExtensionSearch,
   MarketplaceLink,
 } from "@/components/authoring/editor-extension"
+import { ExtensionLimits } from "@/components/authoring/extension-limits"
 import { SectionTitle } from "@/components/ui/headings"
 import { Card } from "@/components/ui/shadcn/card"
 import { githubDevArticleUrl } from "@/lib/articles/source"
@@ -53,14 +54,10 @@ export async function LocalArticlePreview({ locale }: { locale: string }) {
           <p className="type-ui leading-relaxed">{t.rich("localFallback", { code })}</p>
         </div>
 
-        <div className="space-y-2 border-t pt-4">
-          <h3 className="type-title">{t("localLimitsTitle")}</h3>
-          <ul className="type-ui text-muted-foreground list-disc space-y-1 pl-6 leading-relaxed">
-            <li>{t("localLimitMedia")}</li>
-            <li>{t("localLimitInteractive")}</li>
-            <li>{t("localLimitCommit")}</li>
-          </ul>
-        </div>
+        <ExtensionLimits
+          title={t("localLimitsTitle")}
+          items={[t("localLimitMedia"), t("localLimitInteractive"), t("localLimitCommit")]}
+        />
       </Card>
     </section>
   )

@@ -6,6 +6,7 @@ import {
   ExtensionSearch,
   MarketplaceLink,
 } from "@/components/authoring/editor-extension"
+import { ExtensionLimits } from "@/components/authoring/extension-limits"
 import { SectionTitle } from "@/components/ui/headings"
 import { Card } from "@/components/ui/shadcn/card"
 import { GLOSSARY_FORK_URL, GLOSSARY_GITHUB_DEV_URL } from "@/lib/glossary/source"
@@ -72,14 +73,14 @@ export async function GlossaryEditorOptions({ locale }: { locale: string }) {
           <li>{t.rich("spreadsheetStepPullRequest", richTags)}</li>
         </ol>
 
-        <div className="space-y-2 border-t pt-4">
-          <h3 className="type-title">{t("spreadsheetLimitsTitle")}</h3>
-          <ul className="type-ui text-muted-foreground list-disc space-y-1 pl-6 leading-relaxed">
-            <li>{t("spreadsheetLimitChecks")}</li>
-            <li>{t("spreadsheetLimitRows")}</li>
-            <li>{t("spreadsheetLimitStorage")}</li>
-          </ul>
-        </div>
+        <ExtensionLimits
+          title={t("spreadsheetLimitsTitle")}
+          items={[
+            t("spreadsheetLimitChecks"),
+            t("spreadsheetLimitRows"),
+            t("spreadsheetLimitStorage"),
+          ]}
+        />
       </Card>
     </section>
   )

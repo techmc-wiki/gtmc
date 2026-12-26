@@ -556,6 +556,11 @@ describe("range", () => {
     expect(moved).toEqual(file({ placementOffset: [0, 5, 0] }))
     expect(edited(moved, (draft) => writeRange(draft, range, [0, 0, 0]))).toEqual(file())
   })
+  it("repairs an offset that is not a position by applying zero", () => {
+    const range = rangeBetween([0, 0, 0], [4, 4, 4])
+    const broken = file({ placementOffset: null })
+    expect(edited(broken, (draft) => writeRange(draft, range, [0, 0, 0]))).toEqual(file())
+  })
 
   it.each<[[number, number, number], [number, number, number], [number, number, number], unknown]>([
     [[0, -64, 0], [0, 319, 0], [0, 0, 0], undefined],

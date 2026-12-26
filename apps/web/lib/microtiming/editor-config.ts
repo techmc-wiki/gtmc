@@ -603,7 +603,8 @@ export function writeRange(draft: Config, { min, max }: Range, offset: Pos): voi
   const bounds = group(draft, "bounds")
   if (!sameJson(bounds.min, min)) bounds.min = min
   if (!sameJson(bounds.max, max)) bounds.max = max
-  if (sameJson(draft.placementOffset ?? NO_OFFSET, offset)) return
+  const { placementOffset = NO_OFFSET } = draft
+  if (sameJson(placementOffset, offset)) return
   if (offset.some(Boolean)) draft.placementOffset = offset
   else delete draft.placementOffset
 }

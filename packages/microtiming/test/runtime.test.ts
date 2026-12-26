@@ -73,6 +73,21 @@ it("plays a graph simulated in memory exactly like its publication", async () =>
   expect(summary).toContain("[cold]")
 })
 
+it("plays the only run of an edge for either clicked door half", async () => {
+  const pub = compileGraph({
+    blueprint,
+    sidecar: json({
+      bounds: { min: [0, 0, 0], max: [2, 2, 0] },
+      defaultRoot: "shut",
+      actions: { open: { type: "door", at: [0, 1, 0], half: "upper" } },
+      nodes: { shut: { on: { open: { to: "ajar" } } }, ajar: { stop: true } },
+    }),
+  })
+  const source = localSource("local", pub)
+  const [id] = Object.keys(pub.manifest.branches)
+  expect(await source.run(id!, "upper")).toBe(await source.run(id!, "lower"))
+})
+
 it("answers an author mistake with its code and pointer", () => {
   expect(ask("validate", { sidecar: json({ mode: "live", seed: "x" }) })).toMatchObject({
     failure: { code: "E_INTERACTION_SCHEMA", details: { pointer: expect.any(String) } },

@@ -124,13 +124,9 @@ export async function loadSimPublication(
   return withSnapshots(root, manifest, nodeEntries)
 }
 
-/** The track carrying the half being played; single-track branches only have a lower half. */
-function trackOf(root: string, branch: Branch, half: CoreHalf, what: string): Track {
-  if ("track" in branch) {
-    if (half === "upper") throw missing(root, `upper ${what}`)
-    return branch.track
-  }
-  return branch.doorTracks[half]
+/** The track to play. A single-track branch has the same one for either clicked half. */
+function trackOf(branch: Branch, half: CoreHalf): Track {
+  return "track" in branch ? branch.track : branch.doorTracks[half]
 }
 
 /** How the payload is named in an error: a single-track branch has no half prefix. */
@@ -139,7 +135,7 @@ function partOf(branch: Branch, half: CoreHalf, what: string): string {
 }
 
 export async function loadBranchCore(root: string, branch: Branch, half: CoreHalf): Promise<Core> {
-  const track = trackOf(root, branch, half, "core")
+  const track = trackOf(branch, half)
   const what = partOf(branch, half, "core")
 
   const raw = await fetchUnknown(root, `${root}/${track.core.sha256}/core.json`, what)
@@ -154,7 +150,7 @@ export async function loadBranchSteps(
   branch: Branch,
   half: CoreHalf = "lower",
 ): Promise<Step[]> {
-  const track = trackOf(root, branch, half, "steps")
+  const track = trackOf(branch, half)
   const what = partOf(branch, half, "steps")
   const raw = await fetchUnknown(root, `${root}/${track.steps.sha256}/steps.json`, what)
   if (!Array.isArray(raw)) throw missing(root, what)
@@ -166,7 +162,7 @@ export async function loadBranchView(
   branch: Branch,
   half: CoreHalf = "lower",
 ): Promise<TraceViewFrame[]> {
-  const track = trackOf(root, branch, half, "view")
+  const track = trackOf(branch, half)
   const what = partOf(branch, half, "view")
   const raw = await fetchUnknown(root, `${root}/${track.view.sha256}/view.json`, what)
   if (!Array.isArray(raw)) throw missing(root, what)
@@ -209,9 +205,9 @@ export function localSource(name: string, { manifest, snapshots, runs }: LocalGr
   return {
     load: async () => withSnapshots(name, manifest, snapshots),
     async run(branchId, half) {
-      const run = runs.get(branchId)?.[half]
-      if (!run) throw missing(name, `${half} run of branch ${branchId}`)
-      return run
+      const run = runs.get(branchId)
+      if (!run) throw missing(name, `run of branch ${branchId}`)
+      return (half === "upper" && run.upper) || run.lower
     },
   }
 }

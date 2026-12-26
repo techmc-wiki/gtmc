@@ -741,7 +741,7 @@
         "openCorrected": "Open corrected file",
         "writeNew": "Start with a blank file",
         "replaceTitle": "Open another file?",
-        "replaceText": "Your changes to the current file will be lost. Download the interaction file first if you want to keep them.",
+        "replaceText": "Your changes to the current file and any form you have not applied will be lost. To keep them, apply the form and download the interaction file first.",
         "replace": "Open and lose changes",
         "otherForm": "A form is open under {panel}. Apply or cancel it first."
       },

@@ -134,19 +134,26 @@ export class PlaygroundSession {
     this.#publish({ ...this.#state, document })
   }
 
-  async load(files: readonly File[]): Promise<void> {
+  /**
+   * Opens the files in place of the document. Answers true when the document changed meanwhile, by
+   * an edit or as `changed` tells. The document then stays, and the caller has to ask again.
+   */
+  async load(files: readonly File[], changed = () => false): Promise<boolean> {
     this.cancelLoad()
     const selection = selectFiles(files)
     if (typeof selection === "string") {
-      return this.#publish({ document: this.#state.document, loading: false, problem: selection })
+      this.#publish({ document: this.#state.document, loading: false, problem: selection })
+      return false
     }
     const id = ++this.#load
+    const before = this.#state.document?.text
     const { schematic, interaction } = selection
     this.#publish({ document: this.#state.document, loading: true })
     const fail = (problem: PlaygroundProblem) => {
       if (this.#load === id) {
         this.#publish({ document: this.#state.document, loading: false, problem })
       }
+      return false
     }
     let buffers: [ArrayBuffer, ArrayBuffer | undefined]
     try {
@@ -154,13 +161,13 @@ export class PlaygroundSession {
     } catch {
       return fail("read")
     }
-    if (this.#load !== id) return
+    if (this.#load !== id) return false
     const blueprint = new Uint8Array(buffers[0])
     let preview: Preview
     const supplied = buffers[1] && new Uint8Array(buffers[1])
     try {
       const answer = await this.#client.call("preview", { blueprint })
-      if (this.#load !== id) return
+      if (this.#load !== id) return false
       if ("failure" in answer) return fail(answer.failure)
       preview = answer.result
     } catch {
@@ -168,7 +175,11 @@ export class PlaygroundSession {
     }
     const text = supplied ? new TextDecoder().decode(supplied) : blankText(preview.bounds)
     const check = await this.#validate(supplied ?? new TextEncoder().encode(text))
-    if (this.#load !== id) return
+    if (this.#load !== id) return false
+    if (this.#state.document?.text !== before || changed()) {
+      this.#publish({ document: this.#state.document, loading: false })
+      return true
+    }
     if (this.#state.document?.run.status === "running") this.#runner.cancel()
     this.#blueprint = blueprint
     this.#original = supplied && { text, bytes: supplied }
@@ -192,6 +203,7 @@ export class PlaygroundSession {
         outdated: false,
       },
     })
+    return false
   }
 
   cancelLoad(): void {

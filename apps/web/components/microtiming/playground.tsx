@@ -35,6 +35,7 @@ export function Playground() {
   const t = useTranslations("MicrotimingPlayground")
   const [session] = useState(() => new PlaygroundSession())
   const [cancelled, setCancelled] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
   /** Files that wait for the reader to give up the current edits. */
   const waiting = useRef<readonly File[]>([])
   const [asking, setAsking] = useState(false)
@@ -45,9 +46,17 @@ export function Playground() {
   } = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getSnapshot)
   useEffect(() => () => session.stop(), [session])
 
-  function load(files: readonly File[]) {
+  /** Whether a form holds input that is not in the file yet. */
+  const hasDraft = () => root.current?.querySelector("[data-unapplied]") != null
+  function ask(files: readonly File[]) {
+    waiting.current = files
+    setAsking(true)
+  }
+  async function load(files: readonly File[]) {
     setCancelled(false)
-    void session.load(files)
+    const hadDraft = hasDraft()
+    // The editor stays usable during the load, so the reader may have started something new.
+    if (await session.load(files, () => !hadDraft && hasDraft())) ask(files)
   }
   const busy = loading || file?.run.status === "running"
   const notice = (
@@ -68,7 +77,7 @@ export function Playground() {
   )
 
   return (
-    <div className="min-w-0 space-y-6" data-clarity-mask="true">
+    <div ref={root} className="min-w-0 space-y-6" data-clarity-mask="true">
       <output className="sr-only">
         {file &&
           !problem &&
@@ -81,9 +90,8 @@ export function Playground() {
         value={[]}
         announcement={() => null}
         onValueChange={(files) => {
-          if (!file?.canUndo && !file?.canRedo) return load(files)
-          waiting.current = files
-          setAsking(true)
+          if (file?.canUndo || file?.canRedo || hasDraft()) ask(files)
+          else void load(files)
         }}>
         {file ? (
           <FileInputDropzone
@@ -112,7 +120,7 @@ export function Playground() {
         confirm={t("editor.page.replace")}
         onConfirm={() => {
           setAsking(false)
-          load(waiting.current)
+          void load(waiting.current)
         }}
         onClose={() => setAsking(false)}>
         <p>{t("editor.page.replaceText")}</p>

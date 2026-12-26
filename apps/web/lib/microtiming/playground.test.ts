@@ -419,6 +419,32 @@ it("keeps the document and history on selection, read, preview and worker errors
   expect(doc().text).toBe(blank)
 })
 
+it.each(["edit", "form"])("keeps a document that changed during a load (%s)", async (kind) => {
+  const { session, open, call, doc } = setup()
+  await open()
+  const { key } = doc()
+  const started = Promise.withResolvers<void>()
+  const pending = Promise.withResolvers<RuntimeAnswer<"preview">>()
+  call.mockImplementationOnce(() => {
+    started.resolve()
+    return pending.promise
+  })
+  const loading = session.load([new File([], "next.litematic")], () => kind === "form")
+  await started.promise
+  if (kind === "edit") {
+    session.edit((draft) => {
+      draft.lightLevel = 1
+    })
+  }
+  pending.resolve({ result: preview })
+  expect(await loading).toBe(true)
+  expect(session.getSnapshot().loading).toBe(false)
+  expect(doc()).toMatchObject({ key, canUndo: kind === "edit" })
+  call.mockResolvedValueOnce({ result: preview })
+  expect(await session.load([new File([], "next.litematic")])).toBe(false)
+  expect(doc()).toMatchObject({ name: "next.litematic", canUndo: false })
+})
+
 it("ignores a read finishing after cancellation and one failing after replacement", async () => {
   const { session, call, open, doc } = setup()
   const old = new File([], "old.litematic")

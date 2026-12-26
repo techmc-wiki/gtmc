@@ -84,6 +84,25 @@ it("presses an undeclared button, refuses repeats and shows its scheduled releas
   expect(live.session.waiting).toBe(true)
 })
 
+it("says where unsupported blocks are, in schematic coordinates", () => {
+  const blueprint = litematic([
+    {
+      position: [4, 0, 0],
+      size: [2, 1, 1],
+      palette: ["example:machine", "minecraft:lava[level=0]"],
+      block: (x) => x,
+    },
+  ])
+  const config = JSON.stringify({
+    mode: "live",
+    bounds: { min: [4, 0, 0], max: [5, 0, 0] },
+    placementOffset: [10, 63, -8],
+  })
+  const { live, warning } = openSimulation(blueprint, config)
+  expect(live).toBeUndefined()
+  expect(warning).toMatch(/example:machine, minecraft:lava at \[4, 0, 0\], \[5, 0, 0\]$/)
+})
+
 const doorState = (half: string) =>
   `minecraft:oak_door[facing=north,half=${half},hinge=left,open=false,powered=false]`
 const lower: Pos = [0, 1, 0]

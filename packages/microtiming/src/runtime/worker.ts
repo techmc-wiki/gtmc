@@ -40,8 +40,10 @@ function resultOf(request: RuntimeRequest): RuntimeCalls[RuntimeMethod]["result"
   switch (request.method) {
     case "init":
       return initSidecar(request.params.blueprint)
-    case "validate":
-      return { mode: parseSidecar(request.params.sidecar).mode }
+    case "validate": {
+      const { mode, placementOffset, bounds } = parseSidecar(request.params.sidecar)
+      return mode === "live" ? { mode, placementOffset, bounds } : { mode }
+    }
     case "simulate":
       return simulate(request.params)
   }

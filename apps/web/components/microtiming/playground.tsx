@@ -4,6 +4,7 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { ScrollArea, ScrollAreaViewport } from "@ui-sdk/react/scroll-area"
 import { ChevronRight, Download, FolderOpen, LoaderCircle, Play } from "lucide-react"
 import { useTranslations } from "next-intl"
+import dynamic from "next/dynamic"
 import { useEffect, useId, useState, useSyncExternalStore } from "react"
 
 import { PlaygroundReport } from "@/components/microtiming/playground-report"
@@ -16,6 +17,10 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/shadcn/collapsible"
 import { PlaygroundSession, type PlaygroundState } from "@/lib/microtiming/playground"
+
+const PlaygroundLive = dynamic(() => import("@/components/microtiming/playground-live"), {
+  ssr: false,
+})
 
 type Schematic = NonNullable<PlaygroundState["input"]>
 
@@ -111,10 +116,12 @@ function BuildReminder() {
 
 function SchematicCard({
   input,
+  live,
   busy,
   onBuild,
 }: {
   input: Schematic
+  live: boolean
   busy: boolean
   onBuild: () => void
 }) {
@@ -135,10 +142,12 @@ function SchematicCard({
         <Discovery init={input.init} />
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <Button disabled={busy} onClick={onBuild}>
-          <Play aria-hidden="true" />
-          {t("build")}
-        </Button>
+        {!live && (
+          <Button disabled={busy} onClick={onBuild}>
+            <Play aria-hidden="true" />
+            {t("build")}
+          </Button>
+        )}
         <Button
           variant="outline"
           className="max-w-full wrap-anywhere whitespace-normal"
@@ -155,7 +164,7 @@ export function Playground() {
   const t = useTranslations("MicrotimingPlayground")
   const [session] = useState(() => new PlaygroundSession())
   const [cancelled, setCancelled] = useState(false)
-  const { phase, input, output, problem } = useSyncExternalStore(
+  const { phase, input, live, output, problem } = useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
     session.getSnapshot,
@@ -170,8 +179,8 @@ export function Playground() {
         {input &&
           !problem &&
           !cancelled &&
-          (phase === "ready" || phase === "built") &&
-          t(phase, { name: input.name })}
+          !busy &&
+          t(phase === "built" ? "built" : "ready", { name: input.name })}
       </output>
       <FilePicker
         onFiles={(files) => {
@@ -182,6 +191,7 @@ export function Playground() {
       {input && (
         <SchematicCard
           input={input}
+          live={phase === "live"}
           busy={busy}
           onBuild={() => {
             setCancelled(false)
@@ -212,6 +222,7 @@ export function Playground() {
         )}
       </div>
       {problem && <PlaygroundReport problem={problem} />}
+      {live && <PlaygroundLive source={live} />}
       {phase === "built" && input && output && (
         <PlaygroundResult name={input.name} output={output} />
       )}

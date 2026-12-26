@@ -313,8 +313,86 @@ describe("litematic decoding", () => {
     const palette = ["minecraft:short_grass"]
     const bytes = litematic([{ ...region, palette }], { dataVersion })
     expect(expectCode(() => load(bytes), "E_UNSUPPORTED_MECHANISM")).toMatchObject({
-      message: `E_UNSUPPORTED_MECHANISM: unsupported block ${id}`,
-      details: { pos: [0, 0, 0], nbtPath: ".Regions.r0.BlockStatePalette[0]" },
+      message: `E_UNSUPPORTED_MECHANISM: unsupported blocks: ${id}`,
+      details: { blocks: [{ block: id, count: 8, at: [0, 0, 0] }] },
+    })
+  })
+
+  describe("unsupported blocks", () => {
+    const lava = "minecraft:lava"
+    const machine = "example:machine"
+    // Along x from -1: lava, stone, lava | (gap) | machine, lava.
+    const blueprint = decodeLitematic(
+      litematic([
+        {
+          position: [-1, 0, 0],
+          size: [3, 1, 1],
+          palette: ["example:unused", `${lava}[level=0]`, "minecraft:stone"],
+          block: (x) => (x === 1 ? 2 : 1),
+          tileEntities: [{ pos: [2, 0, 0], data: {} }],
+        },
+        {
+          position: [4, 0, 0],
+          size: [2, 1, 1],
+          palette: [machine, `${lava}[level=8]`],
+          block: (x) => x,
+        },
+      ]),
+    )
+    const loadBetween = (minX: number, maxX: number) => {
+      const ruleset = createRuleset()
+      return coldWorld(
+        {
+          ruleset,
+          states: new StateTable(ruleset),
+          bounds: { min: [minX + 10, 64, -7], max: [maxX + 10, 64, -7] },
+          placementOffset: [10, 64, -7],
+        },
+        blueprint,
+      )
+    }
+
+    it.each([
+      {
+        minX: 0,
+        maxX: 5,
+        blocks: [
+          { block: lava, count: 2, at: [1, 0, 0] },
+          { block: machine, count: 1, at: [4, 0, 0] },
+        ],
+      },
+      { minX: 0, maxX: 3, blocks: [{ block: lava, count: 1, at: [1, 0, 0] }] },
+      { minX: 2, maxX: 4, blocks: [{ block: machine, count: 1, at: [4, 0, 0] }] },
+    ])("lists those from x=$minX to x=$maxX together", ({ minX, maxX, blocks }) => {
+      const error = expectCode(() => loadBetween(minX, maxX), "E_UNSUPPORTED_MECHANISM")
+      const names = blocks.map(({ block }) => block).join(", ")
+      expect(error.message).toBe(`E_UNSUPPORTED_MECHANISM: unsupported blocks: ${names}`)
+      expect(error.details).toEqual({ blocks })
+    })
+
+    it.each(["before", "after"])("lists them with an incomplete container %s them", (place) => {
+      const barrel: FixtureRegion = {
+        position: [0, 0, 0],
+        size: [1, 1, 1],
+        palette: ["minecraft:barrel[facing=up,open=false]"],
+        block: () => 0,
+        tileEntities: [{ pos: [0, 0, 0], data: { id: "minecraft:barrel", LootTable: "a:b" } }],
+      }
+      const flow: FixtureRegion = {
+        ...barrel,
+        position: [1, 0, 0],
+        palette: [`${lava}[level=0]`],
+        tileEntities: [],
+      }
+      const bytes = litematic(place === "before" ? [barrel, flow] : [flow, barrel])
+      expect(expectCode(() => load(bytes), "E_UNSUPPORTED_MECHANISM").details).toEqual({
+        blocks: [{ block: lava, count: 1, at: [1, 0, 0] }],
+      })
+    })
+
+    it("loads when the bounds exclude all of them", () => {
+      const world = loadBetween(0, 0)
+      expect(world.states.get(world.getState([10, 64, -7])).name).toBe("minecraft:stone")
     })
   })
 

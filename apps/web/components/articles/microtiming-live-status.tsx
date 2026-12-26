@@ -9,9 +9,10 @@ import type { LiveSession } from "./use-microtiming-live"
 interface LiveStatusProps {
   session: LiveSession
   standaloneHref: string | undefined
+  announceFailure: boolean
 }
 
-export function LiveStatus({ session, standaloneHref }: LiveStatusProps) {
+export function LiveStatus({ session, standaloneHref, announceFailure }: LiveStatusProps) {
   const { status, tick, newest, playing, tps, speed } = session
   const running = status.kind === "running"
   const t = useTranslations("ponderPlayback")
@@ -19,9 +20,13 @@ export function LiveStatus({ session, standaloneHref }: LiveStatusProps) {
   const waiting = running && session.waiting && tick >= newest
   return (
     <div className="border-border text-muted-foreground flex flex-wrap items-center gap-2 border-t px-3 py-2 font-mono text-xs whitespace-pre-wrap">
-      <span role={status.kind === "failed" ? "alert" : undefined}>
+      <span role={announceFailure && status.kind === "failed" ? "alert" : undefined}>
         {status.kind === "failed"
-          ? t("live.failure", { tick: status.tick, code: status.code, message: status.message })
+          ? t("live.failure", {
+              tick: status.tick,
+              code: status.cause.code,
+              message: status.cause.message,
+            })
           : t(
               status.kind === "opening"
                 ? "live.opening"

@@ -9,6 +9,7 @@ import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { useLocale, useTranslations } from "next-intl"
 import { useMemo, useState } from "react"
 
+import { type LiveSource, publishedLiveSource } from "@/lib/microtiming/live-source"
 import { DEFAULT_LOG_FILTER } from "@/lib/microtiming/log"
 
 import { chromeOf } from "./microtiming-chrome"
@@ -23,23 +24,49 @@ import { useLiveLogHover } from "./use-live-canvas-interactions"
 import { useLiveEventBoard, useLiveEventFinish } from "./use-live-event-playback"
 import { useLiveLabels } from "./use-live-labels"
 import { useLiveTracePanel } from "./use-live-trace-panel"
-import { useMicrotimingLive } from "./use-microtiming-live"
+import { type LiveSession, useMicrotimingLive } from "./use-microtiming-live"
 
 const TIMELINE_TICKS = (LIVE_MAX_CHECKPOINTS - 1) * LIVE_CHECKPOINT_EVERY
 
 type Props = Omit<MicrotimingPonderViewerProps, "manifest"> & { manifest: LiveManifest }
 
 export default function MicrotimingLiveViewer({ root, manifest, expanded, standaloneHref }: Props) {
+  const source = useMemo(() => publishedLiveSource(root, manifest), [root, manifest])
+  const session = useMicrotimingLive(source)
+  return (
+    <LiveSimulation
+      source={source}
+      session={session}
+      expanded={expanded}
+      standaloneHref={standaloneHref}
+      announceFailure
+    />
+  )
+}
+
+type LiveSimulationProps = Pick<Props, "expanded" | "standaloneHref"> & {
+  source: LiveSource
+  session: LiveSession
+  /** Off when the caller shows its own alert for a failed session. */
+  announceFailure: boolean
+}
+
+export function LiveSimulation({
+  source,
+  session: s,
+  expanded,
+  standaloneHref,
+  announceFailure,
+}: LiveSimulationProps) {
   const t = useTranslations("ponderPlayback")
   const locale = useLocale()
   const lang = locale === "zh" ? "zh" : "en"
-  const s = useMicrotimingLive(root, manifest)
   const { player, event, stage, snapshot, seekEvent } = s
   const deviceLost = s.status.kind === "device-lost"
   const [filter, setFilter] = useState(DEFAULT_LOG_FILTER)
   const { traceOpen, setTraceOpen, tracePanelRef } = useLiveTracePanel(expanded)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
-  const boundsMin = manifest.bounds.min
+  const boundsMin = source.bounds.min
   const scene = player?.getScene() ?? null
   const view = snapshot?.view ?? IDENTITY_VIEW
   const track = useMemo(
@@ -89,7 +116,9 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       seekStep={seekStep}
     />
   )
-  const status = deviceLost ? null : <LiveStatus session={s} standaloneHref={standaloneHref} />
+  const status = deviceLost ? null : (
+    <LiveStatus session={s} standaloneHref={standaloneHref} announceFailure={announceFailure} />
+  )
   const queuePanel = (
     <LiveQueuePanel
       title={t("panels.queue")}
@@ -97,7 +126,7 @@ export default function MicrotimingLiveViewer({ root, manifest, expanded, standa
       stepIndex={stepIndex}
       currentTick={timeline.currentTick}
       fallbackTick={s.tick - 1}
-      manifest={manifest}
+      source={source}
       expanded={expanded}
       onHover={onHover}
       onSelectStep={seekStep}

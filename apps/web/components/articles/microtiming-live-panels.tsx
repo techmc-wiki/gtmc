@@ -1,9 +1,10 @@
 "use client"
 
-import type { LiveManifest, Pos } from "@gtmc/microtiming/wire"
+import type { Pos } from "@gtmc/microtiming/wire"
 import { useCallback } from "react"
 
 import { cn } from "@/lib/cn"
+import type { LiveSource } from "@/lib/microtiming/live-source"
 import { copyAsText, type LogFilter, type LogLine } from "@/lib/microtiming/log"
 
 import type { LiveTrack } from "./microtiming-live-track"
@@ -19,7 +20,7 @@ interface LiveQueuePanelProps {
   stepIndex: number
   currentTick: number | undefined
   fallbackTick: number
-  manifest: LiveManifest
+  source: LiveSource
   expanded: boolean | undefined
   onHover: (positions: readonly Pos[]) => void
   onSelectStep: (step: number) => void
@@ -32,7 +33,7 @@ export function LiveQueuePanel({
   stepIndex,
   currentTick,
   fallbackTick,
-  manifest,
+  source,
   expanded,
   onHover,
   onSelectStep,
@@ -59,7 +60,7 @@ export function LiveQueuePanel({
       <div className={cn(expanded && "h-full overflow-y-auto")}>
         <MicrotimingQueuePanel
           queue={queue}
-          manifest={manifest}
+          manifest={source}
           onHover={onHover}
           onSelectStep={onSelectStep}
           label={label}

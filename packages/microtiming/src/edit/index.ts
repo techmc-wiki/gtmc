@@ -32,9 +32,13 @@ export function readConfig(text: string): Config {
   return object(parseStrictJson(text))
 }
 
-/** Applies `edit` and keeps the file's indentation, line endings and trailing newline. */
+/**
+ * Applies `edit` and keeps the file's indentation, line endings and trailing newline. Returns
+ * `text` itself when `edit` changes nothing.
+ */
 export function editConfig(text: string, edit: (draft: Config) => void): string {
   const draft = readConfig(text)
+  const before = JSON.stringify(draft)
   edit(draft)
   const indent = /\n([\t ]+)"/.exec(text)?.[1] ?? 2
   const formatted = JSON.stringify(
@@ -50,6 +54,7 @@ export function editConfig(text: string, edit: (draft: Config) => void): string 
     },
     indent,
   )
+  if (JSON.stringify(draft) === before) return text
   const eol = text.includes("\r\n") ? "\r\n" : "\n"
   return (
     (eol === "\n" ? formatted : formatted.replaceAll("\n", eol)) + (text.endsWith("\n") ? eol : "")

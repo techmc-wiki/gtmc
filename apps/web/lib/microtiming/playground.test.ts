@@ -320,6 +320,20 @@ it("keeps redo through refused and unchanged edits, drops it for a new edit, and
   expect(doc()).toMatchObject({ canRedo: false, config: { lightLevel: 2 } })
 })
 
+it("keeps redo when an edit leaves a compact file as it was", async () => {
+  const { session, call, doc } = setup()
+  call.mockResolvedValueOnce({ result: preview })
+  await session.load([schematic, new File([bounded], "a.interaction.json")])
+  session.edit((draft) => {
+    draft.lightLevel = 1
+  })
+  session.undo()
+  session.edit((draft) => {
+    draft.bounds = readConfig(bounded).bounds
+  })
+  expect(doc()).toMatchObject({ text: bounded, canUndo: false, canRedo: true })
+})
+
 it("keeps the result of a running text across edits and compares exact text on undo", async () => {
   const { session, open, simulate, doc } = setup()
   await open()

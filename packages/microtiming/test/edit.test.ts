@@ -68,6 +68,14 @@ describe("editConfig", () => {
     expect(edited).toBe(text.replace('"seed": 1', '"seed": 2'))
   })
 
+  it("keeps the layout of a file that the edit leaves as it was", () => {
+    const compact = JSON.stringify(source)
+    const same = editConfig(compact, (draft) => {
+      draft.seed = 1
+    })
+    expect(same).toBe(compact)
+  })
+
   it("refuses duplicate keys and syntax errors", () => {
     const duplicate = '{"seed": 1, "se\\u0065d": 2}'
     expect(expectCode(() => readConfig(duplicate), "E_INTERACTION_JSON").details).toEqual({

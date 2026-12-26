@@ -12,7 +12,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/shadcn/dialog"
@@ -329,12 +328,12 @@ export function ConfirmDialog({
             </p>
           ) : null}
         </div>
-        <DialogFooter className="mt-6">
+        <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <DialogClose render={<Button variant="secondary" />}>{t("cancel")}</DialogClose>
           <Button variant="destructive" onClick={onConfirm}>
             {confirm}
           </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   )

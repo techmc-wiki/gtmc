@@ -51,18 +51,14 @@ function fieldsOf({ type, at }: ClickableBlock, half: Half, staysPressed: boolea
   return { type, at }
 }
 
+function doorHalf(value: unknown): Half | null {
+  if (value === undefined) return "both"
+  return HALVES.find((known) => known === value) ?? null
+}
+
 /** A form for one action. Nothing is written before Apply. */
-export function ActionForm({
-  config,
-  blocks,
-  previous,
-  block: opened,
-  half: openedHalf,
-  cutUnpress,
-  pickInPicture,
-  onApply,
-  onCancel,
-}: ActionFormProps) {
+export function ActionForm(props: ActionFormProps) {
+  const { config, previous, block: opened, cutUnpress, pickInPicture, onApply, onCancel } = props
   const t = useTranslations("MicrotimingPlayground.editor")
   const problemText = useProblemText()
   const nameInput = useRef<HTMLInputElement>(null)
@@ -71,20 +67,16 @@ export function ActionForm({
     previous === undefined && opened ? freeActionName(config, opened.type) : "",
   )
   const [name, setName] = useState(previous ?? suggested)
-  const openedChoice: Half | null =
-    openedHalf === undefined ? "both" : (HALVES.find((known) => known === openedHalf) ?? null)
-  const [half, setHalf] = useState(openedChoice)
+  const [half, setHalf] = useState(() => doorHalf(props.half))
   const [staysPressed, setStaysPressed] = useState(cutUnpress === true)
   const [refusal, setRefusal] = useState<EditProblem>()
   const [tried, setTried] = useState(false)
 
   useEffect(() => nameInput.current?.focus(), [])
 
-  // What the file already says stands. Only another block or half can take a click from others.
-  const kept = previous !== undefined && sameJson(block, opened) && half === openedChoice
   const fields = block && fieldsOf(block, half ?? "both", staysPressed)
-  const user = fields && !kept ? rivalOf(config, blocks, fields, previous) : undefined
-  const unknownHalf = half === null ? shown(openedHalf) : undefined
+  const user = conflictingAction(props, block, half, fields)
+  const unknownHalf = half === null ? shown(props.half) : undefined
   const nameRefused = refusal !== undefined && "id" in refusal
   const renamesFlow = previous !== undefined && name !== previous && config.nodes !== undefined
 
@@ -170,6 +162,20 @@ export function ActionForm({
       <FormButtons onCancel={onCancel} />
     </form>
   )
+}
+
+function conflictingAction(
+  { config, blocks, previous, block: opened, half: openedHalf }: ActionFormProps,
+  block: ClickableBlock | null,
+  half: Half | null,
+  fields: ActionFields | null,
+) {
+  if (!fields) return undefined
+  // Only a change of block or door half can take a click from another action.
+  if (previous !== undefined && sameJson(block, opened) && half === doorHalf(openedHalf)) {
+    return undefined
+  }
+  return rivalOf(config, blocks, fields, previous)
 }
 
 /** The block, and choosing another one in the picture. */

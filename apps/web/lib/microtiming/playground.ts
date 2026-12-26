@@ -373,9 +373,10 @@ export class PlaygroundSession {
     let result: RunResult
     try {
       if (document.config?.mode === "live") {
-        const answer = await this.#runner.call("validate", { sidecar })
+        // The player opens the simulation again. Opening it here first keeps the last result when
+        // that fails.
+        const answer = await this.#runner.call("openLive", { blueprint, sidecar })
         if ("failure" in answer) return fail(answer.failure)
-        if (answer.result.mode !== "live") return fail("worker")
         result = {
           kind: "live",
           key,

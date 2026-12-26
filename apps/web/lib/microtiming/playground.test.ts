@@ -685,6 +685,30 @@ it("runs edited live settings under a fresh key with transferable bytes", async 
   )
 })
 
+it("keeps the last result when a live simulation cannot start", async ({ onTestFinished }) => {
+  const session = inlineWorker()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  await session.load([
+    new File([blueprint], "stone-and-lava.litematic"),
+    new File([bounded], "lever.interaction.json"),
+  ])
+  await session.run()
+  const { result } = session.getSnapshot().document!
+  expect(result?.kind).toBe("graph")
+  session.edit((draft) => {
+    delete draft.explore
+    draft.mode = "live"
+    draft.bounds = session.getSnapshot().document!.preview.bounds
+  })
+  await session.run()
+  expect(session.getSnapshot().document).toMatchObject({
+    run: { status: "failed", problem: { code: "E_UNSUPPORTED_MECHANISM" } },
+  })
+  expect(session.getSnapshot().document!.result).toBe(result)
+})
+
 it("reports a shared worker crash to both pending operations and accepts new requests", async () => {
   const { session, open, doc, call } = setup()
   await open()

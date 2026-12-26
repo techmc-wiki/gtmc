@@ -27,11 +27,7 @@ class FakeWorker extends EventTarget {
 
 const sidecar = new Uint8Array()
 const graph: Validation = { mode: "graph" }
-const live: Validation = {
-  mode: "live",
-  placementOffset: [0, 0, 0],
-  bounds: { min: [0, 0, 0], max: [1, 1, 1] },
-}
+const live: Validation = { mode: "live" }
 
 beforeEach(() => {
   FakeWorker.all = []

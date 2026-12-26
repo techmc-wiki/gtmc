@@ -151,16 +151,20 @@ it("plays the only run of an edge for either clicked door half", async () => {
   expect(await source.run(id!, "upper")).toBe(await source.run(id!, "lower"))
 })
 
-it("validates a live interaction with bounds in simulation coordinates", () => {
+it("opens a live interaction with bounds in simulation coordinates, or says what stops it", () => {
   const sidecar = json({
     mode: "live",
     placementOffset: [4, 30, -8],
     bounds: { min: [-1, -2, -3], max: [5, 6, 7] },
   })
-  expect(resultOf(ask("validate", { sidecar }))).toEqual({
-    mode: "live",
+  expect(resultOf(ask("validate", { sidecar }))).toEqual({ mode: "live" })
+  expect(resultOf(ask("openLive", { blueprint, sidecar }))).toEqual({
     placementOffset: [4, 30, -8],
     bounds: { min: [3, 28, -11], max: [9, 36, -1] },
+  })
+  const lava = blueprintOf([...cells, [[3, 0, 0], "minecraft:lava[level=0]"]])
+  expect(ask("openLive", { blueprint: lava, sidecar })).toMatchObject({
+    failure: { code: "E_UNSUPPORTED_MECHANISM" },
   })
 })
 

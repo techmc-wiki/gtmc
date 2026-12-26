@@ -10,10 +10,12 @@ export type RuntimeCalls = {
   preview: { params: { blueprint: Uint8Array }; result: Preview }
   /** Finds the clickable blocks and writes a starting interaction file. */
   init: { params: { blueprint: Uint8Array; bounds?: Bounds }; result: InitResult }
-  /** Parses the interaction file without simulating. A live one also answers what a player needs. */
-  validate: {
-    params: { sidecar: Uint8Array }
-    result: { mode: "graph" } | Pick<LiveManifest, "mode" | "placementOffset" | "bounds">
+  /** Parses the interaction file without simulating. */
+  validate: { params: { sidecar: Uint8Array }; result: { mode: "graph" | "live" } }
+  /** Sets up a live simulation as its player does, and answers what the player needs. */
+  openLive: {
+    params: { blueprint: Uint8Array; sidecar: Uint8Array }
+    result: Pick<LiveManifest, "placementOffset" | "bounds">
   }
   /** Simulates every branch of a graph interaction file. */
   simulate: { params: { blueprint: Uint8Array; sidecar: Uint8Array }; result: Simulated }

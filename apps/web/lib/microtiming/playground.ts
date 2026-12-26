@@ -26,7 +26,7 @@ type Failed = { status: "failed"; problem: PlaygroundProblem }
 type SkippedBlock = RuntimeCalls["init"]["result"]["skipped"][number]
 type Client = Pick<RuntimeClient, "call" | "cancel">
 
-export interface PlaygroundState {
+interface PlaygroundState {
   readonly document: PlaygroundDocument | null
   readonly loading: boolean
   readonly problem?: PlaygroundProblem
@@ -52,7 +52,7 @@ export interface PlaygroundDocument {
   readonly outdated: boolean
 }
 
-export type RunResult = { key: string } & (
+type RunResult = { key: string } & (
   | { kind: "graph"; output: Simulated }
   | { kind: "live"; source: LiveSource }
 )
@@ -88,6 +88,13 @@ function isPos(value: unknown): value is Pos {
 }
 
 const interrupted: Failed = { status: "failed", problem: "worker" }
+
+function schemaFailure(message: string, pointer: string): Failed {
+  return {
+    status: "failed",
+    problem: { code: "E_INTERACTION_SCHEMA", message, details: { pointer } },
+  }
+}
 
 export class PlaygroundSession {
   readonly #client: Client
@@ -284,68 +291,43 @@ export class PlaygroundSession {
     const params: RuntimeCalls["init"]["params"] = { blueprint: this.#blueprint }
     if (bounds !== undefined) {
       if (!isRecord(bounds) || !isPos(bounds.min) || !isPos(bounds.max)) {
-        this.#update({
-          ...document,
-          discovery: {
-            status: "failed",
-            problem: {
-              code: "E_INTERACTION_SCHEMA",
-              message: "expected min and max positions",
-              details: { pointer: "/bounds" },
-            },
-          },
-        })
-        return
+        const discovery = schemaFailure("expected min and max positions", "/bounds")
+        return this.#update({ ...document, discovery })
       }
       params.bounds = { min: bounds.min, max: bounds.max }
     }
     const pending = { status: "pending" } as const
     this.#update({ ...document, discovery: pending })
+    // Only the request that still owns the pending status may settle it.
+    const settle = (discovery: PlaygroundDocument["discovery"]) => {
+      const current = this.#state.document
+      if (current?.discovery === pending) this.#update({ ...current, discovery })
+    }
     let answer: RuntimeAnswer<"init">
     try {
       answer = await this.#client.call("init", params)
     } catch {
-      const current = this.#state.document
-      if (current?.discovery === pending) {
-        this.#update({ ...current, discovery: { status: "failed", problem: "worker" } })
-      }
-      return
+      return settle({ status: "failed", problem: "worker" })
     }
+    if ("failure" in answer) return settle({ status: "failed", problem: answer.failure })
     const current = this.#state.document
     if (current?.discovery !== pending) return
-    if ("failure" in answer) {
-      this.#update({ ...current, discovery: { status: "failed", problem: answer.failure } })
-    } else {
-      const { actions, skipped } = answer.result
-      let added = 0
-      let text: string
-      try {
-        text = editConfig(current.text, (draft) => {
-          added = addFoundActions(draft, actions)
-        })
-      } catch (error) {
-        if (!(error instanceof EditError)) throw error
-        this.#update({
-          ...current,
-          discovery: {
-            status: "failed",
-            problem: {
-              code: "E_INTERACTION_SCHEMA",
-              message: error.message,
-              details: { pointer: error.problem.code === "notObject" ? "/actions" : "" },
-            },
-          },
-        })
-        return
-      }
-      if (added > MAX_DETECTED_ACTIONS) {
-        this.#update({ ...current, discovery: { status: "refused", found: added } })
-        return
-      }
-      const next: PlaygroundDocument = { ...current, discovery: { status: "done", added, skipped } }
-      if (added) this.#replace(next, text)
-      else this.#update(next)
+    const { actions, skipped } = answer.result
+    let added = 0
+    let text: string
+    try {
+      text = editConfig(current.text, (draft) => {
+        added = addFoundActions(draft, actions)
+      })
+    } catch (error) {
+      if (!(error instanceof EditError)) throw error
+      const pointer = error.problem.code === "notObject" ? "/actions" : ""
+      return settle(schemaFailure(error.message, pointer))
     }
+    if (added > MAX_DETECTED_ACTIONS) return settle({ status: "refused", found: added })
+    const next: PlaygroundDocument = { ...current, discovery: { status: "done", added, skipped } }
+    if (added) this.#replace(next, text)
+    else this.#update(next)
   }
 
   async run(): Promise<void> {

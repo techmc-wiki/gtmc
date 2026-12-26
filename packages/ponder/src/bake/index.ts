@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer"
 
 import { BlockState, Identifier, ItemStack } from "deepslate/core"
-import { type BlockModelElement, Cull, ItemRenderer, SpecialRenderers } from "deepslate/render"
+import { type BlockModelElement, Cull, ItemRenderer } from "deepslate/render"
 import { unzipSync } from "fflate"
 import sharp from "sharp"
 
@@ -10,6 +10,7 @@ import {
   type PonderResources,
   type PonderResourcesJson,
 } from "../assets/resources"
+import { getSpecialMesh } from "../special-mesh"
 import type { BlockInfo } from "../world/block-state"
 
 const ASSET_PREFIX = "assets/minecraft/"
@@ -241,7 +242,7 @@ function recordTextures(json: PonderResourcesJson): Set<string> {
   }
   const cull = Cull.none()
   for (const [id, { defaults }] of Object.entries(json.blocks)) {
-    SpecialRenderers.getBlockMesh(new BlockState(id, defaults), undefined, recorder, cull)
+    getSpecialMesh(new BlockState(id, defaults), undefined, recorder, cull)
   }
   for (const id in json.items) {
     try {

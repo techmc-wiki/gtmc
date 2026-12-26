@@ -1,4 +1,5 @@
 export type { SimFailure } from "../errors"
+export type { Preview } from "../graph/preview"
 export type {
   RuntimeAnswer,
   RuntimeCalls,

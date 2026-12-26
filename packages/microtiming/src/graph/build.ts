@@ -1,7 +1,7 @@
 import { sha256 } from "#sha256"
 
 import { SimError } from "../errors"
-import { type EdgeDecl, type GraphSidecar, NODE_LABEL, type NodeDecl } from "../import/sidecar"
+import type { EdgeDecl, GraphSidecar, NodeDecl } from "../import/sidecar"
 import { doorHalves } from "../rules/openable"
 import {
   canonicalJson,
@@ -10,6 +10,7 @@ import {
   type Core,
   type Events,
   isRecord,
+  NODE_LABEL,
   type PickSite,
   type Pos,
   type RandomTicks,

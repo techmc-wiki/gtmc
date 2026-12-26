@@ -154,6 +154,7 @@ export function computeCamera(
     const centre: Vec3Tuple = [bounds.x / 2, bounds.y / 2, bounds.z / 2]
     const halfVertical = (FOV_DEGREES * DEG_TO_RAD) / 2
     const focal = height / 2 / Math.tan(halfVertical)
+    const radius = Math.hypot(bounds.x, bounds.y, bounds.z) / 2
     // A free camera is the orbit with its pivot on the eye and no distance.
     let pivot = centre
     let distance: number
@@ -161,7 +162,6 @@ export function computeCamera(
       pivot = view.eye
       distance = 0
     } else {
-      const radius = Math.hypot(bounds.x, bounds.y, bounds.z) / 2
       const halfHorizontal = Math.atan(Math.tan(halfVertical) * (width / height))
       const framed = (radius / Math.sin(Math.min(halfVertical, halfHorizontal))) * FRAME_MARGIN
       distance = Math.max(framed / view.zoom, MIN_DISTANCE)
@@ -211,9 +211,12 @@ export function computeCamera(
       w3,
     ])
 
+    // The far plane moves back when the bounds reach past it.
+    const pivotOffset = Math.hypot(pivot[0] - centre[0], pivot[1] - centre[1], pivot[2] - centre[2])
+    const far = Math.max(FAR, distance + pivotOffset + radius)
     // Clip x = 2X/W - w, y = w - 2Y/H, z = depthScale * w + depthBias, w = w,
-    // so depth runs from 0 at NEAR to 1 at FAR.
-    const depthScale = FAR / (FAR - NEAR)
+    // so depth runs from 0 at NEAR to 1 at `far`.
+    const depthScale = far / (far - NEAR)
     const depthBias = -NEAR * depthScale
     const viewProj = new Float32Array([
       (2 * x0) / width - w0,

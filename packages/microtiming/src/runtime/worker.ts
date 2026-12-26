@@ -4,8 +4,11 @@ import { projectGraph } from "../artifacts/project"
 import { failureOf, SimError } from "../errors"
 import { initSidecar } from "../graph/init"
 import { loadGraph } from "../graph/load"
+import { preview } from "../graph/preview"
 import { formatSummary } from "../graph/summary"
+import { decodeLitematic } from "../import/litematic"
 import { parseGraphSidecar, parseSidecar } from "../import/sidecar"
+import { prepareLive } from "../live/context"
 import type { RunPayload } from "../ponder/publication"
 import type {
   RuntimeCalls,
@@ -36,14 +39,28 @@ function simulate({
   return { graph: { manifest, snapshots, runs: payloads }, summary: formatSummary(graph) }
 }
 
+function openLive({
+  blueprint,
+  sidecar: json,
+}: RuntimeCalls["openLive"]["params"]): RuntimeCalls["openLive"]["result"] {
+  const sidecar = parseSidecar(json)
+  prepareLive(decodeLitematic(blueprint), sidecar)
+  const { placementOffset, bounds } = sidecar
+  return { placementOffset, bounds }
+}
+
 function resultOf(request: RuntimeRequest): RuntimeCalls[RuntimeMethod]["result"] {
   switch (request.method) {
-    case "init":
-      return initSidecar(request.params.blueprint)
-    case "validate": {
-      const { mode, placementOffset, bounds } = parseSidecar(request.params.sidecar)
-      return mode === "live" ? { mode, placementOffset, bounds } : { mode }
+    case "preview":
+      return preview(request.params.blueprint)
+    case "init": {
+      const { blueprint, bounds, placementOffset } = request.params
+      return initSidecar(blueprint, bounds, placementOffset)
     }
+    case "validate":
+      return { mode: parseSidecar(request.params.sidecar).mode }
+    case "openLive":
+      return openLive(request.params)
     case "simulate":
       return simulate(request.params)
   }

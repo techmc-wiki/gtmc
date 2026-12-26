@@ -30,6 +30,8 @@ export interface InitResult {
   skipped: SkippedBlock[]
 }
 
+export type Bounds = { min: Pos; max: Pos }
+
 export function blueprintBounds(decoded: Blueprint) {
   if (decoded.regions.length === 0) {
     throw new SimError("E_IMPORT_FORMAT", "schematic has no regions")
@@ -45,14 +47,24 @@ export function blueprintBounds(decoded: Blueprint) {
   return { min, max }
 }
 
-/** Declares every clickable block of a blueprint. */
-export function initSidecar(blueprint: Uint8Array): InitResult {
+/**
+ * Declares clickable blocks inside the selected schematic bounds, by default all regions. All
+ * positions, given and returned, are in schematic coordinates.
+ */
+export function initSidecar(
+  blueprint: Uint8Array,
+  selection?: Bounds,
+  placementOffset?: Pos,
+): InitResult {
   const decoded = decodeLitematic(blueprint)
-  const bounds = blueprintBounds(decoded)
-  const { min, max } = bounds
+  const bounds = selection ?? blueprintBounds(decoded)
   const sidecar = parseGraphSidecar(
-    new TextEncoder().encode(JSON.stringify({ bounds, defaultRoot: "cold", explore: {} })),
+    new TextEncoder().encode(
+      JSON.stringify({ bounds, placementOffset, defaultRoot: "cold", explore: {} }),
+    ),
   )
+  const { min, max } = sidecar.bounds
+  const [dx, dy, dz] = sidecar.placementOffset
   const ruleset = createRuleset()
   const ctx: SimContext = {
     ruleset,
@@ -78,8 +90,8 @@ export function initSidecar(blueprint: Uint8Array): InitResult {
         if (type === null) continue
         const { name: state, props } = ctx.states.get(stateId)
         if (type === "door" && props.half === "upper") continue
-        const at: Pos = [...cursor]
-        const reason = behavior.checkAction?.(world, at, stateId)
+        const at: Pos = [cursor[0] - dx, cursor[1] - dy, cursor[2] - dz]
+        const reason = behavior.checkAction?.(world, [...cursor], stateId)
         if (reason != null) {
           skipped.push({ at, state, reason })
           continue
@@ -92,6 +104,12 @@ export function initSidecar(blueprint: Uint8Array): InitResult {
       }
     }
   }
-  const output = { bounds, defaultRoot: "cold", actions: actionTable, explore: {} }
+  const output = {
+    bounds,
+    placementOffset,
+    defaultRoot: "cold",
+    actions: actionTable,
+    explore: {},
+  }
   return { sidecar: JSON.stringify(output, null, 2) + "\n", actions, skipped }
 }

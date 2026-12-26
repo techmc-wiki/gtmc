@@ -311,12 +311,26 @@ describe("actions", () => {
         { from: "cold", to: "open" },
         { from: "open", to: "cold" },
       ],
+      unreachable: ["open"],
       endsFlow: false,
     })
     const single = { ...base, nodes: { cold: { on: { a: { to: "cold" } } } } }
     expect(removalEffects(single, "a").endsFlow).toBe(true)
     expect(single.nodes.cold.on.a).toEqual({ to: "cold" })
-    expect(removalEffects(file(), "a")).toEqual({ steps: [], endsFlow: false })
+    expect(removalEffects(file(), "a")).toEqual({ steps: [], unreachable: [], endsFlow: false })
+    const branches = {
+      ...base,
+      nodes: {
+        cold: { on: { a: { to: "left" }, b: { to: "right" } } },
+        left: { stop: true },
+        right: { stop: true },
+      },
+    }
+    expect(removalEffects(branches, "a")).toEqual({
+      steps: [{ from: "cold", to: "left" }],
+      unreachable: ["left"],
+      endsFlow: false,
+    })
   })
 })
 

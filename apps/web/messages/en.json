@@ -587,6 +587,7 @@
         "staysPressedHint": "Once the button’s release is the only thing left to happen, it is skipped.",
         "closed": "“{name}” changed outside its form, so the form was closed.",
         "removesSteps": "This also removes these steps of the flow:",
+        "removesStates": "These states can no longer be reached, so they are removed too:",
         "keepsFlow": "A state left without clicks becomes an end.",
         "endsFlow": "The starting state waits for no other click, so the whole flow is removed and the mode changes to Automatic."
       },

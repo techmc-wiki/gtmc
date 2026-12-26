@@ -155,11 +155,30 @@ export function updateAction(
   for (const { node, on } of branchingNodes(draft)) node.on = renameKey(on, previous, id)
 }
 
+/** The nodes that a manual flow can arrive at. */
+function reachableNodes(draft: Config): Set<string> {
+  const reached = new Set<string>()
+  if (!isRecord(draft.nodes)) return reached
+  const queue: unknown[] = [draft.defaultRoot]
+  for (const name of queue) {
+    if (typeof name !== "string" || reached.has(name) || !Object.hasOwn(draft.nodes, name)) continue
+    reached.add(name)
+    const node = draft.nodes[name]
+    if (!isRecord(node)) continue
+    for (const edge of [node.next, ...(isRecord(node.on) ? Object.values(node.on) : [])]) {
+      if (isRecord(edge)) queue.push(edge.to)
+    }
+  }
+  return reached
+}
+
 /**
- * Removes an action and every transition it triggers. A node left without transitions stops there.
- * Without one at the starting node no other node is reachable, so the file goes back to exploring.
+ * Removes an action, every transition it triggers and the nodes that only those transitions lead
+ * to. A node left without transitions stops there. Without one at the starting node no other node
+ * is reachable, so the file goes back to exploring.
  */
 export function removeAction(draft: Config, id: string): void {
+  const before = reachableNodes(draft)
   if (isRecord(draft.explore) && Array.isArray(draft.explore.actions)) {
     draft.explore.actions = draft.explore.actions.filter((key) => key !== id)
   }
@@ -175,6 +194,9 @@ export function removeAction(draft: Config, id: string): void {
     delete node.on
     node.stop = true
   }
+  if (!isRecord(draft.nodes)) return
+  const after = reachableNodes(draft)
+  for (const name of before) if (!after.has(name)) delete draft.nodes[name]
 }
 
 export type Mode = "live" | "explore" | "manual"

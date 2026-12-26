@@ -130,6 +130,16 @@ function useRemoval(
             </li>
           ))}
         </ul>
+        {removal?.effects.unreachable.length ? (
+          <>
+            <p>{t("actions.removesStates")}</p>
+            <ul className="mono-label list-disc space-y-1 ps-5">
+              {removal.effects.unreachable.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         <p>{removal?.effects.endsFlow ? t("actions.endsFlow") : t("actions.keepsFlow")}</p>
       </ConfirmDialog>
     ),

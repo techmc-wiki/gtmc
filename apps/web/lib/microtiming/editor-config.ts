@@ -312,19 +312,25 @@ export function entryChanged(
 export interface RemovalEffects {
   /** Steps of a manual flow that need this action. */
   steps: { from: string; to: unknown }[]
+  /** States that only those steps lead to. They go as well. */
+  unreachable: string[]
   /** Nothing is left at the start, so the whole flow goes and the file explores by itself. */
   endsFlow: boolean
 }
 
 export function removalEffects(config: Config, id: string): RemovalEffects {
-  const steps = Object.entries(table(config.nodes)).flatMap(([from, node]) => {
+  const nodes = table(config.nodes)
+  const steps = Object.entries(nodes).flatMap(([from, node]) => {
     const { on } = table(node)
     return isRecord(on) && Object.hasOwn(on, id) ? [{ from, to: table(on[id]).to }] : []
   })
-  if (!steps.length) return { steps, endsFlow: false }
+  if (!steps.length) return { steps, unreachable: [], endsFlow: false }
   const after = structuredClone(config)
   removeAction(after, id)
-  return { steps, endsFlow: after.nodes === undefined }
+  const { nodes: kept } = after
+  if (!isRecord(kept)) return { steps, unreachable: [], endsFlow: true }
+  const unreachable = Object.keys(nodes).filter((name) => !Object.hasOwn(kept, name))
+  return { steps, unreachable, endsFlow: false }
 }
 
 // Bots

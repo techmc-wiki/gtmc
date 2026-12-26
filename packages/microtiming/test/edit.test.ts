@@ -215,6 +215,15 @@ describe("actions", () => {
     expect(
       without({ cold: { on: { flip: { to: "open" } } }, open: { on: { last: { to: "cold" } } } }),
     ).toEqual({ bounds, defaultRoot: "cold", actions: { last: lever }, explore: {} })
+    // `left` had no other way in. `shared` is still reached through `last`.
+    expect(
+      without({
+        cold: { on: { flip: { to: "left" }, last: { to: "shared" } } },
+        left: { on: { last: { to: "beyond" } } },
+        beyond: { stop: true },
+        shared: { stop: true },
+      }).nodes,
+    ).toEqual({ cold: { on: { last: { to: "shared" } } }, shared: { stop: true } })
   })
 
   it("removes an action from the explored subset", () => {

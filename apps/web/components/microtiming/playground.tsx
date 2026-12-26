@@ -4,7 +4,7 @@ import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/fi
 import { ScrollArea, ScrollAreaViewport } from "@ui-sdk/react/scroll-area"
 import { ChevronRight, Download, FolderOpen, LoaderCircle, Play } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useCallback, useEffect, useId, useState, useSyncExternalStore } from "react"
+import { useEffect, useId, useState, useSyncExternalStore } from "react"
 
 import { PlaygroundReport } from "@/components/microtiming/playground-report"
 import { PlaygroundResult } from "@/components/microtiming/playground-result"
@@ -18,7 +18,6 @@ import {
 import { PlaygroundSession, type PlaygroundState } from "@/lib/microtiming/playground"
 
 type Schematic = NonNullable<PlaygroundState["input"]>
-type DiscoveryData = NonNullable<Schematic["init"]>
 
 function downloadSidecar({ name, sidecar }: Schematic) {
   const link = document.createElement("a")
@@ -52,7 +51,7 @@ function FilePicker({ onFiles }: { onFiles: (files: readonly File[]) => void }) 
   )
 }
 
-function Discovery({ init }: { init: DiscoveryData }) {
+function Discovery({ init }: { init: NonNullable<Schematic["init"]> }) {
   const t = useTranslations("MicrotimingPlayground")
   const { actions, skipped } = init
 
@@ -70,41 +69,33 @@ function Discovery({ init }: { init: DiscoveryData }) {
         </span>
       </CollapsibleTrigger>
       <CollapsiblePanel>
-        <DiscoveryList init={init} />
+        <ScrollArea>
+          <ScrollAreaViewport
+            tabIndex={0}
+            aria-label={t("actionList")}
+            className="focus-ring max-h-72 overflow-y-auto">
+            <ul className="mono-label divide-border divide-y wrap-anywhere">
+              {actions.map(({ id, type, at, state }) => (
+                <li key={id} className="space-y-1 py-2">
+                  <p>
+                    {id} {type} ({at.join(", ")})
+                  </p>
+                  <p className="text-muted-foreground">{state}</p>
+                </li>
+              ))}
+              {skipped.map(({ at, state, reason }) => (
+                <li key={at.join(",")} className="space-y-1 py-2">
+                  <p className="text-warning">
+                    {reason} ({at.join(", ")})
+                  </p>
+                  <p className="text-muted-foreground">{state}</p>
+                </li>
+              ))}
+            </ul>
+          </ScrollAreaViewport>
+        </ScrollArea>
       </CollapsiblePanel>
     </Collapsible>
-  )
-}
-
-function DiscoveryList({ init }: { init: DiscoveryData }) {
-  const t = useTranslations("MicrotimingPlayground")
-  const { actions, skipped } = init
-  return (
-    <ScrollArea>
-      <ScrollAreaViewport
-        tabIndex={0}
-        aria-label={t("actionList")}
-        className="focus-ring max-h-72 overflow-y-auto">
-        <ul className="mono-label divide-border divide-y wrap-anywhere">
-          {actions.map(({ id, type, at, state }) => (
-            <li key={id} className="space-y-1 py-2">
-              <p>
-                {id} {type} ({at.join(", ")})
-              </p>
-              <p className="text-muted-foreground">{state}</p>
-            </li>
-          ))}
-          {skipped.map(({ at, state, reason }) => (
-            <li key={at.join(",")} className="space-y-1 py-2">
-              <p className="text-warning">
-                {reason} ({at.join(", ")})
-              </p>
-              <p className="text-muted-foreground">{state}</p>
-            </li>
-          ))}
-        </ul>
-      </ScrollAreaViewport>
-    </ScrollArea>
   )
 }
 
@@ -160,42 +151,18 @@ function SchematicCard({
   )
 }
 
-function BuildProgress({
-  phase,
-  onCancel,
-}: {
-  phase: "loading" | "building"
-  onCancel: () => void
-}) {
-  const t = useTranslations("MicrotimingPlayground")
-
-  return (
-    <>
-      <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />
-      <div className="min-w-0 flex-1">
-        <p>{phase === "loading" ? t("loading") : t("building")}</p>
-        {phase === "building" && <BuildReminder />}
-      </div>
-      <Button variant="outline" onClick={onCancel}>
-        {t("cancel")}
-      </Button>
-    </>
-  )
-}
-
 export function Playground() {
   const t = useTranslations("MicrotimingPlayground")
   const [session] = useState(() => new PlaygroundSession())
   const [cancelled, setCancelled] = useState(false)
-  const subscribe = useCallback((listener: () => void) => session.subscribe(listener), [session])
   const { phase, input, output, problem } = useSyncExternalStore(
-    subscribe,
+    session.subscribe,
     session.getSnapshot,
     session.getSnapshot,
   )
   useEffect(() => () => session.cancel(), [session])
 
-  const busyPhase = phase === "loading" || phase === "building" ? phase : null
+  const busy = phase === "loading" || phase === "building"
 
   return (
     <div className="min-w-0 space-y-6" data-clarity-mask="true">
@@ -215,7 +182,7 @@ export function Playground() {
       {input && (
         <SchematicCard
           input={input}
-          busy={busyPhase !== null}
+          busy={busy}
           onBuild={() => {
             setCancelled(false)
             void session.build()
@@ -223,14 +190,25 @@ export function Playground() {
         />
       )}
       <div className="type-ui flex flex-wrap items-center gap-3 empty:hidden" aria-live="polite">
-        {busyPhase && (
-          <BuildProgress
-            phase={busyPhase}
-            onCancel={() => {
-              setCancelled(true)
-              session.cancel()
-            }}
-          />
+        {busy && (
+          <>
+            <LoaderCircle
+              aria-hidden="true"
+              className="size-4 animate-spin motion-reduce:animate-none"
+            />
+            <div className="min-w-0 flex-1">
+              <p>{t(phase)}</p>
+              {phase === "building" && <BuildReminder />}
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCancelled(true)
+                session.cancel()
+              }}>
+              {t("cancel")}
+            </Button>
+          </>
         )}
       </div>
       {problem && <PlaygroundReport problem={problem} />}

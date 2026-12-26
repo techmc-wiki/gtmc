@@ -88,7 +88,7 @@ function motionLabels(frame: TraceEvent[]) {
 }
 
 function snapshot(pub: GraphPublication, nodeId: string) {
-  return pub.cells.get(nodeId)!
+  return pub.snapshots.get(nodeId)!.cells
 }
 
 describe("vanilla piston movement", () => {

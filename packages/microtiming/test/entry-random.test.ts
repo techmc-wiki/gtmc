@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test"
 
-import { sha256 } from "../src/graph/build"
+import { sha256 } from "#sha256"
+
 import { canonicalJson, type Pos } from "../src/wire"
 import { CheckedRandom } from "../src/world/random"
 import { BOUNDS, branchFor, compileWith, expectCode, trackOf } from "./helpers"

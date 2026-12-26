@@ -36,7 +36,8 @@ export const MaterialField = {
   fluid: 12,
 } as const
 
-export type Material = readonly [
+/** One dumped row; the table stores the collision shape as an index. */
+type MaterialRow<Collision> = readonly [
   flags: number,
   fullFaces: number,
   centerFaces: number,
@@ -49,10 +50,11 @@ export type Material = readonly [
   collisionRigidFaces: number,
   wallCoverage: number,
   /** `getCollisionShape(EmptyBlockView, origin, absent context)`: one block-local box per occupied voxel cell of the shape grid. */
-  collision: readonly Box[],
+  collision: Collision,
   /** `getFluidState()` for water (lava is not simulated and dumps as `null`). */
   fluid: FluidState | null,
 ]
+export type Material = MaterialRow<readonly Box[]>
 
 export interface MaterialBlock {
   readonly properties: Readonly<Record<string, readonly string[]>>
@@ -101,10 +103,25 @@ export interface MaterialData {
   fuelTimes: Record<string, number>
   compostChances: Record<string, number>
   cookingRecipes: Record<CookingType, Record<string, CookingRecipe>>
-  blocks: Record<string, MaterialBlock>
+  collisions: Box[][]
+  /** Distinct rows of all blocks; `collision` indexes `collisions`. */
+  materials: MaterialRow<number>[]
+  /** `palette` indexes `materials`. */
+  blocks: Record<string, Omit<MaterialBlock, "palette"> & { palette: number[] }>
 }
 
-export const materialBlocks = table.blocks
+const materials = table.materials.map((row) => {
+  const material: [...MaterialRow<number | readonly Box[]>] = [...row]
+  material[MaterialField.collision] = table.collisions[row[MaterialField.collision]]!
+  return material as Material
+})
+
+export const materialBlocks: Record<string, MaterialBlock> = Object.fromEntries(
+  Object.entries(table.blocks).map(([id, block]) => [
+    id,
+    { ...block, palette: block.palette.map((index) => materials[index]!) },
+  ]),
+)
 export const itemMaxCounts = table.itemMaxCounts
 export const specialDispenseItems = new Set(table.specialDispenseItems)
 /** `Item#isFireproof`: item entities of these ignore fire and lava damage. */

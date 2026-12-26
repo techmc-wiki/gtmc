@@ -3,6 +3,7 @@ import path from "node:path"
 
 import { compile, objectPath, type GraphPublication, type Publication } from "@gtmc/microtiming"
 import { assertStatesSupported, type BranchCores, publicationOf } from "@gtmc/microtiming/ponder"
+import type { Change } from "@gtmc/microtiming/wire"
 import type { PonderResources } from "@gtmc/ponder"
 import { collectLitematicaReferences } from "@gtmc/preprocess/markdown/litematica-references"
 
@@ -28,22 +29,17 @@ function collectReferences(artifactDir: string): Set<string> {
   return references
 }
 
-function branchCoresOf({ manifest, cores }: GraphPublication): Map<string, BranchCores> {
-  const branchCores = new Map<string, BranchCores>()
-  for (const [branchId, branch] of Object.entries(manifest.branches)) {
-    const lowerRef = "track" in branch ? branch.track.core : branch.doorTracks.lower.core
-    const lower = cores.get(lowerRef.sha256)
-    if (!lower) throw new Error(`branch ${branchId}: lower core ${lowerRef.sha256} is missing`)
-    if ("track" in branch) {
-      branchCores.set(branchId, { lower, upper: null })
-    } else {
-      const upperRef = branch.doorTracks.upper.core
-      const upper = cores.get(upperRef.sha256)
-      if (!upper) throw new Error(`branch ${branchId}: upper core ${upperRef.sha256} is missing`)
-      branchCores.set(branchId, { lower, upper })
-    }
-  }
-  return branchCores
+function branchCoresOf({ runs }: GraphPublication): Map<string, BranchCores> {
+  return new Map(
+    Array.from(runs, ([id, { lower, upper }]) => [
+      id,
+      { lower: lower.core, upper: upper && upper.core },
+    ]),
+  )
+}
+
+function nodeCellsOf({ snapshots }: GraphPublication): Map<string, Change[]> {
+  return new Map(Array.from(snapshots, ([id, { cells }]) => [id, cells]))
 }
 
 export function generateMicrotimingAssets({
@@ -82,12 +78,12 @@ export function generateMicrotimingAssets({
           ? { presentation: fs.readFileSync(presentationPath) }
           : {}),
       })
-      if ("cores" in publication) {
+      if ("runs" in publication) {
         assertStatesSupported(
           publicationOf(
             repoPath,
             publication.manifest,
-            publication.cells,
+            nodeCellsOf(publication),
             new Map(),
             branchCoresOf(publication),
           ),

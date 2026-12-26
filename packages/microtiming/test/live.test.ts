@@ -20,7 +20,7 @@ import { TickRandomness } from "../src/live/random"
 import { sampleRandomTicks } from "../src/live/random-ticks"
 import { SMOKE_TICKS } from "../src/live/smoke"
 import { buildTrace, type Pos, type TraceEvent } from "../src/wire"
-import { blueprintOf, compileGraph, expectCode } from "./helpers"
+import { blueprintOf, compileGraph, expectCode, runsOf } from "./helpers"
 import { json } from "./litematic"
 
 const start: ActionInput = { id: "start", type: "lever", at: [0, 2, -1] }
@@ -465,8 +465,7 @@ it("projects a replayed button tick like the graph publisher and seeds the pendi
     }),
   })
   const branch = Object.values(publication.manifest.branches)[0]!
-  if (!("track" in branch)) throw new Error("expected a single track")
-  const { track } = branch
+  const { lower: run } = runsOf(publication, branch)
   const snapshot = publication.manifest.nodes[branch.sourceNodeId]!.snapshot.object.sha256
   const source = JSON.parse(
     new TextDecoder().decode(publication.objects.get(`${snapshot}/snapshot.json`)!.bytes),
@@ -502,9 +501,9 @@ it("projects a replayed button tick like the graph publisher and seeds the pendi
     })
     expect(replayed.projections[0]).toEqual({
       tick: 1,
-      core: publication.cores.get(track.core.sha256),
-      steps: publication.steps.get(track.steps.sha256),
-      view: publication.views.get(track.view.sha256),
+      core: run.core,
+      steps: run.steps,
+      view: run.view,
     })
     expect(replayed.projections[1]?.tick).toBe(2)
     send({ type: "replay", from: 2, to: 2, detail: true })

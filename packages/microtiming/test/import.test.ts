@@ -370,6 +370,26 @@ describe("litematic decoding", () => {
       expect(error.details).toEqual({ blocks })
     })
 
+    it.each(["before", "after"])("lists them with an incomplete container %s them", (place) => {
+      const barrel: FixtureRegion = {
+        position: [0, 0, 0],
+        size: [1, 1, 1],
+        palette: ["minecraft:barrel[facing=up,open=false]"],
+        block: () => 0,
+        tileEntities: [{ pos: [0, 0, 0], data: { id: "minecraft:barrel", LootTable: "a:b" } }],
+      }
+      const flow: FixtureRegion = {
+        ...barrel,
+        position: [1, 0, 0],
+        palette: [`${lava}[level=0]`],
+        tileEntities: [],
+      }
+      const bytes = litematic(place === "before" ? [barrel, flow] : [flow, barrel])
+      expect(expectCode(() => load(bytes), "E_UNSUPPORTED_MECHANISM").details).toEqual({
+        blocks: [{ block: lava, count: 1, at: [1, 0, 0] }],
+      })
+    })
+
     it("loads when the bounds exclude all of them", () => {
       const world = loadBetween(0, 0)
       expect(world.states.get(world.getState([10, 64, -7])).name).toBe("minecraft:stone")

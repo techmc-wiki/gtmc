@@ -33,6 +33,7 @@ export function coldWorld(
   const placed: Pos[] = []
   const tileEntities = new JavaHashMap<Parameters<World["placeInventory"]>[1] | null>()
   const unsupported = new Map<string, UnsupportedBlock>()
+  const loaded: Blueprint["regions"] = []
   for (const region of blueprint.regions) {
     const origin: Pos = [
       region.min[0] + offset[0],
@@ -77,8 +78,15 @@ export function coldWorld(
         }
       }
     }
-    // Unsupported cells were left as air, so their block entities would fail with another error.
-    if (unsupported.size) continue
+    loaded.push(region)
+  }
+  // Checked before entities and block entities, whose errors would hide this list.
+  if (unsupported.size) {
+    const blocks = [...unsupported.values()]
+    const names = blocks.map(({ block }) => block).join(", ")
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported blocks: ${names}`, { blocks })
+  }
+  for (const region of loaded) {
     if (region.entities.length) {
       const entityOrigin: Pos = [
         region.position[0] + offset[0],
@@ -161,11 +169,6 @@ export function coldWorld(
         }
       }
     }
-  }
-  if (unsupported.size) {
-    const blocks = [...unsupported.values()]
-    const names = blocks.map(({ block }) => block).join(", ")
-    throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported blocks: ${names}`, { blocks })
   }
   for (const [bot, spec] of (ctx.bots ?? []).entries()) {
     const next = spec.use.kind === "interval" ? spec.use.ticks : 1

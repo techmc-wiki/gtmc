@@ -49,6 +49,7 @@ function entityFixture(
   dataVersion: number,
   names: Partial<typeof BASELINE_NAMES> = {},
   explosionPower?: number,
+  fuseTicks = 37,
 ): Uint8Array {
   const { fuse, fallDistance, count, stackId, boat: boatId } = { ...BASELINE_NAMES, ...names }
   const bytes = gunzipSync(
@@ -123,7 +124,7 @@ function entityFixture(
   const tnt = Buffer.concat([
     string("id", "minecraft:tnt"),
     floats("Pos", [-0.5, 0.25, 0.5], 6),
-    Buffer.from([...tagHeader(2, fuse), 0, 37]),
+    Buffer.from([...tagHeader(2, fuse), 0, fuseTicks]),
     ...(explosionPower === undefined ? [] : [float("explosion_power", explosionPower)]),
     end,
   ])
@@ -234,6 +235,18 @@ describe("litematic decoding", () => {
       { key: 4, kind: "tnt", pos: [11.5, 65.25, 15.5] },
     ])
   })
+
+  it.each([
+    { dataVersion: 4189, field: "absent", stored: 0, fuse: 0 },
+    { dataVersion: 4671, field: "absent", stored: 0, fuse: 80 },
+    { dataVersion: 4671, field: "fuse", stored: 0, fuse: 0 },
+  ])(
+    "reads a primed TNT fuse stored as $field at data version $dataVersion as $fuse",
+    ({ dataVersion, field, stored, fuse }) => {
+      const bytes = entityFixture(dataVersion, { ...LATEST_NAMES, fuse: field }, undefined, stored)
+      expect(loadEntities(bytes).record().entities?.at(-1)).toMatchObject({ kind: "tnt", fuse })
+    },
+  )
 
   it.each([
     ["minecraft:pale_oak_boat", "minecraft:boat"],

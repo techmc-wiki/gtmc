@@ -102,9 +102,15 @@ const DOWNGRADES: readonly Conversion[] = [
     ...renameBlockAndItem("minecraft:iron_chain", "minecraft:chain"),
   },
   {
-    // 1.21.5 `EntityFallDistanceFloatToDoubleFix`.
+    // 1.21.5 `EntityFallDistanceFloatToDoubleFix`. The release also changed the fuse of primed TNT
+    // that stores none from 0 to 80.
     at: 4303,
-    entity: (entity) => renameField(entity, "fall_distance", "FallDistance"),
+    entity: (entity) => {
+      renameField(entity, "fall_distance", "FallDistance")
+      if (entity.get("id") === "minecraft:tnt" && nbtNumber(entity.get("fuse")) === undefined) {
+        entity.set("fuse", { type: 2, value: 80 })
+      }
+    },
   },
   {
     // 1.21.4 `BlockEntityFurnaceBurnTimeFix`; only the three furnaces have these fields.

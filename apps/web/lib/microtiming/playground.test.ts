@@ -449,6 +449,24 @@ it.each(["edit", "form"])("keeps a document that changed during a load (%s)", as
   expect(doc()).toMatchObject({ name: "next.litematic", canUndo: false })
 })
 
+it("refuses an interaction file that is not UTF-8", async ({ onTestFinished }) => {
+  const session = inlineWorker()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const bytes = new TextEncoder().encode('{"note": "?"}')
+  bytes[bytes.indexOf(0x3f)] = 0xff
+  await session.load([
+    new File([blueprint], "bad.litematic"),
+    new File([bytes], "bad.interaction.json"),
+  ])
+  expect(session.getSnapshot()).toMatchObject({
+    document: null,
+    loading: false,
+    problem: { code: "E_INTERACTION_JSON" },
+  })
+})
+
 it("ignores a read finishing after cancellation and one failing after replacement", async () => {
   const { session, call, open, doc } = setup()
   const old = new File([], "old.litematic")

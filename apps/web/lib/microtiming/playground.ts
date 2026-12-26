@@ -173,10 +173,19 @@ export class PlaygroundSession {
     } catch {
       return fail("worker")
     }
-    const text = supplied ? new TextDecoder().decode(supplied) : blankText(preview.bounds)
+    let text: string | undefined
+    try {
+      text = supplied
+        ? new TextDecoder("utf-8", { fatal: true }).decode(supplied)
+        : blankText(preview.bounds)
+    } catch {
+      // Not UTF-8. The check below answers with the simulator's own message.
+    }
     const check = await this.#validate(supplied ?? new TextEncoder().encode(text))
     if (this.#load !== id) return false
     if (check.status === "failed" && check.problem === "worker") return fail("worker")
+    // Editing or downloading a text with replaced characters would lose the original bytes.
+    if (text === undefined) return fail(check.status === "failed" ? check.problem : "read")
     if (this.#state.document?.text !== before || changed()) {
       this.#publish({ document: this.#state.document, loading: false })
       return true

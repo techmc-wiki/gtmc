@@ -4,7 +4,7 @@ import type { Config, EditProblem } from "@gtmc/microtiming/edit"
 import type { Pos } from "@gtmc/microtiming/wire"
 import { ArrowDown, ArrowUp, X } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useEffect, useEffectEvent, useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 
 import {
   ChoiceField,
@@ -60,8 +60,9 @@ export interface BotFormProps {
   invalidAt: (path: string) => string | undefined
   pickInPicture: PickInPicture
   onSelect: (at: Pos) => void
-  /** The places in the form, for the picture. Null when the form goes away. */
-  onPlaces: (at: Pos[] | null) => void
+  /** The places in the form. The page holds them, for the picture. */
+  places: Pos[]
+  onPlaces: (places: Pos[]) => void
   onApply: (name: string, fields: BotFields) => EditProblem | undefined
   onCancel: () => void
 }
@@ -70,6 +71,95 @@ export interface BotFormProps {
 function isIncomplete({ props }: BotFields["when"][number]): boolean {
   const values = Object.values(props)
   return !values.length || values.includes("")
+}
+
+/** The fields of the form except the name and the places, as typed. */
+interface TypedBot {
+  block: string
+  use: BotUse["kind"] | null
+  ticks: string
+  stage: BotStage | null
+  conditions: BotCondition[]
+  delay: string
+}
+
+function useBotDraft(initial: ReadBot) {
+  const [block, setBlock] = useState(initial.block)
+  const [use, setUse] = useState(initial.use?.kind ?? null)
+  const [ticks, setTicks] = useState(
+    initial.use?.kind === "interval" ? String(initial.use.ticks) : "20",
+  )
+  const [stage, setStage] = useState(initial.stage)
+  const [conditions, setConditions] = useState(initial.when)
+  const [delay, setDelay] = useState(initial.delay === null ? "" : String(initial.delay))
+  return {
+    block,
+    setBlock,
+    use,
+    setUse,
+    ticks,
+    setTicks,
+    stage,
+    setStage,
+    conditions,
+    setConditions,
+    delay,
+    setDelay,
+  }
+}
+
+/** How often the bot is used. Undefined while the choice or its ticks are missing. */
+function botUse(kind: BotUse["kind"] | null, ticks: string): BotUse | undefined {
+  if (kind !== "interval") return kind ? { kind } : undefined
+  const interval = readWhole(ticks, INTERVAL)
+  return interval === undefined ? undefined : { kind, ticks: interval }
+}
+
+/** The bot to write. Undefined while something in the form is missing or wrong. */
+function completeBot(
+  config: Config,
+  openedBlock: string,
+  { block, use: kind, ticks, stage, conditions, delay }: TypedBot,
+  places: Pos[],
+): BotFields | undefined {
+  const blockReady = block !== "" && (block === openedBlock || isBlockState(block))
+  const outside = [...places, ...conditions.map(({ at }) => at)].some((at) => isOutside(config, at))
+  if (!blockReady || !places.length || outside || conditions.some(isIncomplete)) return
+  const use = botUse(kind, ticks)
+  const wait = readWhole(delay, DELAY)
+  if (!use || !stage || wait === undefined) return
+  return { block, at: places, use, stage, when: conditions, delay: wait }
+}
+
+/** The typed name, and why the last Apply was refused. */
+function useBotName(initialName: string) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+  const problemText = useProblemText()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [name, setName] = useState(initialName)
+  const [refusal, setRefusal] = useState<EditProblem>()
+  useEffect(() => inputRef.current?.focus(), [])
+
+  const aboutName = refusal !== undefined && "id" in refusal
+  const reason =
+    refusal?.code === "actionExists" ? t("exists", { name: refusal.id }) : problemText(refusal)
+  function rename(next: string) {
+    setName(next)
+    setRefusal(undefined)
+  }
+  function answer(problem: EditProblem | undefined) {
+    setRefusal(problem)
+    if (problem && "id" in problem) inputRef.current?.focus()
+  }
+  return {
+    inputRef,
+    name,
+    nameError: aboutName ? reason : undefined,
+    /** A refusal that is not about the name. */
+    formError: aboutName ? undefined : reason,
+    rename,
+    answer,
+  }
 }
 
 /** A form for one bot. Nothing is written before Apply. */
@@ -82,74 +172,30 @@ export function BotForm({
   invalidAt,
   pickInPicture,
   onSelect,
+  places,
   onPlaces,
   onApply,
   onCancel,
 }: BotFormProps) {
   const t = useTranslations("MicrotimingPlayground.editor")
-  const problemText = useProblemText()
-  const nameInput = useRef<HTMLInputElement>(null)
-  const [name, setName] = useState(openedName)
-  const [block, setBlock] = useState(opened.block)
-  const [places, setPlaces] = useState(opened.at)
-  const [use, setUse] = useState(opened.use?.kind ?? null)
-  const [ticks, setTicks] = useState(
-    opened.use?.kind === "interval" ? String(opened.use.ticks) : "20",
-  )
-  const [stage, setStage] = useState(opened.stage)
-  const [conditions, setConditions] = useState(opened.when)
-  const [delay, setDelay] = useState(opened.delay === null ? "" : String(opened.delay))
-  const [refusal, setRefusal] = useState<EditProblem>()
+  const { inputRef, name, nameError, formError, rename, answer } = useBotName(openedName)
+  const draft = useBotDraft(opened)
   const [tried, setTried] = useState(false)
-
-  useEffect(() => nameInput.current?.focus(), [])
-  const report = useEffectEvent((at: Pos[] | null) => onPlaces(at))
-  useEffect(() => {
-    report(places)
-    return () => report(null)
-  }, [places])
 
   const { picking, missed, clearMissed, toggle, addPlace } = useBotPicking({
     cells,
     pickInPicture,
     places,
-    conditions,
-    onPlaces: setPlaces,
-    onConditions: setConditions,
+    conditions: draft.conditions,
+    onPlaces,
+    onConditions: draft.setConditions,
     onSelect,
   })
 
-  const interval = readWhole(ticks, INTERVAL)
-  const wait = readWhole(delay, DELAY)
-  const outside = [...places, ...conditions.map(({ at }) => at)].some((at) => isOutside(config, at))
-  const incomplete = conditions.some(isIncomplete)
-  const nameRefused = refusal !== undefined && "id" in refusal
-  const nameError = !nameRefused
-    ? undefined
-    : refusal.code === "actionExists"
-      ? t("bots.exists", { name: refusal.id })
-      : problemText(refusal)
-
   function apply() {
     setTried(true)
-    const blockReady = block !== "" && (block === opened.block || isBlockState(block))
-    if (!blockReady || !places.length || outside || incomplete) return
-    if (!use || !stage || wait === undefined) return
-    let frequency: BotUse
-    if (use === "interval") {
-      if (interval === undefined) return
-      frequency = { kind: use, ticks: interval }
-    } else frequency = { kind: use }
-    const problem = onApply(name, {
-      block,
-      at: places,
-      use: frequency,
-      stage,
-      when: conditions,
-      delay: wait,
-    })
-    setRefusal(problem)
-    if (problem && "id" in problem) nameInput.current?.focus()
+    const bot = completeBot(config, opened.block, draft, places)
+    if (bot) answer(onApply(name, bot))
   }
 
   return (
@@ -163,100 +209,141 @@ export function BotForm({
       }}>
       {faulty ? <p className="type-ui text-warning">{t("bots.repair")}</p> : null}
       <TextField
-        ref={nameInput}
+        ref={inputRef}
         label={t("actions.name")}
         hint={t("actions.nameHint")}
         value={name}
         error={nameError}
-        onChange={(text) => {
-          setName(text)
-          setRefusal(undefined)
-        }}
+        onChange={rename}
       />
       <BlockField
-        block={block}
+        block={draft.block}
         opened={opened.block}
         tried={tried}
         invalid={invalidAt("place/block")}
-        onChange={setBlock}
+        onChange={draft.setBlock}
       />
       <Places
         config={config}
         places={places}
+        opened={opened.at}
+        tried={tried}
+        invalid={invalidAt("place/at")}
         picking={picking === "places"}
         missed={picking === "condition" ? undefined : missed}
-        error={
-          tried && !places.length
-            ? t("bots.noPlace")
-            : sameJson(places, opened.at)
-              ? invalidAt("place/at")
-              : undefined
-        }
         onAdd={addPlace}
         onChange={(next) => {
-          setPlaces(next)
+          onPlaces(next)
           clearMissed()
         }}
         onPick={() => toggle("places")}
         onSelect={onSelect}
       />
       <UseField
-        use={use}
+        use={draft.use}
         opened={opened.use?.kind ?? null}
-        ticks={ticks}
+        ticks={draft.ticks}
         tried={tried}
         invalid={invalidAt("use")}
-        onUse={setUse}
-        onTicks={setTicks}
+        onUse={draft.setUse}
+        onTicks={draft.setTicks}
       />
-      <ChoiceField<BotStage>
-        label={t("bots.stage")}
-        hint={t("bots.stageHint")}
-        options={BOT_STAGES.map((value) => ({ value, label: t(`bots.stages.${value}`) }))}
-        value={stage}
-        placeholder={t("run.chooseOne")}
-        error={
-          tried && !stage
-            ? t("run.chooseOne")
-            : stage === opened.stage
-              ? invalidAt("stage")
-              : undefined
-        }
-        onChange={setStage}
+      <StageField
+        stage={draft.stage}
+        opened={opened.stage}
+        tried={tried}
+        invalid={invalidAt("stage")}
+        onChange={draft.setStage}
       />
       <Conditions
         config={config}
         cells={cells}
-        conditions={conditions}
+        conditions={draft.conditions}
         picking={picking === "condition"}
         missed={picking === "condition" ? missed : undefined}
         tried={tried}
-        error={sameJson(conditions, opened.when) ? invalidAt("when") : undefined}
-        onChange={setConditions}
+        error={sameJson(draft.conditions, opened.when) ? invalidAt("when") : undefined}
+        onChange={draft.setConditions}
         onPick={() => toggle("condition")}
         onSelect={onSelect}
       />
-      <TextField
-        label={t("bots.delay")}
-        hint={`${t("bots.delayHint")} ${t("number.allowed", { ...DELAY })}`}
-        value={delay}
-        error={
-          (tried || delay !== "") && wait === undefined
-            ? t("number.allowed", { ...DELAY })
-            : wait === opened.delay
-              ? invalidAt("delay")
-              : undefined
-        }
-        numeric
-        onChange={setDelay}
+      <DelayField
+        delay={draft.delay}
+        opened={opened.delay}
+        tried={tried}
+        invalid={invalidAt("delay")}
+        onChange={draft.setDelay}
       />
-      {refusal && !nameRefused ? (
+      {formError ? (
         <p role="alert" className={ERROR_CLASS}>
-          {problemText(refusal)}
+          {formError}
         </p>
       ) : null}
       <FormButtons onCancel={onCancel} />
     </form>
+  )
+}
+
+function StageField({
+  stage,
+  opened,
+  tried,
+  invalid,
+  onChange,
+}: {
+  stage: BotStage | null
+  /** The stage in the file, which `invalid` is about. */
+  opened: BotStage | null
+  tried: boolean
+  invalid: string | undefined
+  onChange: (stage: BotStage) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  return (
+    <ChoiceField<BotStage>
+      label={t("bots.stage")}
+      hint={t("bots.stageHint")}
+      options={BOT_STAGES.map((value) => ({ value, label: t(`bots.stages.${value}`) }))}
+      value={stage}
+      placeholder={t("run.chooseOne")}
+      error={tried && !stage ? t("run.chooseOne") : stage === opened ? invalid : undefined}
+      onChange={onChange}
+    />
+  )
+}
+
+function DelayField({
+  delay,
+  opened,
+  tried,
+  invalid,
+  onChange,
+}: {
+  delay: string
+  /** The delay in the file, which `invalid` is about. */
+  opened: number | null
+  tried: boolean
+  invalid: string | undefined
+  onChange: (delay: string) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  const allowed = t("number.allowed", { ...DELAY })
+  const wait = readWhole(delay, DELAY)
+  return (
+    <TextField
+      label={t("bots.delay")}
+      hint={`${t("bots.delayHint")} ${allowed}`}
+      value={delay}
+      error={
+        (tried || delay !== "") && wait === undefined
+          ? allowed
+          : wait === opened
+            ? invalid
+            : undefined
+      }
+      numeric
+      onChange={onChange}
+    />
   )
 }
 
@@ -469,9 +556,11 @@ function PickButton({
 function Places({
   config,
   places,
+  opened,
+  tried,
+  invalid,
   picking,
   missed,
-  error,
   onAdd,
   onChange,
   onPick,
@@ -479,9 +568,12 @@ function Places({
 }: {
   config: Config
   places: Pos[]
+  /** The places in the file, which `invalid` is about. */
+  opened: Pos[]
+  tried: boolean
+  invalid: string | undefined
   picking: boolean
   missed: string | undefined
-  error: string | undefined
   /** Whether the place was taken. */
   onAdd: (at: Pos) => boolean
   onChange: (places: Pos[]) => void
@@ -491,20 +583,8 @@ function Places({
   const t = useTranslations("MicrotimingPlayground.editor.bots")
   const errorId = useId()
   const group = useRef<HTMLFieldSetElement>(null)
-  const [texts, setTexts] = useState(NO_TEXT)
-  const [tried, setTried] = useState(false)
-  const typed = readPosition(texts)
-
-  function move(index: number, by: number) {
-    const next = [...places]
-    const [place] = next.splice(index, 1)
-    next.splice(index + by, 0, place!)
-    onChange(next)
-  }
-  function addTyped() {
-    setTried(!typed)
-    if (typed && onAdd(typed)) setTexts(NO_TEXT)
-  }
+  const error =
+    tried && !places.length ? t("noPlace") : sameJson(places, opened) ? invalid : undefined
 
   return (
     <fieldset
@@ -515,48 +595,13 @@ function Places({
       <legend className={LABEL_CLASS}>{t("places")}</legend>
       <p className={`${HINT_CLASS} pt-2`}>{t("placesHint")}</p>
       {places.length ? (
-        <ol className="divide-border max-h-80 divide-y overflow-y-auto border-y">
-          {places.map((at, index) => {
-            const position = at.join(", ")
-            return (
-              // A file may list a place twice, so its position alone is no key.
-              <li
-                key={`${position} ${places.slice(0, index).filter((p) => sameJson(p, at)).length}`}>
-                <div className="flex items-center">
-                  <button
-                    type="button"
-                    className="focus-ring type-ui hover:bg-accent/25 min-h-11 min-w-0 flex-1 px-2 text-start"
-                    onClick={() => onSelect(at)}>
-                    {index + 1}. ({position})
-                  </button>
-                  <IconButton
-                    label={t("up", { at: position })}
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}>
-                    <ArrowUp aria-hidden />
-                  </IconButton>
-                  <IconButton
-                    label={t("down", { at: position })}
-                    disabled={index === places.length - 1}
-                    onClick={() => move(index, 1)}>
-                    <ArrowDown aria-hidden />
-                  </IconButton>
-                  <IconButton
-                    label={t("removeAt", { at: position })}
-                    onClick={() => {
-                      onChange(places.filter((_, other) => other !== index))
-                      group.current?.focus()
-                    }}>
-                    <X aria-hidden />
-                  </IconButton>
-                </div>
-                {isOutside(config, at) ? (
-                  <p className={`${ERROR_CLASS} px-2 pb-2`}>{t("outside", { at: position })}</p>
-                ) : null}
-              </li>
-            )
-          })}
-        </ol>
+        <PlaceList
+          config={config}
+          places={places}
+          onChange={onChange}
+          onRemoved={() => group.current?.focus()}
+          onSelect={onSelect}
+        />
       ) : null}
       {error ? (
         <p id={errorId} className={ERROR_CLASS}>
@@ -570,17 +615,104 @@ function Places({
         missed={missed}
         onClick={onPick}
       />
+      <TypedPlace onAdd={onAdd} />
+    </fieldset>
+  )
+}
+
+/** The chosen places in their order, each with its buttons. */
+function PlaceList({
+  config,
+  places,
+  onChange,
+  onRemoved,
+  onSelect,
+}: {
+  config: Config
+  places: Pos[]
+  onChange: (places: Pos[]) => void
+  onRemoved: () => void
+  onSelect: (at: Pos) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+
+  function move(index: number, by: number) {
+    const next = [...places]
+    const [place] = next.splice(index, 1)
+    next.splice(index + by, 0, place!)
+    onChange(next)
+  }
+
+  return (
+    <ol className="divide-border max-h-80 divide-y overflow-y-auto border-y">
+      {places.map((at, index) => {
+        const position = at.join(", ")
+        return (
+          // A file may list a place twice, so its position alone is no key.
+          <li key={`${position} ${places.slice(0, index).filter((p) => sameJson(p, at)).length}`}>
+            <div className="flex items-center">
+              <button
+                type="button"
+                className="focus-ring type-ui hover:bg-accent/25 min-h-11 min-w-0 flex-1 px-2 text-start"
+                onClick={() => onSelect(at)}>
+                {index + 1}. ({position})
+              </button>
+              <IconButton
+                label={t("up", { at: position })}
+                disabled={index === 0}
+                onClick={() => move(index, -1)}>
+                <ArrowUp aria-hidden />
+              </IconButton>
+              <IconButton
+                label={t("down", { at: position })}
+                disabled={index === places.length - 1}
+                onClick={() => move(index, 1)}>
+                <ArrowDown aria-hidden />
+              </IconButton>
+              <IconButton
+                label={t("removeAt", { at: position })}
+                onClick={() => {
+                  onChange(places.filter((_, other) => other !== index))
+                  onRemoved()
+                }}>
+                <X aria-hidden />
+              </IconButton>
+            </div>
+            {isOutside(config, at) ? (
+              <p className={`${ERROR_CLASS} px-2 pb-2`}>{t("outside", { at: position })}</p>
+            ) : null}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/** A place typed by its coordinates. The text stays until the place is taken. */
+function TypedPlace({ onAdd }: { onAdd: (at: Pos) => boolean }) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+  const [texts, setTexts] = useState(NO_TEXT)
+  const [tried, setTried] = useState(false)
+  const typed = readPosition(texts)
+
+  function add() {
+    setTried(!typed)
+    if (typed && onAdd(typed)) setTexts(NO_TEXT)
+  }
+
+  return (
+    <>
       <Coordinates
         legend={t("typePlace")}
         texts={texts}
         error={tried && !typed ? t("wholeNumbers") : undefined}
         onType={(axis, text) => setTexts(texts.map((old, i) => (i === axis ? text : old)))}
-        onEnter={addTyped}
+        onEnter={add}
       />
-      <Button variant="outline" size="sm" className="min-h-11" onClick={addTyped}>
+      <Button variant="outline" size="sm" className="min-h-11" onClick={add}>
         {t("addPlace")}
       </Button>
-    </fieldset>
+    </>
   )
 }
 
@@ -687,55 +819,102 @@ function Condition({
         </IconButton>
       </div>
       {outside ? <p className={ERROR_CLASS}>{t("bots.outside", { at: position })}</p> : null}
-      {Object.keys({ ...current, ...props }).map((name) => {
-        const value = Object.hasOwn(props, name) ? props[name]! : undefined
-        const sample = current[name] ?? value
-        return (
-          <div key={name}>
-            <SwitchField
-              label={<code className="mono-label">{name}</code>}
-              hint={
-                Object.hasOwn(current, name)
-                  ? t("bots.now", { value: current[name]! })
-                  : t("bots.notInSchematic")
-              }
-              value={value !== undefined}
-              onChange={(on) => {
-                const { [name]: _, ...rest } = props
-                onChange(on ? { ...props, [name]: current[name] ?? "" } : rest)
-                return undefined
-              }}
-            />
-            {value === undefined ? null : (
-              <div className="ps-7 pt-2">
-                {(sample === "true" || sample === "false") &&
-                (value === "true" || value === "false") ? (
-                  <ChoiceField
-                    label={t("bots.valueOf", { name })}
-                    options={(["true", "false"] as const).map((option) => ({
-                      value: option,
-                      label: option,
-                    }))}
-                    value={value}
-                    onChange={(next) => onChange({ ...props, [name]: next })}
-                  />
-                ) : (
-                  <TextField
-                    label={t("bots.valueOf", { name })}
-                    hint={t("bots.valueHint")}
-                    value={value}
-                    error={tried && !value ? t("bots.noValue") : undefined}
-                    onChange={(next) => onChange({ ...props, [name]: next })}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        )
-      })}
+      {Object.keys({ ...current, ...props }).map((name) => (
+        <ConditionProperty
+          key={name}
+          name={name}
+          current={current}
+          props={props}
+          tried={tried}
+          onChange={onChange}
+        />
+      ))}
       {tried && !Object.keys(props).length ? (
         <p className={ERROR_CLASS}>{t("bots.noProperty")}</p>
       ) : null}
     </fieldset>
+  )
+}
+
+/** One property of a condition: whether the condition names it, and with which value. */
+function ConditionProperty({
+  name,
+  current,
+  props,
+  tried,
+  onChange,
+}: {
+  name: string
+  /** The properties of the block in the schematic. */
+  current: Record<string, string>
+  props: Record<string, string>
+  tried: boolean
+  onChange: (props: Record<string, string>) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+  const now = Object.hasOwn(current, name) ? current[name]! : undefined
+  const value = Object.hasOwn(props, name) ? props[name]! : undefined
+  return (
+    <div>
+      <SwitchField
+        label={<code className="mono-label">{name}</code>}
+        hint={now === undefined ? t("notInSchematic") : t("now", { value: now })}
+        value={value !== undefined}
+        onChange={(on) => {
+          const { [name]: _, ...rest } = props
+          onChange(on ? { ...props, [name]: current[name] ?? "" } : rest)
+          return undefined
+        }}
+      />
+      {value === undefined ? null : (
+        <div className="ps-7 pt-2">
+          <PropertyValue
+            name={name}
+            value={value}
+            sample={now ?? value}
+            tried={tried}
+            onChange={(next) => onChange({ ...props, [name]: next })}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function isBooleanText(text: string): text is "true" | "false" {
+  return text === "true" || text === "false"
+}
+
+/** A choice for a true or false property, a text field for any other. */
+function PropertyValue({
+  name,
+  value,
+  sample,
+  tried,
+  onChange,
+}: {
+  name: string
+  value: string
+  /** The value in the schematic, or `value` for a property the block lacks. */
+  sample: string
+  tried: boolean
+  onChange: (value: string) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+  return isBooleanText(sample) && isBooleanText(value) ? (
+    <ChoiceField
+      label={t("valueOf", { name })}
+      options={(["true", "false"] as const).map((option) => ({ value: option, label: option }))}
+      value={value}
+      onChange={onChange}
+    />
+  ) : (
+    <TextField
+      label={t("valueOf", { name })}
+      hint={t("valueHint")}
+      value={value}
+      error={tried && !value ? t("noValue") : undefined}
+      onChange={onChange}
+    />
   )
 }

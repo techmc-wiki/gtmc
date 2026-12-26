@@ -1,10 +1,9 @@
 "use client"
 
 import type { ActionFields, Config, EditProblem } from "@gtmc/microtiming/edit"
-import type { DoorHalf } from "@gtmc/microtiming/wire"
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { useTranslations } from "next-intl"
-import { useEffect, useId, useRef, useState } from "react"
+import { type ComponentProps, useEffect, useId, useRef, useState } from "react"
 
 import {
   ChoiceField,
@@ -12,10 +11,10 @@ import {
   FormButtons,
   HINT_CLASS,
   LABEL_CLASS,
-  shown,
   TextField,
   useProblemText,
 } from "@/components/microtiming/editor/fields"
+import { shown } from "@/components/microtiming/editor/panel"
 import { type PickInPicture, usePick } from "@/components/microtiming/editor/use-pick"
 import { Button } from "@/components/ui/shadcn/button"
 import { Checkbox } from "@/components/ui/shadcn/checkbox"
@@ -49,60 +48,21 @@ export function ActionForm({
   onApply,
   onCancel,
 }: ActionFormProps) {
-  const t = useTranslations("MicrotimingPlayground.editor")
-  const problemText = useProblemText()
-  const blockError = useId()
   const nameInput = useRef<HTMLInputElement>(null)
-  const [block, setBlock] = useState(opened)
-  const [suggested, setSuggested] = useState(() =>
-    previous === undefined && opened ? freeActionName(config, opened.type) : "",
-  )
-  const [name, setName] = useState(previous ?? suggested)
-  const [half, setHalf] = useState<Half | null>(
-    openedHalf === undefined ? "both" : (HALVES.find((known) => known === openedHalf) ?? null),
-  )
-  const [staysPressed, setStaysPressed] = useState(cutUnpress === true)
-  const [choosing, setChoosing] = useState(false)
+  const { name, setName, followBlock } = useActionName(config, previous, opened)
   const [refusal, setRefusal] = useState<EditProblem>()
   const [tried, setTried] = useState(false)
 
   useEffect(() => nameInput.current?.focus(), [])
-  usePick(
-    pickInPicture,
-    choosing ? "action" : null,
-    (hit) => {
-      if (hit.kind !== "action") return
-      setChoosing(false)
-      setBlock({ type: hit.type, at: hit.at })
-      setHalf("both")
-      if (hit.type !== "button") setStaysPressed(false)
-      if (previous === undefined && name === suggested) {
-        const free = freeActionName(config, hit.type)
-        setSuggested(free)
-        setName(free)
-      }
-    },
-    () => setChoosing(false),
-  )
+  const { block, half, setHalf, staysPressed, setStaysPressed, choosing, setChoosing } =
+    useBlockChoice(opened, openedHalf, cutUnpress, pickInPicture, followBlock)
 
   const user = block ? actionOn(config, block, previous) : undefined
-  const blockProblem = block
-    ? user !== undefined && t("actions.used", { name: user })
-    : tried && t("actions.noBlock")
-  const halfProblem = block?.type === "door" && half === null
-  const nameRefused = refusal !== undefined && "id" in refusal
-  const nameError = nameRefused ? problemText(refusal) : undefined
 
   function apply() {
     setTried(true)
-    if (!block || user !== undefined || halfProblem) return
-    const { type, at } = block
-    let fields: ActionFields
-    if (type === "button") fields = staysPressed ? { type, at, cutUnpress: true } : { type, at }
-    else if (type === "door") {
-      const only: DoorHalf | undefined = half === "both" || half === null ? undefined : half
-      fields = only ? { type, at, half: only } : { type, at }
-    } else fields = { type, at }
+    const fields = actionFields(block, user, half, staysPressed)
+    if (!fields) return
     const problem = onApply(name, fields)
     setRefusal(problem)
     if (problem && "id" in problem) nameInput.current?.focus()
@@ -117,81 +77,243 @@ export function ActionForm({
         event.preventDefault()
         apply()
       }}>
-      <TextField
+      <NameField
         ref={nameInput}
-        label={t("actions.name")}
-        hint={
-          t("actions.nameHint") +
-          (previous !== undefined && name !== previous && config.nodes !== undefined
-            ? ` ${t("actions.renameFlow")}`
-            : "")
-        }
+        config={config}
+        previous={previous}
         value={name}
-        error={nameError}
+        refusal={refusal}
         onChange={(text) => {
           setName(text)
           setRefusal(undefined)
         }}
       />
-
-      <fieldset className="min-w-0 space-y-2">
-        <legend className={LABEL_CLASS}>{t("actions.block")}</legend>
-        <output className="type-ui block pt-2">
-          {choosing
-            ? t("actions.choosing")
-            : block
-              ? t("detection.blockAt", { type: block.type, at: block.at.join(", ") })
-              : t("actions.blockUnknown")}
-        </output>
-        <Button
-          variant="outline"
-          size="sm"
-          className="min-h-11"
-          aria-describedby={blockProblem ? blockError : undefined}
-          onClick={() => setChoosing((active) => !active)}>
-          {choosing ? t("actions.stopChoosing") : t("actions.choose")}
-        </Button>
-        {blockProblem ? (
-          <p id={blockError} className={ERROR_CLASS}>
-            {blockProblem}
-          </p>
-        ) : null}
-      </fieldset>
-
+      <BlockField
+        block={block}
+        user={user}
+        tried={tried}
+        choosing={choosing}
+        onToggle={() => setChoosing((active) => !active)}
+      />
       {block?.type === "door" ? (
-        <ChoiceField
-          label={t("actions.half")}
-          options={HALVES.map((value) => ({ value, label: t(`actions.halves.${value}`) }))}
-          value={half}
-          placeholder={half === null ? shown(openedHalf) : undefined}
-          error={halfProblem ? t("fault.value", { value: shown(openedHalf) }) : undefined}
-          onChange={setHalf}
-        />
+        <HalfField half={half} openedHalf={openedHalf} onChange={setHalf} />
       ) : null}
       {block?.type === "button" ? (
-        <Field className="flex gap-3">
-          <Checkbox
-            className="mt-3.5"
-            checked={staysPressed}
-            onCheckedChange={(on) => setStaysPressed(on === true)}
-          />
-          <div className="min-w-0 flex-1">
-            <FieldLabel className={`${LABEL_CLASS} flex min-h-11 items-center`}>
-              {t("actions.staysPressed")}
-            </FieldLabel>
-            <FieldDescription className={HINT_CLASS}>
-              {t("actions.staysPressedHint")}
-            </FieldDescription>
-          </div>
-        </Field>
+        <StaysPressedField checked={staysPressed} onChange={setStaysPressed} />
       ) : null}
-
-      {refusal && !nameRefused ? (
-        <p role="alert" className={ERROR_CLASS}>
-          {problemText(refusal)}
-        </p>
-      ) : null}
+      <FormRefusal refusal={refusal} />
       <FormButtons onCancel={onCancel} />
     </form>
+  )
+}
+
+/** A new action's suggested name follows the picked block until the user types their own. */
+function useActionName(
+  config: Config,
+  previous: string | undefined,
+  initialBlock: ClickableBlock | null,
+) {
+  const [suggested, setSuggested] = useState(() =>
+    previous === undefined && initialBlock ? freeActionName(config, initialBlock.type) : "",
+  )
+  const [name, setName] = useState(previous ?? suggested)
+
+  function followBlock(type: ClickableBlock["type"]) {
+    if (previous !== undefined || name !== suggested) return
+    const free = freeActionName(config, type)
+    setSuggested(free)
+    setName(free)
+  }
+
+  return { name, setName, followBlock }
+}
+
+/** The block and its settings, which picking in the picture changes together. */
+function useBlockChoice(
+  initialBlock: ClickableBlock | null,
+  initialHalf: unknown,
+  initialCutUnpress: unknown,
+  pickInPicture: PickInPicture,
+  onPicked: (type: ClickableBlock["type"]) => void,
+) {
+  const [block, setBlock] = useState(initialBlock)
+  const [half, setHalf] = useState<Half | null>(
+    initialHalf === undefined ? "both" : (HALVES.find((known) => known === initialHalf) ?? null),
+  )
+  const [staysPressed, setStaysPressed] = useState(initialCutUnpress === true)
+  const [choosing, setChoosing] = useState(false)
+
+  usePick(
+    pickInPicture,
+    choosing ? "action" : null,
+    (hit) => {
+      if (hit.kind !== "action") return
+      setChoosing(false)
+      setBlock({ type: hit.type, at: hit.at })
+      setHalf("both")
+      if (hit.type !== "button") setStaysPressed(false)
+      onPicked(hit.type)
+    },
+    () => setChoosing(false),
+  )
+
+  return { block, half, setHalf, staysPressed, setStaysPressed, choosing, setChoosing }
+}
+
+/** Nothing while the form cannot be applied. */
+function actionFields(
+  block: ClickableBlock | null,
+  user: string | undefined,
+  half: Half | null,
+  staysPressed: boolean,
+): ActionFields | undefined {
+  if (!block || user !== undefined) return undefined
+  const { type, at } = block
+  if (type === "button") return staysPressed ? { type, at, cutUnpress: true } : { type, at }
+  if (type === "door") return doorFields(at, half)
+  return { type, at }
+}
+
+function doorFields(at: ClickableBlock["at"], half: Half | null): ActionFields | undefined {
+  if (half === null) return undefined
+  return half === "both" ? { type: "door", at } : { type: "door", at, half }
+}
+
+function NameField({
+  ref,
+  config,
+  previous,
+  value,
+  refusal,
+  onChange,
+}: {
+  ref: ComponentProps<typeof TextField>["ref"]
+  config: Config
+  previous: string | undefined
+  value: string
+  refusal: EditProblem | undefined
+  onChange: (text: string) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  const problemText = useProblemText()
+  const renamesFlow = previous !== undefined && value !== previous && config.nodes !== undefined
+
+  return (
+    <TextField
+      ref={ref}
+      label={t("actions.name")}
+      hint={t("actions.nameHint") + (renamesFlow ? ` ${t("actions.renameFlow")}` : "")}
+      value={value}
+      error={refusal && "id" in refusal ? problemText(refusal) : undefined}
+      onChange={onChange}
+    />
+  )
+}
+
+function BlockField({
+  block,
+  user,
+  tried,
+  choosing,
+  onToggle,
+}: {
+  block: ClickableBlock | null
+  /** The other action already on this block. */
+  user: string | undefined
+  tried: boolean
+  choosing: boolean
+  onToggle: () => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+  const errorId = useId()
+  const problem = block
+    ? user !== undefined && t("actions.used", { name: user })
+    : tried && t("actions.noBlock")
+
+  return (
+    <fieldset className="min-w-0 space-y-2">
+      <legend className={LABEL_CLASS}>{t("actions.block")}</legend>
+      <output className="type-ui block pt-2">
+        {choosing
+          ? t("actions.choosing")
+          : block
+            ? t("detection.blockAt", { type: block.type, at: block.at.join(", ") })
+            : t("actions.blockUnknown")}
+      </output>
+      <Button
+        variant="outline"
+        size="sm"
+        className="min-h-11"
+        aria-describedby={problem ? errorId : undefined}
+        onClick={onToggle}>
+        {choosing ? t("actions.stopChoosing") : t("actions.choose")}
+      </Button>
+      {problem ? (
+        <p id={errorId} className={ERROR_CLASS}>
+          {problem}
+        </p>
+      ) : null}
+    </fieldset>
+  )
+}
+
+function HalfField({
+  half,
+  openedHalf,
+  onChange,
+}: {
+  half: Half | null
+  openedHalf: unknown
+  onChange: (half: Half) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+
+  return (
+    <ChoiceField
+      label={t("actions.half")}
+      options={HALVES.map((value) => ({ value, label: t(`actions.halves.${value}`) }))}
+      value={half}
+      placeholder={half === null ? shown(openedHalf) : undefined}
+      error={half === null ? t("fault.value", { value: shown(openedHalf) }) : undefined}
+      onChange={onChange}
+    />
+  )
+}
+
+function StaysPressedField({
+  checked,
+  onChange,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor")
+
+  return (
+    <Field className="flex gap-3">
+      <Checkbox
+        className="mt-3.5"
+        checked={checked}
+        onCheckedChange={(on) => onChange(on === true)}
+      />
+      <div className="min-w-0 flex-1">
+        <FieldLabel className={`${LABEL_CLASS} flex min-h-11 items-center`}>
+          {t("actions.staysPressed")}
+        </FieldLabel>
+        <FieldDescription className={HINT_CLASS}>{t("actions.staysPressedHint")}</FieldDescription>
+      </div>
+    </Field>
+  )
+}
+
+/** A refusal about the name is shown on the name field instead. */
+function FormRefusal({ refusal }: { refusal: EditProblem | undefined }) {
+  const problemText = useProblemText()
+  if (!refusal || "id" in refusal) return null
+
+  return (
+    <p role="alert" className={ERROR_CLASS}>
+      {problemText(refusal)}
+    </p>
   )
 }

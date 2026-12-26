@@ -1,10 +1,11 @@
 "use client"
 
-import { type Config, EditError, type EditProblem } from "@gtmc/microtiming/edit"
+import type { EditProblem } from "@gtmc/microtiming/edit"
 import { Field, FieldControl, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { useTranslations } from "next-intl"
 import { type ComponentProps, type ReactNode, type Ref, useId, useState } from "react"
 
+import { shown } from "@/components/microtiming/editor/panel"
 import { Button } from "@/components/ui/shadcn/button"
 import { Checkbox } from "@/components/ui/shadcn/checkbox"
 import {
@@ -33,41 +34,13 @@ import {
   readWhole,
 } from "@/lib/microtiming/editor-config"
 
-export interface PanelProps {
-  config: Config
-  /** One call is one undo step. Throws `EditError` when refused. */
-  edit: (change: (draft: Config) => void) => void
-  /** The failing field when it belongs to this panel. */
-  invalid?: Invalid
-}
-
 export const LABEL_CLASS = "type-ui leading-none font-medium"
 export const HINT_CLASS = "type-ui text-muted-foreground"
 export const ERROR_CLASS = "type-ui text-destructive wrap-anywhere"
 
-/** Makes one undo step, or answers why it was refused. */
-export function attempt(
-  edit: PanelProps["edit"],
-  change: (draft: Config) => void,
-): EditProblem | undefined {
-  try {
-    edit(change)
-    return undefined
-  } catch (error) {
-    if (error instanceof EditError) return error.problem
-    throw error
-  }
-}
-
 export function useProblemText() {
   const t = useTranslations("MicrotimingPlayground.editor.problems")
   return (problem: EditProblem | undefined) => problem && t(problem.code, { ...problem })
-}
-
-/** A value from the file as the file writes it, cut to a readable length. */
-export function shown(value: unknown): string {
-  const text = JSON.stringify(value)
-  return text.length > 60 ? `${text.slice(0, 60)}…` : text
 }
 
 /** Says that a whole group of settings cannot be read. Its controls are disabled. */

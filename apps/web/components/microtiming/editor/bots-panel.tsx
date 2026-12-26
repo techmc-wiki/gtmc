@@ -6,18 +6,16 @@ import { Plus } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 
-import { BotForm } from "@/components/microtiming/editor/bot-form"
+import { BotForm, type BotFormProps } from "@/components/microtiming/editor/bot-form"
 import { EntryRow, FormNotice, useEntryFocus } from "@/components/microtiming/editor/entries"
 import {
-  attempt,
   ERROR_CLASS,
   GroupFault,
   HINT_CLASS,
   PanelInvalid,
-  type PanelProps,
-  shown,
   useProblemText,
 } from "@/components/microtiming/editor/fields"
+import { attempt, type PanelProps, shown } from "@/components/microtiming/editor/panel"
 import type { Forms } from "@/components/microtiming/editor/use-forms"
 import type { PickInPicture } from "@/components/microtiming/editor/use-pick"
 import { Button } from "@/components/ui/shadcn/button"
@@ -41,9 +39,10 @@ export interface BotsPanelProps extends PanelProps {
   pickInPicture: PickInPicture
   /** Selects a block in the picture. */
   onSelect: (at: Pos) => void
-  /** The places of the open form, for the picture. */
-  onPlaces: (at: Pos[] | null) => void
 }
+
+/** What a bot form takes besides the entry it edits. */
+type SharedFormProps = Omit<BotFormProps, "name" | "fields" | "faulty" | "invalidAt">
 
 const NEW_BOT: ReadBot = {
   block: BOT_BLOCKS.oak_sapling,
@@ -66,6 +65,119 @@ const LABELS: Record<BotFault["field"], string> = {
 /** The path of a bot as the simulator writes it. */
 const pointerOf = (id: string) => `/bots/${id.replaceAll("~", "~0").replaceAll("/", "~1")}`
 
+/** Reads a bot of the file, sums it up and names what is wrong with it. */
+function useDescribeBot() {
+  const t = useTranslations("MicrotimingPlayground.editor")
+
+  function summaryOf({ block, at, use }: ReadBot): string {
+    const id = block.replaceAll(/^minecraft:|\[.*$/g, "")
+    return [
+      t.has(`bots.blocks.${id}`) && id !== "other" ? t(`bots.blocks.${id}`) : id,
+      use?.kind === "interval"
+        ? t("bots.every", { ticks: use.ticks })
+        : use && t(`bots.uses.${use.kind}`),
+      at.length ? t("bots.placeCount", { count: at.length, at: at[0]!.join(", ") }) : null,
+    ]
+      .filter(Boolean)
+      .join(t("separator"))
+  }
+  function faultText({ field, value }: BotFault) {
+    const label = t(`bots.${LABELS[field]}`)
+    return value === undefined
+      ? t("fault.missing", { label })
+      : t("fault.named", { label, value: shown(value) })
+  }
+
+  return (entry: unknown) => {
+    if (!isRecord(entry)) {
+      return { read: null, summary: "", faults: [t("fault.value", { value: shown(entry) })] }
+    }
+    const read = readBot(entry)
+    const faults = [...new Set(read.faults.map(faultText))]
+    return { read, summary: summaryOf(read.fields), faults }
+  }
+}
+
+/** One bot of the file, with its form while that is open. */
+function BotRow({
+  id,
+  entry,
+  invalid,
+  locked,
+  formProps,
+  onSelect,
+  onEdit,
+  onRemove,
+}: {
+  id: string
+  entry: unknown
+  invalid: PanelProps["invalid"]
+  /** A form is open. */
+  locked: boolean
+  /** Null unless the form of this bot is open. */
+  formProps: SharedFormProps | null
+  onSelect: (at: Pos) => void
+  onEdit: () => void
+  onRemove: () => void
+}) {
+  const describe = useDescribeBot()
+  const { read, summary, faults } = describe(entry)
+  const failing = faults.length ? undefined : invalidAt(invalid, pointerOf(id))
+  const place = read?.fields.at[0]
+  return (
+    <EntryRow
+      id={id}
+      summary={summary}
+      faults={failing ? [failing] : faults}
+      locked={locked}
+      onSelect={place && (() => onSelect(place))}
+      onEdit={read ? onEdit : undefined}
+      onRemove={onRemove}>
+      {read && formProps ? (
+        <BotForm
+          {...formProps}
+          name={id}
+          fields={read.fields}
+          faulty={read.faults.length > 0}
+          invalidAt={(path) => invalidAt(invalid, `${pointerOf(id)}/${path}`)}
+        />
+      ) : null}
+    </EntryRow>
+  )
+}
+
+/** The form of a new bot, or else the button that opens it. */
+function NewBot({
+  formProps,
+  broken,
+  locked,
+  onAdd,
+}: {
+  /** Null unless the form of a new bot is open. */
+  formProps: SharedFormProps | null
+  /** The bots in the file are not a group, so none can be added. */
+  broken: boolean
+  /** A form is open. */
+  locked: boolean
+  onAdd: () => void
+}) {
+  const t = useTranslations("MicrotimingPlayground.editor.bots")
+  return formProps ? (
+    <BotForm
+      {...formProps}
+      name={freeBotName(formProps.config)}
+      fields={NEW_BOT}
+      faulty={false}
+      invalidAt={() => undefined}
+    />
+  ) : (
+    <Button variant="outline" className="min-h-11" disabled={broken || locked} onClick={onAdd}>
+      <Plus aria-hidden />
+      {t("add")}
+    </Button>
+  )
+}
+
 export function BotsPanel({
   config,
   edit,
@@ -74,7 +186,6 @@ export function BotsPanel({
   forms,
   pickInPicture,
   onSelect,
-  onPlaces,
 }: BotsPanelProps) {
   const t = useTranslations("MicrotimingPlayground.editor")
   const problemText = useProblemText()
@@ -97,37 +208,27 @@ export function BotsPanel({
     if (form?.panel === "bots" && form.id === id) forms.close()
     setFocus()
   }
-  const formProps = (previous?: string) => ({
-    config,
-    cells,
-    pickInPicture,
-    onSelect,
-    onPlaces,
-    onApply: (name: string, fields: Parameters<typeof writeBot>[3]) => {
-      const problem = attempt(edit, (draft) => writeBot(draft, previous, name, fields))
-      if (!problem) close(name)
-      return problem
-    },
-    onCancel: () => close(previous),
-  })
-
-  function summaryOf({ block, at, use }: ReadBot): string {
-    const id = block.replaceAll(/^minecraft:|\[.*$/g, "")
-    return [
-      t.has(`bots.blocks.${id}`) && id !== "other" ? t(`bots.blocks.${id}`) : id,
-      use?.kind === "interval"
-        ? t("bots.every", { ticks: use.ticks })
-        : use && t(`bots.uses.${use.kind}`),
-      at.length ? t("bots.placeCount", { count: at.length, at: at[0]!.join(", ") }) : null,
-    ]
-      .filter(Boolean)
-      .join(t("separator"))
+  /** The props of the open form if it is the one of `previous`, which a new bot lacks. */
+  function formPropsOf(previous?: string): SharedFormProps | null {
+    if (form?.panel !== "bots" || form.id !== previous) return null
+    return {
+      config,
+      cells,
+      places: form.places,
+      pickInPicture,
+      onSelect,
+      onPlaces: forms.setPlaces,
+      onApply: (name, fields) => {
+        const problem = attempt(edit, (draft) => writeBot(draft, previous, name, fields))
+        if (!problem) close(name)
+        return problem
+      },
+      onCancel: () => close(previous),
+    }
   }
-  const faultText = ({ field, value }: BotFault) => {
-    const label = t(`bots.${LABELS[field]}`)
-    return value === undefined
-      ? t("fault.missing", { label })
-      : t("fault.named", { label, value: shown(value) })
+  function add() {
+    setRefused(undefined)
+    forms.open({ panel: "bots" })
   }
 
   return (
@@ -146,59 +247,22 @@ export function BotsPanel({
       ) : null}
       {ids.length ? (
         <ul className="divide-border divide-y border-y">
-          {ids.map((id) => {
-            const entry = bots[id]
-            const read = isRecord(entry) ? readBot(entry) : null
-            const faults = read
-              ? [...new Set(read.faults.map(faultText))]
-              : [t("fault.value", { value: shown(entry) })]
-            const failing = faults.length ? undefined : invalidAt(invalid, pointerOf(id))
-            const place = read?.fields.at[0]
-            return (
-              <EntryRow
-                key={id}
-                id={id}
-                summary={read ? summaryOf(read.fields) : ""}
-                faults={failing ? [failing] : faults}
-                locked={form !== null}
-                onSelect={place && (() => onSelect(place))}
-                onEdit={read ? () => forms.edit("bots", id) : undefined}
-                onRemove={() => remove(id)}>
-                {read && form?.panel === "bots" && form.id === id ? (
-                  <BotForm
-                    {...formProps(id)}
-                    name={id}
-                    fields={read.fields}
-                    faulty={read.faults.length > 0}
-                    invalidAt={(path) => invalidAt(invalid, `${pointerOf(id)}/${path}`)}
-                  />
-                ) : null}
-              </EntryRow>
-            )
-          })}
+          {ids.map((id) => (
+            <BotRow
+              key={id}
+              id={id}
+              entry={bots[id]}
+              invalid={invalid}
+              locked={form !== null}
+              formProps={formPropsOf(id)}
+              onSelect={onSelect}
+              onEdit={() => forms.edit("bots", id)}
+              onRemove={() => remove(id)}
+            />
+          ))}
         </ul>
       ) : null}
-      {form?.panel === "bots" && form.id === undefined ? (
-        <BotForm
-          {...formProps()}
-          name={freeBotName(config)}
-          fields={NEW_BOT}
-          faulty={false}
-          invalidAt={() => undefined}
-        />
-      ) : (
-        <Button
-          variant="outline"
-          className="min-h-11"
-          disabled={broken || form !== null}
-          onClick={() => {
-            setRefused(undefined)
-            forms.open({ panel: "bots" })
-          }}>
-          <Plus aria-hidden />
-          {t("bots.add")}
-        </Button>
-      )}
+      <NewBot formProps={formPropsOf()} broken={broken} locked={form !== null} onAdd={add} />
     </section>
   )
 }

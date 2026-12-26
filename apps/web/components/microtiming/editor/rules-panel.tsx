@@ -4,14 +4,13 @@ import { isRecord } from "@gtmc/microtiming/wire"
 import { useTranslations } from "next-intl"
 
 import {
-  attempt,
   GroupFault,
   LABEL_CLASS,
   NumberField,
   PanelInvalid,
-  type PanelProps,
   SwitchField,
 } from "@/components/microtiming/editor/fields"
+import { attempt, type PanelProps } from "@/components/microtiming/editor/panel"
 import {
   invalidAt,
   NUMBERS,

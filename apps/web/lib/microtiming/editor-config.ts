@@ -197,10 +197,12 @@ export function exploredActions(config: Config): ExploredAction[] {
   const ids = Object.keys(table(config.actions))
   const { actions: list } = table(config.explore)
   const chosen: unknown[] = Array.isArray(list) ? list : ids
+  const picked = new Set(chosen)
+  const declared = new Set<unknown>(ids)
   return [
-    ...ids.map((name) => ({ name, declared: true, explored: chosen.includes(name) })),
-    ...[...new Set(chosen)]
-      .filter((name) => typeof name !== "string" || !ids.includes(name))
+    ...ids.map((name) => ({ name, declared: true, explored: picked.has(name) })),
+    ...[...picked]
+      .filter((name) => !declared.has(name))
       .map((name) => ({ name, declared: false, explored: true })),
   ]
 }
@@ -212,9 +214,9 @@ export function setExplored(draft: Config, name: unknown, explored: boolean): vo
   const chosen: unknown[] = Array.isArray(explore.actions) ? explore.actions : ids
   const next = chosen.filter((entry) => !sameJson(entry, name))
   if (explored) next.push(name)
-  const all =
-    ids.every((id) => next.includes(id)) &&
-    next.every((entry) => typeof entry === "string" && ids.includes(entry))
+  const kept = new Set(next)
+  const declared = new Set<unknown>(ids)
+  const all = ids.every((id) => kept.has(id)) && next.every((entry) => declared.has(entry))
   if (all) delete explore.actions
   else explore.actions = next
 }

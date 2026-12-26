@@ -234,10 +234,18 @@ describe("mode", () => {
     expect(parse(after).mode).toBe("graph")
     expect(after.defaultRoot).toBe("cold")
   })
+  it("replaces a starting state that only a live file accepts", () => {
+    const { explore: _, ...base } = file({ mode: "live", defaultRoot: "Start Here" })
+    parse(base)
+    const after = edited(base, (draft) => applyMode(draft, "explore"))
+    expect(after.defaultRoot).toBe("cold")
+    parse(after)
+  })
 
   it.each<[string, Config, string[]]>([
     ["no exploration", { bounds: file().bounds, defaultRoot: "cold", actions: { a: lever } }, []],
     ["no starting state", { bounds: file().bounds, actions: { a: lever }, explore: {} }, []],
+    ["a malformed starting state", file({ defaultRoot: "Start Here" }), []],
     ["a leftover seed", file({ seed: 4 }), ["/seed"]],
     ["a flow and exploration", file({ nodes }), ["/explore"]],
     ["exploration in a live file", file({ mode: "live" }), ["/explore"]],

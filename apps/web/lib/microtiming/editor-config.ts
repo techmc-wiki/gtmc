@@ -13,6 +13,7 @@ import {
   type ActionType,
   type DoorHalf,
   isRecord,
+  NODE_LABEL,
   type Pos,
 } from "@gtmc/microtiming/wire"
 
@@ -160,6 +161,11 @@ export function lostSettings(config: Config, mode: Mode): string[] {
   })
 }
 
+/** Whether a graph can start at a state of this name. A live file may hold any value. */
+function isRoot(value: unknown): value is string {
+  return typeof value === "string" && NODE_LABEL.test(value)
+}
+
 /**
  * JSON pointers of the settings the current mode cannot use. Empty when the mode only lacks
  * something it needs, null when nothing is wrong. `applyMode` repairs both.
@@ -170,7 +176,7 @@ export function modeLeftovers(config: Config): string[] | null {
   const keys = incompatibleKeys(config, mode)
   if (keys.length) return keys.map((key) => `/${key}`)
   const incomplete =
-    mode === "explore" && (config.explore === undefined || typeof config.defaultRoot !== "string")
+    mode === "explore" && (config.explore === undefined || !isRoot(config.defaultRoot))
   return incomplete ? [] : null
 }
 
@@ -179,7 +185,7 @@ export function applyMode(draft: Config, mode: Mode): void {
   if (mode === "live") setMode(draft, { mode })
   else if (mode === "explore") {
     const { defaultRoot } = draft
-    setMode(draft, { mode, root: typeof defaultRoot === "string" ? defaultRoot : "cold" })
+    setMode(draft, { mode, root: isRoot(defaultRoot) ? defaultRoot : "cold" })
   } else {
     for (const key of incompatibleKeys(draft, mode)) delete draft[key]
     if (draft.mode !== undefined) draft.mode = "graph"

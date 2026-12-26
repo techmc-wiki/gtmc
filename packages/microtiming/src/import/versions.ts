@@ -27,9 +27,11 @@ interface Conversion {
   readonly entity?: (entity: NbtCompound, nbtPath: string) => void
 }
 
-function renameBlock(from: string, to: string) {
-  return (entry: PaletteEntry): PaletteEntry =>
-    entry.name === from ? { ...entry, name: to } : entry
+function renameBlockAndItem(from: string, to: string): Omit<Conversion, "at"> {
+  return {
+    blockState: (entry) => (entry.name === from ? { ...entry, name: to } : entry),
+    itemStack: renameItem(from, to),
+  }
 }
 
 function renameItem(from: string, to: string) {
@@ -70,8 +72,7 @@ const UPGRADES: readonly Conversion[] = [
   {
     // 20w45a: `grass_path` renamed `dirt_path` in the block and item registries.
     at: 2680,
-    blockState: renameBlock("minecraft:grass_path", "minecraft:dirt_path"),
-    itemStack: renameItem("minecraft:grass_path", "minecraft:dirt_path"),
+    ...renameBlockAndItem("minecraft:grass_path", "minecraft:dirt_path"),
   },
 ]
 
@@ -98,8 +99,7 @@ const DOWNGRADES: readonly Conversion[] = [
   {
     // 1.21.9 `BlockRenameFix`, `ItemRenameFix`: `chain` renamed `iron_chain`.
     at: 4541,
-    blockState: renameBlock("minecraft:iron_chain", "minecraft:chain"),
-    itemStack: renameItem("minecraft:iron_chain", "minecraft:chain"),
+    ...renameBlockAndItem("minecraft:iron_chain", "minecraft:chain"),
   },
   {
     // 1.21.5 `EntityFallDistanceFloatToDoubleFix`.
@@ -131,8 +131,7 @@ const DOWNGRADES: readonly Conversion[] = [
     entity: (entity, nbtPath) => {
       if (entity.get("id") !== "minecraft:tnt") return
       const power = entity.get("explosion_power")
-      if (power === undefined) return
-      if (nbtNumber(power) !== 4) {
+      if (power !== undefined && nbtNumber(power) !== 4) {
         throw new SimError(
           "E_UNSUPPORTED_MECHANISM",
           "custom TNT explosion power is 1.21.2+ behaviour",
@@ -173,8 +172,7 @@ const DOWNGRADES: readonly Conversion[] = [
   {
     // 1.20.3-pre1: `grass` renamed `short_grass` in the block and item registries.
     at: 3692,
-    blockState: renameBlock("minecraft:short_grass", "minecraft:grass"),
-    itemStack: renameItem("minecraft:short_grass", "minecraft:grass"),
+    ...renameBlockAndItem("minecraft:short_grass", "minecraft:grass"),
   },
   {
     // 23w42a `PrimedTntBlockStateFixer`: `Fuse` became `fuse`; `block_state` only picks the model.
@@ -224,7 +222,7 @@ export function convertToBaseline(blueprint: Blueprint, dataVersion: number): vo
       : DOWNGRADES.filter((step) => dataVersion >= step.at)
   for (const { blockState, blockEntity, itemStack, entity } of steps) {
     for (const region of blueprint.regions) {
-      if (blockState) region.palette = region.palette.map((entry) => blockState(entry))
+      if (blockState) region.palette = region.palette.map(blockState)
       for (const { nbt, nbtPath } of region.tileEntities) {
         blockEntity?.(nbt)
         if (itemStack) eachStack(nbt, nbtPath, itemStack)

@@ -110,37 +110,11 @@ export interface MaterialData {
   blocks: Record<string, Omit<MaterialBlock, "palette"> & { palette: number[] }>
 }
 
-const materials = table.materials.map(
-  ([
-    flags,
-    fullFaces,
-    centerFaces,
-    rigidFaces,
-    pistonBehavior,
-    hardness,
-    instrument,
-    collisionFullFaces,
-    collisionCenterFaces,
-    collisionRigidFaces,
-    wallCoverage,
-    collision,
-    fluid,
-  ]): Material => [
-    flags,
-    fullFaces,
-    centerFaces,
-    rigidFaces,
-    pistonBehavior,
-    hardness,
-    instrument,
-    collisionFullFaces,
-    collisionCenterFaces,
-    collisionRigidFaces,
-    wallCoverage,
-    table.collisions[collision]!,
-    fluid,
-  ],
-)
+const materials = table.materials.map((row) => {
+  const material: [...MaterialRow<number | readonly Box[]>] = [...row]
+  material[MaterialField.collision] = table.collisions[row[MaterialField.collision]]!
+  return material as Material
+})
 
 export const materialBlocks: Record<string, MaterialBlock> = Object.fromEntries(
   Object.entries(table.blocks).map(([id, block]) => [

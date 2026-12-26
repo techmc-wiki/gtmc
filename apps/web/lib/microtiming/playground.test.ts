@@ -709,6 +709,29 @@ it("keeps the last result when a live simulation cannot start", async ({ onTestF
   expect(session.getSnapshot().document!.result).toBe(result)
 })
 
+it("detects at the placement offset and drops a response after it changes", async () => {
+  const { session, call, doc, open } = setup()
+  await open()
+  session.edit((draft) => {
+    draft.placementOffset = [0, 1, 0]
+  })
+  await checked(session)
+  const pending = Promise.withResolvers<RuntimeAnswer<"init">>()
+  call.mockReturnValueOnce(pending.promise)
+  const discovery = session.discover()
+  expect(call).toHaveBeenLastCalledWith("init", {
+    blueprint: new Uint8Array([1, 2]),
+    bounds: preview.bounds,
+    placementOffset: [0, 1, 0],
+  })
+  session.edit((draft) => {
+    draft.placementOffset = [0, 2, 0]
+  })
+  pending.resolve({ result: init })
+  await discovery
+  expect(doc().discovery.status).toBe("none")
+})
+
 it("reports a shared worker crash to both pending operations and accepts new requests", async () => {
   const { session, open, doc, call } = setup()
   await open()

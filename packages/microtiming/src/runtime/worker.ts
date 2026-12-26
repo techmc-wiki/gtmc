@@ -53,8 +53,10 @@ function resultOf(request: RuntimeRequest): RuntimeCalls[RuntimeMethod]["result"
   switch (request.method) {
     case "preview":
       return preview(request.params.blueprint)
-    case "init":
-      return initSidecar(request.params.blueprint, request.params.bounds)
+    case "init": {
+      const { blueprint, bounds, placementOffset } = request.params
+      return initSidecar(blueprint, bounds, placementOffset)
+    }
     case "validate":
       return { mode: parseSidecar(request.params.sidecar).mode }
     case "openLive":

@@ -106,6 +106,16 @@ it("initializes only the selected box and reports invalid bounds at the sidecar 
   })
 })
 
+it("initializes at a placement offset but answers in schematic coordinates", () => {
+  const bounds: { min: Pos; max: Pos } = { min: [0, -65, 0], max: [2, 2, 0] }
+  expect(ask("init", { blueprint, bounds })).toHaveProperty("failure")
+  const placementOffset: Pos = [0, 1, 0]
+  const init = resultOf(ask("init", { blueprint, bounds, placementOffset }))
+  expect(init.actions).toEqual(resultOf(ask("init", { blueprint })).actions)
+  expect(JSON.parse(init.sidecar)).toMatchObject({ bounds, placementOffset })
+  resultOf(ask("simulate", { blueprint, sidecar: new TextEncoder().encode(init.sidecar) }))
+})
+
 it("plays a graph simulated in memory exactly like its publication", async () => {
   const init = resultOf(ask("init", { blueprint }))
   expect(init.actions.map(({ id }) => id)).toEqual(["door-1", "button-1"])

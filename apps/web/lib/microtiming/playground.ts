@@ -292,15 +292,18 @@ export class PlaygroundSession {
 
   #apply(document: PlaygroundDocument, text: string) {
     const config = parse(text)
-    const changedBounds =
-      document.config && JSON.stringify(document.config.bounds) !== JSON.stringify(config?.bounds)
+    const { config: previous } = document
+    const moved =
+      previous &&
+      JSON.stringify([previous.bounds, previous.placementOffset]) !==
+        JSON.stringify([config?.bounds, config?.placementOffset])
     this.#check({
       ...document,
       text,
       config,
       canUndo: !!this.#undo.length,
       canRedo: !!this.#redo.length,
-      discovery: changedBounds || !config ? { status: "none" } : document.discovery,
+      discovery: moved || !config ? { status: "none" } : document.discovery,
       outdated: !!document.result && text !== this.#resultText,
       run: document.run.status === "failed" ? { status: "idle" } : document.run,
     })
@@ -309,7 +312,7 @@ export class PlaygroundSession {
   async discover(): Promise<void> {
     const { document } = this.#state
     if (!document?.config || document.discovery.status === "pending") return
-    const { bounds } = document.config
+    const { bounds, placementOffset } = document.config
     const params: RuntimeCalls["init"]["params"] = { blueprint: this.#blueprint }
     if (bounds !== undefined) {
       if (!isRecord(bounds) || !isPos(bounds.min) || !isPos(bounds.max)) {
@@ -317,6 +320,13 @@ export class PlaygroundSession {
         return this.#update({ ...document, discovery })
       }
       params.bounds = { min: bounds.min, max: bounds.max }
+    }
+    if (placementOffset !== undefined) {
+      if (!isPos(placementOffset)) {
+        const discovery = schemaFailure("expected a position", "/placementOffset")
+        return this.#update({ ...document, discovery })
+      }
+      params.placementOffset = placementOffset
     }
     const pending = { status: "pending" } as const
     this.#update({ ...document, discovery: pending })

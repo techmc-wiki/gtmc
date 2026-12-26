@@ -94,7 +94,7 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
   const reasonText = useReasonText()
   const root = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<Panel>("actions")
-  /** The form that takes the hits in the picture. */
+  /** The form that asked for the hits in the picture. */
   const [picker, setPicker] = useState<{ mode: PickMode; done: (hit: StagePick) => void }>()
   /** The panel whose failing field takes the focus. A new object each time. */
   const [goal, setGoal] = useState<{ panel: Panel }>()
@@ -103,6 +103,8 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
   const { selected, select, block, declared } = useSelection(file)
   const forms = useForms(config)
   const openForm = forms.form
+  /** Only a form in view takes hits. Behind another tab it waits until the reader comes back. */
+  const activePicker = openForm?.panel === tab ? picker : undefined
   const edit = useCallback<PanelProps["edit"]>((change) => session.edit(change), [session])
   const rangeForm = useRangeForm(config, edit)
   const { shown, ready, show, run } = useResultView({ session, file, onRun }, root)
@@ -129,11 +131,8 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
 
   /** Sends a hit in the picture to the form that asked for it, or else selects the block. */
   function onPick(hit: StagePick) {
-    if (picker?.mode !== "block") select(hit.at)
-    if (!picker) return
-    picker.done(hit)
-    // Brings back the panel of the form that took the hit.
-    if (openForm) setTab(openForm.panel)
+    if (activePicker?.mode !== "block") select(hit.at)
+    activePicker?.done(hit)
   }
   function goTo(panel: Panel) {
     show(null)
@@ -240,7 +239,7 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
                 bots={botMarks}
                 bounds={draft ?? marks.bounds}
                 selected={selected}
-                pick={picker?.mode ?? "action"}
+                pick={activePicker?.mode ?? "action"}
                 onPick={onPick}
               />
             </div>

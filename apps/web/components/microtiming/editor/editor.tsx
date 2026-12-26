@@ -279,6 +279,7 @@ export function Editor({ session, file, notice, onRun, onCancelRun }: EditorProp
               <ActionsPanel
                 {...panelProps("actions")}
                 config={config}
+                blocks={preview.actions}
                 active={declared}
                 forms={forms}
                 pickInPicture={pickInPicture}

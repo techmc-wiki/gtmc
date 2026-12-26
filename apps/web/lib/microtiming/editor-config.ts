@@ -11,6 +11,7 @@ import {
   ACTION_ID,
   ACTION_TYPES,
   type ActionType,
+  type DoorHalf,
   isRecord,
   type Pos,
 } from "@gtmc/microtiming/wire"
@@ -268,17 +269,65 @@ export function clickableAt<T extends ClickableBlock>(
   )
 }
 
-/** The action already declared on a block, other than `except`. A file may name either door half. */
+/** The first action declared on a block. A file may name either door half. */
 export function actionOn(
   config: Config,
   { type, at: [x, y, z] }: ClickableBlock,
-  except?: string,
 ): string | undefined {
-  return Object.entries(table(config.actions)).find(([id, action]) => {
+  return Object.entries(table(config.actions)).find(([, action]) => {
     const { at } = table(action)
-    if (id === except || !isPosition(at) || at[0] !== x || at[2] !== z) return false
+    if (!isPosition(at) || at[0] !== x || at[2] !== z) return false
     return at[1] === y || (type === "door" && at[1] === y + 1)
   })?.[0]
+}
+
+/** The positions where a click triggers an action. A door without a declared half has two. */
+function clickedPositions(
+  blocks: readonly ClickableBlock[],
+  { type, at, half }: { type?: unknown; at?: unknown; half?: unknown },
+): string[] {
+  if (!isPosition(at)) return []
+  if (type !== "door") return [at.join()]
+  const [x, y, z] = clickableAt(blocks, at)?.at ?? at
+  const lower = [x, y, z].join()
+  const upper = [x, y + 1, z].join()
+  return half === "lower" ? [lower] : half === "upper" ? [upper] : [lower, upper]
+}
+
+/** The actions that can wait for a click at the same time as `id`, or as a new action. */
+function waitingWith(config: Config, id: string | undefined): Set<unknown> {
+  const mode = runMode(config)
+  if (mode === "manual") {
+    const lists = Object.values(table(config.nodes)).map((node) =>
+      Object.keys(table(table(node).on)),
+    )
+    return new Set(lists.filter((ids) => id !== undefined && ids.includes(id)).flat())
+  }
+  const explored: unknown = table(config.explore).actions
+  if (mode === "explore" && Array.isArray(explored)) {
+    return new Set<unknown>(explored.includes(id) ? explored : [])
+  }
+  return new Set(Object.keys(table(config.actions)))
+}
+
+/**
+ * Another action that would take the same click as `action`, which is `previous` in the file or
+ * new. Actions may share a block when they never wait for a click together.
+ */
+export function rivalOf(
+  config: Config,
+  blocks: readonly ClickableBlock[],
+  action: ClickableBlock & { readonly half?: DoorHalf | undefined },
+  previous?: string,
+): string | undefined {
+  const waiting = waitingWith(config, previous)
+  const positions = new Set(clickedPositions(blocks, action))
+  return Object.entries(table(config.actions)).find(
+    ([id, other]) =>
+      id !== previous &&
+      waiting.has(id) &&
+      clickedPositions(blocks, table(other)).some((position) => positions.has(position)),
+  )?.[0]
 }
 
 function freeName(entries: unknown, prefix: string): string {

@@ -33,6 +33,7 @@ import {
   rangeProblem,
   readWhole,
   removalEffects,
+  rivalOf,
   runMode,
   setExplored,
   setRandomness,
@@ -268,8 +269,39 @@ describe("actions", () => {
     expect(clickableAt([block], [2, 3, 2])).toBeUndefined()
     const upper = file({ actions: { exit: { type: "door", at: [2, 2, 2], half: "upper" } } })
     expect(actionOn(upper, block)).toBe("exit")
-    expect(actionOn(upper, block, "exit")).toBeUndefined()
     expect(actionOn(upper, { type: "lever", at: [2, 1, 2] })).toBeUndefined()
+  })
+
+  it("finds a rival only among actions that wait for a click together", () => {
+    const actions = { on: lever, off: lever, other: { ...lever, at: [1, 1, 0] } }
+    const block = { type: "lever", at: [0, 1, 0] } as const
+    const target = { ...block, at: [...block.at] as [number, number, number] }
+    const { explore: _, ...base } = file({ actions })
+    const separate = {
+      ...base,
+      nodes: {
+        cold: { on: { on: { to: "lit" }, other: { to: "cold" } } },
+        lit: { on: { off: { to: "cold" } } },
+      },
+    }
+    parse(separate)
+    expect(rivalOf(separate, [], target, "on")).toBeUndefined()
+    expect(rivalOf(separate, [], target, "other")).toBe("on")
+    expect(rivalOf(separate, [], target)).toBeUndefined()
+    expect(rivalOf(file({ actions }), [], target, "on")).toBe("off")
+    expect(rivalOf(file({ actions }), [], target)).toBe("on")
+    const some = file({ actions, explore: { actions: ["on", "other"] } })
+    expect(rivalOf(some, [], target, "on")).toBeUndefined()
+    expect(rivalOf(some, [], target, "other")).toBe("on")
+  })
+
+  it("tells the halves of a door apart, whichever block the file names", () => {
+    const at: [number, number, number] = [2, 1, 2]
+    const door = { type: "door", at } as const
+    const config = file({ actions: { top: { type: "door", at: [2, 2, 2], half: "upper" } } })
+    expect(rivalOf(config, [door], { ...door, half: "lower" })).toBeUndefined()
+    expect(rivalOf(config, [door], { ...door, half: "upper" })).toBe("top")
+    expect(rivalOf(config, [door], door)).toBe("top")
   })
 
   it.each([

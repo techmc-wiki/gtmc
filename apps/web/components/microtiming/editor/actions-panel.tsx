@@ -20,6 +20,7 @@ import { attempt, type PanelProps, shown } from "@/components/microtiming/editor
 import type { Forms } from "@/components/microtiming/editor/use-forms"
 import type { PickInPicture } from "@/components/microtiming/editor/use-pick"
 import {
+  type ClickableBlock,
   invalidAt,
   isPosition,
   type RemovalEffects,
@@ -28,6 +29,8 @@ import {
 } from "@/lib/microtiming/editor-config"
 
 export interface ActionsPanelProps extends PanelProps, DetectionProps {
+  /** Every clickable block of the schematic. */
+  blocks: readonly ClickableBlock[]
   /** The action on the block selected in the picture. */
   active?: string
   forms: Forms
@@ -150,6 +153,7 @@ export function ActionsPanel({
   config,
   edit,
   invalid,
+  blocks,
   active,
   forms,
   onSelect,
@@ -202,6 +206,7 @@ export function ActionsPanel({
       {form?.panel === "actions" && form.id === undefined ? (
         <ActionForm
           config={config}
+          blocks={blocks}
           block={form.block}
           pickInPicture={pickInPicture}
           onApply={(name, fields) => write(name, (draft) => addAction(draft, name, fields))}
@@ -238,6 +243,7 @@ export function ActionsPanel({
                 {form?.panel === "actions" && form.id === id && isRecord(entry) ? (
                   <ActionForm
                     config={config}
+                    blocks={blocks}
                     previous={id}
                     block={at && isActionType(entry.type) ? { type: entry.type, at } : null}
                     half={entry.half}

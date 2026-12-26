@@ -18,10 +18,17 @@ import { shown } from "@/components/microtiming/editor/panel"
 import { type PickInPicture, usePick } from "@/components/microtiming/editor/use-pick"
 import { Button } from "@/components/ui/shadcn/button"
 import { Checkbox } from "@/components/ui/shadcn/checkbox"
-import { actionOn, type ClickableBlock, freeActionName } from "@/lib/microtiming/editor-config"
+import {
+  type ClickableBlock,
+  freeActionName,
+  rivalOf,
+  sameJson,
+} from "@/lib/microtiming/editor-config"
 
 export interface ActionFormProps {
   config: Config
+  /** Every clickable block of the schematic. */
+  blocks: readonly ClickableBlock[]
   /** The name in the file. Absent for a new action. */
   previous?: string
   /** Null when the file does not name a usable block. */
@@ -37,9 +44,17 @@ export interface ActionFormProps {
 const HALVES = ["both", "lower", "upper"] as const
 type Half = (typeof HALVES)[number]
 
+/** What the form writes. Only a button stays pressed, and only a door has halves. */
+function fieldsOf({ type, at }: ClickableBlock, half: Half, staysPressed: boolean): ActionFields {
+  if (type === "button") return staysPressed ? { type, at, cutUnpress: true } : { type, at }
+  if (type === "door") return half === "both" ? { type, at } : { type, at, half }
+  return { type, at }
+}
+
 /** A form for one action. Nothing is written before Apply. */
 export function ActionForm({
   config,
+  blocks,
   previous,
   block: opened,
   half: openedHalf,
@@ -56,16 +71,19 @@ export function ActionForm({
     previous === undefined && opened ? freeActionName(config, opened.type) : "",
   )
   const [name, setName] = useState(previous ?? suggested)
-  const [half, setHalf] = useState<Half | null>(() =>
-    openedHalf === undefined ? "both" : (HALVES.find((known) => known === openedHalf) ?? null),
-  )
+  const openedChoice: Half | null =
+    openedHalf === undefined ? "both" : (HALVES.find((known) => known === openedHalf) ?? null)
+  const [half, setHalf] = useState(openedChoice)
   const [staysPressed, setStaysPressed] = useState(cutUnpress === true)
   const [refusal, setRefusal] = useState<EditProblem>()
   const [tried, setTried] = useState(false)
 
   useEffect(() => nameInput.current?.focus(), [])
 
-  const user = block ? actionOn(config, block, previous) : undefined
+  // What the file already says stands. Only another block or half can take a click from others.
+  const kept = previous !== undefined && sameJson(block, opened) && half === openedChoice
+  const fields = block && fieldsOf(block, half ?? "both", staysPressed)
+  const user = fields && !kept ? rivalOf(config, blocks, fields, previous) : undefined
   const unknownHalf = half === null ? shown(openedHalf) : undefined
   const nameRefused = refusal !== undefined && "id" in refusal
   const renamesFlow = previous !== undefined && name !== previous && config.nodes !== undefined
@@ -83,14 +101,7 @@ export function ActionForm({
 
   function apply() {
     setTried(true)
-    if (!block || user !== undefined) return
-    const { type, at } = block
-    let fields: ActionFields
-    if (type === "button") fields = staysPressed ? { type, at, cutUnpress: true } : { type, at }
-    else if (type === "door") {
-      if (half === null) return
-      fields = half === "both" ? { type, at } : { type, at, half }
-    } else fields = { type, at }
+    if (!fields || user !== undefined || (fields.type === "door" && half === null)) return
     const problem = onApply(name, fields)
     setRefusal(problem)
     if (problem && "id" in problem) nameInput.current?.focus()

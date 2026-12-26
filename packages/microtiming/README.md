@@ -18,7 +18,7 @@ vpx packages/microtiming/src/cli.ts \
 
 | Flag | Default | Effect |
 | --- | --- | --- |
-| `--blueprint <file>` | required | Input `.litematic` (Litematica format 5 or 6, data versions 2566–3700, i.e. 1.16–1.20.4, converted to 1.20.1 on import). Missing block properties take the default state; pending scheduled ticks are dropped. |
+| `--blueprint <file>` | required | Input `.litematic` (Litematica format 5 to 7, data versions 2566–4671, i.e. 1.16–1.21.11, converted to 1.20.1 on import). Missing block properties take the default state; pending scheduled ticks are dropped. Items with a custom `max_stack_size` and primed TNT with a custom `explosion_power` are rejected. |
 | `--interaction <file>` | required | Interaction sidecar JSON. |
 | `--out <dir>` | required | Output root for publication objects. Existing objects are not rewritten. |
 | `--trace <dir>` | off | Also write a readable trace and a JSONL trace per branch. |
@@ -52,7 +52,7 @@ Writes a starting sidecar next to the schematic (`--out` is required when the fi
 - `bounds` is the union of all regions.
 - Every block a player can click becomes an action `<type>-<n>` (`door-1`, `note-block-2`), numbered per type in y, z, x order. A door is declared at its lower half. Blocks whose action cannot run in the schematic's state, such as an iron door (`cannot_open_by_hand`) or a pressed button (`already_powered`), are listed as skipped.
 - `defaultRoot` is `cold` and `explore` is `{}`.
-- Blocks the simulator has no rules for stop `init` with one `E_UNSUPPORTED_MECHANISM`: `details.blocks` lists each block with its count and first position in schematic coordinates. Building with an interaction file, in graph or live mode, reports the same list for the blocks inside its `bounds`.
+- Blocks the simulator has no rules for, or whose saved state 1.20.1 lacks (a powered mob head, a waterlogged barrier), stop `init` with one `E_UNSUPPORTED_MECHANISM`: `details.blocks` lists each block with its count and first position in schematic coordinates, and with its state when only that state is unsupported (`minecraft:barrier[waterlogged=true]`). Building with an interaction file, in graph or live mode, reports the same list for the blocks inside its `bounds`.
 
 It prints the actions and skipped blocks, then builds the graph and prints its node and branch counts. A build error keeps the written file and exits 1 like the compile command; when torches burn out it also suggests `redstoneTorchNoBurnout`.
 

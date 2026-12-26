@@ -52,6 +52,7 @@ Writes a starting sidecar next to the schematic (`--out` is required when the fi
 - `bounds` is the union of all regions.
 - Every block a player can click becomes an action `<type>-<n>` (`door-1`, `note-block-2`), numbered per type in y, z, x order. A door is declared at its lower half. Blocks whose action cannot run in the schematic's state, such as an iron door (`cannot_open_by_hand`) or a pressed button (`already_powered`), are listed as skipped.
 - `defaultRoot` is `cold` and `explore` is `{}`.
+- Blocks the simulator has no rules for stop `init` with one `E_UNSUPPORTED_MECHANISM`: `details.blocks` lists each block with its count and first position.
 
 It prints the actions and skipped blocks, then builds the graph and prints its node and branch counts. A build error keeps the written file and exits 1 like the compile command; when torches burn out it also suggests `redstoneTorchNoBurnout`.
 

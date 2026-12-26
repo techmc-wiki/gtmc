@@ -13,7 +13,7 @@
     ".": "./src/index.ts",
     "./edit": "./src/edit/index.ts",
     "./live": "./src/live/index.ts",
-    "./runtime": "./src/runtime.ts",
+    "./runtime": "./src/runtime/index.ts",
     "./wire": "./src/wire/index.ts",
     "./ponder": "./src/ponder/index.ts"
   },

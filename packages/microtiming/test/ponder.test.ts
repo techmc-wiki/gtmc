@@ -431,7 +431,7 @@ describe("ponder branch loaders", () => {
     }
   })
 
-  test("a single-track branch serves the lower half and rejects the upper one", async () => {
+  test("a single-track branch serves its only run for either clicked half", async () => {
     const restore = serve({
       [`${TRACK.steps.sha256}/steps.json`]: LOWER_STEPS,
       [`${TRACK.view.sha256}/view.json`]: LOWER_VIEW,
@@ -440,12 +440,8 @@ describe("ponder branch loaders", () => {
       const branch = singleTrackBranch()
       expect(await loadBranchSteps(ROOT, branch)).toEqual(LOWER_STEPS)
       expect(await loadBranchView(ROOT, branch, "lower")).toEqual(LOWER_VIEW)
-      await expect(loadBranchSteps(ROOT, branch, "upper")).rejects.toThrow(
-        `${ROOT}: upper steps is missing`,
-      )
-      await expect(loadBranchView(ROOT, branch, "upper")).rejects.toThrow(
-        `${ROOT}: upper view is missing`,
-      )
+      expect(await loadBranchSteps(ROOT, branch, "upper")).toEqual(LOWER_STEPS)
+      expect(await loadBranchView(ROOT, branch, "upper")).toEqual(LOWER_VIEW)
     } finally {
       restore()
     }

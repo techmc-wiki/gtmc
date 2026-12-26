@@ -1,4 +1,4 @@
-import type { InteractionManifest, ManifestNode, Sha } from "@gtmc/microtiming/wire"
+import type { GraphManifest, NodePolicy, Sha } from "@gtmc/microtiming/wire"
 
 /** `--color-info`; mermaid needs a concrete colour. */
 const ACCENT = "#1d6a96"
@@ -14,7 +14,7 @@ interface Edge {
 }
 
 /** Outgoing edges of one node, with the branch resolved to the node it lands on. */
-function edgesOf(manifest: InteractionManifest, node: ManifestNode, t: Translate): Edge[] {
+function edgesOf(manifest: GraphManifest, node: NodePolicy, t: Translate): Edge[] {
   const edges: Edge[] = []
   const target = (branch: string): Sha | null => manifest.branches[branch]?.targetNodeId ?? null
 
@@ -63,7 +63,7 @@ export interface GraphView {
  * `current`. Nodes are numbered breadth-first from the root so the shape is stable, and
  * `nodeIds` maps each drawn id back to the node behind it.
  */
-export function graphViewOf(manifest: InteractionManifest, current: Sha, t: Translate): GraphView {
+export function graphViewOf(manifest: GraphManifest, current: Sha, t: Translate): GraphView {
   const order: Sha[] = []
   const seen = new Set<Sha>()
   const queue: Sha[] = [manifest.defaultRootNodeId]

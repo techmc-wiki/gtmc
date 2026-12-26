@@ -39,3 +39,10 @@ export class SimError extends Error {
     super(`${code}: ${message}`)
   }
 }
+
+/** A `SimError` as plain data for `postMessage`; `message` drops the code prefix. */
+export type SimFailure = { code: ErrorCode; message: string; details: Record<string, unknown> }
+
+export function failureOf({ code, message, details }: SimError): SimFailure {
+  return { code, message: message.slice(code.length + 2), details }
+}

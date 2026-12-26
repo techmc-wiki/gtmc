@@ -1,6 +1,6 @@
 "use client"
 
-import type { SimPublication } from "@gtmc/microtiming/ponder"
+import { type GraphSource, publishedSource, type SimPublication } from "@gtmc/microtiming/ponder"
 import type { InteractionManifest, Pos, Sha } from "@gtmc/microtiming/wire"
 import { IDENTITY_VIEW } from "@gtmc/ponder"
 import { ArrowUpRight, Maximize2, PanelRightOpen } from "lucide-react"
@@ -54,9 +54,7 @@ export interface MicrotimingPonderViewerProps {
   standaloneHref?: string
 }
 
-type GraphViewerProps = Omit<MicrotimingPonderViewerProps, "manifest"> & {
-  manifest: InteractionManifest
-}
+type ShellProps = Pick<MicrotimingPonderViewerProps, "expanded" | "standaloneHref">
 
 /** The fullscreen toggle's chip, shared with the standalone-page link beside it. */
 const SHELL_ACTION_CLASS =
@@ -254,8 +252,13 @@ function tickBannerOf(live: ActiveRun | null, stepIndex: number, text: string) {
   return { tick: live.steps[stepIndex]?.tick ?? 0, text }
 }
 
-function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphViewerProps) {
-  const s = useMicrotimingSession(root, manifest)
+/** Plays any graph source; give it a new `key` to play another one. */
+export function SimulationSession({
+  graph: source,
+  expanded,
+  standaloneHref,
+}: ShellProps & { graph: GraphSource }) {
+  const s = useMicrotimingSession(source)
   const wrapperRef = useRef<HTMLDivElement | null>(null)
   const [shell, setShell] = useState<HTMLDivElement | null>(null)
   const fullscreen = useFullscreen(shell)
@@ -500,4 +503,12 @@ function SimulationSession({ root, manifest, expanded, standaloneHref }: GraphVi
   )
 }
 
-export default SimulationSession
+/** Plays a published graph; the manifest is already loaded. */
+export default function PublishedSimulation({
+  root,
+  manifest,
+  ...shell
+}: ShellProps & { root: string; manifest: InteractionManifest }) {
+  const graph = useMemo(() => publishedSource(root, manifest), [root, manifest])
+  return <SimulationSession graph={graph} {...shell} />
+}

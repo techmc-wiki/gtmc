@@ -1,10 +1,11 @@
-import type { ActionType, DoorHalf, Pos } from "@gtmc/microtiming/wire"
+import type { ActionType, Change, DoorHalf, Pos } from "@gtmc/microtiming/wire"
 import { type CameraView, computeCamera, type PonderScene } from "@gtmc/ponder"
 
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 
 export interface PickableAction {
   readonly action: string
+  /** The clicked block; for a door, its lower half. */
   readonly at: Pos
   readonly type?: ActionType
   readonly half?: DoorHalf
@@ -29,6 +30,13 @@ export interface HitBox<A extends PickableAction> {
   readonly action: A
   readonly half: DoorHalf
   readonly min: Pos
+}
+
+/** The lower half of the door at `at`. A file may declare a door at either half. */
+export function lowerHalfOf(cells: readonly Change[], at: Pos): Pos {
+  const [x, y, z] = at
+  const cell = cells.find(({ pos }) => pos[0] === x && pos[1] === y && pos[2] === z)
+  return cell?.state?.includes("half=upper") ? [x, y - 1, z] : at
 }
 
 /**

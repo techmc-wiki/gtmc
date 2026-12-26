@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import { getTranslations } from "next-intl/server"
 
 import { PageHeader } from "@/components/ui/headings"
+import { Button } from "@/components/ui/shadcn/button"
 import { Link } from "@/i18n/navigation"
 import { getMicrotimingIndex } from "@/lib/microtiming/microtiming-index.server"
 import { publishedMicrotimings } from "@/lib/microtiming/publication-catalog"
@@ -44,12 +45,24 @@ export async function generateMetadata({ params }: MicrotimingPageProps): Promis
 
 export default async function MicrotimingPage({ params }: MicrotimingPageProps) {
   const { locale } = await params
-  const t = await getTranslations({ locale, namespace: "Microtiming" })
+  const [t, playground] = await Promise.all([
+    getTranslations({ locale, namespace: "Microtiming" }),
+    getTranslations({ locale, namespace: "MicrotimingPlayground" }),
+  ])
   const microtimings = publishedMicrotimings(getMicrotimingIndex())
 
   return (
     <div className="page-container-pb">
-      <PageHeader title={t("pageTitle")} topMargin />
+      <PageHeader
+        title={t("pageTitle")}
+        topMargin
+        action={
+          <Button render={<Link href="/microtiming/playground" />}>
+            {playground("open")}
+            <ArrowRight aria-hidden />
+          </Button>
+        }
+      />
 
       <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
         {t("pageDescription")}

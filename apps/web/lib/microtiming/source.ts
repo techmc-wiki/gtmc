@@ -7,7 +7,7 @@ import {
   type SimPublication,
   templateOf,
 } from "@gtmc/microtiming/ponder"
-import type { Branch, Core, Step } from "@gtmc/microtiming/wire"
+import type { Core, GraphBranch, Step } from "@gtmc/microtiming/wire"
 import type { PonderResources, PonderStoryBoard, StructureTemplate } from "@gtmc/ponder"
 
 import type { PonderSceneLoad, PonderSceneSource } from "../ponder/render/source"
@@ -46,7 +46,7 @@ export interface MicrotimingSceneSource extends PonderSceneSource {
   readonly publication: SimPublication
   readonly resources: PonderResources | null
   branchScene(
-    branch: Branch,
+    branch: GraphBranch,
     core: Core,
     steps: readonly Step[],
     mode: PlayMode,

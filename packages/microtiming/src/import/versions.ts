@@ -27,6 +27,19 @@ interface Conversion {
   readonly entity?: (entity: NbtCompound, nbtPath: string) => void
 }
 
+/** Completes an ID as the game does: without a namespace it means `minecraft`. */
+function qualified(id: string): string {
+  return id.includes(":") ? id : `minecraft:${id}`
+}
+
+/** Runs before every step, so the steps and the readers can match whole item IDs. */
+const QUALIFY_ITEMS: Omit<Conversion, "at"> = {
+  itemStack: (stack) => {
+    const id = stack.get("id")
+    if (typeof id === "string") stack.set("id", qualified(id))
+  },
+}
+
 function renameBlockAndItem(from: string, to: string): Omit<Conversion, "at"> {
   return {
     blockState: (entry) => (entry.name === from ? { ...entry, name: to } : entry),
@@ -156,17 +169,21 @@ const DOWNGRADES: readonly Conversion[] = [
       stack.delete("count")
       const components = stack.get("components")
       if (!(components instanceof Map)) return
-      // A leading `!` removes the item's default component.
-      for (const key of ["minecraft:max_stack_size", "!minecraft:max_stack_size"]) {
-        if (components.has(key)) {
+      const tag: NbtCompound = new Map()
+      for (const [key, value] of components) {
+        // A leading `!` removes the item's default component.
+        const prefix = key.startsWith("!") ? "!" : ""
+        const id = qualified(key.slice(prefix.length))
+        if (id === "minecraft:max_stack_size") {
           throw new SimError(
             "E_UNSUPPORTED_MECHANISM",
             "custom item stack sizes are 1.20.5+ behaviour",
             { nbtPath: `${nbtPath}.components.${key}` },
           )
         }
+        tag.set(prefix + id, value)
       }
-      if (components.size) stack.set("tag", components)
+      if (tag.size) stack.set("tag", tag)
       stack.delete("components")
     },
   },
@@ -226,7 +243,7 @@ export function convertToBaseline(blueprint: Blueprint, dataVersion: number): vo
     dataVersion < BASELINE_DATA_VERSION
       ? UPGRADES.filter((step) => dataVersion < step.at)
       : DOWNGRADES.filter((step) => dataVersion >= step.at)
-  for (const { blockState, blockEntity, itemStack, entity } of steps) {
+  for (const { blockState, blockEntity, itemStack, entity } of [QUALIFY_ITEMS, ...steps]) {
     for (const region of blueprint.regions) {
       if (blockState) region.palette = region.palette.map(blockState)
       for (const { nbt, nbtPath } of region.tileEntities) {

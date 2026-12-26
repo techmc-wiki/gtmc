@@ -407,10 +407,9 @@ function readInventory(
 }
 
 function readStack(nbt: NbtCompound, pos: Pos, path: string): ItemStack | null {
-  const rawId = nbt.get("id")
-  const id = typeof rawId === "string" && !rawId.includes(":") ? `minecraft:${rawId}` : rawId
+  const id = nbt.get("id")
   if (typeof id !== "string" || !Object.hasOwn(itemMaxCounts, id)) {
-    throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(rawId)}`, {
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(id)}`, {
       pos,
       nbtPath: `${path}.id`,
     })

@@ -424,6 +424,9 @@ describe("litematic decoding", () => {
     ...renames,
     { dataVersion: 3799, saved: "minecraft:turtle_scute", id: "minecraft:turtle_scute" },
     { dataVersion: 3800, saved: "minecraft:turtle_scute", id: "minecraft:scute" },
+    { dataVersion: 4671, saved: "iron_chain", id: "minecraft:chain" },
+    { dataVersion: 2586, saved: "grass_path", id: "minecraft:dirt_path" },
+    { dataVersion: 4671, saved: "example:iron_chain", id: "example:iron_chain" },
   ])("reads item $saved at data version $dataVersion as $id", ({ dataVersion, saved, id }) => {
     const bytes = tileFixture(dataVersion, CHEST, { Items: [{ Slot: 0, id: saved }] })
     const items = decodeLitematic(bytes).regions[0]?.tileEntities[0]?.nbt.get("Items")
@@ -478,21 +481,28 @@ describe("litematic decoding", () => {
             components: { "minecraft:custom_data": { compound: { b: "x", a: 1 } }, ...name },
           },
           { Slot: 5, id, components: name },
+          { Slot: 6, id, components: { custom_name: "A" } },
+          { Slot: 7, id, components: { "example:max_stack_size": 16 } },
         ],
       }),
     )
-    const [counted, single, empty, left, right, other] = world.getInventory([0, 0, 0]) ?? []
+    const [counted, single, empty, left, right, other, unqualified, foreign] =
+      world.getInventory([0, 0, 0]) ?? []
     expect(counted).toEqual({ id, count: 5, tag: null })
     expect(single).toEqual({ id, count: 1, tag: null })
     expect(empty).toEqual(single)
     expect(left?.tag).toEqual(expect.any(String))
     expect(right).toEqual(left)
     expect(other?.tag).not.toBe(left?.tag)
+    expect(unqualified).toEqual(other)
+    expect(foreign?.tag).toContain("example:max_stack_size")
   })
 
   it.each([
     { key: "minecraft:max_stack_size", value: 16 },
     { key: "!minecraft:max_stack_size", value: { compound: {} } },
+    { key: "max_stack_size", value: 16 },
+    { key: "!max_stack_size", value: { compound: {} } },
   ])("rejects an item with the component $key", ({ key, value }) => {
     const id = "minecraft:stone"
     const bytes = tileFixture(4671, CHEST, {

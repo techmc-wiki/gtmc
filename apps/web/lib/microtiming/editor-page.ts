@@ -120,7 +120,7 @@ export interface BotMark {
   at: Pos
 }
 
-export interface StageMarks {
+interface StageMarks {
   actions: { action: string; type: ActionType; at: Pos; half?: DoorHalf }[]
   /** Numbered as in the file, where a malformed one still counts. */
   bots: BotMark[]
@@ -133,13 +133,11 @@ export function stageMarks(config: Config | null, blocks: readonly ClickableBloc
   for (const [action, entry] of Object.entries(isRecord(config?.actions) ? config.actions : {})) {
     if (!isRecord(entry) || !isActionType(entry.type) || !isPosition(entry.at)) continue
     const { type, at, half } = entry
-    if (type !== "door") actions.push({ action, type, at })
-    else {
-      // The picture draws a door from its lower half, but a file may name the upper one.
-      const lower = clickableAt(blocks, at)?.at ?? at
-      if (half === "lower" || half === "upper") actions.push({ action, type, at: lower, half })
-      else actions.push({ action, type, at: lower })
-    }
+    const door = type === "door"
+    // The picture draws a door from its lower half, but a file may name the upper one.
+    const drawn = door ? (clickableAt(blocks, at)?.at ?? at) : at
+    const side: { half?: DoorHalf } = door && (half === "lower" || half === "upper") ? { half } : {}
+    actions.push({ action, type, at: drawn, ...side })
   }
   const list = Object.values(isRecord(config?.bots) ? config.bots : {})
   const bots = list.flatMap((bot, index): BotMark[] => {

@@ -10,7 +10,7 @@ interface Chunk {
 
 export type BlockGrid = readonly Chunk[]
 
-export interface BlockHit {
+interface BlockHit {
   readonly at: Pos
   readonly state: string
   /** The cell the ray came from, on the other side of the face it hit. */

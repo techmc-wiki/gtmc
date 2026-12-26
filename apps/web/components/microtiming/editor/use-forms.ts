@@ -24,18 +24,10 @@ export interface Forms {
   close: () => void
 }
 
-/** Stands in for a file that cannot be read. */
-const NO_CONFIG: Config = {}
-
-/** Whether a new bot's form still has places while the file cannot be read. */
-function hasStalePlaces(file: Config | null, form: OpenForm | null): boolean {
-  if (file !== null || form?.panel !== "bots") return false
-  return form.id === undefined && form.places.length > 0
-}
-
 /** The one open form of an action or a bot. The page holds it, so that the picture can open it. */
 export function useForms(file: Config | null): Forms {
-  const config = file ?? NO_CONFIG
+  // A file that cannot be read has no entries.
+  const config: Config = file ?? {}
   const [form, setForm] = useState<OpenForm | null>(null)
   const [closed, setClosed] = useState<Forms["closed"]>()
   if (form?.id !== undefined && entryChanged(config, form.panel, form.id, form.entry)) {
@@ -43,7 +35,9 @@ export function useForms(file: Config | null): Forms {
     setClosed({ panel: form.panel, id: form.id })
   }
   // The bot form unmounts with the panels and starts over, so its places must too.
-  if (hasStalePlaces(file, form)) setForm({ panel: "bots", places: [] })
+  if (file === null && form?.panel === "bots" && form.id === undefined && form.places.length > 0) {
+    setForm({ panel: "bots", places: [] })
+  }
   function show(next: OpenForm) {
     setForm(next)
     setClosed(undefined)

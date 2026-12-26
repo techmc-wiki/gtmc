@@ -189,16 +189,6 @@ export function NumberField({
   )
 }
 
-/** The refusal of a lone switch or choice, until its value changes. */
-function useRefusal(value: unknown) {
-  const problemText = useProblemText()
-  const [refusal, setRefusal] = useState<{ value: unknown; problem: EditProblem | undefined }>()
-  return {
-    refused: refusal?.value === value ? problemText(refusal?.problem) : undefined,
-    note: (problem: EditProblem | undefined) => setRefusal({ value, problem }),
-  }
-}
-
 /** A setting that is written as soon as it is switched. */
 export function SwitchField({
   label,
@@ -217,7 +207,10 @@ export function SwitchField({
   onChange: (on: boolean) => EditProblem | undefined
 }) {
   const t = useTranslations("MicrotimingPlayground.editor")
-  const { refused, note } = useRefusal(value)
+  const problemText = useProblemText()
+  // A refusal stands only until the value changes.
+  const [refusal, setRefusal] = useState<{ value: unknown; problem: EditProblem | undefined }>()
+  const refused = refusal?.value === value ? problemText(refusal?.problem) : undefined
   const known = typeof value === "boolean"
   const inFile = known ? invalid : t("fault.value", { value: shown(value) })
   const error = disabled ? undefined : (refused ?? inFile)
@@ -227,7 +220,7 @@ export function SwitchField({
         className="mt-3.5"
         checked={known && !disabled ? value : "indeterminate"}
         disabled={disabled}
-        onCheckedChange={(on) => note(onChange(on === true))}
+        onCheckedChange={(on) => setRefusal({ value, problem: onChange(on === true) })}
       />
       <div className="min-w-0 flex-1">
         <FieldLabel className={cn(LABEL_CLASS, "flex min-h-11 items-center wrap-anywhere")}>

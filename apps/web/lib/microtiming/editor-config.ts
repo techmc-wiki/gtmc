@@ -407,9 +407,8 @@ export function readBot(bot: Config): { fields: ReadBot; faults: BotFault[] } {
   for (const source of Array.isArray(bot.when) ? (bot.when as unknown[]) : []) {
     const condition = table(source)
     const props = Object.entries(table(condition.props))
-    if (!props.length || !props.every(([, value]) => typeof value === "string")) {
-      faults.push({ field: "when", value: source })
-    } else if (!isPosition(condition.at)) faults.push({ field: "when", value: source })
+    const written = props.length > 0 && props.every(([, value]) => typeof value === "string")
+    if (!written || !isPosition(condition.at)) faults.push({ field: "when", value: source })
     if (!isPosition(condition.at)) continue
     when.push({
       at: condition.at,
@@ -459,10 +458,7 @@ export function writeBot(
   if (!sameJson(before.use, use)) {
     bot.use = use.kind === "interval" ? `interval ${use.ticks}` : use.kind
   }
-  const place = table(bot.place)
-  bot.place = place
-  place.block = block
-  place.at = at
+  bot.place = Object.assign(table(bot.place), { block, at })
   if (before.stage !== stage) {
     if (stage === "entity") delete bot.stage
     else bot.stage = stage

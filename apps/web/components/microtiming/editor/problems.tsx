@@ -25,6 +25,11 @@ export function Problems({
 }) {
   const t = useTranslations("MicrotimingPlayground.editor")
   const reasonText = useReasonText()
+  const goTo = (panel: Panel) => (
+    <Button variant="outline" size="sm" className="min-h-11" onClick={() => onGoTo(panel)}>
+      {t("page.goTo", { panel: t(`${panel}.title`) })}
+    </Button>
+  )
   return problems.map((placed) => {
     if (placed.kind === "report") {
       const { problem } = placed
@@ -35,13 +40,7 @@ export function Problems({
           {unsupported ? (
             <div className="type-ui flex flex-wrap items-center gap-3">
               <p className="min-w-0 flex-1">{t("page.leaveOut")}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="min-h-11"
-                onClick={() => onGoTo("range")}>
-                {t("page.goTo", { panel: t("range.title") })}
-              </Button>
+              {goTo("range")}
             </div>
           ) : null}
         </div>
@@ -62,15 +61,7 @@ export function Problems({
           </p>
           {placed.kind === "file" ? <p>{t("page.correctFile")}</p> : null}
         </div>
-        {placed.kind === "field" ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => onGoTo(placed.panel)}>
-            {t("page.goTo", { panel: t(`${placed.panel}.title`) })}
-          </Button>
-        ) : null}
+        {placed.kind === "field" ? goTo(placed.panel) : null}
       </div>
     )
   })

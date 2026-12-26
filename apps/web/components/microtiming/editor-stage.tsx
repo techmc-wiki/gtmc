@@ -35,8 +35,6 @@ import { pickAction, type PickableAction } from "@/lib/microtiming/pick"
 import { previewStageSource } from "@/lib/ponder/live-stage"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 
-type Bounds = Preview["bounds"]
-
 export type StagePick =
   | { kind: "action"; type: ActionType; at: Pos; half: DoorHalf }
   | {
@@ -56,7 +54,7 @@ export interface EditorStageProps {
   /** Fake players, and the places of the one being edited. */
   bots: readonly BotMark[]
   /** The simulated range, or null when the file sets none. */
-  bounds: Bounds | null
+  bounds: Preview["bounds"] | null
   selected: Pos | null
   /** `action` finds clickable blocks only, through whatever is in front. `block` takes the nearest block. */
   pick: "action" | "block"
@@ -245,6 +243,16 @@ function usePicking({
   }, [canvas, player])
 }
 
+/** A line that reads on any picture: a wide stroke of the background under a thinner one. */
+function HaloedPath({ d, width }: { d: string; width: number }) {
+  return (
+    <>
+      <path d={d} className="stroke-background" strokeWidth={width + 2.5} />
+      <path d={d} className="stroke-foreground" strokeWidth={width} />
+    </>
+  )
+}
+
 /** SVG path of a box's edges, each cut to the part in front of the eye and inside the picture. */
 function boxPath(camera: SceneCamera, width: number, height: number, min: Pos, max: Pos): string {
   const s = camera.screen
@@ -342,25 +350,9 @@ function StageMarks({
         {[...crews].map(([key, { at }]) => (
           <path key={key} d={outline(at, at)} className="stroke-success" strokeWidth={1.5} />
         ))}
-        {selectedPath ? (
-          <>
-            <path d={selectedPath} className="stroke-background" strokeWidth={5} />
-            <path d={selectedPath} className="stroke-foreground" strokeWidth={2.5} />
-          </>
-        ) : null}
+        {selectedPath ? <HaloedPath d={selectedPath} width={2.5} /> : null}
         {view.eye ? (
-          <>
-            <path
-              d={`M${width / 2 - 8} ${height / 2}h16m-8 -8v16`}
-              className="stroke-background"
-              strokeWidth={4}
-            />
-            <path
-              d={`M${width / 2 - 8} ${height / 2}h16m-8 -8v16`}
-              className="stroke-foreground"
-              strokeWidth={1.5}
-            />
-          </>
+          <HaloedPath d={`M${width / 2 - 8} ${height / 2}h16m-8 -8v16`} width={1.5} />
         ) : null}
       </svg>
       {[...crews].map(([key, { at, labels }]) => {

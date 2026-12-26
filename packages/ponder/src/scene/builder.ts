@@ -399,11 +399,11 @@ class WorldInstructionsImpl implements WorldInstructions {
     return link
   }
 
-  showIndependentSectionImmediately(selection: Selection): SectionLink {
+  showIndependentSectionImmediately(selection: Selection, neighbours?: Selection): SectionLink {
     const link = this.scene.createSectionLink()
     this.scene.addInstruction(
       simple((scene) => {
-        const section = new WorldSectionElement(selection)
+        const section = new WorldSectionElement(selection, neighbours)
         section.visible = true
         section.fade.startWithValue(1)
         scene.addElement(section)

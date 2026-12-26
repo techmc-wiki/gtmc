@@ -60,6 +60,11 @@ export function liveStageSource(
 
 /** Drawn in place of blocks and states the renderer does not know. */
 const PLACEHOLDER = "minecraft:light_gray_concrete"
+/**
+ * Edge of the boxes a preview is meshed in, as in the game. A single mesh of a large schematic can
+ * exceed the GPU's buffer limit.
+ */
+const SECTION_SIZE = 16
 
 /** A schematic before any simulation. Unlike `liveStageSource`, it accepts any block. */
 export function previewStageSource(
@@ -77,7 +82,16 @@ export function previewStageSource(
           builder.usePerspective()
           // `everywhere()` would also list all the empty space between distant regions.
           const filled = new Selection(template.blocks.map(({ pos }) => pos))
-          builder.world().showIndependentSectionImmediately(filled)
+          const boxes = new Map<string, BlockPos[]>()
+          for (const pos of filled) {
+            const corner = [pos.x, pos.y, pos.z].map((v) => Math.floor(v / SECTION_SIZE)).join()
+            const box = boxes.get(corner)
+            if (box) box.push(pos)
+            else boxes.set(corner, [pos])
+          }
+          for (const box of boxes.values()) {
+            builder.world().showIndependentSectionImmediately(new Selection(box), filled)
+          }
         },
       }
       return { storyBoards: [board], templates: [template] }

@@ -32,12 +32,28 @@ const cells: Change[] = [
 ]
 const bounds: { min: Pos; max: Pos } = { min: [-3, -60, 4], max: [1_000_000, 0, 1_000_000] }
 
-test("a preview keeps and draws every cell the renderer does not know", async () => {
-  const { storyBoards, templates } = await previewStageSource("a", { cells, bounds }).load(
-    resources,
-    "en",
-  )
+/** What a preview shows after its first tick. */
+async function previewed(shown: Change[], box: { min: Pos; max: Pos }) {
+  const { storyBoards, templates } = await previewStageSource("a", {
+    cells: shown,
+    bounds: box,
+  }).load(resources, "en")
   const template = templates[0]!
+  const scene = createScene(storyBoards[0]!, template, resources)
+  scene.begin()
+  scene.tick()
+  const sections = scene.elements.filter(
+    (element): element is WorldSectionElement =>
+      element instanceof WorldSectionElement && element !== scene.baseSection,
+  )
+  const meshes = sections.map(({ selection, neighbours }) =>
+    buildSectionMesh(scene.level, selection, resources, neighbours),
+  )
+  return { template, sections, meshes }
+}
+
+test("a preview keeps and draws every cell the renderer does not know", async () => {
+  const { template, sections, meshes } = await previewed(cells, bounds)
   expect(template.blocks.map(({ pos }) => [pos.x - 3, pos.y - 60, pos.z + 4])).toEqual(
     cells.map(({ pos }) => pos),
   )
@@ -45,19 +61,25 @@ test("a preview keeps and draws every cell the renderer does not know", async ()
     "minecraft:lava",
     "minecraft:stone",
   ])
-
-  const scene = createScene(storyBoards[0]!, template, resources)
-  scene.begin()
-  scene.tick()
-  const section = scene.elements.find(
-    (element): element is WorldSectionElement =>
-      element instanceof WorldSectionElement && element !== scene.baseSection,
-  )!
-  expect(section.selection.size).toBe(cells.length)
-  const mesh = buildSectionMesh(scene.level, section.selection, resources)
-  expect(mesh.warnings).toEqual([])
+  expect(sections.reduce((sum, { selection }) => sum + selection.size, 0)).toBe(cells.length)
+  expect(meshes.flatMap(({ warnings }) => warnings)).toEqual([])
   // Six whole faces for each of the four unknown blocks and the stone.
-  expect(mesh.opaque.quadCount).toBeGreaterThanOrEqual(5 * 6)
+  const quads = meshes.reduce((sum, { opaque }) => sum + opaque.quadCount, 0)
+  expect(quads).toBeGreaterThanOrEqual(5 * 6)
+})
+
+test("a preview splits a large schematic without drawing faces between the parts", async () => {
+  const glass = Array.from({ length: 40 }, (_, x): Change => ({
+    pos: [x, 0, 0],
+    state: "minecraft:glass",
+  }))
+  const { sections, meshes } = await previewed(glass, { min: [0, 0, 0], max: [39, 0, 0] })
+  expect(sections.map(({ selection }) => selection.size)).toEqual([16, 16, 8])
+  const quads = meshes.reduce(
+    (sum, { opaque, translucent }) => sum + opaque.quadCount + translucent.quadCount,
+    0,
+  )
+  expect(quads).toBe(40 * 4 + 2)
 })
 
 test.each(UNKNOWN)("a published scene still rejects %s", async (state) => {

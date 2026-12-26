@@ -176,6 +176,7 @@ export class PlaygroundSession {
     const text = supplied ? new TextDecoder().decode(supplied) : blankText(preview.bounds)
     const check = await this.#validate(supplied ?? new TextEncoder().encode(text))
     if (this.#load !== id) return false
+    if (check.status === "failed" && check.problem === "worker") return fail("worker")
     if (this.#state.document?.text !== before || changed()) {
       this.#publish({ document: this.#state.document, loading: false })
       return true

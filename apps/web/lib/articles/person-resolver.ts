@@ -37,15 +37,11 @@ export function isArticleAttributionExcluded(handle: string): boolean {
   return isAttributionExcludedFromData(ARTICLE_PEOPLE_DATA, handle)
 }
 
-/**
- * Returns canonical human-maintainer handles that have public person profiles;
- * service accounts and unmatched maintainer entries are excluded.
- */
+/** Canonical handles of configured maintainers with public profiles. */
 export function getMaintainerHandles(): string[] {
   return [...ARTICLE_PEOPLE_DATA.maintainerHandles]
 }
 
-/** Resolves aliases case-insensitively while excluding service accounts. */
 export function isMaintainer(handle: string): boolean {
   return isMaintainerFromData(ARTICLE_PEOPLE_DATA, handle)
 }

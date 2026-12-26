@@ -61,9 +61,9 @@ export function getMarkdownComponents(
   rawPath: string,
   content: string,
   aComponent: MarkdownComponent,
-  headingAction?: ReactNode,
+  headingAction: ReactNode,
+  microtimingIndex: MicrotimingIndex,
   assetUrls?: Record<string, string>,
-  microtimingIndex?: MicrotimingIndex,
 ): Record<string, MarkdownComponent> {
   const imageComponent = createImageComponent(rawPath, assetUrls)
   const hasLitematicaViewer = LITEMATICA_VIEWER_CONTENT_RE.test(content)
@@ -91,7 +91,7 @@ export function getMarkdownComponents(
     thead: TableHead,
     th: TableHeaderCell,
     td: TableDataCell,
-    h1: H1Component,
+    h1: (props: MarkdownComponentProps) => <H1Component {...props} action={headingAction} />,
     h2: H2Component,
     h3: H3Component,
     p: ParagraphComponent,
@@ -115,24 +115,17 @@ export function getMarkdownComponents(
     iframe: IframeComponent,
   } satisfies Record<string, MarkdownComponent>
 
-  const withH1Action = headingAction
-    ? {
-        ...components,
-        h1: (props: MarkdownComponentProps) => <H1Component {...props} action={headingAction} />,
-      }
-    : components
-
   if (!hasLitematicaViewer && !hasPonderViewer) {
-    return withH1Action
+    return components
   }
 
   return {
-    ...withH1Action,
+    ...components,
     ...(hasLitematicaViewer && {
       litematicaviewer: ({ node: _node, url, ...rest }: MarkdownComponentProps) => {
         if (typeof url !== "string") return null
-        const repoPath = microtimingIndex ? normalizeSchematicRepoPath(url) : null
-        const entry = repoPath === null ? undefined : microtimingIndex?.[repoPath]
+        const repoPath = normalizeSchematicRepoPath(url)
+        const entry = repoPath === null ? undefined : microtimingIndex[repoPath]
         if (entry && "manifest" in entry) {
           return (
             <MicrotimingPonderViewerDynamic

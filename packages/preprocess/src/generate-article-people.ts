@@ -80,7 +80,7 @@ export function buildArticlePeopleData(
   for (const maintainer of data.maintainerIdentities) {
     const canonical = canonicalizeHandleFromData(data, maintainer)
     const key = canonical.toLowerCase()
-    if (key !== "gtmc-bot" && peopleKeyByCanonical.has(key)) {
+    if (peopleKeyByCanonical.has(key)) {
       maintainerHandles.set(key, canonical)
     }
   }

@@ -34,7 +34,7 @@ export async function MainSiteShell({
     { href: "/microtiming", label: t("microtiming") },
     { href: "/pdf", label: t("pdf") },
     { href: "/glossary", label: t("glossary") },
-    { href: "/draft", label: t("drafts"), requiresAuth: true },
+    { href: "/contributions", label: t("contributions"), requiresAuth: true },
     { href: "/properties", label: t("properties") },
     { href: "/about", label: t("about") },
     { href: "/authors", label: t("authors") },
@@ -44,7 +44,7 @@ export async function MainSiteShell({
     <>
       <Logo size="md" className="min-h-11 shrink-0" />
       <React.Suspense fallback={null}>
-        <DesktopNav navLinks={navLinks} includeDrafts={includeContributorLink} />
+        <DesktopNav navLinks={navLinks} includeContributions={includeContributorLink} />
       </React.Suspense>
     </>
   )
@@ -58,7 +58,7 @@ export async function MainSiteShell({
       <React.Suspense fallback={null}>
         <LanguageSwitcher className="hidden size-11 md:size-11 xl:flex" />
       </React.Suspense>
-      <MobileNav navLinks={navLinks} includeDrafts={includeContributorLink} />
+      <MobileNav navLinks={navLinks} includeContributions={includeContributorLink} />
       {/* Controls read as one group; identity terminates the header so the
           account menu anchors to the container edge at every width. */}
       <span aria-hidden="true" className="bg-foreground/20 mx-1 h-6 w-px shrink-0" />

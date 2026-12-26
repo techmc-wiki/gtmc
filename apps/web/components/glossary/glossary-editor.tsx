@@ -1,347 +1,265 @@
 "use client"
 
-import { GitPullRequest, Plus } from "lucide-react"
+import { ArrowLeft, ExternalLink, Plus, Trash2 } from "lucide-react"
 import { useTranslations } from "next-intl"
-import * as React from "react"
+import { memo, useCallback, useEffect, useId, useMemo, useSyncExternalStore } from "react"
 
 import { GlossaryDiffPreview } from "@/components/glossary/glossary-diff-preview"
-import {
-  GlossaryEditCard,
-  type GlossaryEditOperation,
-} from "@/components/glossary/glossary-edit-card"
-import { GlossaryEditToolbar } from "@/components/glossary/glossary-edit-toolbar"
-import { ComplexChangesNotice, AttributionWarning } from "@/components/glossary/glossary-notices"
+import { GlossaryEditCard } from "@/components/glossary/glossary-edit-card"
 import { GlossaryRowPicker } from "@/components/glossary/glossary-row-picker"
-import {
-  useGlossaryEditor,
-  type GlossarySubmitResult,
-  type GlossarySubmitState,
-  type UseGlossaryEditorOptions,
-} from "@/components/glossary/use-glossary-editor"
+import { PageHeader } from "@/components/ui/headings"
 import { IconButton } from "@/components/ui/icon-button"
-import { Badge } from "@/components/ui/shadcn/badge"
 import { Button } from "@/components/ui/shadcn/button"
+import { Link } from "@/i18n/navigation"
+import type { GlossaryEditOperation } from "@/lib/glossary/export"
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/shadcn/dialog"
-import { useMounted } from "@/hooks/use-mounted"
-import type { GlossaryRow } from "@/lib/glossary/csv"
-import type { GlossaryEntry, GlossarySummaryEntry } from "@/lib/glossary/manifest"
-import { findDanglingGlossaryRefs, glossaryEntryToRow } from "@/lib/glossary/rows"
+  addGlossaryTerm,
+  hasGlossaryChange,
+  localWorkFor,
+  pickGlossaryEntry,
+  type LocalWorkSnapshot,
+} from "@/lib/glossary/local-work"
+import type { GlossaryEntry } from "@/lib/glossary/manifest"
+import { findDanglingGlossaryRefs } from "@/lib/glossary/rows"
 
-export interface GlossaryEditorProps extends UseGlossaryEditorOptions {
-  prefillSlug?: string
-  summaryEntries: GlossarySummaryEntry[]
-  locale: string
-  authorName: string
-  noreplyEmail: string
-  realEmail: string | null
-}
-
-function applyPrefillToOperations(
-  operations: GlossaryEditOperation[],
-  prefillSlug: string | undefined,
-  entriesBySlug: Map<string, GlossaryEntry>,
-): GlossaryEditOperation[] {
-  if (!prefillSlug || operations.some((op) => op.slug === prefillSlug)) {
-    return operations
-  }
-  const entry = entriesBySlug.get(prefillSlug)
-  if (!entry) return operations
-  const row = glossaryEntryToRow(entry)
-  return [
-    ...operations,
-    {
-      kind: "edit",
-      slug: entry.slug,
-      before: row,
-      after: { ...row },
-    },
-  ]
-}
-
-export function GlossaryEditor(props: GlossaryEditorProps) {
-  const entriesBySlug = React.useMemo(() => {
-    const map = new Map<string, GlossaryEntry>()
-    for (const entry of props.manifestEntries) {
-      map.set(entry.slug, entry)
-    }
-    return map
-  }, [props.manifestEntries])
-
-  const resolvedInitialOperations = React.useMemo(
-    () => applyPrefillToOperations(props.initialOperations, props.prefillSlug, entriesBySlug),
-    [props.initialOperations, props.prefillSlug, entriesBySlug],
-  )
-
-  return (
-    <GlossaryEditorInner
-      key={`${props.draftId}:${props.initialEtag}:${props.prefillSlug ?? ""}`}
-      {...props}
-      initialOperations={resolvedInitialOperations}
-    />
-  )
-}
-
-function GlossaryEditorInner(props: GlossaryEditorProps) {
-  const t = useTranslations("Glossary")
-  const { state, actions } = useGlossaryEditor(props)
-
-  return (
-    <>
-      {state.status === "PENDING" && (
-        <div className="space-y-2">
-          <Button
-            disabled={state.isSubmitting}
-            onClick={() => void actions.handleSubmit({ useRealEmail: state.useRealEmail })}>
-            {t("resumeSubmission")}
-          </Button>
-          {state.submitError && <p role="alert">{state.submitError}</p>}
-        </div>
-      )}
-      <GlossaryEditorContent
-        authorName={props.authorName}
-        githubPrNum={props.githubPrNum}
-        githubPrUrl={props.githubPrUrl}
-        handleAddNew={actions.handleAddNew}
-        handleAddNewTerm={actions.handleAddNewTerm}
-        handleClosePreview={actions.handleClosePreview}
-        handleDismissSuccess={actions.handleDismissSuccess}
-        handleDiscard={actions.handleDiscard}
-        handleOpenPreview={actions.handleOpenPreview}
-        handleOperationChange={actions.handleOperationChange}
-        handleOperationMarkDelete={actions.handleOperationMarkDelete}
-        handleOperationRemove={actions.handleOperationRemove}
-        handlePick={actions.handlePick}
-        handleSubmit={actions.handleSubmit}
-        handleTitleChange={actions.handleTitleChange}
-        hasInvalidOperations={state.hasInvalidOperations}
-        isReadOnly={state.isReadOnly}
-        isSaving={state.isSaving}
-        locale={props.locale}
-        manifestEntries={props.manifestEntries}
-        noreplyEmail={props.noreplyEmail}
-        operations={state.operations}
-        realEmail={props.realEmail}
-        showPreview={state.showPreview}
-        status={state.status}
-        submitError={state.submitError}
-        submitResult={state.submitResult}
-        submitState={state.submitState}
-        summaryEntries={props.summaryEntries}
-        title={state.title}
-        useRealEmail={state.useRealEmail}
-        onUseRealEmailChange={actions.setUseRealEmail}
-      />
-    </>
-  )
-}
-
-interface GlossaryEditorContentProps {
-  authorName: string
-  githubPrNum: number | null | undefined
-  githubPrUrl: string | null | undefined
-  handleAddNew: (query: string) => void
-  handleAddNewTerm: () => void
-  handleClosePreview: () => void
-  handleDismissSuccess: () => void
-  handleDiscard: () => void
-  handleOpenPreview: () => void
-  handleOperationChange: (input: { slug: string; after: GlossaryRow }) => void
-  handleOperationMarkDelete: (slug: string) => void
-  handleOperationRemove: (slug: string) => void
-  handlePick: (slug: string) => void
-  handleSubmit: (input: { useRealEmail: boolean }) => Promise<void>
-  handleTitleChange: (title: string) => void
-  hasInvalidOperations: boolean
-  isReadOnly: boolean
-  isSaving: boolean
-  locale: string
+interface GlossaryEditorProps {
+  userId: string
   manifestEntries: GlossaryEntry[]
-  noreplyEmail: string
-  operations: GlossaryEditOperation[]
-  onUseRealEmailChange: (value: boolean) => void
-  realEmail: string | null
-  showPreview: boolean
-  status: string
-  submitError: string | null
-  submitResult: GlossarySubmitResult | null
-  submitState: GlossarySubmitState
-  summaryEntries: GlossarySummaryEntry[]
-  title: string
-  useRealEmail: boolean
+  prefillSlug?: string
+  locale: string
+  editUrl: string
 }
 
-function GlossaryEditorContent({
-  authorName,
-  githubPrNum,
-  githubPrUrl,
-  handleAddNew,
-  handleAddNewTerm,
-  handleClosePreview,
-  handleDismissSuccess,
-  handleDiscard,
-  handleOpenPreview,
-  handleOperationChange,
-  handleOperationMarkDelete,
-  handleOperationRemove,
-  handlePick,
-  handleSubmit,
-  handleTitleChange,
-  hasInvalidOperations,
-  isReadOnly,
-  isSaving,
+function pickTerm(userId: string, slug: string, entries: ReadonlyMap<string, GlossaryEntry>) {
+  const entry = entries.get(slug)
+  if (!entry) return
+  localWorkFor(userId).update((operations) => pickGlossaryEntry(operations, entry, entries))
+}
+
+/** A ref callback. Its stable identity makes it run once, when the card appears. */
+function scrollToCard(card: HTMLDivElement | null) {
+  card?.scrollIntoView({ block: "nearest" })
+}
+
+/** Memoized so that typing in one card does not render the others. */
+const OperationItem = memo(function OperationItem({
+  operation,
+  userId,
   locale,
   manifestEntries,
-  noreplyEmail,
-  operations,
-  onUseRealEmailChange,
-  realEmail,
-  showPreview,
-  status,
-  submitError,
-  submitResult,
-  submitState,
-  summaryEntries,
-  title,
-  useRealEmail,
-}: GlossaryEditorContentProps) {
-  const t = useTranslations("Glossary")
-  const isMounted = useMounted()
-  const isSubmitting = submitState === "running"
+  prefilled,
+}: {
+  operation: GlossaryEditOperation
+  userId: string
+  locale: string
+  manifestEntries: GlossaryEntry[]
+  prefilled: boolean
+}) {
+  const { kind, slug, before } = operation
+
+  function replace(next: GlossaryEditOperation) {
+    localWorkFor(userId).update((operations) =>
+      operations.map((op) => (op.slug === slug ? next : op)),
+    )
+  }
+
   return (
-    <div className="relative mx-auto flex max-w-4xl flex-col gap-6 p-4 sm:p-6 md:p-8">
-      {status === "SUBMITTED" && githubPrUrl && (
-        <div className="flex items-center justify-between gap-4 border border-green-500/30 bg-green-500/10 p-4">
-          <div className="flex items-center gap-2.5">
-            <Badge variant="success">Submitted</Badge>
-            <span className="text-foreground text-sm font-medium">
-              This glossary draft was submitted as PR #{githubPrNum ?? ""}.
-            </span>
-          </div>
-          <a
-            href={githubPrUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-info inline-flex items-center gap-1 font-mono text-xs font-bold tracking-wider uppercase hover:underline">
-            View PR <GitPullRequest className="size-3.5 shrink-0" aria-hidden="true" />
-          </a>
-        </div>
-      )}
-      <GlossaryEditToolbar
-        title={title}
-        onTitleChange={handleTitleChange}
-        onDiscard={handleDiscard}
-        onSubmit={handleOpenPreview}
-        canSubmit={operations.length > 0 && !hasInvalidOperations}
-        isSaving={isSaving}
-        isReadOnly={isReadOnly}
+    <div ref={prefilled ? scrollToCard : undefined}>
+      <GlossaryEditCard
+        operation={operation}
+        locale={locale}
+        onChange={({ after }) => replace({ ...operation, after })}
+        onMarkDelete={() => replace({ kind: "delete", slug, before })}
+        onRemove={() =>
+          localWorkFor(userId).update((operations) => operations.filter((op) => op.slug !== slug))
+        }
+        danglingRefs={
+          kind === "delete"
+            ? findDanglingGlossaryRefs(
+                slug,
+                before?.["Full Form (English)"] ?? slug,
+                manifestEntries,
+              )
+            : undefined
+        }
       />
-      <ComplexChangesNotice />
-      {!isReadOnly && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="flex-1">
-            <GlossaryRowPicker
-              entries={summaryEntries}
-              onPick={handlePick}
-              onAddNew={handleAddNew}
-            />
-          </div>
+    </div>
+  )
+})
+
+function StoragePausedNotice({
+  status,
+  userId,
+}: {
+  status: "conflict" | "unreadable"
+  userId: string
+}) {
+  const t = useTranslations("Glossary")
+  const titleId = useId()
+  const conflict = status === "conflict"
+
+  function loadSaved() {
+    if (window.confirm(t("editorLoadConfirm"))) localWorkFor(userId).loadSaved()
+  }
+
+  function replaceSaved() {
+    if (window.confirm(t("editorReplaceConfirm"))) localWorkFor(userId).replaceSaved()
+  }
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="border-warning/40 bg-overlay sticky bottom-4 z-10 flex flex-col gap-3 border p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div role="alert" className="type-ui space-y-1">
+        <p id={titleId} className="text-warning font-medium">
+          {t(conflict ? "conflictTitle" : "editorUnreadableTitle")}
+        </p>
+        <p>{t(conflict ? "conflictDescription" : "editorUnreadableDescription")}</p>
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {conflict && (
+          <Button variant="outline" onClick={loadSaved} data-agent-confirm={t("editorLoadConfirm")}>
+            {t("conflictLoadOther")}
+          </Button>
+        )}
+        <Button onClick={replaceSaved} data-agent-confirm={t("editorReplaceConfirm")}>
+          {t(conflict ? "conflictKeepThis" : "editorUnreadableReplace")}
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+export function GlossaryEditor({
+  userId,
+  manifestEntries,
+  prefillSlug,
+  locale,
+  editUrl,
+}: GlossaryEditorProps) {
+  const t = useTranslations("Glossary")
+  const entriesBySlug = useMemo(() => {
+    const entries = new Map<string, GlossaryEntry>()
+    for (const entry of manifestEntries) entries.set(entry.slug, entry)
+    return entries
+  }, [manifestEntries])
+  const subscribe = useCallback(
+    (listener: () => void) => localWorkFor(userId).subscribe(listener),
+    [userId],
+  )
+  // Null until the browser's saved changes have been read.
+  const snapshot = useSyncExternalStore<LocalWorkSnapshot | null>(
+    subscribe,
+    () => localWorkFor(userId).getSnapshot(),
+    () => null,
+  )
+
+  // Also runs when the router shows a hidden editor again, so following the same
+  // "Edit term" link twice brings the term back.
+  useEffect(() => {
+    if (prefillSlug) pickTerm(userId, prefillSlug, entriesBySlug)
+  }, [entriesBySlug, prefillSlug, userId])
+
+  function addTerm(query: string) {
+    localWorkFor(userId).update((operations) => addGlossaryTerm(operations, query, entriesBySlug))
+  }
+
+  function discard() {
+    if (window.confirm(t("editorDiscardConfirm"))) localWorkFor(userId).discard()
+  }
+
+  const operations = snapshot?.operations ?? []
+  const status = snapshot?.status
+  const changes = operations.filter(hasGlossaryChange)
+  const invalid = changes.some(
+    (op) => op.kind !== "delete" && !op.after?.["Full Form (English)"]?.trim(),
+  )
+
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6 p-4 sm:p-6 md:p-8">
+      <PageHeader
+        title={t("editorHeading")}
+        action={
+          <Button variant="ghost" render={<Link href="/glossary" />}>
+            <ArrowLeft aria-hidden="true" />
+            {t("editorBack")}
+          </Button>
+        }
+      />
+      <div className="border-border bg-card flex flex-col gap-3 border p-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+        <output className="type-ui text-muted-foreground">
+          {status === "saved" && operations.length > 0 && t("editorSaved")}
+        </output>
+        <div className="flex items-center gap-2 self-end sm:self-auto">
           <IconButton
-            type="button"
             variant="outline"
-            onClick={handleAddNewTerm}
-            className="shrink-0"
-            label={t("editorAddTermButton")}>
-            <Plus aria-hidden="true" />
+            disabled={!status || status === "conflict"}
+            onClick={discard}
+            data-agent-confirm={t("editorDiscardConfirm")}
+            label={t("editorToolbarDiscard")}>
+            <Trash2 aria-hidden="true" />
           </IconButton>
+          <GlossaryDiffPreview operations={changes} editUrl={editUrl} disabled={invalid} />
+        </div>
+      </div>
+      {status === "failed" && (
+        <div role="alert" className="type-ui text-destructive flex flex-wrap items-center gap-3">
+          {t("saveFailed")}
+          <Button variant="outline" onClick={() => localWorkFor(userId).retry()}>
+            {t("retry")}
+          </Button>
         </div>
       )}
-      {operations.length === 0 ? (
-        <div className="border-border bg-card/30 rounded-none border border-dashed p-8 text-center">
-          <p className="text-muted-foreground text-sm">
-            Search existing terms above to propose changes, or click &ldquo;Add term&rdquo; to
-            create a new glossary entry. Changes are saved automatically.
-          </p>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4">
-          {operations.map((operation) => {
-            const headerEnglish =
-              operation.before?.["Full Form (English)"] ??
-              operation.after?.["Full Form (English)"] ??
-              operation.slug
-            const danglingRefs =
-              operation.kind === "delete"
-                ? findDanglingGlossaryRefs(operation.slug, headerEnglish, manifestEntries)
-                : undefined
-            return (
-              <GlossaryEditCard
-                key={operation.slug}
-                operation={operation}
-                locale={locale}
-                onChange={handleOperationChange}
-                onMarkDelete={handleOperationMarkDelete}
-                onRemove={handleOperationRemove}
-                danglingRefs={danglingRefs}
-                isReadOnly={isReadOnly}
-              />
-            )
-          })}
-        </div>
+      {invalid && (
+        <p role="alert" className="type-ui text-destructive">
+          {t("invalidOperations")}
+        </p>
       )}
-      <AttributionWarning
-        authorName={authorName}
-        githubNoreplyEmail={noreplyEmail}
-        realEmail={realEmail}
-        useRealEmail={useRealEmail}
-        onUseRealEmailChange={onUseRealEmailChange}
-      />
-      {showPreview && isMounted ? (
-        <Dialog
-          open={showPreview}
-          onOpenChange={(open) => {
-            if (!open) handleClosePreview()
-          }}>
-          <DialogContent
-            showCloseButton={!isSubmitting}
-            className="bg-card border-border top-1/2 left-1/2 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 flex-col gap-0 overflow-hidden p-0">
-            <DialogHeader className="border-border border-b p-4 sm:p-5">
-              <DialogTitle className="text-foreground flex items-center gap-2 text-base font-semibold">
-                <GitPullRequest className="text-info size-4" aria-hidden="true" />
-                {submitState === "success" ? "Pull Request Submitted" : t("editorPreviewDiff")}
-              </DialogTitle>
-              <DialogDescription className="text-muted-foreground text-xs">
-                {submitState === "success"
-                  ? "Your glossary draft has been submitted to GitHub."
-                  : t("editorPrOwnershipNotice")}
-              </DialogDescription>
-            </DialogHeader>
-            <GlossaryDiffPreview
-              operations={operations}
-              onClose={handleClosePreview}
-              onSubmit={handleSubmit}
-              isSubmitting={isSubmitting}
-              validationMessage={
-                hasInvalidOperations ? t("invalidOperations") : (submitError ?? undefined)
-              }
-              canSubmit={!isSubmitting && !hasInvalidOperations}
-              authorName={authorName}
-              noreplyEmail={noreplyEmail}
-              realEmail={realEmail}
-              useRealEmail={useRealEmail}
-              onUseRealEmailChange={onUseRealEmailChange}
-              submitState={submitState}
-              submitResult={submitResult}
-              onDismissSuccess={handleDismissSuccess}
-            />
-          </DialogContent>
-        </Dialog>
-      ) : null}
+      <p className="type-ui text-muted-foreground">
+        {t("editorGitHubNotice")}{" "}
+        <a
+          href={editUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="focus-ring text-info underline underline-offset-4">
+          {t("editOnGitHub")} <ExternalLink className="inline size-3.5" aria-hidden="true" />
+        </a>
+      </p>
+      <Link
+        href="/glossary/edit?mode=spreadsheet"
+        className="focus-ring type-ui text-info inline-flex min-h-11 items-center self-start underline underline-offset-4">
+        {t("spreadsheetTitle")}
+      </Link>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <GlossaryRowPicker
+          className="flex-1"
+          entries={manifestEntries}
+          onPick={(slug) => pickTerm(userId, slug, entriesBySlug)}
+          onAddNew={addTerm}
+        />
+        <Button variant="outline" onClick={() => addTerm("")}>
+          <Plus aria-hidden="true" />
+          {t("editorAddTermButton")}
+        </Button>
+      </div>
+      {snapshot && operations.length === 0 && (
+        <p className="type-ui border-border text-muted-foreground border border-dashed p-8 text-center">
+          {t("editorEmpty")}
+        </p>
+      )}
+      {operations.map((operation) => (
+        <OperationItem
+          key={operation.slug}
+          operation={operation}
+          userId={userId}
+          locale={locale}
+          manifestEntries={manifestEntries}
+          prefilled={operation.slug === prefillSlug}
+        />
+      ))}
+      {(status === "conflict" || status === "unreadable") && (
+        <StoragePausedNotice status={status} userId={userId} />
+      )}
     </div>
   )
 }

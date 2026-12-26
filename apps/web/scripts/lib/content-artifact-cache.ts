@@ -32,7 +32,6 @@ const GENERATED_ARTIFACTS = [
   "data/glossary-summary.json",
   `data/${PEOPLE_DATA_FILE_NAME}`,
   `data/${SEARCH_DOCUMENTS_DIR_NAME}`,
-  "data/contributing",
   `public/${ARTICLE_ASSETS_DIR_NAME}`,
   "public/schematics",
   "public/ponder-assets",
@@ -43,7 +42,6 @@ const GENERATED_ARTIFACTS = [
 const GENERATED_ARTIFACT_DIRECTORIES: Record<string, true> = {
   [`data/${ARTICLE_ARTIFACTS_DIR_NAME}`]: true,
   [`data/${SEARCH_DOCUMENTS_DIR_NAME}`]: true,
-  "data/contributing": true,
   [`public/${ARTICLE_ASSETS_DIR_NAME}`]: true,
   "public/schematics": true,
   "public/ponder-assets": true,
@@ -62,11 +60,9 @@ const CONTENT_GENERATOR_FILES: string[] = [
 
 // Generator inputs that live at the workspace root, not under apps/web. The
 // lockfile is shared by the whole monorepo, so a dependency bump anywhere must
-// invalidate the content cache. The root contribution guide is staged into
-// `data/contributing`, so its edits must invalidate the cache as well.
+// invalidate the content cache.
 const WORKSPACE_GENERATOR_FILES: string[] = [
   "pnpm-lock.yaml",
-  "CONTRIBUTING.md",
   "packages/ponder/package.json",
   "packages/microtiming/package.json",
   "packages/preprocess/package.json",
@@ -78,8 +74,6 @@ const GENERATOR_ENVIRONMENT_VARIABLES = [
   "GITHUB_ARTICLES_REPO_NAME",
   "GITHUB_GLOSSARY_REPO_OWNER",
   "GITHUB_GLOSSARY_REPO_NAME",
-  "GITHUB_GLOSSARY_FORK_REPO_OWNER",
-  "GITHUB_GLOSSARY_FORK_REPO_NAME",
 ] as const
 
 // Every script is hashed, including this cache module, so a change to how
@@ -92,7 +86,6 @@ const CONTENT_GENERATOR_DIRECTORIES: string[] = [
   "../../packages/preprocess/src",
   "lib/articles",
   "lib/content",
-  "lib/github",
   "lib/glossary",
   "lib/git",
   "lib/markdown",

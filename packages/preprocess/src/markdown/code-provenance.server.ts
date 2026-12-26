@@ -28,7 +28,6 @@ export function analyzeJavaCodeReferences(content: string): CodeReference[] {
         throw new CodeProvenanceSyntaxError(
           error.code,
           `Java code provenance at Markdown line ${markdownLine}: ${error.message}`,
-          error.field,
         )
       }
       throw error

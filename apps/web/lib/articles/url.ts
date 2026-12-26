@@ -15,10 +15,7 @@ export function getArticleAssetPublicUrl(assetPath: string): string {
     return assetPath
   }
 
-  return `${ARTICLE_ASSET_URL_PREFIX}/${assetPath
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/")}`
+  return `${ARTICLE_ASSET_URL_PREFIX}/${encodeSlug(assetPath)}`
 }
 
 /**

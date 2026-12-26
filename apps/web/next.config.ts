@@ -67,16 +67,7 @@ const nextConfig: NextConfig = {
     // Standard Vercel builders have four cores; don't oversubscribe smaller hosts.
     cpus: Math.min(4, availableParallelism()),
     useTypeScriptCli: true,
-    optimizePackageImports: [
-      "@codemirror/state",
-      "@codemirror/view",
-      "@codemirror/language",
-      "@codemirror/commands",
-      "@codemirror/autocomplete",
-      "next-intl",
-      "zod",
-      "diff",
-    ],
+    optimizePackageImports: ["next-intl", "zod", "diff"],
   },
   cacheComponents: true,
   partialPrefetching: true,
@@ -110,9 +101,6 @@ const nextConfig: NextConfig = {
     "/api/glossary": ["data/glossary*.json"],
     "/api/properties": ["../../content/properties/data/*.json"],
     "/\\[locale\\]/properties": ["../../content/properties/data/block_data.json"],
-    // The draft editor renders the contribution guides staged by
-    // scripts/stage-draft-guides.ts.
-    "/\\[locale\\]/draft/\\[id\\]": ["data/contributing/*.md"],
   },
   outputFileTracingExcludes: {
     "/api/og/articles/\\[\\.\\.\\.slug\\]": remoteArticleAssetTraceExcludes,

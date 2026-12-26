@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next"
 import { routing } from "@/i18n/routing"
 import { getSiteUrl, toAbsoluteUrl } from "@/lib/site-url"
 
-const PRIVATE_SEGMENTS = ["/draft", "/profile", "/admin", "/login", "/glossary/edit"]
+const PRIVATE_SEGMENTS = ["/contributions", "/profile", "/login", "/glossary/edit"]
 
 export default function robots(): MetadataRoute.Robots {
   const siteUrl = getSiteUrl()

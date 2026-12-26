@@ -3,11 +3,13 @@
 import { Pen } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { usePathname } from "next/navigation"
-import { useCallback } from "react"
+import { useCallback, useState } from "react"
 
+import { EditArticleDialog } from "@/components/articles/edit-article-dialog"
 import { CopyButton } from "@/components/ui/copy-button"
 import { IconButton } from "@/components/ui/icon-button"
-import { Link } from "@/i18n/navigation"
+import { useDirectEditPreference } from "@/hooks/use-direct-edit-preference"
+import { githubDevArticleUrl } from "@/lib/articles/source"
 import { cn } from "@/lib/cn"
 
 export interface ArticleHeadingActionsProps {
@@ -31,19 +33,33 @@ export interface EditArticleButtonProps {
 
 export function EditArticleButton({ editPath, className }: EditArticleButtonProps) {
   const t = useTranslations("ArticleMeta")
+  const [open, setOpen] = useState(false)
+  const [directEdit] = useDirectEditPreference()
 
   return (
-    <IconButton
-      className={cn("md:size-8", className)}
-      label={t("editArticle")}
-      render={
-        <Link
-          href={`/draft/new?file=${encodeURIComponent(editPath)}`}
-          aria-label={t("editArticle")}
-        />
-      }>
-      <Pen className="size-4" aria-hidden="true" />
-    </IconButton>
+    <>
+      <IconButton
+        className={cn("md:size-8", className)}
+        label={t("editArticle")}
+        aria-haspopup={directEdit ? undefined : "dialog"}
+        onClick={(event) => {
+          // Modified clicks keep the link's own behavior and skip the introduction.
+          if (directEdit || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+          event.preventDefault()
+          setOpen(true)
+        }}
+        render={
+          <a
+            href={githubDevArticleUrl(editPath)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t("editArticle")}
+          />
+        }>
+        <Pen className="size-4" aria-hidden="true" />
+      </IconButton>
+      <EditArticleDialog editPath={editPath} open={open} onOpenChange={setOpen} />
+    </>
   )
 }
 

@@ -10,14 +10,14 @@ import { Button } from "@/components/ui/shadcn/button"
 import { Link } from "@/i18n/navigation"
 
 function sanitizeCallbackUrl(raw: string | null): string {
-  if (!raw) return "/draft"
+  if (!raw) return "/contributions"
   try {
     const parsed = new URL(raw, window.location.origin)
     if (parsed.origin === window.location.origin) {
       return parsed.pathname + parsed.search + parsed.hash
     }
   } catch {}
-  return "/draft"
+  return "/contributions"
 }
 
 export default function LoginPage() {

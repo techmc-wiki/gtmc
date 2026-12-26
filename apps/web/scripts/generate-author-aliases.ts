@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { ARTICLE_CONFIG_FILE_NAMES } from "@gtmc/preprocess/articles/config"
 import { dump as yamlDump, load as yamlLoad } from "js-yaml"
 
-import { resolveGithubToken } from "@/lib/github/tokens"
+import { ARTICLES_BUILD_REPOSITORY } from "@/lib/articles/source"
 import { workspacePath } from "@/lib/workspace-paths"
 
 import { createLogger } from "./lib/logger"
@@ -18,11 +18,10 @@ const OVERRIDES_PATH = join(CONFIG_DIR, ARTICLE_CONFIG_FILE_NAMES.authorAliasOve
 
 const ARTICLES_PATH = process.env.ARTICLES_PATH ?? workspacePath("content", "articles")
 
-const GITHUB_PUBLIC_REPO_PAT = resolveGithubToken()
+const { GITHUB_PUBLIC_REPO_PAT } = process.env
 
 // Unauthenticated commit lookups work but consume GitHub's lower rate limit.
 const GITHUB_API_BASE = "https://api.github.com"
-const GITHUB_ARTICLES_REPO = `${process.env.GITHUB_ARTICLES_REPO_OWNER ?? "techmc-wiki"}/${process.env.GITHUB_ARTICLES_REPO_NAME ?? "Articles"}`
 
 const NOREPLY_PATTERN = /\+([a-z\d-]+)@users\.noreply\.github\.com/i
 
@@ -72,7 +71,7 @@ async function fetchGithubLoginFromEmail(
   email: string,
   headers: Record<string, string>,
 ): Promise<string | undefined> {
-  const url = `${GITHUB_API_BASE}/repos/${GITHUB_ARTICLES_REPO}/commits?author=${encodeURIComponent(email)}&per_page=1`
+  const url = `${GITHUB_API_BASE}/repos/${ARTICLES_BUILD_REPOSITORY}/commits?author=${encodeURIComponent(email)}&per_page=1`
   try {
     const response = await fetch(url, { headers })
     if (!response.ok) {

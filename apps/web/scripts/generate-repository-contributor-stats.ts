@@ -8,9 +8,7 @@ import {
   type GitHubCommitHistory,
   type GitHubHistoryResult,
   type RepositoryContributorStats,
-} from "@/lib/github/contributor-history"
-import { resolveGithubToken } from "@/lib/github/tokens"
-
+} from "./lib/contributor-history"
 import { createLogger } from "./lib/logger"
 
 const logger = createLogger("repository-contributors")
@@ -24,7 +22,7 @@ const FIELD_SEPARATOR = "\u001f"
 const GENERATOR_HASH = createHash("sha256")
   .update(readFileSync(join(process.cwd(), "scripts", "generate-repository-contributor-stats.ts")))
   .update("\0")
-  .update(readFileSync(join(process.cwd(), "lib", "github", "contributor-history.ts")))
+  .update(readFileSync(join(process.cwd(), "scripts", "lib", "contributor-history.ts")))
   .digest("hex")
 
 type GitHubHistoryPage = {
@@ -131,7 +129,7 @@ function getRepositoryFromRemote(): string | null {
 }
 
 function getGitHubToken(): string | null {
-  const environmentToken = resolveGithubToken()
+  const environmentToken = process.env.GITHUB_PUBLIC_REPO_PAT
   if (environmentToken) return environmentToken
 
   try {

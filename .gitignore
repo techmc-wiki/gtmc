@@ -89,4 +89,7 @@ package-lock.json
 
 # ide
 .vscode
+!/.vscode/
+/.vscode/*
+!/.vscode/extensions.json
 .idea

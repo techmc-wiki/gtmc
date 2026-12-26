@@ -1,41 +1,16 @@
 "use client"
 
 import { Expand } from "lucide-react"
-import type { MermaidError } from "mermaid"
 import { useTranslations } from "next-intl"
-import { use, useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 
 import { MediaViewer } from "@/components/markdown/media-viewer"
-import { MermaidDiagnosticsContext } from "@/components/markdown/mermaid-diagnostics-context"
 import { Button } from "@/components/ui/shadcn/button"
 import { getMermaidConfig } from "@/lib/markdown/mermaid-config"
 import { useTheme } from "@/lib/theme"
 
 interface MermaidDiagramProps {
   children?: ReactNode
-}
-
-type RenderState = { status: "loading" | "ready" } | { status: "error"; diagnostic?: MermaidError }
-
-const loading: RenderState = { status: "loading" }
-
-function MermaidDiagnostic({ error }: { error: MermaidError }) {
-  const t = useTranslations("Editor")
-  const { line, column, shortMessage: reason } = error
-  // Mermaid also reports 1:1 for failures without a source location, such as a size limit.
-  const hasLocation =
-    error.diagnostics.length > 0 ||
-    error.offset > 0 ||
-    error.length > 0 ||
-    error.code === "UNSUPPORTED_DIAGRAM"
-
-  return (
-    <p className="m-0 text-sm wrap-anywhere">
-      {hasLocation
-        ? t("mermaidDiagnosticAt", { line, column, reason })
-        : t("mermaidDiagnostic", { reason })}
-    </p>
-  )
 }
 
 export function MermaidDiagram({ children }: MermaidDiagramProps) {
@@ -50,11 +25,8 @@ function MermaidDiagramView({
   const { resolvedTheme } = useTheme()
   const reactId = useId()
   const containerRef = useRef<HTMLDivElement>(null)
-  const [state, setState] = useState<RenderState>(loading)
-  const showDiagnostics = use(MermaidDiagnosticsContext)
-  const text = String(children ?? "")
-  // Keep leading blank lines and indentation in the editor's diagram coordinates.
-  const source = showDiagnostics ? text.trimEnd() : text.trim()
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading")
+  const source = String(children ?? "").trim()
   const diagramId = `mermaid-${reactId.replaceAll(/[^a-zA-Z0-9_-]/g, "")}`
 
   useEffect(() => {
@@ -64,19 +36,16 @@ function MermaidDiagramView({
       const container = containerRef.current
       container?.replaceChildren()
       if (!container || !source) {
-        setState({ status: "error" })
+        setState("error")
         return
       }
 
-      setState(loading)
-      let MermaidErrorClass: typeof MermaidError | undefined
+      setState("loading")
 
       try {
         // A static import would load the browser renderer even on articles without diagrams.
-        const renderer = await import("mermaid")
+        const { default: mermaid } = await import("mermaid")
         if (cancelled) return
-        MermaidErrorClass = renderer.MermaidError
-        const { default: mermaid } = renderer
         mermaid.initialize(getMermaidConfig(resolvedTheme))
         const { svg, bindFunctions } = await mermaid.render(diagramId, source)
 
@@ -84,14 +53,9 @@ function MermaidDiagramView({
 
         containerRef.current.innerHTML = svg
         bindFunctions?.(containerRef.current)
-        setState({ status: "ready" })
-      } catch (error) {
-        if (cancelled) return
-        const diagnostic =
-          showDiagnostics && MermaidErrorClass && error instanceof MermaidErrorClass
-            ? error
-            : undefined
-        setState({ status: "error", diagnostic })
+        setState("ready")
+      } catch {
+        if (!cancelled) setState("error")
       }
     }
 
@@ -100,13 +64,13 @@ function MermaidDiagramView({
     return () => {
       cancelled = true
     }
-  }, [diagramId, resolvedTheme, showDiagnostics, source])
+  }, [diagramId, resolvedTheme, source])
 
   return (
     <figure
       aria-label={t("mermaidDiagram")}
       className="guide-line bg-overlay/70 border-border my-6 overflow-hidden border p-3 sm:p-5">
-      {!expanded && state.status === "ready" ? (
+      {!expanded && state === "ready" ? (
         <div className="mb-2 flex justify-end">
           <MediaViewer
             title={t("mermaidDiagram")}
@@ -123,16 +87,15 @@ function MermaidDiagramView({
       ) : null}
       <div
         ref={containerRef}
-        aria-hidden={state.status !== "ready"}
+        aria-hidden={state !== "ready"}
         className="custom-bottom-scrollbar overflow-x-auto [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-none"
       />
-      {state.status === "loading" ? (
+      {state === "loading" ? (
         <output className="text-muted-foreground m-0 text-xs">{t("loadingMermaidDiagram")}</output>
       ) : null}
-      {state.status === "error" ? (
+      {state === "error" ? (
         <div role="alert" className="text-foreground space-y-3">
           <p className="m-0 text-sm">{t("mermaidRenderError")}</p>
-          {state.diagnostic ? <MermaidDiagnostic error={state.diagnostic} /> : null}
           <pre className="border-border bg-foreground/5 overflow-x-auto border p-3 text-xs">
             <code>{source}</code>
           </pre>

@@ -35,7 +35,13 @@ You'll find three kinds of articles:
 
 They span the whole stack of technical play: production builds like tree farms, mechanical redstone and component behavior, slime-tech flying machines, and the timing and wiring that hold them together. On the engine side, articles dig into micro-timing, block updates and update order, chunk loading and loading tickets, and entity AI and movement, backed by source reading where it matters. Tooling chapters cover the staples of a technical setup (Carpet, Litematica, and the masa suite), so newcomers and veterans both have a way in.
 
-The fastest way to start is to **[visit the site](https://techmc.wiki)**. Want to contribute? You can draft articles and open pull requests right from the site. Reviews and merge conflicts are handled on GitHub.
+The fastest way to start is to **[visit the site](https://techmc.wiki)**. To contribute, [edit articles in github.dev](https://github.dev/techmc-wiki/Articles), commit to your fork and open a pull request. For a live preview while you write, install the optional [GTMC Authoring Tools](https://marketplace.visualstudio.com/items?itemName=techmcwiki.authoring) extension (`techmcwiki.authoring`) in github.dev. After you open a pull request, you can [preview it on the site](https://www.techmc.wiki/en/preview/pr) using its number.
+
+To change glossary terms, sign in and open the [glossary editor](https://www.techmc.wiki/en/glossary/edit). Your edits are saved only in the browser you're using, so they don't sync to other devices and are lost if you clear the site's data. When you're ready, the editor guides you through exporting your changes and opening a pull request.
+
+If you prefer a spreadsheet, open the [glossary repository in github.dev](https://github.dev/TechMC-Glossary/TechMC-Glossary) and install the optional third-party [xlv](https://marketplace.visualstudio.com/items?itemName=vs-office.xlv) extension (`vs-office.xlv`). Right-click `TechMC Glossary.csv`, choose **Open With…**, then **CSV Editor**. Keep the header row unchanged and check the diff before you commit.
+
+Open [My contributions](https://www.techmc.wiki/en/contributions) to find your forks or preview an article pull request. Submit changes from your own GitHub account. Discussion and review happen on the pull request.
 
 > [!NOTE]
 > This is a monorepo. You can find the website frontend in `apps/web`, the Go PDF renderer in `tools/pdfgen`, and content submodules in `content/`. Other GTMC projects are at [github.com/orgs/techmc-wiki](https://github.com/orgs/techmc-wiki/repositories).
@@ -48,7 +54,7 @@ The fastest way to start is to **[visit the site](https://techmc.wiki)**. Want t
 git clone https://github.com/techmc-wiki/gtmc.git
 cd gtmc
 vp install              # uses the pinned pnpm version
-cp apps/web/.env.example apps/web/.env    # add GitHub OAuth, database URL, etc.
+cp apps/web/.env.example apps/web/.env    # configure GitHub sign-in
 pnpm dev                # http://localhost:3000
 ```
 

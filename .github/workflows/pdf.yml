@@ -121,7 +121,6 @@ jobs:
           pnpm install --frozen-lockfile
           --filter '.>vite-plus' --filter './packages/*'
           --filter '@gtmc/web>@gtmc/*'
-          --filter '@gtmc/web>@octokit/*'
           --filter '@gtmc/web>consola'
           --filter '@gtmc/web>js-yaml'
           --filter '@gtmc/web>mermaid'

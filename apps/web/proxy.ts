@@ -9,6 +9,7 @@ import createMiddleware from "next-intl/middleware"
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server"
 
 import { routing } from "@/i18n/routing"
+import { decodeSlugPath, encodeSlug } from "@/lib/articles/slug-resolver"
 import { auth } from "@/lib/auth"
 import { isDevFixtureAuthEnabled, isLocalDevelopmentRequest } from "@/lib/auth/dev-fixture-config"
 
@@ -21,11 +22,7 @@ const markdownRewritePattern = new RegExp(`^\\/(${localeAlternation})\\/articles
 
 function decodeArticlePath(path: string): string {
   try {
-    return path
-      .split("/")
-      .map((segment) => decodeURIComponent(segment))
-      .join("/")
-      .replace(/\.md$/i, "")
+    return decodeSlugPath(path.split("/")).replace(/\.md$/i, "")
   } catch {
     return path
   }
@@ -61,17 +58,14 @@ function canonicalizeArticleRequest(req: NextRequest): Response | null {
   const canonicalSlug = resolveCanonicalArticleSlug(entry, contentLocale)
   if (!canonicalSlug) return null
 
-  const canonicalPath = `/${contentLocale}/articles/${canonicalSlug
-    .split("/")
-    .map((segment) => encodeURIComponent(segment))
-    .join("/")}`
+  const canonicalPath = `/${contentLocale}/articles/${encodeSlug(canonicalSlug)}`
   if (req.nextUrl.pathname === canonicalPath) return null
 
   return Response.redirect(new URL(canonicalPath, getRequestOrigin(req)), 308)
 }
 
 const intlMiddleware = createMiddleware(routing)
-const privateRoutes = ["/draft", "/glossary/edit", "/profile"]
+const privateRoutes = new Set(["/contributions", "/glossary/edit", "/profile"])
 const localePattern = new RegExp(`^\\/(${localeAlternation})(?=\\/|$)`)
 // Prevent next-intl from redirecting /fr to /zh/fr.
 const invalidLocalePrefixPattern = /^\/([a-z]{2}(?:-[a-z]{2})?)(?=\/|$)/i
@@ -108,14 +102,6 @@ function normalizeRedirectOrigin(req: NextRequest, response: Response): Response
   }
 
   return response
-}
-
-function isPrivateRequest(req: NextRequest): boolean {
-  const pathWithoutLocale = req.nextUrl.pathname.replace(localePattern, "") || "/"
-
-  return privateRoutes.some(
-    (route) => pathWithoutLocale === route || pathWithoutLocale.startsWith(`${route}/`),
-  )
 }
 
 /**
@@ -196,7 +182,8 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
     return markdownRewrite
   }
 
-  if (isPrivateRequest(req) || (isDevFixtureAuthEnabled() && isLocalDevelopmentRequest(req))) {
+  const path = req.nextUrl.pathname.replace(localePattern, "") || "/"
+  if (privateRoutes.has(path) || (isDevFixtureAuthEnabled() && isLocalDevelopmentRequest(req))) {
     return authenticatedProxy(req, event)
   }
 

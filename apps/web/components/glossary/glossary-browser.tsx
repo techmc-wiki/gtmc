@@ -223,7 +223,7 @@ export function GlossaryBrowser({
             <Button
               size="sm"
               className="ml-auto min-h-11"
-              render={<Link href="/glossary/edit/new" locale={locale as "en" | "zh"} />}>
+              render={<Link href="/glossary/edit" locale={locale as "en" | "zh"} />}>
               <Plus aria-hidden="true" />
               {t("proposeEditsCta")}
             </Button>

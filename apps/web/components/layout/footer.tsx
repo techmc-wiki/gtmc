@@ -112,7 +112,9 @@ export default async function Footer() {
     {
       label: t("sectionContribute"),
       links: [
-        { href: "/draft", label: t("linkContribute") },
+        { href: "/preview/pr#contribute", label: t("linkContribute") },
+        { href: "/preview/pr", label: t("linkPreview") },
+        { href: "/contributions", label: t("linkContributions") },
         { href: "/editorial-policy", label: t("linkEditorialPolicy") },
         {
           href: "https://github.com/techmc-wiki/gtmc/issues",

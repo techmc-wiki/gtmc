@@ -207,7 +207,7 @@ export function useMicrotimingSession(graph: GraphSource) {
   const policy = useMemo(() => {
     if (!ready) return null
     try {
-      return policyOf(ready.manifest, playback.nodeId)
+      return policyOf(ready, playback.nodeId)
     } catch {
       return null
     }

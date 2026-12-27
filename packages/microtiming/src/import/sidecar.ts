@@ -15,6 +15,7 @@ import {
   isActionType,
   isRecord,
   MAX_EDGE_GT,
+  NODE_LABEL,
   type Pos,
 } from "../wire"
 import { FRAME_WORK_LIMIT } from "../world/world"
@@ -88,7 +89,6 @@ export interface LiveSidecar extends SidecarBase {
 
 export type Sidecar = GraphSidecar | LiveSidecar
 
-export const NODE_LABEL = /^[a-z][a-z0-9.-]{0,127}$/
 const WORLD_XZ = 30_000_000
 const WORLD_MIN_Y = -64
 const WORLD_MAX_Y = 320

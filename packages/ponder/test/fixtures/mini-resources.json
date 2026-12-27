@@ -20,7 +20,10 @@
     "minecraft:block/destroy_stage_5": [0.75, 0.25, 1.0, 0.5],
     "minecraft:block/destroy_stage_6": [0.75, 0.25, 1.0, 0.5],
     "minecraft:block/destroy_stage_7": [0.75, 0.25, 1.0, 0.5],
-    "minecraft:block/destroy_stage_8": [0.75, 0.25, 1.0, 0.5]
+    "minecraft:block/destroy_stage_8": [0.75, 0.25, 1.0, 0.5],
+    "minecraft:entity/shulker/shulker": [0.0, 0.5, 0.25, 0.75],
+    "minecraft:entity/shulker/shulker_white": [0.25, 0.5, 0.5, 0.75],
+    "minecraft:entity/skeleton/skeleton": [0.5, 0.5, 0.75, 0.625]
   },
   "blockstates": {
     "minecraft:stone": {
@@ -592,6 +595,83 @@
         "selfCulling": true
       },
       "particleTexture": "minecraft:block/blue_stained_glass"
+    },
+    "minecraft:shulker_box": {
+      "properties": {
+        "facing": ["north", "east", "south", "west", "up", "down"]
+      },
+      "defaults": {
+        "facing": "up"
+      },
+      "flags": {
+        "opaque": false,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": null
+    },
+    "minecraft:white_shulker_box": {
+      "properties": {
+        "facing": ["north", "east", "south", "west", "up", "down"]
+      },
+      "defaults": {
+        "facing": "up"
+      },
+      "flags": {
+        "opaque": false,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": null
+    },
+    "minecraft:skeleton_skull": {
+      "properties": {
+        "powered": ["true", "false"],
+        "rotation": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15"
+        ]
+      },
+      "defaults": {
+        "powered": "false",
+        "rotation": "0"
+      },
+      "flags": {
+        "opaque": false,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/soul_sand"
+    },
+    "minecraft:skeleton_wall_skull": {
+      "properties": {
+        "facing": ["north", "south", "west", "east"],
+        "powered": ["true", "false"]
+      },
+      "defaults": {
+        "facing": "north",
+        "powered": "false"
+      },
+      "flags": {
+        "opaque": false,
+        "semiTransparent": false,
+        "selfCulling": false
+      },
+      "particleTexture": "minecraft:block/soul_sand"
     }
   },
   "particles": {}

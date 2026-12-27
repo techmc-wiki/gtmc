@@ -1,5 +1,6 @@
 import {
   BlockPos,
+  type PonderBlockState,
   parseBlockState,
   type PonderResources,
   type StructureBlock,
@@ -30,18 +31,30 @@ export function templateOf(
   return templateFromCells(cells, publication.manifest.bounds, resources)
 }
 
+/** A state `resources` cannot draw throws, or becomes the `placeholder` block when there is one. */
 export function templateFromCells(
   cells: Iterable<Change>,
   { min, max }: { min: Pos; max: Pos },
   resources: PonderResources,
+  placeholder?: string,
 ): StructureTemplate {
+  const states = new Map<string, PonderBlockState>()
+  const parse = (name: string) => {
+    try {
+      return parseBlockState(name, resources)
+    } catch (error) {
+      if (placeholder === undefined) throw error
+      return parseBlockState(placeholder, resources)
+    }
+  }
   const blocks: StructureBlock[] = []
   for (const cell of cells) {
-    const state = cell.state
-    if (state === null) continue
+    if (cell.state === null) continue
+    let state = states.get(cell.state)
+    if (!state) states.set(cell.state, (state = parse(cell.state)))
     blocks.push({
       pos: new BlockPos(cell.pos[0] - min[0], cell.pos[1] - min[1], cell.pos[2] - min[2]),
-      state: parseBlockState(state, resources),
+      state,
     })
   }
 

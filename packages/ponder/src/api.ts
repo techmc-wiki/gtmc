@@ -116,7 +116,8 @@ export interface WorldInstructions {
   showSectionAndMerge(selection: Selection, fadeInDirection: Direction, link: SectionLink): void
   glueBlockOnto(position: BlockPosLike, fadeInDirection: Direction, link: SectionLink): void
   showIndependentSection(selection: Selection, fadeInDirection: Direction): SectionLink
-  showIndependentSectionImmediately(selection: Selection): SectionLink
+  /** `neighbours` outside the selection hide faces too, for a whole drawn as several sections. */
+  showIndependentSectionImmediately(selection: Selection, neighbours?: Selection): SectionLink
   hideSection(selection: Selection, fadeOutDirection: Direction): void
   hideIndependentSection(link: SectionLink, fadeOutDirection: Direction): void
   restoreBlocks(selection: Selection): void

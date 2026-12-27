@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test"
 import {
   type ActionFields,
   addAction,
+  addFoundActions,
   type Config,
   editConfig,
   EditError,
@@ -67,6 +68,14 @@ describe("editConfig", () => {
     expect(edited).toBe(text.replace('"seed": 1', '"seed": 2'))
   })
 
+  it("keeps the layout of a file that the edit leaves as it was", () => {
+    const compact = JSON.stringify(source)
+    const same = editConfig(compact, (draft) => {
+      draft.seed = 1
+    })
+    expect(same).toBe(compact)
+  })
+
   it("refuses duplicate keys and syntax errors", () => {
     const duplicate = '{"seed": 1, "se\\u0065d": 2}'
     expect(expectCode(() => readConfig(duplicate), "E_INTERACTION_JSON").details).toEqual({
@@ -101,6 +110,41 @@ describe("editConfig", () => {
 })
 
 describe("actions", () => {
+  it("fills gaps, skips occupied ids of other types and counts only new actions", () => {
+    const draft = { actions: { "lever-1": lever, "lever-3": { type: "button", at: [0, 0, 0] } } }
+    const found: ActionFields[] = [
+      lever,
+      { type: "lever", at: [0, 0, 0] },
+      { type: "lever", at: [1, 0, 0] },
+      { type: "note_block", at: [2, 0, 0] },
+    ]
+    expect(addFoundActions(draft, found)).toBe(3)
+    expect(draft.actions).toEqual({
+      "lever-1": lever,
+      "lever-2": found[1],
+      "lever-3": { type: "button", at: [0, 0, 0] },
+      "lever-4": found[2],
+      "note-block-1": found[3],
+    })
+    expect(addFoundActions(draft, found)).toBe(0)
+  })
+
+  it("recognizes either door block independently of the chosen click half", () => {
+    const actions = {
+      top: { type: "door", at: [0, 1, 0], half: "lower" },
+      bottom: { type: "door", at: [1, 0, 0], half: "upper" },
+    }
+    const draft = structuredClone({ actions })
+    expect(
+      addFoundActions(draft, [
+        { type: "door", at: [0, 0, 0] },
+        { type: "door", at: [1, 0, 0] },
+        { type: "door", at: [0, 2, 0] },
+      ]),
+    ).toBe(1)
+    expect(draft.actions).toEqual({ ...actions, "door-1": { type: "door", at: [0, 2, 0] } })
+  })
+
   it("adds the first action to a file without any", () => {
     const text = editConfig(print({ bounds }), (draft) => addAction(draft, "flip", lever))
     expect(readConfig(text)).toEqual({ bounds, actions: { flip: lever } })
@@ -171,6 +215,15 @@ describe("actions", () => {
     expect(
       without({ cold: { on: { flip: { to: "open" } } }, open: { on: { last: { to: "cold" } } } }),
     ).toEqual({ bounds, defaultRoot: "cold", actions: { last: lever }, explore: {} })
+    // `left` had no other way in. `shared` is still reached through `last`.
+    expect(
+      without({
+        cold: { on: { flip: { to: "left" }, last: { to: "shared" } } },
+        left: { on: { last: { to: "beyond" } } },
+        beyond: { stop: true },
+        shared: { stop: true },
+      }).nodes,
+    ).toEqual({ cold: { on: { last: { to: "shared" } } }, shared: { stop: true } })
   })
 
   it("removes an action from the explored subset", () => {

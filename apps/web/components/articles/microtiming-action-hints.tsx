@@ -22,6 +22,8 @@ const SETTLE_PX = 0.25
 /** Matches `--animate-hint-out`. */
 const LEAVE_MS = 200
 const LEAVE_CLASS = "motion-safe:animate-hint-out motion-reduce:hidden"
+/** Placing labels takes time cubic in their number, so more actions than this get plain dots. */
+const MAX_CALLOUTS = 24
 
 type Point = [number, number]
 
@@ -137,6 +139,8 @@ const boundsOf = (points: readonly Point[]): Rect => ({
  * Outlines each clickable block while a node waits for input and points a
  * clickable label at it with a leader line. Each label's side, direction and
  * leader length are searched so labels stay clear of one another and of the boxes.
+ * With many actions a dot on each box replaces its label. The pointer goes through
+ * a dot to the block, and the keyboard can still reach it.
  */
 export function MicrotimingActionHints<A extends PickableAction>({
   canvas,
@@ -158,6 +162,8 @@ export function MicrotimingActionHints<A extends PickableAction>({
   const drawn = useRef<readonly Pin<A>[]>([])
   const [hovered, setHovered] = useState<A | null>(null)
   const pins = pinsOf(scene, width, height, view, actions, boundsMin)
+  // Counts the actions, not the pins, so that moving the camera never switches between the two.
+  const dense = actions.length > MAX_CALLOUTS
 
   // Label sizes are only known after layout, so placements are set straight on the DOM.
   // The camera moves labels at once; a label changing spot eases over, so only the
@@ -178,6 +184,12 @@ export function MicrotimingActionHints<A extends PickableAction>({
   }, [])
 
   useLayoutEffect(() => {
+    if (dense) {
+      drawn.current = []
+      shown.current.clear()
+      lastFrame.current = null
+      return
+    }
     const callouts = pins.map((pin, index) => {
       const label = labelRefs.current[index]
       return {
@@ -266,40 +278,59 @@ export function MicrotimingActionHints<A extends PickableAction>({
             <path d={pin.edges} fill="none" strokeWidth={1.5} strokeLinecap="round" />
           </g>
         ))}
-        {pins.map((pin, index) => (
-          <path
-            key={pin.key}
-            ref={(element) => {
-              leaderRefs.current[index] = element
-            }}
-            fill="none"
-            strokeWidth={1.25}
-            className="stroke-info"
-          />
-        ))}
+        {dense
+          ? null
+          : pins.map((pin, index) => (
+              <path
+                key={pin.key}
+                ref={(element) => {
+                  leaderRefs.current[index] = element
+                }}
+                fill="none"
+                strokeWidth={1.25}
+                className="stroke-info"
+              />
+            ))}
       </svg>
-      {pins.map((pin, index) => (
-        <button
-          key={pin.key}
-          ref={(element) => {
-            labelRefs.current[index] = element
-          }}
-          type="button"
-          disabled={leaving}
-          className={`border-info bg-background/95 text-info hover:bg-info hover:text-info-foreground focus-visible:bg-info focus-visible:text-info-foreground pointer-events-auto absolute flex min-h-11 min-w-11 items-center gap-1 border px-1.5 py-0.5 font-mono text-xs leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none sm:min-h-0 sm:min-w-0 ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
-          onClick={() => onAction(pin.action, pin.action.half)}
-          onPointerEnter={() => setHovered(pin.action)}
-          onPointerLeave={() => setHovered(null)}
-          onFocus={() => setHovered(pin.action)}
-          onBlur={() => setHovered(null)}>
-          <MousePointerClick aria-hidden className="size-3" />
-          {pin.action.type === "door" && pin.action.half
+      {pins.map((pin, index) => {
+        const name =
+          pin.action.type === "door" && pin.action.half
             ? t(pin.action.half === "upper" ? "doorUpper" : "doorLower", {
                 action: pin.action.action,
               })
-            : pin.action.action}
-        </button>
-      ))}
+            : pin.action.action
+        const handlers = {
+          onClick: () => onAction(pin.action, pin.action.half),
+          onFocus: () => setHovered(pin.action),
+          onBlur: () => setHovered(null),
+        }
+        return dense ? (
+          <button
+            key={`dot:${pin.key}`}
+            type="button"
+            disabled={leaving}
+            aria-label={name}
+            className={`bg-info focus-ring pointer-events-none absolute size-1.5 -translate-x-1/2 -translate-y-1/2 ${leaving ? LEAVE_CLASS : ""}`}
+            style={{ left: pin.anchor[0], top: pin.anchor[1] }}
+            {...handlers}
+          />
+        ) : (
+          <button
+            key={pin.key}
+            ref={(element) => {
+              labelRefs.current[index] = element
+            }}
+            type="button"
+            disabled={leaving}
+            className={`border-info bg-background/95 text-info hover:bg-info hover:text-info-foreground focus-visible:bg-info focus-visible:text-info-foreground pointer-events-auto absolute flex min-h-11 min-w-11 items-center gap-1 border px-1.5 py-0.5 font-mono text-xs leading-4 whitespace-nowrap shadow-sm transition-colors focus-visible:outline-none disabled:pointer-events-none sm:min-h-0 sm:min-w-0 ${leaving ? LEAVE_CLASS : "motion-safe:animate-hint-in"}`}
+            onPointerEnter={() => setHovered(pin.action)}
+            onPointerLeave={() => setHovered(null)}
+            {...handlers}>
+            <MousePointerClick aria-hidden className="size-3" />
+            {name}
+          </button>
+        )
+      })}
     </>,
     host,
   )

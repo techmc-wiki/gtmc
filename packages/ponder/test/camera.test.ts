@@ -158,6 +158,30 @@ describe("computeCamera, perspective", () => {
     expect(clip[2]! / clip[3]!).toBeGreaterThan(0)
     expect(clip[2]! / clip[3]!).toBeLessThan(1)
   })
+
+  test("wide bounds stay in depth range from the orbit and from a free camera", () => {
+    const wide = createScene(
+      { schematic: "./empty.nbt", program: (builder) => builder.usePerspective() },
+      { ...template, size: new BlockPos(3072, 16, 16) },
+      resources,
+    )
+    wide.begin()
+    const orbit = computeCamera(wide, WIDTH, HEIGHT, 0)
+    const free = computeCamera(wide, WIDTH, HEIGHT, 0, {
+      ...view,
+      yaw: 0,
+      pitch: 0,
+      eye: orbit.rayThrough(WIDTH / 2, HEIGHT / 2).origin,
+    })
+    for (const { viewProj: m } of [orbit, free]) {
+      for (const x of [0, 3072]) {
+        const [depth, w] = [2, 3].map((r) => m[r]! * x + m[4 + r]! * 8 + m[8 + r]! * 8 + m[12 + r]!)
+        expect(w!).toBeGreaterThan(0)
+        expect(depth! / w!).toBeGreaterThan(0)
+        expect(depth! / w!).toBeLessThan(1)
+      }
+    }
+  })
 })
 
 test("the orthographic ray through a projected point passes through it", () => {

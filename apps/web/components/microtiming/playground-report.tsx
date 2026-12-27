@@ -1,6 +1,6 @@
 "use client"
 
-import { isRecord } from "@gtmc/microtiming/wire"
+import { isRecord, type Pos } from "@gtmc/microtiming/wire"
 import { ScrollArea, ScrollAreaViewport } from "@ui-sdk/react/scroll-area"
 import { ChevronDown } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -30,7 +30,7 @@ function ReportScroll({ label, children }: { label: string; children: ReactNode 
   )
 }
 
-function isBlock(value: unknown): value is { block: string; count: number; at: number[] } {
+function isBlock(value: unknown): value is { block: string; count: number; at: Pos } {
   return (
     isRecord(value) &&
     typeof value.block === "string" &&
@@ -60,7 +60,14 @@ function Diagnostic({ failure }: { failure: Failure }) {
   )
 }
 
-export function PlaygroundReport({ problem }: { problem: PlaygroundProblem }) {
+export function PlaygroundReport({
+  problem,
+  onSelectBlock,
+}: {
+  problem: PlaygroundProblem
+  /** Turns every listed block into a button. */
+  onSelectBlock?: (at: Pos) => void
+}) {
   const t = useTranslations("MicrotimingPlayground")
   const failure = typeof problem === "string" ? null : problem
   const blocks = failure?.details.blocks
@@ -74,13 +81,29 @@ export function PlaygroundReport({ problem }: { problem: PlaygroundProblem }) {
       {hasBlocks ? (
         <ReportScroll label={t("unsupported")}>
           <ul className="mono-label space-y-1">
-            {blocks.map(({ block, count, at }) => (
-              <li key={block} className="flex flex-wrap gap-x-4">
-                <bdi className="wrap-anywhere">{block}</bdi>
-                <span>×{count}</span>
-                <span>({at.join(", ")})</span>
-              </li>
-            ))}
+            {blocks.map(({ block, count, at }) => {
+              const content = (
+                <>
+                  <bdi className="wrap-anywhere">{block}</bdi>
+                  <span>×{count}</span>
+                  <span>({at.join(", ")})</span>
+                </>
+              )
+              return onSelectBlock ? (
+                <li key={block}>
+                  <button
+                    type="button"
+                    className="focus-ring hover:bg-accent/25 flex min-h-11 w-full flex-wrap items-center gap-x-4 text-start"
+                    onClick={() => onSelectBlock(at)}>
+                    {content}
+                  </button>
+                </li>
+              ) : (
+                <li key={block} className="flex flex-wrap gap-x-4">
+                  {content}
+                </li>
+              )
+            })}
           </ul>
         </ReportScroll>
       ) : null}

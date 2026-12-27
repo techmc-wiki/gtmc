@@ -12,6 +12,7 @@ import { mat4 } from "gl-matrix"
 
 import type { PonderResources } from "./assets/resources"
 import { type BlockPos, DIRECTION_NORMAL, type Direction } from "./math"
+import { getSpecialMesh } from "./special-mesh"
 import type { PonderBlockState } from "./world/block-state"
 import type { PonderLevel } from "./world/level"
 import type { Selection } from "./world/selection"
@@ -225,13 +226,15 @@ class QuadWriter {
  * Meshes every block of `selection` for one world section.
  *
  * Culling follows deepslate's chunk builder, with one change: only positions in
- * the same selection can hide a face, so sections meshed separately never lose
- * the boundary faces they need when they are displayed apart.
+ * `neighbours`, by default the same selection, can hide a face, so sections
+ * meshed separately never lose the boundary faces they need when they are
+ * displayed apart.
  */
 export function buildSectionMesh(
   level: PonderLevel,
   selection: Selection,
   resources: PonderResources,
+  neighbours = selection,
 ): SectionMesh {
   const opaque = new QuadWriter()
   const translucent = new QuadWriter()
@@ -251,12 +254,12 @@ export function buildSectionMesh(
 
     try {
       const cull: Cull = {
-        up: needsCull(level, selection, resources, pos, state, "up"),
-        down: needsCull(level, selection, resources, pos, state, "down"),
-        north: needsCull(level, selection, resources, pos, state, "north"),
-        south: needsCull(level, selection, resources, pos, state, "south"),
-        west: needsCull(level, selection, resources, pos, state, "west"),
-        east: needsCull(level, selection, resources, pos, state, "east"),
+        up: needsCull(level, neighbours, resources, pos, state, "up"),
+        down: needsCull(level, neighbours, resources, pos, state, "down"),
+        north: needsCull(level, neighbours, resources, pos, state, "north"),
+        south: needsCull(level, neighbours, resources, pos, state, "south"),
+        west: needsCull(level, neighbours, resources, pos, state, "west"),
+        east: needsCull(level, neighbours, resources, pos, state, "east"),
       }
 
       const translation = mat4.fromTranslation(mat4.create(), [pos.x, pos.y, pos.z])
@@ -283,19 +286,19 @@ export function buildSectionMesh(
           : state.toDeepslate()
       appendMesh(
         target,
-        SpecialRenderers.getBlockMesh(specialState, block.nbt, resources, cull),
+        getSpecialMesh(specialState, block.nbt, resources, cull),
         translation,
         missing,
       )
 
       if (waterlogged && state.name !== "minecraft:water") {
         const waterCull: Cull = {
-          up: needsWaterCull(level, selection, pos, "up"),
-          down: needsWaterCull(level, selection, pos, "down"),
-          north: needsWaterCull(level, selection, pos, "north"),
-          south: needsWaterCull(level, selection, pos, "south"),
-          west: needsWaterCull(level, selection, pos, "west"),
-          east: needsWaterCull(level, selection, pos, "east"),
+          up: needsWaterCull(level, neighbours, pos, "up"),
+          down: needsWaterCull(level, neighbours, pos, "down"),
+          north: needsWaterCull(level, neighbours, pos, "north"),
+          south: needsWaterCull(level, neighbours, pos, "south"),
+          west: needsWaterCull(level, neighbours, pos, "west"),
+          east: needsWaterCull(level, neighbours, pos, "east"),
         }
         const water = SpecialRenderers.getBlockMesh(
           new BlockState(Identifier.parse("minecraft:water"), { level: "0" }),

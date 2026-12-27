@@ -30,7 +30,14 @@ export class WorldSectionElement {
   /** Bumped whenever the block selection changes, so the renderer remeshes. */
   meshVersion = 0
 
-  constructor(selection?: Selection) {
+  /**
+   * `neighbours` hide the faces they cover. By default only the section's own blocks do. Pass the
+   * whole when several sections that never move apart draw it together.
+   */
+  constructor(
+    selection?: Selection,
+    readonly neighbours?: Selection,
+  ) {
     this.selection = selection ?? new Selection()
     this.centerOfRotation = selection ? selection.getCenter() : Vec3.ZERO
   }

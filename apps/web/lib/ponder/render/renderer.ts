@@ -426,6 +426,7 @@ export class PonderRenderer {
       scene.level,
       section.selection,
       this.#resources,
+      section.neighbours,
     )
     const center = section.getCenter()
     if (!record) {

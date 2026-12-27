@@ -33,9 +33,17 @@ afterAll(() => {
   vi.unstubAllGlobals()
 })
 
-it("downloads nothing for a reader who never turned the display on", async () => {
+it("is on for a reader who never chose", async () => {
   const page = await openPage()
 
+  expect(await page.restoreRedstoneDisplay()).toEqual(zip)
+  expect(page.getRedstoneDisplay().status).toBe("on")
+})
+
+it("downloads nothing for a reader who turned it off", async () => {
+  await (await openPage()).setRedstoneDisplay(false)
+
+  const page = await openPage()
   expect(await page.restoreRedstoneDisplay()).toBeNull()
   expect(fetchMock).not.toHaveBeenCalled()
 })
@@ -53,19 +61,19 @@ it("applies the choice on the next page", async () => {
 })
 
 it("does not remember a choice whose download failed, and tries again when asked", async () => {
+  await (await openPage()).setRedstoneDisplay(false)
   fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"))
   const page = await openPage()
 
   await expect(page.setRedstoneDisplay(true)).rejects.toThrow("Failed to fetch")
   expect(page.getRedstoneDisplay().status).toBe("off")
-  expect(storage.size).toBe(0)
+  expect(await (await openPage()).restoreRedstoneDisplay()).toBeNull()
 
   await page.setRedstoneDisplay(true)
   expect(page.getRedstoneDisplay().pack).toEqual(zip)
 })
 
-it("falls back to vanilla but keeps the choice when a later page is offline", async () => {
-  await (await openPage()).setRedstoneDisplay(true)
+it("falls back to vanilla on a page that is offline, and returns on the next", async () => {
   vi.spyOn(console, "error").mockImplementationOnce(() => {})
   fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"))
 
@@ -82,7 +90,7 @@ it("stays off when the reader changes their mind during the download", async () 
   await turningOn
 
   expect(page.getRedstoneDisplay()).toEqual({ status: "off", pack: null })
-  expect(storage.size).toBe(0)
+  expect(await (await openPage()).restoreRedstoneDisplay()).toBeNull()
 })
 
 it("reports nothing when a download fails after the reader turned it off", async () => {
@@ -96,7 +104,6 @@ it("reports nothing when a download fails after the reader turned it off", async
 })
 
 it("lets waiting viewers draw once the reader turns off a slow pack", async () => {
-  storage.set("redstone-display", "on")
   fetchMock.mockReturnValue(new Promise(() => {}))
   const page = await openPage()
 
@@ -109,7 +116,6 @@ it("lets waiting viewers draw once the reader turns off a slow pack", async () =
 it("lets viewers start in vanilla when the remembered pack is slow", async () => {
   vi.useFakeTimers()
   try {
-    storage.set("redstone-display", "on")
     const { promise, resolve } = Promise.withResolvers<Response>()
     fetchMock.mockReturnValue(promise)
     const page = await openPage()

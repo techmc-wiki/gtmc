@@ -38,6 +38,12 @@ it("discovers hand actions in scan order and reports only the iron door's lower 
   ).toEqual(["door-1", "lever-1", "note-block-1"])
 })
 
+it("omits actions and skipped doors outside the selected bounds", () => {
+  const { sidecar, skipped } = initSidecar(blueprint, { min: [3, 0, 0], max: [3, 1, 0] })
+  expect(JSON.parse(sidecar).actions).toEqual({ "lever-1": { type: "lever", at: [3, 1, 0] } })
+  expect(skipped).toEqual([])
+})
+
 it("writes an empty action table for a blueprint without interactable blocks", () => {
   const { sidecar, actions, skipped } = initSidecar(blueprintOf([[[2, 5, -1], stone]]))
   expect(JSON.parse(sidecar)).toEqual({

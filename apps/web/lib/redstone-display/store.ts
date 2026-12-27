@@ -42,18 +42,18 @@ function reportFailure(error: unknown) {
   console.error("Redstone display textures:", error)
 }
 
+/** The display is on until the reader turns it off. */
 function readPreference(): boolean {
   try {
-    return localStorage.getItem(STORAGE_KEY) === "on"
+    return localStorage.getItem(STORAGE_KEY) !== "off"
   } catch {
-    return false
+    return true
   }
 }
 
 function writePreference(enabled: boolean) {
   try {
-    if (enabled) localStorage.setItem(STORAGE_KEY, "on")
-    else localStorage.removeItem(STORAGE_KEY)
+    localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off")
   } catch {
     // Without storage the choice lasts until the page unloads.
   }
@@ -118,8 +118,8 @@ async function enable(): Promise<void> {
 }
 
 /**
- * Turns the display on or off for every viewer and remembers the choice. Only a pack that arrived
- * is remembered, so a failed download does not repeat on every page.
+ * Turns the display on or off for every viewer and remembers the choice. A failed download leaves
+ * the earlier choice.
  */
 export async function setRedstoneDisplay(enabled: boolean): Promise<void> {
   if (!enabled) {
@@ -149,8 +149,9 @@ function waitWhileLoading(): Promise<void> {
 }
 
 /**
- * Applies the remembered choice, once per page. Resolves to the pack to draw with, or `null` for
- * vanilla textures, so that a viewer can wait for it instead of drawing twice.
+ * Turns the display on unless the reader turned it off before, once per page. Resolves to the pack
+ * to draw with, or `null` for vanilla textures, so that a viewer can wait for it instead of drawing
+ * twice.
  */
 export function restoreRedstoneDisplay(): Promise<Uint8Array | null> {
   if (!restored) {

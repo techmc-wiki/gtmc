@@ -5,5 +5,5 @@
     "customConditions": ["browser"],
     "types": []
   },
-  "include": ["src/edit/index.ts", "src/live/index.ts", "src/runtime.ts"]
+  "include": ["src/edit/index.ts", "src/live/index.ts", "src/runtime/index.ts"]
 }

@@ -1,4 +1,4 @@
-import type { InteractionManifest, Ref, SnapshotRef, Track } from "@gtmc/microtiming/wire"
+import type { Change, InteractionManifest, Ref, SnapshotRef, Track } from "@gtmc/microtiming/wire"
 import { describe, expect, test } from "vite-plus/test"
 
 import { pickChoice, policyOf } from "./graph"
@@ -59,9 +59,22 @@ const manifest: InteractionManifest = {
   },
 }
 
+const publication = {
+  manifest,
+  nodeCells: new Map([
+    [
+      "doorNode",
+      [
+        { pos: [1, 1, 1], state: "minecraft:oak_door[facing=north,half=lower]" },
+        { pos: [2, 1, 1], state: "minecraft:oak_door[facing=north,half=upper]" },
+      ] satisfies Change[],
+    ],
+  ]),
+}
+
 describe("policyOf", () => {
   test("an on node resolves sorted actions alongside its random ticks", () => {
-    expect(policyOf(manifest, "root")).toEqual({
+    expect(policyOf(publication, "root")).toEqual({
       kind: "actions",
       actions: [
         { action: "alpha", branchId: "toMiddle", to: "middle", at: [0, 1, 2], type: "lever" },
@@ -71,8 +84,8 @@ describe("policyOf", () => {
     })
   })
 
-  test("a door action carries its declared position and half", () => {
-    expect(policyOf(manifest, "doorNode")).toEqual({
+  test("a door action carries its declared half and the position of its lower half", () => {
+    expect(policyOf(publication, "doorNode")).toEqual({
       kind: "actions",
       actions: [
         {
@@ -83,13 +96,13 @@ describe("policyOf", () => {
           type: "door",
           half: "upper",
         },
-        { action: "gate", branchId: "toStop", to: "end", at: [2, 1, 1], type: "door" },
+        { action: "gate", branchId: "toStop", to: "end", at: [2, 0, 1], type: "door" },
       ],
     })
   })
 
   test("a next node resolves the branch target", () => {
-    expect(policyOf(manifest, "middle")).toEqual({
+    expect(policyOf(publication, "middle")).toEqual({
       kind: "next",
       branchId: "toStop",
       to: "end",
@@ -97,11 +110,11 @@ describe("policyOf", () => {
   })
 
   test("a stop node yields a stop policy", () => {
-    expect(policyOf(manifest, "end")).toEqual({ kind: "stop" })
+    expect(policyOf(publication, "end")).toEqual({ kind: "stop" })
   })
 
   test("a random node resolves branch targets and weights", () => {
-    expect(policyOf(manifest, "chance")).toEqual({
+    expect(policyOf(publication, "chance")).toEqual({
       kind: "random",
       choices: [
         { branchId: "chanceToStop", to: "end", weight: 0.25 },
@@ -111,14 +124,14 @@ describe("policyOf", () => {
   })
 
   test("a stop node can offer random ticks", () => {
-    expect(policyOf(manifest, "tickStop")).toEqual({
+    expect(policyOf(publication, "tickStop")).toEqual({
       kind: "stop",
       randomTicks: { waitGt: 120, choices: [{ branchId: "tickToStop", to: "end", weight: 1 }] },
     })
   })
 
   test("an unknown node throws", () => {
-    expect(() => policyOf(manifest, "ghost")).toThrow("publication: unknown node ghost")
+    expect(() => policyOf(publication, "ghost")).toThrow("publication: unknown node ghost")
   })
 
   test("an unknown branch throws", () => {
@@ -126,7 +139,9 @@ describe("policyOf", () => {
       ...manifest,
       nodes: { ...manifest.nodes, middle: { snapshot: SNAPSHOT, next: "missing" } },
     }
-    expect(() => policyOf(broken, "middle")).toThrow("publication: unknown branch missing")
+    expect(() => policyOf({ ...publication, manifest: broken }, "middle")).toThrow(
+      "publication: unknown branch missing",
+    )
   })
 
   test("an unknown action throws", () => {
@@ -134,7 +149,9 @@ describe("policyOf", () => {
       ...manifest,
       nodes: { ...manifest.nodes, root: { snapshot: SNAPSHOT, on: { ghost: "toMiddle" } } },
     }
-    expect(() => policyOf(broken, "root")).toThrow("publication: unknown action ghost")
+    expect(() => policyOf({ ...publication, manifest: broken }, "root")).toThrow(
+      "publication: unknown action ghost",
+    )
   })
 })
 

@@ -5,7 +5,7 @@ import type { DoorHalf, Pos } from "@gtmc/microtiming/wire"
 import { BlockPos, type PonderScene, Selection } from "@gtmc/ponder"
 import { useCallback, useEffect, useMemo } from "react"
 
-import { attachActionPicking, type PickableAction } from "@/lib/microtiming/pick"
+import { attachActionPicking, lowerHalfOf, type PickableAction } from "@/lib/microtiming/pick"
 import type { PonderPlayer } from "@/lib/ponder/render/player"
 
 type LiveReady = Extract<WorkerMessage, { type: "ready" }>
@@ -37,7 +37,13 @@ export function useLiveActionPicking({
   target,
 }: LiveActionPickingProps): LiveActionChoices {
   const actions = useMemo<PickableAction[]>(
-    () => ready?.actions.map(({ id, at, type, half }) => ({ action: id, at, type, half })) ?? [],
+    () =>
+      ready?.actions.map(({ id, at, type, half }) => ({
+        action: id,
+        at: type === "door" ? lowerHalfOf(ready.cells, at) : at,
+        type,
+        half,
+      })) ?? [],
     [ready],
   )
   const canClick = running && target === null

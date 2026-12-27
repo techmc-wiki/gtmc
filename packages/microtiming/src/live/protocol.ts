@@ -1,4 +1,4 @@
-import type { ErrorCode } from "../errors"
+import type { SimFailure } from "../errors"
 import type { Change, Core, DoorHalf, QueueSeed, Step, TraceViewFrame } from "../wire"
 import type { ActionInput, SimContext } from "../world/world"
 import type { LiveTick } from "./session"
@@ -45,6 +45,4 @@ export type WorkerMessage =
   | { type: "expired"; request: "snapshot" | "replay" | "rewind"; tick: number }
   | ({ type: "window" } & WorkerWindow)
   | { type: "stats"; tps: number }
-  | { type: "failed"; code: ErrorCode; message: string; tick: number; details: SimErrorDetails }
-
-type SimErrorDetails = Record<string, unknown>
+  | ({ type: "failed"; tick: number } & SimFailure)

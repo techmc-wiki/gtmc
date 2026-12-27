@@ -1,11 +1,14 @@
+import type { SimPublication } from "@gtmc/microtiming/ponder"
 import type {
   ActionType,
   DoorHalf,
-  InteractionManifest,
+  GraphManifest,
   Pos,
   Sha,
   WeightedBranch,
 } from "@gtmc/microtiming/wire"
+
+import { lowerHalfOf } from "./pick"
 
 /** One clickable action at a node: the block to click and the branch it selects. */
 export interface NodeAction {
@@ -15,7 +18,7 @@ export interface NodeAction {
   readonly branchId: Sha
   /** Node the selected branch ends at. */
   readonly to: Sha
-  /** Declared position of the clicked block. */
+  /** Position of the clicked block; for a door, its lower half. */
   readonly at: Pos
   /** Manifest action kind; doors are the only actions that span two cells. */
   readonly type?: ActionType
@@ -47,7 +50,7 @@ export type NodePolicy =
   | { readonly kind: "random"; readonly choices: WeightedChoice[] }
   | { readonly kind: "stop"; readonly randomTicks?: RandomTickOffer }
 
-function choicesOf(manifest: InteractionManifest, weighted: readonly WeightedBranch[]) {
+function choicesOf(manifest: GraphManifest, weighted: readonly WeightedBranch[]) {
   return weighted.map(({ branch, weight }): WeightedChoice => {
     const target = manifest.branches[branch]
     if (!target) throw new Error(`publication: unknown branch ${branch}`)
@@ -56,7 +59,7 @@ function choicesOf(manifest: InteractionManifest, weighted: readonly WeightedBra
 }
 
 function offerOf(
-  manifest: InteractionManifest,
+  manifest: GraphManifest,
   node: { randomTicks?: { waitGt: number; branches: WeightedBranch[] } },
 ): { randomTicks?: RandomTickOffer } {
   if (!node.randomTicks) return {}
@@ -85,7 +88,10 @@ export function pickChoice(choices: readonly WeightedChoice[], roll: number): We
  * Action entries are ordered by action id so the waiting-state hint and the
  * click targets are deterministic for a given publication.
  */
-export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy {
+export function policyOf(
+  { manifest, nodeCells }: Pick<SimPublication, "manifest" | "nodeCells">,
+  nodeId: Sha,
+): NodePolicy {
   const node = manifest.nodes[nodeId]
   if (!node) throw new Error(`publication: unknown node ${nodeId}`)
 
@@ -93,6 +99,7 @@ export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy
     const entries = Object.entries(node.on).toSorted(([left], [right]) =>
       left < right ? -1 : left > right ? 1 : 0,
     )
+    const cells = nodeCells.get(nodeId) ?? []
     const actions: NodeAction[] = []
     for (const [action, branchId] of entries) {
       const declaration = manifest.actions[action]
@@ -103,7 +110,7 @@ export function policyOf(manifest: InteractionManifest, nodeId: Sha): NodePolicy
         action,
         branchId,
         to: branch.targetNodeId,
-        at: declaration.at,
+        at: declaration.type === "door" ? lowerHalfOf(cells, declaration.at) : declaration.at,
         type: declaration.type,
         ...(declaration.type === "door" && declaration.half !== undefined
           ? { half: declaration.half }

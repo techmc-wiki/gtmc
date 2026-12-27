@@ -4,7 +4,7 @@ import { initSidecar } from "../src/graph/init"
 import { loadGraph } from "../src/graph/load"
 import { formatSummary } from "../src/graph/summary"
 import { parseGraphSidecar } from "../src/import/sidecar"
-import { blueprintOf } from "./helpers"
+import { blueprintOf, expectCode } from "./helpers"
 
 const stone = "minecraft:stone"
 const door = (block: string, half: string) =>
@@ -58,4 +58,30 @@ it("summarizes the lever branch from cold and the property changed at its destin
   const lever = sections.find((section) => section.startsWith("[cold.lever-1]"))
   expect(cold?.split("\n")).toContain("  lever-1 -> cold.lever-1, 0 gt")
   expect(lever?.split("\n")).toContain("    (3,1,0) lever powered=false -> powered=true")
+})
+
+it("lists every unsupported block with its count and first position", () => {
+  const cells = blueprintOf([
+    [[0, 0, 0], stone],
+    [[1, 0, 0], "minecraft:lava[level=0]"],
+    [[2, 0, 0], "minecraft:lava[level=8]"],
+    [[1, 2, 0], "example:machine"],
+  ])
+  expect(expectCode(() => initSidecar(cells), "E_UNSUPPORTED_MECHANISM").details).toEqual({
+    blocks: [
+      { block: "minecraft:lava", count: 2, at: [1, 0, 0] },
+      { block: "example:machine", count: 1, at: [1, 2, 0] },
+    ],
+  })
+})
+
+it("locates an invalid block state", () => {
+  const cells = blueprintOf([
+    [[0, 0, 0], stone],
+    [[1, 0, 0], "minecraft:lever[face=sideways,facing=north,powered=false]"],
+  ])
+  expect(expectCode(() => initSidecar(cells), "E_IMPORT_FORMAT").details).toMatchObject({
+    pos: [1, 0, 0],
+    nbtPath: expect.stringContaining("BlockStatePalette"),
+  })
 })

@@ -421,6 +421,59 @@ export function resolveBots(
   })
 }
 
+/** A block without simulation rules; `at` is its first cell in blueprint coordinates. */
+export interface UnsupportedBlock {
+  block: string
+  count: number
+  at: Pos
+}
+
+/** Every unsupported block of a blueprint; `coldWorld` stops at the first one. */
+export function unsupportedBlocks(
+  ctx: Pick<SimContext, "ruleset" | "states">,
+  blueprint: Blueprint,
+): UnsupportedBlock[] {
+  const found = new Map<string, UnsupportedBlock>()
+  for (const { name, palette, min, size, paletteIndex } of blueprint.regions) {
+    // By palette index, `null` when supported. Unused entries are never resolved, as in `coldWorld`.
+    const used = new Map<number, UnsupportedBlock | null>()
+    for (let y = 0; y < size[1]; y++) {
+      for (let z = 0; z < size[2]; z++) {
+        for (let x = 0; x < size[0]; x++) {
+          const index = paletteIndex(x, y, z)
+          let entry = used.get(index)
+          if (entry === undefined) {
+            const block = palette[index]!.name
+            const at: Pos = [min[0] + x, min[1] + y, min[2] + z]
+            const details = { pos: at, nbtPath: `.Regions.${name}.BlockStatePalette[${index}]` }
+            entry = isSupported(ctx, palette[index]!, details)
+              ? null
+              : (found.get(block) ?? { block, count: 0, at })
+            if (entry) found.set(block, entry)
+            used.set(index, entry)
+          }
+          if (entry) entry.count++
+        }
+      }
+    }
+  }
+  return [...found.values()]
+}
+
+function isSupported(
+  ctx: Pick<SimContext, "ruleset" | "states">,
+  entry: PaletteEntry,
+  details: Record<string, unknown>,
+): boolean {
+  try {
+    resolve(ctx, entry, details)
+    return true
+  } catch (error) {
+    if (error instanceof SimError && error.code === "E_UNSUPPORTED_MECHANISM") return false
+    throw error
+  }
+}
+
 function resolve(
   ctx: Pick<SimContext, "ruleset" | "states">,
   entry: PaletteEntry,

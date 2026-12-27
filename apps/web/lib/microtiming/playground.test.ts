@@ -179,7 +179,7 @@ it("checks both byte limits before reading either file and accepts their exact b
   expect(session.getSnapshot().phase).toBe("ready")
 })
 
-it("distinguishes read errors, worker crashes and author errors, and never builds live inputs", async () => {
+it("distinguishes read errors, worker crashes and author errors", async () => {
   const { session, call } = setup()
   const custom = new File([], "test.interaction.json")
   vi.spyOn(custom, "arrayBuffer").mockRejectedValueOnce(new Error("unreadable"))
@@ -195,11 +195,46 @@ it("distinguishes read errors, worker crashes and author errors, and never build
   call.mockResolvedValueOnce({ failure })
   await session.load([schematic, custom])
   expect(session.getSnapshot()).toEqual({ phase: "idle", problem: failure })
-  call.mockResolvedValueOnce({ result: { mode: "live" } })
-  await session.load([schematic, custom])
+})
+
+it("opens a live interaction without building and reloads its bytes after transfer", async () => {
+  const { session, call } = setup()
+  const text = JSON.stringify({
+    mode: "live",
+    placementOffset: [10, 20, -5],
+    bounds: { min: [-2, -1, -2], max: [3, 4, 2] },
+  })
+  const sidecar = new TextEncoder().encode(text)
+  call.mockResolvedValueOnce(run({ id: 1, method: "validate", params: { sidecar } }))
+  await session.load([schematic, new File([sidecar], "clock.interaction.json")])
+  const snapshot = session.getSnapshot()
+  expect(snapshot).toMatchObject({
+    phase: "live",
+    input: { name: schematic.name, init: null, sidecar: text },
+    live: { placementOffset: [10, 20, -5], bounds: { min: [8, 19, -7], max: [13, 24, -3] } },
+  })
   await session.build()
-  expect(session.getSnapshot()).toEqual({ phase: "idle", problem: "live" })
-  expect(call).not.toHaveBeenCalledWith("simulate", expect.anything())
+  expect(session.getSnapshot()).toBe(snapshot)
+  expect(call.mock.calls).toEqual([["validate", { sidecar }]])
+
+  const { live } = snapshot
+  if (!live) throw new Error("Missing live source")
+  const { signal } = new AbortController()
+  const first = await live.load(signal)
+  const transferred = structuredClone(first, {
+    transfer: [first.blueprint.buffer, first.sidecar.buffer],
+  })
+  expect(transferred).toEqual({ blueprint: new Uint8Array([1, 2]), sidecar })
+  const second = await live.load(signal)
+  expect(second).toEqual(transferred)
+  expect(second.blueprint.buffer).not.toBe(first.blueprint.buffer)
+  expect(second.sidecar.buffer).not.toBe(first.sidecar.buffer)
+
+  call.mockResolvedValueOnce({ result: init }).mockResolvedValueOnce(graph)
+  const replacement = session.load([new File([], "next.litematic")])
+  expect(session.getSnapshot()).toEqual({ phase: "loading" })
+  await replacement
+  expect(session.getSnapshot().phase).toBe("ready")
 })
 
 it("ignores a file read finishing after cancellation and a read failing after replacement", async () => {

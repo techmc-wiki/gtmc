@@ -79,7 +79,11 @@ it("leaves the worker's normal lead intact when clicking during playback", () =>
 it("does not present pending ticks after failure", () => {
   const state = clock()
   state.tick = 1
-  state.status = { kind: "failed", code: "E_ENGINE_FAULT", message: "failure", tick: 3 }
+  state.status = {
+    kind: "failed",
+    tick: 3,
+    cause: { code: "E_ENGINE_FAULT", message: "failure", details: {} },
+  }
   expect(consumeTick(state)).toBeUndefined()
   expect(state.tick).toBe(1)
 })

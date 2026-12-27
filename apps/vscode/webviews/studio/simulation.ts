@@ -16,7 +16,7 @@ import {
 import { buildTrace, buildTraceView, formatTraceText, type Pos } from "@gtmc/microtiming/wire"
 import * as l10n from "@vscode/l10n"
 
-import { type ActionTarget, actionType, blockName, message } from "./document"
+import { type ActionTarget, actionType, blockName, isPosition, message, record } from "./document"
 import type { Picture } from "./picture"
 import { local, mountScene, Scene } from "./scene"
 import type { Textures } from "./textures"
@@ -38,12 +38,12 @@ class Playback {
     const text = interaction ?? JSON.stringify({ mode: "live", bounds: blueprintBounds(blueprint) })
     const config = parseSidecar(new TextEncoder().encode(text))
     const { cold, ctx, doors } = prepareLive(blueprint, config)
-    const record = cold.record()
+    const start = cold.record()
     this.ctx = ctx
     this.cold = cold
-    this.scene = new Scene(blueprint, record)
+    this.scene = new Scene(blueprint, start)
     this.mode = config.mode
-    this.session = new LiveSession(ctx, record, config.mode === "live" ? config.seed : 0)
+    this.session = new LiveSession(ctx, start, config.mode === "live" ? config.seed : 0)
     this.session.setDetail(true)
     for (const [id, action] of config.actions) {
       const halves =
@@ -137,10 +137,10 @@ export function openSimulation(schematic: Uint8Array, interaction?: string): Sim
     return { live, scene: live.scene }
   } catch (error) {
     if (!(error instanceof SimError)) throw error
-    const { pos } = error.details
-    const warning = Array.isArray(pos)
-      ? l10n.t("{0} at [{1}]", message(error), pos.join(", "))
-      : message(error)
+    const { pos, blocks } = error.details
+    const places = Array.isArray(blocks) ? blocks.map((block) => record(block).at) : [pos]
+    const at = places.filter(isPosition).map((place) => `[${place.join(", ")}]`)
+    const warning = at.length ? l10n.t("{0} at {1}", message(error), at.join(", ")) : message(error)
     return { scene: new Scene(blueprint), warning }
   }
 }

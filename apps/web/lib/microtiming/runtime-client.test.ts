@@ -1,7 +1,9 @@
-import type { RuntimeRequest, RuntimeResponse } from "@gtmc/microtiming/runtime"
+import type { RuntimeCalls, RuntimeRequest, RuntimeResponse } from "@gtmc/microtiming/runtime"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 
 import { RuntimeClient } from "./runtime-client"
+
+type Validation = RuntimeCalls["validate"]["result"]
 
 class FakeWorker extends EventTarget {
   static all: FakeWorker[] = []
@@ -14,8 +16,8 @@ class FakeWorker extends EventTarget {
   postMessage(request: RuntimeRequest) {
     this.requests.push(request)
   }
-  answer(index: number, mode: "graph" | "live") {
-    const data: RuntimeResponse = { id: this.requests[index]!.id, answer: { result: { mode } } }
+  answer(index: number, result: Validation) {
+    const data: RuntimeResponse = { id: this.requests[index]!.id, answer: { result } }
     this.dispatchEvent(new MessageEvent("message", { data }))
   }
   crash(message: string) {
@@ -24,6 +26,12 @@ class FakeWorker extends EventTarget {
 }
 
 const sidecar = new Uint8Array()
+const graph: Validation = { mode: "graph" }
+const live: Validation = {
+  mode: "live",
+  placementOffset: [0, 0, 0],
+  bounds: { min: [0, 0, 0], max: [1, 1, 1] },
+}
 
 beforeEach(() => {
   FakeWorker.all = []
@@ -35,10 +43,10 @@ it("gives each caller its own answer from one warm worker", async () => {
   const client = new RuntimeClient()
   const first = client.call("validate", { sidecar })
   const second = client.call("validate", { sidecar })
-  FakeWorker.all[0]!.answer(0, "graph")
-  FakeWorker.all[0]!.answer(1, "live")
-  expect(await first).toEqual({ result: { mode: "graph" } })
-  expect(await second).toEqual({ result: { mode: "live" } })
+  FakeWorker.all[0]!.answer(0, graph)
+  FakeWorker.all[0]!.answer(1, live)
+  expect(await first).toEqual({ result: graph })
+  expect(await second).toEqual({ result: live })
   expect(FakeWorker.all).toHaveLength(1)
 })
 
@@ -55,10 +63,10 @@ it("cancels every unanswered call and serves the next one from a new worker", as
   expect(old!.terminate).toHaveBeenCalledOnce()
 
   const next = client.call("validate", { sidecar })
-  old!.answer(0, "live")
+  old!.answer(0, live)
   old!.crash("late")
-  FakeWorker.all[1]!.answer(0, "graph")
-  expect(await next).toEqual({ result: { mode: "graph" } })
+  FakeWorker.all[1]!.answer(0, graph)
+  expect(await next).toEqual({ result: graph })
 })
 
 it("rejects with the crash and recovers on the next call", async () => {
@@ -67,6 +75,6 @@ it("rejects with the crash and recovers on the next call", async () => {
   FakeWorker.all[0]!.crash("out of memory")
   await expect(call).rejects.toThrow("out of memory")
   const next = client.call("validate", { sidecar })
-  FakeWorker.all[1]!.answer(0, "graph")
-  expect(await next).toEqual({ result: { mode: "graph" } })
+  FakeWorker.all[1]!.answer(0, graph)
+  expect(await next).toEqual({ result: graph })
 })

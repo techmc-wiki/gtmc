@@ -1,3 +1,4 @@
+export type { SimFailure } from "../errors"
 export type {
   RuntimeAnswer,
   RuntimeCalls,

@@ -1,13 +1,17 @@
 import type { SimFailure } from "../errors"
 import type { InitResult } from "../graph/init"
 import type { LocalGraph } from "../ponder/publication"
+import type { LiveManifest } from "../wire"
 
 /** Requests of the simulation worker, with what each one answers. */
 export type RuntimeCalls = {
   /** Finds the clickable blocks and writes a starting interaction file. */
   init: { params: { blueprint: Uint8Array }; result: InitResult }
-  /** Parses the interaction file without simulating. */
-  validate: { params: { sidecar: Uint8Array }; result: { mode: "graph" | "live" } }
+  /** Parses the interaction file without simulating. A live one also answers what a player needs. */
+  validate: {
+    params: { sidecar: Uint8Array }
+    result: { mode: "graph" } | Pick<LiveManifest, "mode" | "placementOffset" | "bounds">
+  }
   /** Simulates every branch of a graph interaction file. */
   simulate: { params: { blueprint: Uint8Array; sidecar: Uint8Array }; result: Simulated }
 }

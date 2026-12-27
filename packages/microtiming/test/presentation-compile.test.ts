@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test"
 
 import type { Branch, Pos } from "../src/wire"
-import { blueprintOf, BOUNDS, branchFor, compileGraph, expectCode } from "./helpers"
+import { blueprintOf, BOUNDS, branchFor, compileGraph, expectCode, runsOf } from "./helpers"
 import { json } from "./litematic"
 
 const STONE = "minecraft:stone"
@@ -96,12 +96,9 @@ describe("presentation compilation", () => {
     })
     const branch = branchFor(pub, pub.manifest.defaultRootNodeId, "press")
     const track = singleTrack(branch)
-    const release = pub.steps
-      .get(track.steps.sha256)
-      ?.find(
-        (step) =>
-          step.tick === 20 && step.kind === "world.write" && step.block === buttonWrite.block,
-      )
+    const release = runsOf(pub, branch).lower.steps.find(
+      (step) => step.tick === 20 && step.kind === "world.write" && step.block === buttonWrite.block,
+    )
     if (!release) throw new Error("expected the button release event")
     expect(track.presentation).toEqual([
       { tick: 20, event: [20, release.seq], writes: 2, camera },

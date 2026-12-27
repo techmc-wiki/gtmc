@@ -221,7 +221,17 @@ const publication = compile({ blueprint, sidecar }) // Uint8Array inputs, synchr
 for (const object of publication.objects.values()) write(objectPath(object), object.bytes)
 ```
 
-`compile` throws `SimError` with a `code` and `details`. It returns the manifest, the objects to write, and the track and snapshot payloads (`cores`, `events`, `cells`), so callers never re-read the bytes they just produced.
+`compile` throws `SimError` with a `code` and `details`. It returns the manifest and the objects to write. A graph publication also keeps the payloads, so callers never re-read the bytes they just produced:
+
+```ts
+if ("runs" in publication) {
+  // Keys of `manifest.branches`. `upper` is null unless the branch has `doorTracks`.
+  const { lower, upper } = publication.runs.get(branchId)!
+  const { core, events } = lower
+  // Keys of `manifest.nodes`.
+  const { cells } = publication.snapshots.get(nodeId)!
+}
+```
 
 ## Development
 

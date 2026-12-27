@@ -3,10 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "imports": {
+    "#sha256": {
+      "browser": "./src/sha256.browser.ts",
+      "default": "./src/sha256.ts"
+    }
+  },
   "exports": {
     ".": "./src/index.ts",
     "./edit": "./src/edit/index.ts",
     "./live": "./src/live/index.ts",
+    "./runtime": "./src/runtime.ts",
     "./wire": "./src/wire/index.ts",
     "./ponder": "./src/ponder/index.ts"
   },
@@ -15,6 +22,7 @@
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast --project tsconfig.browser.json"
   },
   "dependencies": {
+    "@noble/hashes": "^2.5.0",
     "fflate": "^0.8.4"
   },
   "devDependencies": {

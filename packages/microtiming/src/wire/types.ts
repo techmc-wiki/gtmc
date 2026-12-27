@@ -43,15 +43,15 @@ export type NodeSnapshot = {
   fluidTicks?: SnapshotFluidTick[]
   blockEvents?: SnapshotBlockEvent[]
 }
-export type Track = {
+export type GraphTrack = {
   durationGt: number
-  core: Ref
-  events: Ref
-  steps: Ref
-  view: Ref
   /** Author cues resolved onto this run, ordered as declared. */
   presentation?: PresentationAddition[]
 }
+/** A published track: its payloads are separate content-addressed objects. */
+export type Track = GraphTrack & { core: Ref; events: Ref; steps: Ref; view: Ref }
+/** One value per playable run of a branch; only two-track door branches have an upper half. */
+export type BranchHalves<T> = { lower: T; upper: T | null }
 export type LocalizedInline = { readonly en: string; readonly zh: string }
 export type CameraCue = { yaw: number; pitch: number; ticks: number }
 export type IntroAddition = { camera: CameraCue } | { text: LocalizedInline }
@@ -66,11 +66,13 @@ export type PresentationAddition = {
   | { outline: { pos: Pos; color?: string } }
 )
 /** `end: "random"`: the run stopped at the start of a tick that draws randomness; the target is a random node. */
-export type Branch = {
+type BranchOf<T extends GraphTrack> = {
   sourceNodeId: Sha
   targetNodeId: Sha
   end: "quiet" | "fixed" | "random"
-} & ({ track: Track } | { doorTracks: { lower: Track; upper: Track } })
+} & ({ track: T } | { doorTracks: { lower: T; upper: T } })
+export type GraphBranch = BranchOf<GraphTrack>
+export type Branch = BranchOf<Track>
 export type Action = { at: Pos } & (
   | { type: Exclude<ActionType, "door"> }
   | { type: "door"; half?: DoorHalf }
@@ -87,17 +89,23 @@ export type NodePolicy =
 export type ManifestNode = { snapshot: SnapshotRef } & NodePolicy
 /** Mentioned non-air blueprint cells, grouped by registry ID; array position + 1 is the index. */
 export type BlockIndexes = Record<string, Pos[]>
-export type InteractionManifest = {
-  blueprint: Ref & { format: "litematic" }
+/** What a player needs to know about a graph, wherever its payloads come from. */
+export type GraphManifest = {
   placementOffset: Pos
   blockIndexes: BlockIndexes
   bounds: { min: Pos; max: Pos }
   defaultRootNodeId: Sha
   actions: Record<string, Action>
-  nodes: Record<Sha, ManifestNode>
-  branches: Record<Sha, Branch>
+  nodes: Record<Sha, NodePolicy>
+  branches: Record<Sha, GraphBranch>
   /** Shown once at the start of every branch. */
   intro?: IntroAddition[]
+}
+/** `manifest.json` of a graph: every snapshot and track names its published objects. */
+export type InteractionManifest = Omit<GraphManifest, "nodes" | "branches"> & {
+  blueprint: Ref & { format: "litematic" }
+  nodes: Record<Sha, ManifestNode>
+  branches: Record<Sha, Branch>
 }
 
 export type LiveManifest = {

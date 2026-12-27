@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 
 import { expect, it } from "vite-plus/test"
 
+import { projectGraph } from "../src/artifacts/project"
 import { publish } from "../src/artifacts/publish"
 import { buildGraph, GRAPH_LIMITS } from "../src/graph/build"
 import { checkpointIdentity } from "../src/graph/identity"
@@ -417,7 +418,7 @@ it("builds the dropper loop with seed forks whose distinct outcomes share the se
   }
   const sidecar = parseGraphSidecar(fixture.sidecar)
   const { graph, blueprint: decoded } = loadGraph(fixture.blueprint, sidecar)
-  const pub = publish(graph, { sidecar, blueprint: decoded, blueprintBytes: fixture.blueprint })
+  const pub = publish(projectGraph(graph, { sidecar, blueprint: decoded }), fixture.blueprint)
   expect(compile(fixture).objects).toEqual(pub.objects)
   const { branches, defaultRootNodeId, nodes } = pub.manifest
   const start = branchFor(pub, defaultRootNodeId, "start")

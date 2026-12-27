@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto"
+import { sha256 } from "#sha256"
 
 import { SimError } from "../errors"
 import { type EdgeDecl, type GraphSidecar, NODE_LABEL, type NodeDecl } from "../import/sidecar"
@@ -159,10 +159,6 @@ export interface Graph {
   nodes: Map<Sha, GraphNode>
   labelToNode: Map<string, Sha>
   edges: GraphEdge[]
-}
-
-export function sha256(text: string | Uint8Array): Sha {
-  return createHash("sha256").update(text).digest("hex")
 }
 
 export function edgeId(

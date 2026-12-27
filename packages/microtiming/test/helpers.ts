@@ -1,7 +1,7 @@
 import { expect } from "vite-plus/test"
 
 import { compile, type CompileInput, type GraphPublication, SimError } from "../src/index"
-import type { Branch, Pos, Track, TraceEvent } from "../src/wire"
+import type { Branch, Pos, TraceEvent } from "../src/wire"
 import { type FixtureTileData, json, litematic } from "./litematic"
 
 /** The verification corpus domain: one logical chunk around `(5, 65, 5)`. */
@@ -37,7 +37,7 @@ export type { GraphPublication } from "../src/index"
 
 export function compileGraph(input: CompileInput): GraphPublication {
   const publication = compile(input)
-  if (!("cores" in publication)) throw new Error("expected a graph publication")
+  if (!("runs" in publication)) throw new Error("expected a graph publication")
   return publication
 }
 
@@ -52,17 +52,15 @@ export function compileWith(
   })
 }
 
-export function readTrack(pub: GraphPublication, track: Track) {
-  return {
-    core: pub.cores.get(track.core.sha256)!,
-    events: pub.events.get(track.events.sha256)!,
-    durationGt: track.durationGt,
-  }
+export function runsOf(pub: GraphPublication, branch: Branch) {
+  const [id] = Object.entries(pub.manifest.branches).find(([, value]) => value === branch)!
+  return pub.runs.get(id)!
 }
 
 export function trackOf(pub: GraphPublication, branch: Branch) {
   if (!("track" in branch)) throw new Error("expected a single track")
-  return readTrack(pub, branch.track)
+  const { core, events } = runsOf(pub, branch).lower
+  return { core, events, durationGt: branch.track.durationGt }
 }
 
 /** The branch leaving the node that `label`'s root action leads from, by action ID. */

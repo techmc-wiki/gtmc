@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test"
 
-import { buildGraph, sha256 } from "../src/graph/build"
+import { sha256 } from "#sha256"
+
+import { buildGraph } from "../src/graph/build"
 import { loadGraph } from "../src/graph/load"
 import { parseGraphSidecar } from "../src/import/sidecar"
 import { Ruleset, StateTable } from "../src/rules"

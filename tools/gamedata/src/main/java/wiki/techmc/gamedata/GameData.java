@@ -118,6 +118,25 @@ public final class GameData implements DedicatedServerModInitializer {
         }
     }
 
+    /** Rows shared by all blocks: a row's ID is its index in the written table. */
+    private static final class Table {
+        private final Map<List<?>, Integer> ids = new LinkedHashMap<>();
+
+        int id(List<?> row) {
+            Integer id = ids.putIfAbsent(row, ids.size());
+            return id == null ? ids.size() - 1 : id;
+        }
+
+        void write(BufferedWriter writer, String name) throws IOException {
+            String separator = "  \"" + name + "\": [\n    ";
+            for (List<?> row : ids.keySet()) {
+                writer.write(separator + GSON.toJson(row));
+                separator = ",\n    ";
+            }
+            writer.write("\n  ],\n");
+        }
+    }
+
     @Override
     public void onInitializeServer() {
         try {
@@ -176,7 +195,9 @@ public final class GameData implements DedicatedServerModInitializer {
                 writer.write("  \"fuelTimes\": " + GSON.toJson(fuelTimes()) + ",\n");
                 writer.write("  \"compostChances\": " + GSON.toJson(compostChances()) + ",\n");
                 writer.write("  \"cookingRecipes\": " + GSON.toJson(cookingRecipes(resources)) + ",\n");
-                writer.write("  \"blocks\": {\n");
+                var collisions = new Table();
+                var materials = new Table();
+                var blockLines = new ArrayList<String>();
                 for (var entry : blocks.entrySet()) {
                     Block block = entry.getValue();
                     Class<?> type = block.getClass();
@@ -185,15 +206,13 @@ public final class GameData implements DedicatedServerModInitializer {
                         overrides = overrides(type, hooks);
                         overridesByClass.put(type, overrides);
                     }
-                    BlockData data = collect(block, overrides, voxels, points);
-                    if (stateCount != 0) {
-                        writer.write(",\n");
-                    }
-                    writer.write("    " + GSON.toJson(entry.getKey()) + ": ");
-                    GSON.toJson(data, writer);
+                    BlockData data = collect(block, overrides, materials, collisions, voxels, points);
+                    blockLines.add("    " + GSON.toJson(entry.getKey()) + ": " + GSON.toJson(data));
                     stateCount += data.states().length;
                 }
-                writer.write("\n  }\n}\n");
+                collisions.write(writer, "collisions");
+                materials.write(writer, "materials");
+                writer.write("  \"blocks\": {\n" + String.join(",\n", blockLines) + "\n  }\n}\n");
             }
             try (BufferedWriter writer = Files.newBufferedWriter(output.resolveSibling("loot-1.20.1.json"))) {
                 GSON.toJson(loot, writer);
@@ -386,8 +405,9 @@ public final class GameData implements DedicatedServerModInitializer {
 
     private record CookingRecipe(String result, int cookTime) {}
 
-    private static BlockData collect(Block block, Map<String, String> overrides, Field voxels, Method points)
-        throws ReflectiveOperationException {
+    private static BlockData collect(
+        Block block, Map<String, String> overrides, Table materials, Table collisions, Field voxels, Method points
+    ) throws ReflectiveOperationException {
         var manager = block.getStateManager();
         var properties = new LinkedHashMap<String, List<String>>();
         for (Property<?> property : manager.getProperties()) {
@@ -398,17 +418,15 @@ public final class GameData implements DedicatedServerModInitializer {
         var states = manager.getStates();
         int firstStateId = Block.STATE_IDS.getRawId(states.get(0));
         int defaultState = Block.STATE_IDS.getRawId(block.getDefaultState()) - firstStateId;
-        var paletteIndex = new HashMap<List<Object>, Integer>();
-        var palette = new ArrayList<List<Object>>();
+        var palette = new ArrayList<Integer>();
         int[] indices = new int[states.size()];
         for (int i = 0; i < indices.length; i++) {
             var state = states.get(i);
-            List<Object> row = predicates(state, voxels, points);
-            Integer index = paletteIndex.get(row);
-            if (index == null) {
+            int material = materials.id(predicates(state, collisions, voxels, points));
+            int index = palette.indexOf(material);
+            if (index < 0) {
                 index = palette.size();
-                palette.add(row);
-                paletteIndex.put(row, index);
+                palette.add(material);
             }
             indices[i] = index;
         }
@@ -422,7 +440,8 @@ public final class GameData implements DedicatedServerModInitializer {
         return property.getValues().stream().map(property::name).toList();
     }
 
-    private static List<Object> predicates(BlockState state, Field voxels, Method points) throws ReflectiveOperationException {
+    private static List<Object> predicates(BlockState state, Table collisions, Field voxels, Method points)
+        throws ReflectiveOperationException {
         var view = EmptyBlockView.INSTANCE;
         var pos = BlockPos.ORIGIN;
         Block block = state.getBlock();
@@ -470,7 +489,7 @@ public final class GameData implements DedicatedServerModInitializer {
             : null;
         return Arrays.asList(
             flags, full, center, rigid, state.getPistonBehavior().name(), state.getHardness(view, pos),
-            state.getInstrument().asString(), collisionFull, collisionCenter, collisionRigid, wallCoverage, boxes, fluid
+            state.getInstrument().asString(), collisionFull, collisionCenter, collisionRigid, wallCoverage, collisions.id(boxes), fluid
         );
     }
 
@@ -529,7 +548,7 @@ public final class GameData implements DedicatedServerModInitializer {
         int firstStateId,
         int defaultState,
         Map<String, List<String>> properties,
-        List<List<Object>> palette,
+        List<Integer> palette,
         int[] states,
         Map<String, String> overrides,
         float slipperiness,

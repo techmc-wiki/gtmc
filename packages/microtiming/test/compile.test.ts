@@ -158,17 +158,17 @@ describe("a fixed cut that carries the pending release", () => {
       const snapshot = node.snapshot
       expect(snapshot.kind).toBe("snapshot")
       if (snapshot.kind !== "snapshot") throw new Error("expected a snapshot")
-      const state = canonicalJson(pub.cells.get(id)!)
+      const state = canonicalJson(pub.snapshots.get(id)!.cells)
       const group = groups.get(state) ?? new Set<Sha>()
       group.add(snapshot.object.sha256)
       groups.set(state, group)
     }
     expect(groups.size).toBeGreaterThan(1)
     for (const group of groups.values()) expect(group.size).toBe(1)
-    const cold = canonicalJson(pub.cells.get(manifest.defaultRootNodeId)!)
+    const cold = canonicalJson(pub.snapshots.get(manifest.defaultRootNodeId)!.cells)
     const coldShas = new Set<Sha>(
       Object.entries(manifest.nodes)
-        .filter(([id]) => canonicalJson(pub.cells.get(id)!) === cold)
+        .filter(([id]) => canonicalJson(pub.snapshots.get(id)!.cells) === cold)
         .map(([, node]) => {
           if (node.snapshot.kind !== "snapshot") throw new Error("expected a snapshot")
           return node.snapshot.object.sha256

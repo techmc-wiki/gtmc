@@ -9,7 +9,7 @@ import {
   branchFor,
   compileWith,
   expectCode,
-  readTrack,
+  runsOf,
   runs,
   steps,
   trackOf,
@@ -167,7 +167,10 @@ describe("button cutUnpress", () => {
     const { events, durationGt } = trackOf(pub, branch)
     expect(branch.end).toBe("quiet")
     expect(durationGt).toBe(0)
-    expect(pub.cells.get(branch.targetNodeId)).toContainEqual({ pos: at, state: button(true) })
+    expect(pub.snapshots.get(branch.targetNodeId)!.cells).toContainEqual({
+      pos: at,
+      state: button(true),
+    })
     expect(pub.manifest.nodes[branch.targetNodeId]).toMatchObject({ stop: true })
     const enqueue = events.entryFrame.find((e) => e.kind === "tileTick.enqueue")
     if (!enqueue || !("track" in branch)) throw new Error("expected a scheduled button release")
@@ -175,7 +178,7 @@ describe("button cutUnpress", () => {
     expect(events.entryFrame.filter((e) => e.kind === "tileTick.cut")).toMatchObject([
       { item: { triggerTick: 20 }, targetPos: at, parent: null, fromEventId: origin },
     ])
-    const view = pub.views.get(branch.track.view.sha256)
+    const { view } = runsOf(pub, branch).lower
     expect(view?.[0]?.roots.filter((node) => node.key === "tileTick.cut")).toMatchObject([
       { params: { dueTick: 20, origin }, effective: true },
     ])
@@ -206,7 +209,7 @@ describe("button cutUnpress", () => {
     expect(events.frames[7]?.filter((e) => e.kind === "tileTick.cut")).toMatchObject([
       { item: { triggerTick: 20 } },
     ])
-    expect(pub.cells.get(branch.targetNodeId)).toEqual(
+    expect(pub.snapshots.get(branch.targetNodeId)!.cells).toEqual(
       expect.arrayContaining([
         { pos: at, state: button(true) },
         { pos: [7, 65, 5], state: lampState(true) },
@@ -280,7 +283,7 @@ describe("note block graph identity", () => {
       expect(core.frames[1]!.delta).toContainEqual({ pos: O, state: observer(true) })
       expect(core.frames[3]!.delta).toContainEqual({ pos: O, state: observer(false) })
     }
-    expect(pub.cells.get(on)!).toEqual(
+    expect(pub.snapshots.get(on)!.cells).toEqual(
       expect.arrayContaining([
         { pos: N, state: note(7) },
         { pos: lamp, state: lampState(true) },
@@ -328,7 +331,7 @@ describe("doors (USE-04)", () => {
       ["lower", lower, upper],
       ["upper", upper, lower],
     ] as const) {
-      const { events } = readTrack(pub, branch.doorTracks[half])
+      const { events } = runsOf(pub, branch)[half]!
       const action = events.entryFrame[0]!
       expect(action.kind === "action.begin" && action.half).toBe(half)
       expect(action.targetPos).toEqual(first)

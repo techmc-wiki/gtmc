@@ -14,13 +14,15 @@ export const LIMITS = {
   totalVolume: 1_048_576,
 } as const
 
-const LITEMATIC_VERSIONS = new Set([5, 6])
+const LITEMATIC_VERSIONS = new Set([5, 6, 7])
 const GZIP_HEADER = new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0])
 const EMPTY = new Uint8Array(0)
 
 export interface PaletteEntry {
   name: string
   properties: Record<string, string>
+  /** Why 1.20.1 cannot represent this state; `name` and `properties` are then as saved. */
+  unsupported?: string
 }
 
 /** One region normalized to blueprint coordinates `S`; `paletteIndex` walks Litematica's y/z/x order. */

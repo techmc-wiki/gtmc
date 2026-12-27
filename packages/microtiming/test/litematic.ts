@@ -2,14 +2,26 @@ import { gzipSync } from "node:zlib"
 
 type Pos = [number, number, number]
 
-type ItemTagScalar = number | string | { byte: number } | { float: number } | { double: number }
-export type FixtureTileData = Record<
-  string,
+type ItemNbtValue =
   | number
   | string
-  | undefined
-  | { Slot: number; id: string; Count: number; tag?: Record<string, ItemTagScalar> }[]
->
+  | { byte: number }
+  | { float: number }
+  | { double: number }
+  | { compound: ItemNbt }
+interface ItemNbt {
+  [key: string]: ItemNbtValue
+}
+/** `Count` and `tag` up to 1.20.4, `count` and `components` since 1.20.5. */
+interface FixtureItem {
+  Slot: number
+  id: string
+  Count?: number
+  tag?: ItemNbt
+  count?: number
+  components?: ItemNbt
+}
+export type FixtureTileData = Record<string, number | string | undefined | FixtureItem[]>
 
 export interface FixtureRegion {
   name?: string
@@ -75,6 +87,18 @@ class NbtWriter {
     body()
     this.u8(0)
   }
+  itemNbt(name: string, nbt: ItemNbt): void {
+    this.compound(name, () => {
+      for (const [key, value] of Object.entries(nbt)) {
+        if (typeof value === "string") this.string(key, value)
+        else if (typeof value === "number") this.int(key, value)
+        else if ("byte" in value) this.byte(key, value.byte)
+        else if ("float" in value) this.floating(key, 5, value.float)
+        else if ("double" in value) this.floating(key, 6, value.double)
+        else this.itemNbt(key, value.compound)
+      }
+    })
+  }
   vec(name: string, p: Pos) {
     this.compound(name, () => {
       this.int("x", p[0])
@@ -109,11 +133,11 @@ function parseState(state: string): [string, Record<string, string>] {
 /** Writes a gzip'd Litematica schematic (format 6, data version 3465 by default). */
 export function litematic(
   regions: FixtureRegion[],
-  opts: { dataVersion?: number } = {},
+  opts: { dataVersion?: number; version?: number } = {},
 ): Uint8Array {
   const w = new NbtWriter()
   w.compound("", () => {
-    w.int("Version", 6)
+    w.int("Version", opts.version ?? 6)
     w.int("MinecraftDataVersion", opts.dataVersion ?? 3465)
     w.compound("Metadata", () => w.string("Name", "fixture"))
     w.compound("Regions", () => {
@@ -168,18 +192,10 @@ export function litematic(
                     v.map((item) => () => {
                       w.byte("Slot", item.Slot)
                       w.string("id", item.id)
-                      w.byte("Count", item.Count)
-                      if (item.tag) {
-                        w.compound("tag", () => {
-                          for (const [key, value] of Object.entries(item.tag!)) {
-                            if (typeof value === "string") w.string(key, value)
-                            else if (typeof value === "number") w.int(key, value)
-                            else if ("byte" in value) w.byte(key, value.byte)
-                            else if ("float" in value) w.floating(key, 5, value.float)
-                            else w.floating(key, 6, value.double)
-                          }
-                        })
-                      }
+                      if (item.Count !== undefined) w.byte("Count", item.Count)
+                      if (item.tag) w.itemNbt("tag", item.tag)
+                      if (item.count !== undefined) w.int("count", item.count)
+                      if (item.components) w.itemNbt("components", item.components)
                     }),
                   )
                 }

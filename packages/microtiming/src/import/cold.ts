@@ -19,8 +19,8 @@ import type { BotDecl } from "./sidecar"
 /**
  * Builds the cold world for the default root: only cells inside the simulation domain are
  * imported, no lifecycle runs, and every state must be a settled one the rules can verify.
- * Blocks without rules fail together with `E_UNSUPPORTED_MECHANISM`, listed as
- * `UnsupportedBlock[]` in `details.blocks`.
+ * Blocks without rules and palette entries marked `unsupported` fail together with
+ * `E_UNSUPPORTED_MECHANISM`, listed as `UnsupportedBlock[]` in `details.blocks`.
  */
 export function coldWorld(
   ctx: SimContext,
@@ -60,12 +60,13 @@ export function coldWorld(
               if (!(error instanceof SimError) || error.code !== "E_UNSUPPORTED_MECHANISM") {
                 throw error
               }
-              cell = unsupported.get(entry.name) ?? {
-                block: entry.name,
+              const block = unsupportedName(ctx, entry)
+              cell = unsupported.get(block) ?? {
+                block,
                 count: 0,
                 at: [x - offset[0], y - offset[1], z - offset[2]],
               }
-              unsupported.set(entry.name, cell)
+              unsupported.set(block, cell)
             }
             resolved.set(index, cell)
           }
@@ -406,10 +407,9 @@ function readInventory(
 }
 
 function readStack(nbt: NbtCompound, pos: Pos, path: string): ItemStack | null {
-  const rawId = nbt.get("id")
-  const id = typeof rawId === "string" && !rawId.includes(":") ? `minecraft:${rawId}` : rawId
+  const id = nbt.get("id")
   if (typeof id !== "string" || !Object.hasOwn(itemMaxCounts, id)) {
-    throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(rawId)}`, {
+    throw new SimError("E_UNSUPPORTED_MECHANISM", `unknown item ${String(id)}`, {
       pos,
       nbtPath: `${path}.id`,
     })
@@ -449,11 +449,20 @@ export function resolveBots(
   })
 }
 
-/** A block without simulation rules; `at` is its first cell in blueprint coordinates. */
+/**
+ * A block the rules cannot simulate; `at` is its first cell in blueprint coordinates. `block`
+ * includes the state when the rules support the block in other states.
+ */
 export interface UnsupportedBlock {
   block: string
   count: number
   at: Pos
+}
+
+function unsupportedName({ ruleset }: Pick<SimContext, "ruleset">, entry: PaletteEntry): string {
+  if (!ruleset.type(entry.name)) return entry.name
+  const state = Object.entries(entry.properties).map(([key, value]) => `${key}=${value}`)
+  return `${entry.name}[${state.join(",")}]`
 }
 
 function resolve(
@@ -461,7 +470,8 @@ function resolve(
   entry: PaletteEntry,
   details: Record<string, unknown>,
 ): StateId {
-  const { properties } = entry
+  const { properties, unsupported } = entry
+  if (unsupported) throw new SimError("E_UNSUPPORTED_MECHANISM", unsupported, details)
   const type = ctx.ruleset.type(entry.name)
   if (!type) {
     throw new SimError("E_UNSUPPORTED_MECHANISM", `unsupported block ${entry.name}`, details)
